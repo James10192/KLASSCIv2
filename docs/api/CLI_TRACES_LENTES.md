@@ -55,6 +55,7 @@ d'exploitation, sans redéploiement : `TRACES_LENTES=false` dans le `.env`.
 | nom | défaut | |
 |---|---|---|
 | `jours` | 7 | fenêtre se terminant maintenant, 1 à 30 |
+| `heures` | — | fenêtre glissante de 1 à 168 heures, incompatible avec jours/depuis/jusqua |
 | `depuis`, `jusqua` | — | dates ; remplacent `jours` |
 | `type` | — | `requete`, `travail` ou `commande` |
 | `nom` | — | contient ce texte |
@@ -116,3 +117,5 @@ processus enfants n'est pas inclus ; les temps peuvent se recouvrir).
 Voir [guide exploitation](../exploitation/PERFORMANCE_LWS.md).
 
 - **Novembre 2026** — mode fichier facultatif, contrats de lecture étendus sans supprimer les clés historiques. Hors mode fichier, le comportement initial est conservé.
+
+- **Novembre 2026** — ajout facultatif de `heures` pour la CLI distante ; aucune modification des paramètres historiques.

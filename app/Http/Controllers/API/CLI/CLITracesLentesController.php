@@ -24,6 +24,7 @@ class CLITracesLentesController extends BaseApiController
 
         $v = $request->validate([
             'jours' => ['nullable', 'integer', 'min:1', 'max:30'],
+            'heures' => ['nullable', 'integer', 'min:1', 'max:168', 'prohibits:jours,depuis,jusqua'],
             'depuis' => ['nullable', 'date'],
             'jusqua' => ['nullable', 'date', 'after_or_equal:depuis'],
             'type' => ['nullable', 'in:'.implode(',', [EnregistreurDeTraces::REQUETE, EnregistreurDeTraces::TRAVAIL, EnregistreurDeTraces::COMMANDE])],
@@ -32,7 +33,9 @@ class CLITracesLentesController extends BaseApiController
         ]);
 
         $jusqua = isset($v['jusqua']) ? Carbon::parse($v['jusqua'])->endOfDay() : now();
-        $depuis = isset($v['depuis']) ? Carbon::parse($v['depuis'])->startOfDay() : $jusqua->copy()->subDays((int) ($v['jours'] ?? 7));
+        $depuis = isset($v['heures'])
+            ? $jusqua->copy()->subHours((int) $v['heures'])
+            : (isset($v['depuis']) ? Carbon::parse($v['depuis'])->startOfDay() : $jusqua->copy()->subDays((int) ($v['jours'] ?? 7)));
 
         $fichier = (bool) config('performance.file_mode', false);
         $resultat = $fichier
