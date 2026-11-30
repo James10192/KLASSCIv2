@@ -59,6 +59,39 @@ class ManualHoursResolver
             ->where('periode', $periode)
             ->get();
 
+        return $this->fromRows($rows);
+    }
+
+    /**
+     * Lecture fraîche pour un groupe dans une même classe et un même semestre.
+     * Les snapshots de la cohorte ne sont pas ajoutés au cache du chemin unitaire.
+     *
+     * @return array<int, ManualHoursSnapshot>
+     */
+    public function snapshotsPourCohorte(array $etudiantIds, int $classeId, int $anneeId, string $periode): array
+    {
+        if ($etudiantIds === []) {
+            return [];
+        }
+
+        $groupes = ESBTPAttendanceManualHours::query()
+            ->whereIn('etudiant_id', $etudiantIds)
+            ->where('classe_id', $classeId)
+            ->where('annee_universitaire_id', $anneeId)
+            ->where('periode', $periode)
+            ->with('matiere')
+            ->get()->groupBy('etudiant_id');
+
+        $snapshots = [];
+        foreach ($etudiantIds as $id) {
+            $snapshots[$id] = $this->fromRows($groupes->get($id, collect()));
+        }
+
+        return $snapshots;
+    }
+
+    private function fromRows(\Illuminate\Support\Collection $rows): ManualHoursSnapshot
+    {
         $global = $rows->firstWhere('matiere_id', null);
         $perMatiere = $rows
             ->filter(fn ($row) => $row->matiere_id !== null)

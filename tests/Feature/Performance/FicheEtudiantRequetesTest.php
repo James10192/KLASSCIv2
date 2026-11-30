@@ -88,6 +88,55 @@ class FicheEtudiantRequetesTest extends TestCase
         $this->assertSame(0, $requetes['esbtp_attendance_manual_hours'] ?? 0);
     }
 
+    public function test_assiduite_groupee_preserve_les_totaux_et_borne_les_requetes(): void
+    {
+        $contexte = $this->classeNotee($this->annee, 8);
+        $classe = $contexte['classe'];
+        $matiere = $contexte['matieres']->first();
+        $ids = $contexte['etudiants']->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $autreClasse = $this->classeBts();
+
+        $ligne = [
+            'classe_id' => $classe->id, 'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre1', 'heures_absence_justifiees' => 1.5,
+            'heures_absence_non_justifiees' => 3,
+        ];
+        $manuel = \App\Models\ESBTPAttendanceManualHours::class;
+        $manuel::create($ligne + ['etudiant_id' => $ids[0], 'matiere_id' => null]);
+        $manuel::create(array_merge($ligne, ['etudiant_id' => $ids[0], 'matiere_id' => $matiere->id, 'heures_absence_non_justifiees' => 9]));
+        $manuel::create($ligne + ['etudiant_id' => $ids[1], 'matiere_id' => $matiere->id]);
+        $manuel::create(array_merge($ligne, ['etudiant_id' => $ids[1], 'classe_id' => $autreClasse->id, 'matiere_id' => null]));
+        $manuel::create(array_merge($ligne, ['etudiant_id' => $ids[2], 'matiere_id' => null, 'periode' => 'semestre2']));
+
+        $service = fn () => app(\App\Services\ESBTP\ESBTPAbsenceService::class);
+        $groupe = [];
+        $requetes = $this->requetesParTable(function () use ($service, $ids, $classe, &$groupe) {
+            $groupe = $service()->calculerDetailAbsencesPourCohorte($ids, $classe->id, '2025-09-01', '2026-07-31', $this->annee->id, 'semestre1');
+        });
+        $this->assertSame(1, $requetes['esbtp_attendance_manual_hours'] ?? 0);
+        $this->assertSame(1, $requetes['esbtp_attendances'] ?? 0);
+        $this->assertSame(3.0, $groupe[$ids[0]]['non_justifiees']);
+        $this->assertSame(0.0, $groupe[$ids[2]]['total']);
+        foreach ($ids as $id) {
+            $unitaire = $service()->calculerDetailAbsences($id, $classe->id, '2025-09-01', '2026-07-31', $this->annee->id, 'semestre1');
+            foreach (['justifiees', 'non_justifiees', 'total', 'has_global'] as $cle) {
+                $this->assertSame($unitaire[$cle], $groupe[$id][$cle]);
+            }
+        }
+
+        \App\Helpers\SettingsHelper::setOrCreate('bulletin_show_attendance_note', '1', 'bulletin', 'boolean');
+        \Illuminate\Support\Facades\Cache::forget('setting_bulletin_show_attendance_note');
+        $snapshots = [];
+        $requetes = $this->requetesParTable(function () use ($ids, $classe, &$snapshots) {
+            $snapshots = app(BtsCurrentResultSnapshotService::class)->getPeriodeSnapshotsPourCohorte($ids, $classe->id, $this->annee->id, 'semestre1');
+        });
+        $this->assertSame(1, $requetes['esbtp_attendance_manual_hours'] ?? 0);
+        $this->assertSame(1, $requetes['esbtp_attendances'] ?? 0);
+        foreach ($ids as $id) {
+            $this->assertSame(app(BtsCurrentResultSnapshotService::class)->getPeriodeSnapshot($id, $classe->id, $this->annee->id, 'semestre1'), $snapshots[$id]);
+        }
+    }
+
     public function test_la_fiche_ne_relit_plus_les_notes_de_chaque_camarade(): void
     {
         $classe = $this->classeNotee($this->annee, 2);

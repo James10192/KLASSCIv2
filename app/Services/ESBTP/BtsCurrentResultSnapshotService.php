@@ -59,6 +59,9 @@ class BtsCurrentResultSnapshotService
     /** @var array<string, Collection> */
     private array $moyennesPrechargees = [];
 
+    /** @var array<string, float> Notes d'assiduité limitées au calcul de cohorte. */
+    private array $assiduitePrechargee = [];
+
     /**
      * Memoire pour la vie de l'instance, comme `classesChargees` : une
      * ESBTPConfigMatiere modifiee puis relue par la meme instance rendrait l'ancien type.
@@ -129,11 +132,11 @@ class BtsCurrentResultSnapshotService
         // plutot que quatre par eleve.
         $this->classMapResolver->prechargerPourCohorte($etudiantIds, $classeId, $anneeUniversitaireId);
 
-        foreach ($annuel ? ['semestre1', 'semestre2'] : [$normalizedPeriode] as $semestre) {
-            $this->prechargerSemestre($etudiantIds, $classeId, $anneeUniversitaireId, $semestre, $annuel);
-        }
-
         try {
+            foreach ($annuel ? ['semestre1', 'semestre2'] : [$normalizedPeriode] as $semestre) {
+                $this->prechargerSemestre($etudiantIds, $classeId, $anneeUniversitaireId, $semestre, $annuel);
+            }
+
             $snapshots = [];
             foreach ($etudiantIds as $etudiantId) {
                 $snapshots[$etudiantId] = $this->getPeriodeSnapshot($etudiantId, $classeId, $anneeUniversitaireId, $periode);
@@ -145,6 +148,7 @@ class BtsCurrentResultSnapshotService
             // note saisie entre deux appels doit compter.
             $this->notesPrechargees = [];
             $this->moyennesPrechargees = [];
+            $this->assiduitePrechargee = [];
         }
     }
 
@@ -185,6 +189,7 @@ class BtsCurrentResultSnapshotService
         $moyennes = $this->requeteMoyennes($ids, $classesDesSemestres, $anneeUniversitaireId, $semestre)
             ->orderBy('id')->get()->groupBy('etudiant_id');
 
+        $candidatsAssiduite = [];
         foreach ($perimetres as $etudiantId => [$classeDuSemestre, $classesDeLEleve]) {
             $cle = $this->clePrechargement($etudiantId, $classeDuSemestre, $anneeUniversitaireId, $semestre);
             $this->notesPrechargees[$cle] = ($notes->get($etudiantId) ?? collect())
@@ -193,6 +198,19 @@ class BtsCurrentResultSnapshotService
             $this->moyennesPrechargees[$cle] = ($moyennes->get($etudiantId) ?? collect())
                 ->filter(fn (ESBTPResultat $resultat) => (int) $resultat->classe_id === $classeDuSemestre)
                 ->values();
+            if ($this->notesPrechargees[$cle]->isNotEmpty() || $this->moyennesPrechargees[$cle]->isNotEmpty()) {
+                $candidatsAssiduite[$classeDuSemestre][] = $etudiantId;
+            }
+        }
+
+        // Les classes réelles du semestre restent distinctes (TC/spécialité).
+        // Un semestre sans aucune note ni moyenne ne lit toujours pas l'assiduité.
+        if (in_array($semestre, ['semestre1', 'semestre2'], true)) {
+            foreach ($candidatsAssiduite as $classeDuSemestre => $ids) {
+                foreach ($this->bulletinService->calculateEffectiveAttendanceNotesForCohort($ids, $classeDuSemestre, $anneeUniversitaireId, $semestre) as $id => $note) {
+                    $this->assiduitePrechargee[$this->clePrechargement($id, $classeDuSemestre, $anneeUniversitaireId, $semestre)] = $note;
+                }
+            }
         }
     }
 
@@ -484,7 +502,8 @@ class BtsCurrentResultSnapshotService
         // Sans moyenne, le résultat d'assiduité était calculé puis jeté.
         // Ne pas lire les absences de toute une cohorte encore non notée.
         $attendanceNote = $rawTotal === null ? null : round(
-            $this->bulletinService->calculateEffectiveAttendanceNoteForStudent(
+            $this->assiduitePrechargee[$this->clePrechargement($etudiantId, $classeId, $anneeUniversitaireId, $periode)]
+            ?? $this->bulletinService->calculateEffectiveAttendanceNoteForStudent(
                 $etudiantId,
                 $classeId,
                 $anneeUniversitaireId,

@@ -69,6 +69,53 @@ class ESBTPAbsenceService
     }
 
     /**
+     * Même calcul que le chemin unitaire, pour des étudiants de la même classe
+     * et d'un même semestre. Lots bornés pour éviter de charger une année de
+     * présences de toute une promotion en mémoire sur un hébergement mutualisé.
+     *
+     * @return array<int, array>
+     */
+    public function calculerDetailAbsencesPourCohorte(array $etudiantIds, int $classeId, $dateDebut, $dateFin, int $anneeId, string $periode): array
+    {
+        if (! in_array($periode, ['semestre1', 'semestre2'], true)) {
+            throw new \InvalidArgumentException('Le calcul groupé attend un semestre canonique.');
+        }
+        $dateDebut = $dateDebut ?: Carbon::now()->startOfMonth()->format('Y-m-d');
+        $dateFin = $dateFin ?: Carbon::now()->format('Y-m-d');
+        $resultats = [];
+
+        foreach (array_chunk(array_values(array_unique(array_map('intval', $etudiantIds))), 50) as $ids) {
+            $snapshots = $this->resolver->snapshotsPourCohorte($ids, $classeId, $anneeId, $periode);
+            $sansGlobal = array_values(array_filter($ids, fn ($id) => $snapshots[$id]->global === null));
+            $sessions = collect();
+            if ($sansGlobal !== []) {
+                $sessions = ESBTPAttendance::query()
+                    ->whereIn('etudiant_id', $sansGlobal)
+                    ->whereBetween('date', [$dateDebut, $dateFin])
+                    ->when($classeId > 0, fn ($q) => $q->where('classe_id', $classeId))
+                    ->get(['etudiant_id', 'matiere_id', 'date', 'heure_debut', 'heure_fin', 'commentaire', 'justification_status', 'statut'])
+                    ->groupBy('etudiant_id');
+            }
+
+            foreach ($ids as $id) {
+                $snapshot = $snapshots[$id];
+                if ($snapshot->global !== null) {
+                    $resultats[$id] = $this->buildGlobalResult($snapshot);
+                    continue;
+                }
+                $exclusions = array_map('intval', $snapshot->matiereIdsWithManual());
+                $lignes = $sessions->get($id, collect())->filter(fn ($ligne) =>
+                    $ligne->matiere_id === null || ! in_array((int) $ligne->matiere_id, $exclusions, true));
+                $resultats[$id] = $this->buildSessionsWithPerMatiere(
+                    $id, $classeId, $dateDebut, $dateFin, $snapshot, $this->sumSessionRows($lignes)
+                );
+            }
+        }
+
+        return $resultats;
+    }
+
+    /**
      * Résultat lorsqu'une saisie globale par semestre est présente : elle écrase
      * séances + manuel par matière et devient l'unique total du semestre.
      */
@@ -102,12 +149,12 @@ class ESBTPAbsenceService
      * les séances de SA matière (exclusion dans la requête), les autres matières
      * restent comptées via les séances.
      */
-    private function buildSessionsWithPerMatiere(int $etudiantId, int $classeId, $dateDebut, $dateFin, ManualHoursSnapshot $snapshot): array
+    private function buildSessionsWithPerMatiere(int $etudiantId, int $classeId, $dateDebut, $dateFin, ManualHoursSnapshot $snapshot, ?array $sommes = null): array
     {
         $manualByMatiere = $snapshot->perMatiere;
         $manualMatiereIds = $snapshot->matiereIdsWithManual();
 
-        [$sJust, $sNon, $sDetailJust, $sDetailNon] = $this->sumSessions($etudiantId, [$classeId], $dateDebut, $dateFin, $manualMatiereIds);
+        [$sJust, $sNon, $sDetailJust, $sDetailNon] = $sommes ?? $this->sumSessions($etudiantId, [$classeId], $dateDebut, $dateFin, $manualMatiereIds);
 
         $absencesJustifiees = $sJust;
         $absencesNonJustifiees = $sNon;
@@ -166,12 +213,17 @@ class ESBTPAbsenceService
             });
         }
 
+        return $this->sumSessionRows($sessionsQuery->get());
+    }
+
+    private function sumSessionRows(iterable $sessions): array
+    {
         $justifiees = 0.0;
         $nonJustifiees = 0.0;
         $detailJust = [];
         $detailNon = [];
 
-        foreach ($sessionsQuery->get() as $absence) {
+        foreach ($sessions as $absence) {
             if (!$absence->heure_debut || !$absence->heure_fin) {
                 continue;
             }

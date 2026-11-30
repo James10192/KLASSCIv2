@@ -228,6 +228,29 @@ class BulletinService
     }
 
     /**
+     * Note d'assiduité d'une cohorte semestrielle, avec la même règle que
+     * calculateEffectiveAttendanceNoteForStudent. Aucun cache partagé.
+     *
+     * @return array<int, float>
+     */
+    public function calculateEffectiveAttendanceNotesForCohort(array $etudiantIds, int $classeId, int $anneeId, string $periode): array
+    {
+        if ($etudiantIds === []) {
+            return [];
+        }
+        if (! $this->isAttendanceNoteEnabled() || ! ($annee = $this->anneePourAssiduite($anneeId))) {
+            return array_fill_keys($etudiantIds, 0.0);
+        }
+
+        $absences = $this->absenceService->calculerDetailAbsencesPourCohorte(
+            $etudiantIds, $classeId, $annee->date_debut ?? null, $annee->date_fin ?? null, $anneeId, $periode
+        );
+        $regle = $this->getAttendanceNoteRule();
+
+        return array_map(fn ($a) => $regle->resolve((float) $a['justifiees'], (float) $a['non_justifiees']), $absences);
+    }
+
+    /**
      * L'annee de la note d'assiduite, lue une fois par instance. Le classement
      * d'une classe et le tableau des resultats calculent cette note pour chaque
      * eleve et chaque semestre : un `find()` nu y faisait une requete par eleve

@@ -477,7 +477,7 @@ jobs:
         run: |
           php vendor/bin/phpunit tests/Feature/Bts/PreflightBulletinVideTest.php --no-coverage
           php vendor/bin/phpunit tests/Feature/LMD/LiveResultsPreflightFlowTest.php --no-coverage
-          php vendor/bin/phpunit tests/Feature/Performance/FicheEtudiantRequetesTest.php --no-coverage --filter test_un_semestre_sans_moyenne_ne_lit_pas_les_absences
+          php vendor/bin/phpunit tests/Feature/Performance/FicheEtudiantRequetesTest.php --no-coverage --filter 'test_un_semestre_sans_moyenne_ne_lit_pas_les_absences|test_assiduite_groupee_preserve_les_totaux_et_borne_les_requetes'
 
       - name: Plage horaire des cours, reglage d ecole
         run: php vendor/bin/phpunit tests/Feature/Settings/PlageHoraireCoursEnregistrementTest.php --no-coverage
