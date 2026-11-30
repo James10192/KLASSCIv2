@@ -104,6 +104,11 @@ class ExportRendererCacheBinaireTest extends TestCase
 
     public function test_le_cache_ne_partage_pas_un_pdf_entre_contenus_utilisateurs_ou_instances(): void
     {
+        // Le composer global de navigation mobile n'est pas le sujet de ce
+        // test sans base ; les utilisateurs restent authentifiés pour la clé PDF.
+        $this->mock(\App\Services\Mobile\MobileProfileResolver::class, function ($mock) {
+            $mock->shouldReceive('actif')->andReturnFalse();
+        });
         $pdf = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
         $pdf->shouldReceive('setPaper')->times(4)->andReturnSelf();
         $pdf->shouldReceive('output')->times(4)->andReturn('%PDF-1', '%PDF-2', '%PDF-3', '%PDF-4');

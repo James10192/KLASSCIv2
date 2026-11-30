@@ -105,18 +105,21 @@ class PerimetreAnneeDettePaiementsTest extends TestCase
 
     public function test_endpoint_mysql_exige_les_deux_abilities_et_valide_la_fenetre(): void
     {
+        // Cette base de test ne contient pas d'administrateur d'installation.
+        // Garder le middleware Sanctum et le limiteur actifs.
+        $this->withoutMiddleware(\App\Http\Middleware\CheckInstalled::class);
         $user = User::factory()->create();
         $url = '/api/cli/performance/mysql';
         $this->getJson($url)->assertUnauthorized();
-        $this->actingAs($user, 'sanctum');
-        \Laravel\Sanctum\Sanctum::actingAs($user, ['cli:read']);
-        $this->getJson($url)->assertForbidden();
-        // Les demandes de test suivantes utilisent un autre compte pour le
-        // limiteur spécifique (deux diagnostics au plus par minute).
+        $readToken = $user->createToken('diagnostic-read', ['cli:read'])->plainTextToken;
+        $this->getJson($url, ['Authorization' => 'Bearer '.$readToken])->assertForbidden();
+        // Utiliser de vrais jetons personnels, pas le token transitoire de Sanctum::actingAs.
         $admin = User::factory()->create();
-        \Laravel\Sanctum\Sanctum::actingAs($admin, ['cli:read', 'cli:admin']);
-        $this->getJson($url.'?jours=91')->assertUnprocessable();
-        $this->getJson($url.'?jours=7')->assertOk()
+        $adminToken = $admin->createToken('diagnostic-admin', ['cli:read', 'cli:admin'])->plainTextToken;
+        $this->app['auth']->forgetGuards();
+        $headers = ['Authorization' => 'Bearer '.$adminToken];
+        $this->getJson($url.'?jours=91', $headers)->assertUnprocessable();
+        $this->getJson($url.'?jours=7', $headers)->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.tables.esbtp_paiements.presente', true)
             ->assertJsonStructure(['data' => ['instance', 'fenetre', 'plans' => ['liste_historique', 'liste_optimisee', 'export_detaille']]]);
