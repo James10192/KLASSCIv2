@@ -519,6 +519,38 @@ class TachesBulletinsArrierePlanTest extends TestCase
         $verrou->release();
     }
 
+    public function test_le_mode_lws_differe_un_export_concurrent_sans_consommer_d_essai(): void
+    {
+        config(['performance.serialiser_exports_bulletins' => true, 'app.tenant_code' => 'test-lws']);
+        $tache = app(LancementTachesBulletins::class)->export(User::findOrFail(1), 'apercu', [501], [
+            'filtres' => ['classe_id' => 1],
+        ]);
+        $verrou = Cache::lock('bulletin_tache.export.test-lws', 60);
+        $this->assertTrue($verrou->get());
+        try {
+            $this->assertNull(app(ExecuteurTachesBulletins::class)->avancer($tache, 50));
+            $tache->refresh();
+            $this->assertSame(BulletinTache::EN_ATTENTE, $tache->statut);
+            $this->assertSame(0, $tache->position);
+            $this->assertSame(0, $tache->essais_position);
+            // Le verrou de la tâche n'est pas resté détenu pendant l'attente.
+            $individuel = Cache::lock('bulletin_tache.'.$tache->id, 60);
+            $this->assertTrue($individuel->get());
+            $individuel->release();
+        } finally {
+            $verrou->release();
+        }
+
+        // La génération métier n'est pas soumise à ce verrou PDF.
+        $generation = $this->generation();
+        $this->assertTrue($verrou->get());
+        try {
+            $this->assertSame(1, app(ExecuteurTachesBulletins::class)->avancer($generation, 50, 1));
+        } finally {
+            $verrou->release();
+        }
+    }
+
     public function test_relancer_la_meme_generation_rend_la_tache_en_cours(): void
     {
         $premiere = $this->generation();

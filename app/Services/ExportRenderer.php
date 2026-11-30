@@ -114,23 +114,44 @@ class ExportRenderer
     private function pdfDepuisLeCache(ExportableReport $report): string
     {
         $cacheKey = 'exports:pdf:b64:' . $report->cacheKey();
+        $rendu = null;
+        $erreurRendu = null;
         try {
             $binary = base64_decode((string) Cache::remember(
                 $cacheKey,
                 self::CACHE_TTL_SECONDS,
-                fn () => base64_encode($this->pdfBinaire($report)),
+                function () use ($report, &$rendu, &$erreurRendu) {
+                    try {
+                        $rendu = $this->pdfBinaire($report);
+
+                        return base64_encode($rendu);
+                    } catch (\Throwable $e) {
+                        $erreurRendu = $e;
+                        throw $e;
+                    }
+                },
             ), true);
         } catch (\Throwable $e) {
+            // Une erreur DomPDF n'est pas une panne de cache : ne pas relancer
+            // le même rendu coûteux. Si seule l'écriture cache échoue après
+            // le rendu, le document déjà produit suffit.
+            if ($erreurRendu !== null) {
+                throw $erreurRendu;
+            }
             \Illuminate\Support\Facades\Log::warning('exports.pdf.cache_indisponible', ['key' => $cacheKey, 'erreur' => $e->getMessage()]);
 
-            return $this->pdfBinaire($report);
+            return $rendu ?? $this->pdfBinaire($report);
         }
 
         if ($binary === false || $binary === '') {
             \Illuminate\Support\Facades\Log::warning('exports.pdf.cache_illisible', ['key' => $cacheKey]);
-            Cache::forget($cacheKey);
+            try {
+                Cache::forget($cacheKey);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('exports.pdf.cache_indisponible', ['key' => $cacheKey, 'erreur' => $e->getMessage()]);
+            }
 
-            return $this->pdfBinaire($report);
+            return $rendu ?? $this->pdfBinaire($report);
         }
 
         return $binary;

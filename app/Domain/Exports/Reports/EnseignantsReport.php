@@ -12,6 +12,8 @@ use Maatwebsite\Excel\Concerns\FromCollection;
 
 final class EnseignantsReport extends ExportableReport
 {
+    private ?array $compositionCalculee = null;
+
     public function __construct(
         private readonly array $rows,
         private readonly array $appliedFilters,
@@ -63,7 +65,9 @@ final class EnseignantsReport extends ExportableReport
     public function composition(): ?array
     {
         if (! ($this->options['personnalise'] ?? false)) return null;
-        return CompositionExportEnseignants::creer(
+        // Les entrées sont immuables pour ce rapport. Le rendu PDF demande
+        // la composition puis l'orientation (et le renderer la redemande).
+        return $this->compositionCalculee ??= CompositionExportEnseignants::creer(
             $this->rows, $this->affectations, $this->vue, $this->options
         );
     }

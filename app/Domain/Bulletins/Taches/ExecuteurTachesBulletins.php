@@ -53,6 +53,10 @@ class ExecuteurTachesBulletins
     /** Durée de vie du verrou : une tranche et sa marge. */
     private const VERROU_SECONDES = 180;
 
+    // Marge pour les opérations PDF dont le rendu/assemblage autorise 300 s.
+    // Bail fini : un processus tué ne doit pas immobiliser toute l'instance.
+    private const VERROU_EXPORT_SECONDES = 600;
+
     /** Au-delà, la liste des erreurs n'apprend plus rien et alourdit la ligne. */
     private const ERREURS_MAX = 200;
 
@@ -117,11 +121,25 @@ class ExecuteurTachesBulletins
         }
 
         $faites = 0;
+        $verrouExport = null;
 
         try {
             $tache->refresh();
             if ($tache->estFinale()) {
                 return 0;
+            }
+
+            if ($tache->type === BulletinTache::TYPE_EXPORT && config('performance.serialiser_exports_bulletins', false)) {
+                // Même verrou pour l'onglet et le planificateur, isolé par
+                // instance. Aucun essai consommé lorsqu'un autre PDF tourne.
+                $candidat = Cache::lock('bulletin_tache.export.'.config('app.tenant_code'), self::VERROU_EXPORT_SECONDES);
+                if (! $candidat->get()) {
+                    return null;
+                }
+                $verrouExport = $candidat;
+                // Une seule tranche (ou l'assemblage) par acquisition :
+                // éviter de monopoliser le verrou pendant toute la file.
+                $maxTranches = 1;
             }
 
             $this->agirAuNomDe($tache);
@@ -196,7 +214,11 @@ class ExecuteurTachesBulletins
             ]);
             $this->echouer($tache, "Le travail s'est arrêté sur une erreur inattendue. Relancez-le ; si cela se reproduit, prévenez le support.");
         } finally {
-            $verrou->release();
+            try {
+                $verrouExport?->release();
+            } finally {
+                $verrou->release();
+            }
         }
 
         return $faites;

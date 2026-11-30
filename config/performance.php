@@ -13,4 +13,6 @@ return [
     // 0 conserve les horaires historiques ; choisir une minute distincte
     // sur chaque instance partageant le même quota de ressources.
     'backup_minute' => (int) env('PERF_SAUVEGARDE_MINUTE', 0),
+    // Opt-in : un seul export groupé de bulletins en cours par instance.
+    'serialiser_exports_bulletins' => env('PERF_SERIALISER_EXPORTS_BULLETINS', false),
 ];

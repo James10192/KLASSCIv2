@@ -69,6 +69,37 @@ class ExportRendererCacheBinaireTest extends TestCase
         self::assertStringStartsWith('%PDF', $pdf);
     }
 
+    public function test_une_panne_d_ecriture_ne_relance_pas_un_pdf_deja_rendu(): void
+    {
+        Cache::shouldReceive('remember')->once()->andReturnUsing(function ($key, $ttl, $callback) {
+            $callback();
+            throw new \RuntimeException('cache plein');
+        });
+        $pdf = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
+        $pdf->shouldReceive('setPaper')->once()->andReturnSelf();
+        $pdf->shouldReceive('output')->once()->andReturn('%PDF-test');
+        \Barryvdh\DomPDF\Facade\Pdf::shouldReceive('loadView')->once()->andReturn($pdf);
+
+        self::assertSame('%PDF-test', app(ExportRenderer::class)->pdfDownload($this->rapport())->getContent());
+    }
+
+    public function test_une_erreur_de_rendu_n_est_pas_rejouee_comme_une_panne_de_cache(): void
+    {
+        \Barryvdh\DomPDF\Facade\Pdf::shouldReceive('loadView')->once()
+            ->andThrow(new \RuntimeException('rendu impossible'));
+
+        $this->expectExceptionMessage('rendu impossible');
+        app(ExportRenderer::class)->pdfDownload($this->rapport());
+    }
+
+    public function test_cache_illisible_et_invalidation_en_panne_servent_quand_meme_le_pdf(): void
+    {
+        Cache::shouldReceive('remember')->once()->andReturn('%%%');
+        Cache::shouldReceive('forget')->once()->andThrow(new \RuntimeException('cache plein'));
+
+        self::assertStringStartsWith('%PDF', app(ExportRenderer::class)->pdfDownload($this->rapport())->getContent());
+    }
+
     private function rapport(): ExportableReport
     {
         return new class extends ExportableReport {
