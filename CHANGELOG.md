@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Novembre 2026
 
 ### Stabilisation et sécurité (30 novembre)
+- Cache PDF : contrôle du préfixe binaire après décodage, isolation renforcée par contexte de connexion et suppression des messages d'exception potentiellement confidentiels dans les logs du cache.
 - Navbar : actualisations HTTP sérialisées, réponses obsolètes écartées et badges remis à zéro ; historique des rendez-vous robuste aux valeurs de filtre invalides.
 - Diagnostic local : pics mémoire processus agrégés et traces invalides signalées ; une écriture interrompue ne doit plus absorber la trace suivante.
 - Bulletins groupés : cache indisponible avant acquisition = report sans essai ; panne de libération journalisée sans masquer une tranche déjà enregistrée.

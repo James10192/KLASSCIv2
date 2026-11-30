@@ -300,3 +300,5 @@ Les templates legacy (`liste-complete-pdf.blade.php`, `bulletin-pdf.blade.php`, 
 - Contrat : `app/Domain/Exports/ExportableReport.php`
 - Helper téléphone : `app/Domain/Notifications/PhoneFormatter.php`
 - Maatwebsite/Excel : `composer.json` `^3.1`
+
+Le cache PDF du renderer doit isoler le contexte de connexion complet configuré et le compte ; vérifier le préfixe `%PDF-` après décodage. Ne jamais journaliser le message brut d'une exception de cache susceptible de contenir le PDF encodé ou des données SQL.

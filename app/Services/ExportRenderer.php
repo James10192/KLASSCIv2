@@ -140,9 +140,8 @@ class ExportRenderer
     {
         try {
             // Le chemin hit ne prend aucun verrou.
-            $valeur = Cache::get($cacheKey);
-            $binary = is_string($valeur) ? base64_decode($valeur, true) : false;
-            if ($binary !== false && $binary !== '') {
+            $binary = $this->decoderPdfCache(Cache::get($cacheKey));
+            if ($binary !== null) {
                 return $binary;
             }
 
@@ -178,7 +177,7 @@ class ExportRenderer
         $rendu = null;
         $erreurRendu = null;
         try {
-            $binary = base64_decode((string) Cache::remember(
+            $binary = $this->decoderPdfCache(Cache::remember(
                 $cacheKey,
                 self::CACHE_TTL_SECONDS,
                 function () use ($report, $html, &$rendu, &$erreurRendu) {
@@ -191,7 +190,7 @@ class ExportRenderer
                         throw $e;
                     }
                 },
-            ), true);
+            ));
         } catch (\Throwable $e) {
             // Une erreur DomPDF n'est pas une panne de cache : ne pas relancer
             // le même rendu coûteux. Si seule l'écriture cache échoue après
@@ -199,23 +198,31 @@ class ExportRenderer
             if ($erreurRendu !== null) {
                 throw $erreurRendu;
             }
-            \Illuminate\Support\Facades\Log::warning('exports.pdf.cache_indisponible', ['key' => $cacheKey, 'erreur' => $e->getMessage()]);
+            \Illuminate\Support\Facades\Log::warning('exports.pdf.cache_indisponible', ['key' => $cacheKey, 'erreur' => class_basename($e)]);
 
             return $rendu ?? $this->pdfBinaire($report, $html);
         }
 
-        if ($binary === false || $binary === '') {
+        if ($binary === null) {
             \Illuminate\Support\Facades\Log::warning('exports.pdf.cache_illisible', ['key' => $cacheKey]);
             try {
                 Cache::forget($cacheKey);
             } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('exports.pdf.cache_indisponible', ['key' => $cacheKey, 'erreur' => $e->getMessage()]);
+                \Illuminate\Support\Facades\Log::warning('exports.pdf.cache_indisponible', ['key' => $cacheKey, 'erreur' => class_basename($e)]);
             }
 
             return $rendu ?? $this->pdfBinaire($report, $html);
         }
 
         return $binary;
+    }
+
+    /** Un Base64 valide ne garantit pas que son contenu est un document PDF. */
+    private function decoderPdfCache(mixed $valeur): ?string
+    {
+        $binary = is_string($valeur) ? base64_decode($valeur, true) : false;
+
+        return $binary !== false && str_starts_with($binary, '%PDF-') ? $binary : null;
     }
 
     private function htmlDuRapport(ExportableReport $report): string
@@ -225,13 +232,23 @@ class ExportRenderer
 
     private function clePdf(ExportableReport $report, string $html): string
     {
-        // Version distincte : aucune entrée de l'ancien cache à base de
-        // filtres seuls ne peut être relue. Les valeurs ne figurent pas en clair.
-        return 'exports:pdf:v2:'.hash('sha256', serialize([
+        // Le nom de la base seul ne distingue pas deux serveurs, sockets ou
+        // préfixes. Inclure aussi l'URL de connexion (si configurée) dans
+        // l'empreinte, jamais en clair. Aucune requête SQL supplémentaire.
+        $connexion = config('database.default');
+        $base = 'database.connections.'.$connexion.'.';
+
+        return 'exports:pdf:v3:'.hash('sha256', serialize([
             config('app.tenant_code'),
             config('app.url'),
-            config('database.default'),
-            config('database.connections.'.config('database.default').'.database'),
+            $connexion,
+            config($base.'driver'),
+            config($base.'host'),
+            config($base.'port'),
+            config($base.'unix_socket'),
+            config($base.'database'),
+            config($base.'prefix'),
+            config($base.'url'),
             config('app.key'),
             auth()->id(),
             get_class($report),
