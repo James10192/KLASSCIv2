@@ -142,21 +142,24 @@ class PaiementExportService
             'etudiant:id,matricule,nom,prenoms',
             'inscription:id,classe_id,annee_universitaire_id',
             'inscription.anneeUniversitaire:id,name',
-            'inscription.classe:id,name',
+            'inscription.classe' => fn ($query) => $query->without(['filiere', 'niveau', 'annee'])->select(['id', 'name']),
         ];
         if ($this->shouldShowCreatorColumn($user)) {
             $relations[] = 'createdBy:id,name';
         }
 
-        $paiements = $this->buildQuery($filters, $user)
-            ->setEagerLoads([])
-            ->with($relations)
-            ->limit($maximum + 1)
-            ->get([
-                'id', 'etudiant_id', 'inscription_id', 'created_by', 'date_paiement',
-                'numero_recu', 'mode_paiement', 'montant', 'status', 'statut',
-                'nature', 'avoir_kind',
-            ]);
+        $query = $this->buildQuery($filters, $user)->setEagerLoads([])->with($relations);
+        $columns = [
+            'id', 'etudiant_id', 'inscription_id', 'created_by', 'date_paiement',
+            'numero_recu', 'mode_paiement', 'montant', 'status', 'nature', 'avoir_kind',
+        ];
+        // Le statut historique est facultatif selon le schéma de l'instance.
+        $model = $query->getModel();
+        if ($model->getConnection()->getSchemaBuilder()->hasColumn($model->getTable(), 'statut')) {
+            $columns[] = 'statut';
+        }
+
+        $paiements = $query->limit($maximum + 1)->get($columns);
 
         if ($paiements->count() > $maximum) {
             throw new \RuntimeException("Volume trop important pour un export. Affinez les filtres (maximum : {$maximum}).");

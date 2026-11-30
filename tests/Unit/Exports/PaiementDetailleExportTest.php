@@ -4,13 +4,72 @@ namespace Tests\Unit\Exports;
 
 use App\Exports\PaiementDetailleExport;
 use App\Models\ESBTPPaiement;
+use App\Models\User;
+use App\Services\PaiementExportService;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class PaiementDetailleExportTest extends TestCase
 {
+    public function test_projection_preserves_cash_and_ownership_with_or_without_legacy_status(): void
+    {
+        config(['database.default' => 'sqlite_exports_paiements', 'database.connections.sqlite_exports_paiements' => [
+            'driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => false,
+        ]]);
+        Schema::create('esbtp_paiements', function (Blueprint $table) {
+            $table->id();
+            foreach (['etudiant_id', 'inscription_id', 'created_by'] as $column) {
+                $table->unsignedInteger($column)->nullable();
+            }
+            foreach (['numero_recu', 'mode_paiement', 'status', 'nature', 'avoir_kind', 'metadata'] as $column) {
+                $table->string($column)->nullable();
+            }
+            $table->date('date_paiement');
+            $table->decimal('montant', 10, 2);
+            $table->softDeletes();
+        });
+        // Les relations facultatives sont absentes des lignes, sans lecture
+        // de leur table ; le test MariaDB couvre les relations peuplées.
+        foreach ([
+            [1, 10000, 'encaissement', null, null],
+            [1, 2000, 'avoir', 'refund', null],
+            [1, 3000, 'avoir', 'credit', null],
+            [2, 90000, 'encaissement', null, null],
+            [1, 90000, 'encaissement', null, '2026-11-30 10:00:00'],
+        ] as [$owner, $montant, $nature, $kind, $deleted]) {
+            DB::table('esbtp_paiements')->insert([
+                'created_by' => $owner, 'montant' => $montant,
+                'nature' => $nature, 'avoir_kind' => $kind,
+                'date_paiement' => '2026-11-30', 'status' => 'validé',
+                'deleted_at' => $deleted, 'metadata' => '{}',
+            ]);
+        }
+        $user = $this->createPartialMock(User::class, ['can']);
+        $user->id = 1;
+        $user->method('can')->willReturnCallback(fn ($ability) => $ability === 'paiements.view_own');
+        $service = app(PaiementExportService::class);
+        $rows = $service->lirePourExport([], $user, 3);
+        $this->assertSame([3, 2, 1], $rows->modelKeys());
+        $this->assertSame(8000.0, ESBTPPaiement::netCashFrom($rows));
+        $this->assertFalse($rows->first()->relationLoaded('createdBy'));
+        $this->assertArrayNotHasKey('metadata', $rows->first()->getAttributes());
+
+        Schema::table('esbtp_paiements', fn (Blueprint $table) => $table->string('statut')->nullable());
+        DB::table('esbtp_paiements')->where('id', 1)->update(['status' => null, 'statut' => 'valide']);
+        $rows = $service->lirePourExport([], $user, 3);
+        $this->assertSame('valide', $rows->last()->statut);
+        $this->assertSame(8000.0, ESBTPPaiement::netCashFrom($rows));
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Affinez les filtres');
+        $service->lirePourExport([], $user, 2);
+    }
+
     public function test_xlsx_preserves_rows_and_totals_without_shifting_cells(): void
     {
         foreach (['school_name', 'school_address', 'school_phone', 'school_email'] as $key) {
