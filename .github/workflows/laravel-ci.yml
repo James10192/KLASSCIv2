@@ -165,6 +165,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: php artisan test tests/Unit/Views/AcademicDocumentsNavigationTest.php --stop-on-failure
 
+      - name: Régression relevé LMD de consultation
+        run: php artisan test tests/Unit/Exports/LmdReleveConsultationTest.php --stop-on-failure
+
       - name: Test pool LMD vidé sans retour des anciens professeurs
         if: github.event_name == 'pull_request'
         run: php artisan test tests/Unit/Services/LMD/TeacherPoolEmptySelectionTest.php --stop-on-failure

@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Novembre 2026
 
+### Relevés LMD
+- Export de consultation PDF et Excel depuis les résultats LMD : étudiant, sélection ou classe, semestres réels de la classe, résultats des bulletins générés, état de publication et périodes absentes. Gabarits aux réglages de l’établissement ; aucun changement aux relevés officiels déjà émis.
+
 ### Stabilisation et sécurité (30 novembre)
 - Rapport incident : métadonnées métier omises explicitement en mode fichier ; aucune lecture SQL du contrôleur après authentification, contrat historique conservé en mode base.
 - API traces lentes : jeton personnel `cli:read` requis (session web refusée), réponse privée non stockable ; test cache PDF distinguant les lectures de réglages des lectures documentaires.

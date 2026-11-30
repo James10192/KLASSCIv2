@@ -1,0 +1,75 @@
+@extends('layouts.app')
+@section('title', 'Relevés LMD')
+@section('content')
+<div class="dashboard-acasi">
+    <div class="main-card p-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div><h1>Relevés de notes LMD</h1><p>{{ $classe->name }} · {{ $annee->display_name }}</p></div>
+            <a class="btn-acasi secondary" href="{{ route('esbtp.lmd.resultats.classe', ['classe'=>$classe, 'annee_universitaire_id'=>$annee->id]) }}">Retour aux résultats</a>
+        </div>
+        <div class="alert alert-info">Document de consultation : résultats des bulletins déjà calculés, avec leur état de publication. Aucun relevé officiel n'est émis. Un semestre absent reste visible.</div>
+        @if($etudiants->isEmpty() || $semestres === [])
+            <p>Aucun étudiant inscrit ou aucun semestre configuré pour cette classe.</p>
+        @else
+            <form id="lmd-releve-selection" method="GET" action="{{ route('esbtp.lmd.releves.consultation.exporter', $classe) }}" target="_blank">
+                <input type="hidden" name="annee_universitaire_id" value="{{ $annee->id }}">
+                <fieldset class="mb-4"><legend class="h5">Périodes académiques</legend>
+                    @foreach($semestres as $s)
+                        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="semestres[]" value="{{ $s }}" checked> Semestre {{ $s }}</label>
+                    @endforeach
+                </fieldset>
+                <fieldset class="mb-3"><legend class="h5">Étudiants</legend>
+                    @if($canBulk)
+                        <label class="form-check"><input class="form-check-input" type="radio" name="scope" value="classe" @checked(!$selection)> Toute la classe ({{ $etudiants->count() }})</label>
+                    @endif
+                    <label class="form-check"><input class="form-check-input" type="radio" name="scope" value="selection" @checked($selection || !$canBulk)> {{ $canBulk ? 'Étudiants sélectionnés' : 'Un étudiant' }}</label>
+                </fieldset>
+                <div class="border rounded p-3 mb-3" x-data="{ recherche: '' }">
+                    <label for="lmd-releve-search" class="form-label">Rechercher un étudiant</label>
+                    <input id="lmd-releve-search" type="search" class="form-control mb-2" x-model="recherche" placeholder="Nom ou matricule">
+                    <div style="max-height:320px;overflow:auto">
+                        @foreach($etudiants as $e)
+                            <label class="form-check py-1" data-nom="{{ mb_strtolower($e->nom.' '.$e->prenoms.' '.$e->matricule) }}" x-show="!recherche || $el.dataset.nom.includes(recherche.toLowerCase())">
+                                <input class="form-check-input" type="{{ $canBulk ? 'checkbox' : 'radio' }}" name="etudiants[]" value="{{ $e->id }}" @checked($selection === (int) $e->id)>
+                                {{ $e->nom }} {{ $e->prenoms }} · {{ $e->matricule }}
+                            </label>
+                        @endforeach
+                    </div>
+                </div>
+                <p class="text-muted">Pour les gros effectifs, sélectionnez des groupes successifs. PDF : 100 étudiant-semestres maximum ; Excel : 500. Les limites de lignes sont également vérifiées.</p>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <x-export-modal
+                        :preview-url="route('esbtp.lmd.releves.consultation.exporter', ['classe'=>$classe,'format'=>'preview'])"
+                        :pdf-url="route('esbtp.lmd.releves.consultation.exporter', ['classe'=>$classe,'format'=>'pdf'])"
+                        :excel-url="route('esbtp.lmd.releves.consultation.exporter', ['classe'=>$classe,'format'=>'excel'])"
+                        button-class="btn-acasi primary" label="Exporter les relevés"/>
+                    <noscript>
+                        <button name="format" value="preview" class="btn-acasi secondary">Aperçu PDF</button>
+                        <button name="format" value="pdf" class="btn-acasi primary">PDF</button>
+                        <button name="format" value="excel" class="btn-acasi secondary">Excel</button>
+                    </noscript>
+                </div>
+            </form>
+        @endif
+    </div>
+</div>
+@endsection
+@push('scripts')
+<script>
+window.exportFilters = function () {
+    const form = document.getElementById('lmd-releve-selection');
+    if (!form) return {};
+    const data = new FormData(form);
+    const filters = {annee_universitaire_id: data.get('annee_universitaire_id'), scope: data.get('scope')};
+    data.getAll('semestres[]').forEach((v, i) => filters['semestres['+i+']'] = v);
+    if (filters.scope === 'selection') data.getAll('etudiants[]').forEach((v, i) => filters['etudiants['+i+']'] = v);
+    return filters;
+};
+document.getElementById('lmd-releve-selection')?.addEventListener('change', function (event) {
+    if (event.target.name === 'etudiants[]') {
+        const scope = this.querySelector('[name="scope"][value="selection"]');
+        if (scope) scope.checked = true;
+    }
+});
+</script>
+@endpush
