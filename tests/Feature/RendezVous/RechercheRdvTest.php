@@ -147,6 +147,21 @@ class RechercheRdvTest extends TestCase
         $this->assertCount(30, array_unique($tous));
     }
 
+    public function test_la_recherche_ajax_ne_rend_que_les_resultats_et_conserve_les_droits(): void
+    {
+        $rdv = $this->rdv('KOUASSI', 'Ama', 2);
+        $url = route('esbtp.rendez-vous.recherche', ['q' => 'kouassi']);
+        $headers = ['X-Requested-With' => 'XMLHttpRequest', 'X-Klassci-Rdv-Results' => '1'];
+
+        $reponse = $this->actingAs($this->agent())->get($url, $headers)
+            ->assertOk()->assertSee('id="rdr-resultats"', false)
+            ->assertDontSee('data-rdr-form', false);
+        $this->assertSame([$rdv->id], $this->cles($reponse->getContent()));
+        $this->assertStringContainsString('no-store', $reponse->headers->get('Cache-Control'));
+
+        $this->actingAs($this->agent(['admin.access']))->get($url, $headers)->assertForbidden();
+    }
+
     public function test_l_acces_suit_les_permissions_du_planning_ou_de_l_accueil(): void
     {
         $this->actingAs($this->agent(['admin.access', 'inscriptions.rdv.view']))

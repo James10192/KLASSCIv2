@@ -9,6 +9,7 @@ use App\Services\RendezVous\RechercheRdv;
 use App\Support\ListeInfinie;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 /**
@@ -17,7 +18,7 @@ use Illuminate\View\View;
  */
 class ESBTPRendezVousRechercheController extends Controller
 {
-    public function index(Request $request, RechercheRdv $recherche, AccueilRdv $accueil): View|JsonResponse
+    public function index(Request $request, RechercheRdv $recherche, AccueilRdv $accueil): View|JsonResponse|Response
     {
         $filtres = $recherche->filtres($request);
         $reservations = $recherche->requete($filtres)->paginate(25)->withQueryString();
@@ -36,6 +37,14 @@ class ESBTPRendezVousRechercheController extends Controller
             ? $recherche->eleveDesigne($filtres)
             : null;
 
-        return view('esbtp.rendez-vous.recherche.index', compact('reservations', 'filtres', 'accueil', 'approchant', 'elevesSansRdv', 'eleveDesigne'));
+        $donnees = compact('reservations', 'filtres', 'accueil', 'approchant', 'elevesSansRdv', 'eleveDesigne');
+
+        if ($request->ajax() && $request->header('X-Klassci-Rdv-Results') === '1') {
+            return response()->view('esbtp.rendez-vous.recherche._resultats', $donnees)
+                ->header('Cache-Control', 'private, no-store')
+                ->header('Vary', 'X-Requested-With, X-Klassci-Rdv-Results');
+        }
+
+        return view('esbtp.rendez-vous.recherche.index', $donnees);
     }
 }
