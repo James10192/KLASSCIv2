@@ -111,6 +111,8 @@ champs supplémentaires `source`, `temps_sql_total_ms`, `p95_sql_ms`,
 `sql_max_ms`, `repetition_max`, `http_429`, etc.). Le classement passe
 de la fréquence au temps SQL cumulé observé en mode fichier seulement.
 Les seuils de ce mode viennent de l'environnement, pas des réglages SQL.
+Le passage schedule:run est également mesuré en mode fichier (le SQL des
+processus enfants n'est pas inclus ; les temps peuvent se recouvrir).
 Voir [guide exploitation](../exploitation/PERFORMANCE_LWS.md).
 
 - **Novembre 2026** — mode fichier facultatif, contrats de lecture étendus sans supprimer les clés historiques. Hors mode fichier, le comportement initial est conservé.
