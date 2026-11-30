@@ -131,7 +131,7 @@ Route::get('/export-excel', ...)->middleware('throttle:10,1');
 
 ## Cache PDF (Phase 6)
 
-`ExportRenderer::pdfDownload()` cache le binaire PDF par `$report->cacheKey()` (hash des filtres + data) pour 5 min via `Cache::remember`. Désactivable via setting `analytics.exports.cache_enabled`.
+`ExportRenderer::pdfDownload()` cache le binaire PDF pour 5 min via `Cache::remember`, sous une clé versionnée incluant `$report->cacheKey()`, l'instance, la configuration DB, le compte, le papier, l'orientation et l'empreinte du HTML courant. Ne jamais réutiliser une entrée par filtres seuls ; le HTML autorisé doit être construit avant lecture du cache. Désactivable via setting `analytics.exports.cache_enabled`.
 
 `pdfPreview()` ne cache PAS (preview = doit toujours refléter l'état réel courant).
 

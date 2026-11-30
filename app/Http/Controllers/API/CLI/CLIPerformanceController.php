@@ -13,7 +13,8 @@ class CLIPerformanceController extends Controller
     {
         // Inventaire du schéma réservé aux jetons techniques administratifs.
         $user = $request->user();
-        if (! $user->tokenCan('cli:read') || ! $user->tokenCan('cli:admin')) {
+        if (! ($user->currentAccessToken() instanceof \Laravel\Sanctum\PersonalAccessToken)
+            || ! $user->tokenCan('cli:read') || ! $user->tokenCan('cli:admin')) {
             return response()->json(['success' => false, 'message' => 'Token missing cli:read and cli:admin abilities'], 403);
         }
 

@@ -53,7 +53,9 @@ class ExportRendererCacheBinaireTest extends TestCase
 
     public function test_une_entree_illisible_ne_donne_jamais_un_pdf_vide(): void
     {
-        Cache::put('exports:pdf:b64:'.$this->rapport()->cacheKey(), '%%% pas du base64 %%%', 300);
+        // Simuler une entrée illisible dans la nouvelle clé de cache.
+        Cache::shouldReceive('remember')->once()->andReturn('%%% pas du base64 %%%');
+        Cache::shouldReceive('forget')->once()->andReturnTrue();
 
         $pdf = app(ExportRenderer::class)->pdfDownload($this->rapport())->getContent();
 
@@ -78,14 +80,14 @@ class ExportRendererCacheBinaireTest extends TestCase
         $pdf = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
         $pdf->shouldReceive('setPaper')->once()->andReturnSelf();
         $pdf->shouldReceive('output')->once()->andReturn('%PDF-test');
-        \Barryvdh\DomPDF\Facade\Pdf::shouldReceive('loadView')->once()->andReturn($pdf);
+        \Barryvdh\DomPDF\Facade\Pdf::shouldReceive('loadHTML')->once()->andReturn($pdf);
 
         self::assertSame('%PDF-test', app(ExportRenderer::class)->pdfDownload($this->rapport())->getContent());
     }
 
     public function test_une_erreur_de_rendu_n_est_pas_rejouee_comme_une_panne_de_cache(): void
     {
-        \Barryvdh\DomPDF\Facade\Pdf::shouldReceive('loadView')->once()
+        \Barryvdh\DomPDF\Facade\Pdf::shouldReceive('loadHTML')->once()
             ->andThrow(new \RuntimeException('rendu impossible'));
 
         $this->expectExceptionMessage('rendu impossible');
@@ -100,12 +102,37 @@ class ExportRendererCacheBinaireTest extends TestCase
         self::assertStringStartsWith('%PDF', app(ExportRenderer::class)->pdfDownload($this->rapport())->getContent());
     }
 
-    private function rapport(): ExportableReport
+    public function test_le_cache_ne_partage_pas_un_pdf_entre_contenus_utilisateurs_ou_instances(): void
     {
-        return new class extends ExportableReport {
+        $pdf = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
+        $pdf->shouldReceive('setPaper')->times(4)->andReturnSelf();
+        $pdf->shouldReceive('output')->times(4)->andReturn('%PDF-1', '%PDF-2', '%PDF-3', '%PDF-4');
+        \Barryvdh\DomPDF\Facade\Pdf::shouldReceive('loadHTML')->times(4)->andReturn($pdf);
+        $renderer = app(ExportRenderer::class);
+        config(['app.tenant_code' => 'ecole-a']);
+        $a = new \App\Models\User();
+        $a->id = 101;
+        $b = new \App\Models\User();
+        $b->id = 102;
+        $this->actingAs($a);
+        $this->assertSame('%PDF-1', $renderer->pdfDownload($this->rapport('A'))->getContent());
+        $this->assertSame('%PDF-1', $renderer->pdfDownload($this->rapport('A'))->getContent());
+        $this->assertSame('%PDF-2', $renderer->pdfDownload($this->rapport('B'))->getContent());
+        $this->actingAs($b);
+        $this->assertSame('%PDF-3', $renderer->pdfDownload($this->rapport('B'))->getContent());
+        config(['app.tenant_code' => 'ecole-b']);
+        $reponse = $renderer->pdfDownload($this->rapport('B'));
+        $this->assertSame('%PDF-4', $reponse->getContent());
+        $this->assertStringContainsString('no-store', $reponse->headers->get('Cache-Control'));
+    }
+
+    private function rapport(string $contenu = 'PV de test'): ExportableReport
+    {
+        return new class($contenu) extends ExportableReport {
+            public function __construct(private readonly string $contenu) {}
             public function title(): string { return 'Test'; }
             public function pdfView(): string { return 'export-binaire'; }
-            public function viewData(): array { return []; }
+            public function viewData(): array { return ['contenu' => $this->contenu]; }
             public function excelExport(): FromCollection
             {
                 return new class implements FromCollection {

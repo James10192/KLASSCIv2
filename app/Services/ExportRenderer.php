@@ -14,8 +14,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  * Renderer unifié pour exports PDF + Excel. Centralise la création DomPDF +
  * Maatwebsite Excel et applique le pattern preview-inline / download-attachment.
  *
- * Cache PDF (Phase 6) : pdfDownload memorise le résultat par cacheKey() du
- * report pour 5 min. Désactivable via setting analytics.exports.cache_enabled.
+ * Cache PDF (Phase 6) : pdfDownload mémorise le résultat pour 5 min,
+ * par contenu HTML, contexte et cacheKey() du rapport. Désactivable via setting analytics.exports.cache_enabled.
  */
 class ExportRenderer
 {
@@ -31,6 +31,7 @@ class ExportRenderer
         return new Response($binary, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="' . $report->filename() . '.pdf"',
+            'Cache-Control' => 'private, no-store',
         ]);
     }
 
@@ -52,6 +53,7 @@ class ExportRenderer
         return new Response($binary, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="' . $report->filename() . '.pdf"',
+            'Cache-Control' => 'private, no-store',
         ]);
     }
 
@@ -72,7 +74,8 @@ class ExportRenderer
      */
     public function forgetCache(ExportableReport $report): void
     {
-        Cache::forget('exports:pdf:b64:' . $report->cacheKey());
+        $html = $this->htmlDuRapport($report);
+        Cache::forget($this->clePdf($report, $html));
     }
 
     /**
@@ -113,16 +116,20 @@ class ExportRenderer
      */
     private function pdfDepuisLeCache(ExportableReport $report): string
     {
-        $cacheKey = 'exports:pdf:b64:' . $report->cacheKey();
+        // Recalculer le HTML autorisé par le contrôleur avant toute lecture
+        // du cache. Les mêmes filtres ne garantissent ni les mêmes lignes,
+        // ni la même visibilité, ni les mêmes paramètres de document.
+        $html = $this->htmlDuRapport($report);
+        $cacheKey = $this->clePdf($report, $html);
         $rendu = null;
         $erreurRendu = null;
         try {
             $binary = base64_decode((string) Cache::remember(
                 $cacheKey,
                 self::CACHE_TTL_SECONDS,
-                function () use ($report, &$rendu, &$erreurRendu) {
+                function () use ($report, $html, &$rendu, &$erreurRendu) {
                     try {
-                        $rendu = $this->pdfBinaire($report);
+                        $rendu = $this->pdfBinaire($report, $html);
 
                         return base64_encode($rendu);
                     } catch (\Throwable $e) {
@@ -140,7 +147,7 @@ class ExportRenderer
             }
             \Illuminate\Support\Facades\Log::warning('exports.pdf.cache_indisponible', ['key' => $cacheKey, 'erreur' => $e->getMessage()]);
 
-            return $rendu ?? $this->pdfBinaire($report);
+            return $rendu ?? $this->pdfBinaire($report, $html);
         }
 
         if ($binary === false || $binary === '') {
@@ -151,29 +158,61 @@ class ExportRenderer
                 \Illuminate\Support\Facades\Log::warning('exports.pdf.cache_indisponible', ['key' => $cacheKey, 'erreur' => $e->getMessage()]);
             }
 
-            return $rendu ?? $this->pdfBinaire($report);
+            return $rendu ?? $this->pdfBinaire($report, $html);
         }
 
         return $binary;
     }
 
+    private function htmlDuRapport(ExportableReport $report): string
+    {
+        return view($report->pdfView(), $this->donneesDuRapport($report))->render();
+    }
+
+    private function clePdf(ExportableReport $report, string $html): string
+    {
+        // Version distincte : aucune entrée de l'ancien cache à base de
+        // filtres seuls ne peut être relue. Les valeurs ne figurent pas en clair.
+        return 'exports:pdf:v2:'.hash('sha256', serialize([
+            config('app.tenant_code'),
+            config('app.url'),
+            config('database.default'),
+            config('database.connections.'.config('database.default').'.database'),
+            config('app.key'),
+            auth()->id(),
+            get_class($report),
+            $report->cacheKey(),
+            $report->paper(),
+            $report->orientation(),
+            hash('sha256', $html),
+        ]));
+    }
+
     /** Le rendu DomPDF, mesuré : c'est lui qui coûte, pas la réponse qui l'emporte. */
-    private function pdfBinaire(ExportableReport $report): string
+    private function pdfBinaire(ExportableReport $report, ?string $html = null): string
     {
         return app(EnregistreurDeTraces::class)->mesurer(
             EnregistreurDeTraces::TRAVAIL,
             'export.pdf:' . class_basename($report),
-            fn () => $this->buildPdf($report)->output(),
+            fn () => ($html === null
+                ? $this->buildPdf($report)
+                : Pdf::loadHTML($html)->setPaper($report->paper(), $report->orientation()))->output(),
         );
     }
 
     private function buildPdf(ExportableReport $report)
     {
-        return Pdf::loadView($report->pdfView(), array_merge($report->viewData(), [
+        return Pdf::loadView($report->pdfView(), $this->donneesDuRapport($report))
+            ->setPaper($report->paper(), $report->orientation());
+    }
+
+    private function donneesDuRapport(ExportableReport $report): array
+    {
+        return array_merge($report->viewData(), [
             'reportTitle' => $report->title(),
             'reportSubtitle' => $report->subtitle(),
             'reportFilters' => $report->filters(),
-        ]))->setPaper($report->paper(), $report->orientation());
+        ]);
     }
 
     private function cacheEnabled(): bool

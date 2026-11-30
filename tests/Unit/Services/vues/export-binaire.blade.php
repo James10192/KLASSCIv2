@@ -1,1 +1,1 @@
-<p>PV de test</p>
+<p>{{ $contenu }}</p>
