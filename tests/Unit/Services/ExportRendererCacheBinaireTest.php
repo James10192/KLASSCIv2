@@ -64,6 +64,8 @@ class ExportRendererCacheBinaireTest extends TestCase
 
     public function test_base64_valide_mais_non_pdf_est_recalcule_avec_ou_sans_verrou(): void
     {
+        // Le réglage d'activation est une lecture distincte du cache PDF.
+        Cache::shouldReceive('get')->with('setting_analytics.exports.cache_enabled')->andReturn(true);
         Cache::shouldReceive('remember')->twice()->andReturn(base64_encode('pas un PDF'));
         Cache::shouldReceive('forget')->twice()->andReturnTrue();
         foreach ([0, 2] as $attente) {
@@ -72,10 +74,10 @@ class ExportRendererCacheBinaireTest extends TestCase
                 $lock = \Mockery::mock(\Illuminate\Contracts\Cache\Lock::class);
                 $lock->shouldReceive('block')->once()->with(2)->andReturnTrue();
                 $lock->shouldReceive('release')->once()->andReturnTrue();
-                Cache::shouldReceive('get')->once()->andReturn(base64_encode('pas un PDF'));
+                Cache::shouldReceive('get')->once()->with(\Mockery::on(fn ($key) => str_starts_with($key, 'exports:pdf:v3:')))->andReturn(base64_encode('pas un PDF'));
                 Cache::shouldReceive('lock')->once()->andReturn($lock);
             }
-             self::assertStringStartsWith('%PDF-', app(ExportRenderer::class)->pdfDownload($this->rapport())->getContent());
+            self::assertStringStartsWith('%PDF-', app(ExportRenderer::class)->pdfDownload($this->rapport())->getContent());
         }
     }
 

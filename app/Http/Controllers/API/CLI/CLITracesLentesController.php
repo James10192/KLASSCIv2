@@ -9,6 +9,7 @@ use App\Http\Controllers\API\BaseApiController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * GET /api/cli/traces/lentes — les actions lentes de l'école, agrégées.
@@ -18,8 +19,12 @@ class CLITracesLentesController extends BaseApiController
 {
     public function index(Request $request, AgregatDesTraces $agregat, SeuilsDesTraces $seuils): JsonResponse
     {
-        if (! $request->user()->tokenCan('cli:read')) {
-            return $this->errorResponse('Token missing cli:read ability', [], 403);
+        // Sanctum attribue toutes les abilities au TransientToken d'une
+        // session web. Ce rapport technique est réservé aux vrais jetons CLI.
+        $user = $request->user();
+        if (! ($user?->currentAccessToken() instanceof PersonalAccessToken) || ! $user->tokenCan('cli:read')) {
+            return response()->json(['success' => false, 'message' => 'Token missing cli:read ability'], 403)
+                ->header('Cache-Control', 'private, no-store');
         }
 
         $v = $request->validate([
@@ -49,6 +54,7 @@ class CLITracesLentesController extends BaseApiController
                 : ['duree_ms' => $seuils->dureeMs(), 'requetes_sql' => $seuils->requetes()],
             'source' => $fichier ? 'fichier' : 'base',
             'actif' => EnregistreurDeTraces::actif(),
-        ] + $resultat, count($resultat['actions']).' action(s) lente(s)');
+        ] + $resultat, count($resultat['actions']).' action(s) lente(s)')
+            ->header('Cache-Control', 'private, no-store');
     }
 }
