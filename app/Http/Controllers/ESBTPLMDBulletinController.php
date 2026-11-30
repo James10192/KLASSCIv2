@@ -357,15 +357,15 @@ class ESBTPLMDBulletinController extends Controller
         $avertis = [];
         $ready = 0;
 
-        foreach ($studentIds as $studentId) {
-            $inspection = $this->bulletinReadiness->inspect(
-                'LMD',
-                (int) $studentId,
-                (int) $validated['classe_id'],
-                (int) $validated['annee_universitaire_id'],
-                'semestre'.$semestre
-            );
+        $inspections = $this->bulletinReadiness->inspectCohort(
+            'LMD',
+            $studentIds->all(),
+            (int) $validated['classe_id'],
+            (int) $validated['annee_universitaire_id'],
+            'semestre'.$semestre
+        );
 
+        foreach ($inspections as $studentId => $inspection) {
             $student = $students->get((int) $studentId);
 
             if ($inspection->ready) {

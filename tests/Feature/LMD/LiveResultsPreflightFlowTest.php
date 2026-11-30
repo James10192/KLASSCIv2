@@ -79,6 +79,33 @@ class LiveResultsPreflightFlowTest extends TestCase
         $this->assertSame([100], app(LMDBulletinService::class)->studentIdsForGenerationCohort(40, 10)->all());
     }
 
+    public function test_le_precontrole_groupe_conserve_les_decisions_et_ne_compte_les_notes_qu_une_fois(): void
+    {
+        $service = app(\App\Domain\AcademicPilotage\Services\BulletinGenerationReadinessService::class);
+        $attendus = [];
+        foreach ([100, 101] as $id) {
+            $attendus[$id] = $service->inspect('LMD', $id, 40, 10, 'semestre1')->toArray();
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $groupes = iterator_to_array($service->inspectCohort('LMD', [100, 101], 40, 10, 'semestre1'));
+            $sql = collect(DB::getQueryLog())->pluck('query');
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        $this->assertSame($attendus, array_map(fn ($r) => $r->toArray(), $groupes));
+        $this->assertSame(1, $groupes[100]->evidence['notes_count']);
+        $this->assertSame(0, $groupes[101]->evidence['notes_count']);
+        $comptages = $sql->filter(fn ($q) => preg_match('/from \x60esbtp_notes\x60/i', $q) && stripos($q, 'count(') !== false);
+        $this->assertCount(1, $comptages);
+        $this->assertStringContainsString('group by', strtolower($comptages->first()));
+        $this->assertSame([], iterator_to_array($service->inspectCohort('LMD', [], 40, 10, 'semestre1')));
+    }
+
     public function test_lmd_preflight_returns_actionable_blocking_json(): void
     {
         // L'école exige des fiches validées : l'ancien blocage s'applique.

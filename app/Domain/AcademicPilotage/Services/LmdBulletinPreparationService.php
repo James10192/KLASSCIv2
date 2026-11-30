@@ -11,6 +11,7 @@ use App\Domain\AcademicPilotage\Models\GradeSheet;
 use App\Helpers\SettingsHelper;
 use App\Models\ESBTPEvaluation;
 use App\Models\ESBTPNote;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Ce qu'il faut pour qu'un bulletin LMD soit généré.
@@ -57,6 +58,47 @@ final class LmdBulletinPreparationService implements BulletinPreparationService
         int $academicYearId,
         string $period,
     ): BulletinPreparationResult {
+        return $this->preparerAvecNotes(
+            $studentId, $classId, $academicYearId, $period,
+            $this->notesEligibles($classId, $academicYearId, $period)->where('etudiant_id', $studentId)->count()
+        );
+    }
+
+    /**
+     * Le comptage des notes utilise une seule requête pour les étudiants de
+     * cette cohorte. Les autres métriques et les décisions restent unitaires.
+     * Aucun cache ne survit à cet appel (ni à une correction de notes).
+     *
+     * @param array<int, int> $studentIds
+     * @return iterable<int, BulletinPreparationResult>
+     */
+    public function prepareCohort(array $studentIds, int $classId, int $academicYearId, string $period): iterable
+    {
+        if ($studentIds === []) {
+            return;
+        }
+
+        $comptes = $this->notesEligibles($classId, $academicYearId, $period)
+            ->whereIn('etudiant_id', $studentIds)
+            ->toBase()
+            ->selectRaw('etudiant_id, COUNT(*) as nombre')
+            ->groupBy('etudiant_id')
+            ->pluck('nombre', 'etudiant_id');
+
+        foreach ($studentIds as $studentId) {
+            yield $studentId => $this->preparerAvecNotes(
+                $studentId, $classId, $academicYearId, $period, (int) $comptes->get($studentId, 0)
+            );
+        }
+    }
+
+    private function preparerAvecNotes(
+        int $studentId,
+        int $classId,
+        int $academicYearId,
+        string $period,
+        int $notes,
+    ): BulletinPreparationResult {
         $result = $this->health->evaluate(new StudentMetricContext(
             studentId: $studentId,
             classId: $classId,
@@ -80,7 +122,6 @@ final class LmdBulletinPreparationService implements BulletinPreparationService
         $blocking = [];
         $warnings = [];
 
-        $notes = $this->nombreDeNotes($studentId, $classId, $academicYearId, $period);
         if ($notes === 0) {
             $blocking[] = $this->issue(
                 self::CODE_SANS_NOTE,
@@ -149,7 +190,7 @@ final class LmdBulletinPreparationService implements BulletinPreparationService
      * la classe, de l'année et du semestre (mêmes critères que
      * LMDBulletinService::prechargerNotesEtEnseignants()).
      */
-    private function nombreDeNotes(int $studentId, int $classId, int $academicYearId, string $period): int
+    private function notesEligibles(int $classId, int $academicYearId, string $period): Builder
     {
         $variants = $this->periods->databaseVariants($period);
         $numero = $this->periods->semesterNumber($period);
@@ -158,13 +199,11 @@ final class LmdBulletinPreparationService implements BulletinPreparationService
         }
 
         return ESBTPNote::query()
-            ->where('etudiant_id', $studentId)
             ->where('classe_id', $classId)
             ->whereHas('evaluation', fn ($q) => $q
                 ->whereIn('periode', $variants)
                 ->where('annee_universitaire_id', $academicYearId)
-                ->where('status', ESBTPEvaluation::STATUS_COMPLETED))
-            ->count();
+                ->where('status', ESBTPEvaluation::STATUS_COMPLETED));
     }
 
     private function fichesExistent(int $classId, int $academicYearId, string $period): bool
