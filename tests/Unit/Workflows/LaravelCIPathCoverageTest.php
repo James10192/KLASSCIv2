@@ -6,6 +6,27 @@ use PHPUnit\Framework\TestCase;
 
 class LaravelCIPathCoverageTest extends TestCase
 {
+    public function test_les_suites_metier_performance_sont_executees_sur_mariadb(): void
+    {
+        $workflow = file_get_contents(dirname(__DIR__, 3).'/.github/workflows/laravel-ci.yml');
+        $this->assertNotFalse($workflow);
+        $position = strpos($workflow, '  performance-mariadb:');
+        $this->assertNotFalse($position);
+        $job = substr($workflow, $position);
+        $this->assertStringContainsString('image: mariadb:10.11', $job);
+        $this->assertStringContainsString('DB_DATABASE: klassci_testing', $job);
+        foreach ([
+            'tests/Feature/Paiements/PerimetreAnneeDettePaiementsTest.php',
+            'tests/Feature/Performance/FicheEtudiantRequetesTest.php',
+            'tests/Feature/Bts/PreflightBulletinVideTest.php',
+            'tests/Feature/LMD/LiveResultsPreflightFlowTest.php',
+            'tests/Feature/RendezVous/RechercheRdvTest.php',
+            'tests/Feature/Navbar/ActionsRapidesSelonLesDroitsTest.php',
+        ] as $suite) {
+            $this->assertStringContainsString('run: php artisan test '.$suite.' --stop-on-failure', $job);
+        }
+    }
+
     public function test_each_artisan_test_invocation_has_at_most_one_positional_test_file(): void
     {
         $workflow = file_get_contents(dirname(__DIR__, 3).'/.github/workflows/laravel-ci.yml');

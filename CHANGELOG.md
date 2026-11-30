@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Novembre 2026
 
 ### Stabilisation et sécurité (30 novembre)
+- CI : exécution explicite des suites métier sur MariaDB éphémère (caisse, EXPLAIN, assiduité, précontrôles, rendez-vous et droits) ; protocole de recette LWS avec registre de preuves et critères de blocage.
 - Exploitation : EXPLAIN facultatifs et contextualisés pour inscriptions, notes, moyennes et assiduité BTS, via la commande et l'API de diagnostic existantes.
 - Cache PDF : coordination facultative par verrou sur la clé complète, attente bornée et relecture sous verrou ; le téléchargement reste disponible si le magasin ou l'attente échoue.
 - Exports financiers : instantané scalaire commun XLSX/CSV, libération des modèles avant construction du classeur et mesure du rendu Excel détaillé dans les traces lentes.

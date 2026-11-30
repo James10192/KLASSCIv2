@@ -319,3 +319,61 @@ jobs:
 
       - name: Validate composer.json
         run: composer validate --strict
+
+  performance-mariadb:
+    name: Régressions métier et EXPLAIN (MariaDB)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 30
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: klassci_testing
+      DB_USERNAME: root
+      DB_PASSWORD: ''
+      DATABASE_URL: ''
+      DB_SOCKET: ''
+      CACHE_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+          MARIADB_DATABASE: klassci_testing
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, pdo_sqlite, dom, filter, gd, json, tokenizer
+          tools: composer
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Préparer uniquement la base éphémère du runner
+        run: |
+          test "$DB_HOST" = 127.0.0.1
+          test "$DB_DATABASE" = klassci_testing
+          test "$APP_ENV" = testing
+          cp .env.example .env
+          php artisan key:generate --force --no-interaction
+          php artisan migrate --force --no-interaction
+      - name: Caisse, export, droits API et plans EXPLAIN
+        run: php artisan test tests/Feature/Paiements/PerimetreAnneeDettePaiementsTest.php --stop-on-failure
+      - name: Fiches BTS et assiduité groupée
+        run: php artisan test tests/Feature/Performance/FicheEtudiantRequetesTest.php --stop-on-failure
+      - name: Précontrôle BTS
+        run: php artisan test tests/Feature/Bts/PreflightBulletinVideTest.php --stop-on-failure
+      - name: Précontrôle LMD
+        run: php artisan test tests/Feature/LMD/LiveResultsPreflightFlowTest.php --stop-on-failure
+      - name: Rendez-vous et permissions
+        run: php artisan test tests/Feature/RendezVous/RechercheRdvTest.php --stop-on-failure
+      - name: Navigation et droits effectifs
+        run: php artisan test tests/Feature/Navbar/ActionsRapidesSelonLesDroitsTest.php --stop-on-failure
