@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Helpers\SettingsHelper;
+use App\Models\ESBTPPaiement;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -35,7 +36,6 @@ class PaiementDetailleExport implements FromCollection, WithHeadings, WithMappin
     protected array $filtersSummary;
     protected array $context;
     protected array $settings;
-    protected int $rowCounter = 0;
 
     public function __construct(
         Collection $paiements,
@@ -86,27 +86,60 @@ class PaiementDetailleExport implements FromCollection, WithHeadings, WithMappin
         return $headings;
     }
 
+    /**
+     * Instantané scalaire commun au XLSX et à son repli CSV.
+     * Aucun modèle ni relation ne survit à la construction de ces lignes.
+     */
+    public static function instantane(iterable $paiements, bool $showCreator): Collection
+    {
+        $rows = collect();
+        foreach ($paiements as $paiement) {
+            $etu = $paiement->etudiant;
+            $row = [
+                'date' => $paiement->date_paiement?->format('d/m/Y'),
+                'recu' => $paiement->numero_recu,
+                'matricule' => $etu?->matricule,
+                'nom' => $etu ? trim(($etu->nom ?? '') . ' ' . ($etu->prenoms ?? '')) : null,
+                'classe' => $paiement->inscription?->classe?->name,
+                'annee' => $paiement->inscription?->anneeUniversitaire?->name,
+                'mode' => $paiement->mode_paiement,
+                'montant' => (float) ($paiement->montant ?? 0),
+                'statut' => $paiement->status ?? $paiement->statut ?? '',
+            ];
+            if ($showCreator) {
+                $row['encaisseur'] = $paiement->createdBy?->name;
+            }
+            $rows->push($row);
+        }
+
+        return $rows;
+    }
+
+    private int $rowCounter = 0;
+
     public function map($paiement): array
     {
-        $this->rowCounter++;
+        // Compatibilité des appels directs historiques ; le service fournit
+        // toujours les lignes compactes avant de construire le classeur.
+        if ($paiement instanceof ESBTPPaiement) {
+            $paiement = self::instantane([$paiement], $this->showCreator)->first();
+        }
 
-        $etu = $paiement->etudiant;
-        $cls = optional($paiement->inscription)->classe;
         $row = [
-            $this->rowCounter,
-            $paiement->date_paiement ? $paiement->date_paiement->format('d/m/Y') : '—',
-            $paiement->numero_recu ?? '—',
-            $etu->matricule ?? '—',
-            $etu ? trim(($etu->nom ?? '') . ' ' . ($etu->prenoms ?? '')) : '—',
-            $cls->name ?? '—',
-            $paiement->inscription?->anneeUniversitaire?->name ?? '—',
-            $paiement->mode_paiement ?? '—',
-            (float) ($paiement->montant ?? 0),
-            $this->statusLabel($paiement->status ?? $paiement->statut ?? ''),
+            ++$this->rowCounter,
+            $paiement['date'] ?? '—',
+            $paiement['recu'] ?? '—',
+            $paiement['matricule'] ?? '—',
+            $paiement['nom'] ?? '—',
+            $paiement['classe'] ?? '—',
+            $paiement['annee'] ?? '—',
+            $paiement['mode'] ?? '—',
+            $paiement['montant'],
+            $this->statusLabel($paiement['statut']),
         ];
 
         if ($this->showCreator) {
-            $row[] = optional($paiement->createdBy)->name ?? '—';
+            $row[] = $paiement['encaisseur'] ?? '—';
         }
 
         return $row;

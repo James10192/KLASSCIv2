@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exports\PaiementDetailleExport;
+use App\Domain\Exploitation\TracesLentes\EnregistreurDeTraces;
 use App\Models\ESBTPPaiement;
 use App\Models\User;
 use App\Services\Exports\PdfParLots;
@@ -250,6 +251,10 @@ class PaiementExportService
         $totalMontant = \App\Models\ESBTPPaiement::netCashFrom($paiements);
         $filtersSummary = $this->buildFiltersSummary($filters, $user);
         $context = $this->buildContext($filters, $user, $showCreator);
+        // Les mêmes lignes alimentent le total et les deux formats ; aucun
+        // second accès SQL pendant le rendu ou le repli CSV.
+        $lignes = PaiementDetailleExport::instantane($paiements, $showCreator);
+        unset($paiements);
 
         Log::info('Export Excel détaillé paiements demandé', [
             'user_id' => $user?->id,
@@ -260,7 +265,7 @@ class PaiementExportService
         try {
             $filename = 'etat-paiements-detaille_' . now()->format('Y-m-d_His') . '.xlsx';
             $export = new PaiementDetailleExport(
-                $paiements,
+                $lignes,
                 $showCreator,
                 $count,
                 $totalMontant,
@@ -268,14 +273,19 @@ class PaiementExportService
                 $context
             );
 
-            return Excel::download($export, \App\Support\NomDeFichier::sur($filename));
+            return app(EnregistreurDeTraces::class)->mesurer(
+                EnregistreurDeTraces::TRAVAIL,
+                'export.excel:PaiementDetailleExport',
+                fn () => Excel::download($export, \App\Support\NomDeFichier::sur($filename)),
+                ['lignes' => $count],
+            );
         } catch (\Throwable $e) {
             Log::warning('Excel xlsx indisponible — fallback CSV', [
                 'error' => $e->getMessage(),
             ]);
 
             return $this->exportCsvFallback(
-                $paiements,
+                $lignes,
                 $showCreator,
                 $count,
                 $totalMontant,
@@ -321,18 +331,18 @@ class PaiementExportService
 
             foreach ($paiements as $p) {
                 $row = [
-                    $p->date_paiement ? $p->date_paiement->format('d/m/Y') : '',
-                    $p->numero_recu ?? '',
-                    optional($p->etudiant)->matricule ?? '',
-                    trim((optional($p->etudiant)->nom ?? '') . ' ' . (optional($p->etudiant)->prenoms ?? '')),
-                    optional(optional($p->inscription)->classe)->name ?? '',
-                    $p->inscription?->anneeUniversitaire?->name ?? '',
-                    $p->mode_paiement ?? '',
-                    number_format((float) $p->montant, 0, ',', ' '),
-                    $this->statusLabel($p->status ?? $p->statut ?? ''),
+                    $p['date'] ?? '',
+                    $p['recu'] ?? '',
+                    $p['matricule'] ?? '',
+                    $p['nom'] ?? '',
+                    $p['classe'] ?? '',
+                    $p['annee'] ?? '',
+                    $p['mode'] ?? '',
+                    number_format($p['montant'], 0, ',', ' '),
+                    $this->statusLabel($p['statut']),
                 ];
                 if ($showCreator) {
-                    $row[] = optional($p->createdBy)->name ?? '';
+                    $row[] = $p['encaisseur'] ?? '';
                 }
                 fputcsv($out, $row, ';');
             }

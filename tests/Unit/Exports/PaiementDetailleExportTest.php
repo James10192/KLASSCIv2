@@ -70,6 +70,40 @@ class PaiementDetailleExportTest extends TestCase
         $service->lirePourExport([], $user, 2);
     }
 
+    public function test_csv_fallback_reuses_the_same_scalar_rows_and_cash_total(): void
+    {
+        foreach (['school_name', 'school_address', 'school_phone', 'school_email'] as $key) {
+            Cache::put('setting_'.$key, 'Test', 600);
+        }
+        $paiement = new ESBTPPaiement([
+            'date_paiement' => '2026-11-30', 'numero_recu' => 'REC-CSV',
+            'mode_paiement' => 'espèces', 'montant' => 15000, 'status' => 'validé',
+        ]);
+        $paiement->setRelation('etudiant', null);
+        $paiement->setRelation('inscription', null);
+        $user = $this->createPartialMock(User::class, ['can']);
+        $user->id = 1;
+        $user->method('can')->willReturnCallback(fn ($ability) => $ability === 'paiements.view_own');
+        $service = \Mockery::mock(PaiementExportService::class)->makePartial();
+        $service->shouldReceive('lirePourExport')->once()->andReturn(new \Illuminate\Database\Eloquent\Collection([$paiement]));
+        config(['app.traces_lentes' => false]);
+        Excel::shouldReceive('download')->once()->andThrow(new \RuntimeException('xlsx indisponible'));
+        $response = $service->exportExcel([], $user);
+
+        $this->assertInstanceOf(\Symfony\Component\HttpFoundation\StreamedResponse::class, $response);
+        ob_start();
+        try {
+            $response->sendContent();
+            $csv = ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $csv);
+        $this->assertStringContainsString('REC-CSV', $csv);
+        $this->assertStringContainsString('15 000', $csv);
+        $this->assertStringNotContainsString('Encaissé par', $csv);
+    }
+
     public function test_xlsx_preserves_rows_and_totals_without_shifting_cells(): void
     {
         foreach (['school_name', 'school_address', 'school_phone', 'school_email'] as $key) {
@@ -88,7 +122,10 @@ class PaiementDetailleExportTest extends TestCase
         $paiement->setRelation('createdBy', null);
 
         foreach ([true, false] as $showCreator) {
-            $export = new PaiementDetailleExport(collect([$paiement]), $showCreator, 1, 15000);
+            $rows = PaiementDetailleExport::instantane([$paiement], $showCreator);
+            $this->assertIsArray($rows->first());
+            $this->assertSame($showCreator, array_key_exists('encaisseur', $rows->first()));
+            $export = new PaiementDetailleExport($rows, $showCreator, 1, 15000);
             $file = tempnam(sys_get_temp_dir(), 'paiements-test-');
             try {
                 file_put_contents($file, Excel::raw($export, \Maatwebsite\Excel\Excel::XLSX));
