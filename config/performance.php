@@ -10,4 +10,7 @@ return [
     'single_query_ms' => (int) env('PERF_SQL_UNITAIRE_MS', 250),
     'repetition_count' => (int) env('PERF_REPETITIONS', 10),
     'sample_percent' => (int) env('PERF_ECHANTILLON_PCT', 0),
+    // 0 conserve les horaires historiques ; choisir une minute distincte
+    // sur chaque instance partageant le même quota de ressources.
+    'backup_minute' => (int) env('PERF_SAUVEGARDE_MINUTE', 0),
 ];

@@ -136,13 +136,18 @@ class Kernel extends ConsoleKernel
         // esbtp_kpis. Les chiffres comptables se calculent en direct
         // (BuildDashboardDataAction).
 
-        // Sauvegarde complète quotidienne (03h00 chaque jour)
+        // Décalage facultatif par instance sur un hébergement mutualisé.
+        // Le cron cPanel continue de tourner chaque minute ; seules les deux
+        // sauvegardes changent de minute, pas leur fréquence ni leur contenu.
+        $minuteSauvegarde = max(0, min(59, (int) config('performance.backup_minute', 0)));
+
+        // Sauvegarde complète quotidienne (03h00 par défaut)
         $schedule->job(new SauvegardeDataJob('complet', [
             'inclure_fichiers' => true,
             'compression' => true,
             'retention_jours' => 30,
         ]))
-            ->dailyAt('03:00')
+            ->dailyAt(sprintf('03:%02d', $minuteSauvegarde))
             ->name('sauvegarde-quotidienne')
             ->description('Sauvegarde complète quotidienne avec compression')
             ->onOneServer();
@@ -153,7 +158,7 @@ class Kernel extends ConsoleKernel
             'compression' => true,
             'retention_jours' => 7,
         ]))
-            ->everySixHours()
+            ->cron(sprintf('%d */6 * * *', $minuteSauvegarde))
             ->name('sauvegarde-database')
             ->description('Sauvegarde rapide de la base de données')
             ->onOneServer();

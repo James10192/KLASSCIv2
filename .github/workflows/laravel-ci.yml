@@ -267,6 +267,7 @@ jobs:
           php artisan test tests/Unit/Exploitation/JournalDiagnosticTest.php --stop-on-failure
           php artisan test tests/Feature/Exploitation/TracesLentesTest.php --stop-on-failure
           php artisan test tests/Feature/Exploitation/ControlCenterTest.php --stop-on-failure
+          php artisan test tests/Feature/Exploitation/DecalageSauvegardesTest.php --stop-on-failure
 
       - name: Check unresolved class names (changed files)
         # Compare la branche a sa cible : sans pull request, il n'y a pas de
