@@ -103,6 +103,32 @@ class PerimetreAnneeDettePaiementsTest extends TestCase
         }
     }
 
+    public function test_diagnostic_mysql_inventorie_les_index_et_explique_sans_select_metier(): void
+    {
+        $db = \Illuminate\Support\Facades\DB::connection();
+        if (! in_array($db->getDriverName(), ['mysql', 'mariadb'], true)) {
+            $this->markTestSkipped('Plans MySQL/MariaDB uniquement.');
+        }
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $code = \Illuminate\Support\Facades\Artisan::call('performance:mysql', ['--jours' => 7, '--json' => true]);
+            $rapport = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true, 512, JSON_THROW_ON_ERROR);
+            $sql = collect($db->getQueryLog())->pluck('query');
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+        $this->assertSame(0, $code);
+        $this->assertTrue($rapport['tables']['esbtp_paiements']['presente']);
+        $this->assertNotEmpty($rapport['tables']['esbtp_paiements']['index']);
+        $this->assertSame(['liste_historique', 'liste_optimisee', 'export_detaille'], array_keys($rapport['plans']));
+        $this->assertNotEmpty($rapport['plans']['liste_optimisee']);
+        $this->assertCount(3, $sql->filter(fn ($q) => str_starts_with(strtolower($q), 'explain ')));
+        $this->assertFalse($sql->contains(fn ($q) => preg_match('/^\s*select\b.*\bfrom\s+[\x60"]?esbtp_paiements\b/is', $q) === 1));
+        $this->assertSame(2, \Illuminate\Support\Facades\Artisan::call('performance:mysql', ['--jours' => 91]));
+    }
+
     public function test_annee_de_la_dette_et_date_du_paiement_ne_creent_pas_de_faux_inscrits(): void
     {
         $compte = app(StudentCountService::class);
