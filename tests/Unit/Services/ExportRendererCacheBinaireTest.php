@@ -131,6 +131,52 @@ class ExportRendererCacheBinaireTest extends TestCase
         $this->assertStringContainsString('no-store', $reponse->headers->get('Cache-Control'));
     }
 
+    public function test_verrou_pdf_relit_le_cache_apres_attente_sans_rendu(): void
+    {
+        config(['performance.pdf_cache_lock_wait_seconds' => 2]);
+        $lock = \Mockery::mock(\Illuminate\Contracts\Cache\Lock::class);
+        $lock->shouldReceive('block')->once()->with(2)->andReturnTrue();
+        $lock->shouldReceive('release')->once()->andReturnTrue();
+        Cache::shouldReceive('get')->once()->with(\Mockery::on(fn ($key) => str_starts_with($key, 'exports:pdf:v2:')))->andReturnNull();
+        Cache::shouldReceive('lock')->once()->with(\Mockery::on(fn ($key) => str_ends_with($key, ':lock')), 600)->andReturn($lock);
+        Cache::shouldReceive('remember')->once()->andReturn(base64_encode('%PDF-produit-par-autre-requete'));
+        \Barryvdh\DomPDF\Facade\Pdf::shouldReceive('loadHTML')->never();
+
+        self::assertSame('%PDF-produit-par-autre-requete', app(ExportRenderer::class)->pdfDownload($this->rapport())->getContent());
+    }
+
+    public function test_verrou_pdf_expire_preserve_le_telechargement(): void
+    {
+        config(['performance.pdf_cache_lock_wait_seconds' => 2]);
+        $lock = \Mockery::mock(\Illuminate\Contracts\Cache\Lock::class);
+        $lock->shouldReceive('block')->once()->with(2)->andThrow(new \Illuminate\Contracts\Cache\LockTimeoutException());
+        $lock->shouldReceive('release')->never();
+        Cache::shouldReceive('get')->once()->with(\Mockery::on(fn ($key) => str_starts_with($key, 'exports:pdf:v2:')))->andReturnNull();
+        Cache::shouldReceive('lock')->once()->andReturn($lock);
+        Cache::shouldReceive('remember')->once()->andReturnUsing(fn ($key, $ttl, $callback) => $callback());
+        $pdf = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
+        $pdf->shouldReceive('setPaper')->once()->andReturnSelf();
+        $pdf->shouldReceive('output')->once()->andReturn('%PDF-repli');
+        \Barryvdh\DomPDF\Facade\Pdf::shouldReceive('loadHTML')->once()->andReturn($pdf);
+
+        self::assertSame('%PDF-repli', app(ExportRenderer::class)->pdfDownload($this->rapport())->getContent());
+    }
+
+    public function test_verrou_pdf_libere_meme_si_le_rendu_echoue(): void
+    {
+        config(['performance.pdf_cache_lock_wait_seconds' => 2]);
+        $lock = \Mockery::mock(\Illuminate\Contracts\Cache\Lock::class);
+        $lock->shouldReceive('block')->once()->andReturnTrue();
+        $lock->shouldReceive('release')->once()->andReturnTrue();
+        Cache::shouldReceive('get')->once()->with(\Mockery::on(fn ($key) => str_starts_with($key, 'exports:pdf:v2:')))->andReturnNull();
+        Cache::shouldReceive('lock')->once()->andReturn($lock);
+        Cache::shouldReceive('remember')->once()->andReturnUsing(fn ($key, $ttl, $callback) => $callback());
+        \Barryvdh\DomPDF\Facade\Pdf::shouldReceive('loadHTML')->once()->andThrow(new \RuntimeException('rendu impossible'));
+
+        $this->expectExceptionMessage('rendu impossible');
+        app(ExportRenderer::class)->pdfDownload($this->rapport());
+    }
+
     private function rapport(string $contenu = 'PV de test'): ExportableReport
     {
         return new class($contenu) extends ExportableReport {

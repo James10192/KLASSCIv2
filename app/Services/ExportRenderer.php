@@ -21,6 +21,8 @@ class ExportRenderer
 {
     public const CACHE_TTL_SECONDS = 300;
 
+    private const CACHE_LOCK_LEASE_SECONDS = 600;
+
     /**
      * Stream PDF inline — ouvre dans une nouvelle tab du navigateur (preview).
      * Content-Disposition: inline.
@@ -121,6 +123,58 @@ class ExportRenderer
         // ni la même visibilité, ni les mêmes paramètres de document.
         $html = $this->htmlDuRapport($report);
         $cacheKey = $this->clePdf($report, $html);
+        $attente = max(0, min(5, (int) config('performance.pdf_cache_lock_wait_seconds', 0)));
+        if ($attente === 0) {
+            return $this->lireOuRendrePdf($report, $html, $cacheKey);
+        }
+
+        return $this->pdfAvecVerrou($report, $html, $cacheKey, $attente);
+    }
+
+    /**
+     * Coordination facultative des requêtes d'un même document autorisé.
+     * Ne jamais attendre indéfiniment ni transformer une panne de cache
+     * en panne de téléchargement.
+     */
+    private function pdfAvecVerrou(ExportableReport $report, string $html, string $cacheKey, int $attente): string
+    {
+        try {
+            // Le chemin hit ne prend aucun verrou.
+            $valeur = Cache::get($cacheKey);
+            $binary = is_string($valeur) ? base64_decode($valeur, true) : false;
+            if ($binary !== false && $binary !== '') {
+                return $binary;
+            }
+
+            $lock = Cache::lock($cacheKey.':lock', self::CACHE_LOCK_LEASE_SECONDS);
+            $lock->block($attente);
+        } catch (\Throwable $e) {
+            // En cas de délai dépassé ou de magasin indisponible, préserver
+            // le comportement historique. Une duplication reste possible.
+            \Illuminate\Support\Facades\Log::warning('exports.pdf.verrou_indisponible', [
+                'key' => $cacheKey, 'erreur' => class_basename($e),
+            ]);
+
+            return $this->lireOuRendrePdf($report, $html, $cacheKey);
+        }
+
+        try {
+            // Relecture sous verrou : le premier producteur peut avoir fini
+            // pendant notre attente. Ne jamais rejouer une erreur DomPDF.
+            return $this->lireOuRendrePdf($report, $html, $cacheKey);
+        } finally {
+            try {
+                $lock->release();
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('exports.pdf.verrou_indisponible', [
+                    'key' => $cacheKey, 'erreur' => class_basename($e),
+                ]);
+            }
+        }
+    }
+
+    private function lireOuRendrePdf(ExportableReport $report, string $html, string $cacheKey): string
+    {
         $rendu = null;
         $erreurRendu = null;
         try {

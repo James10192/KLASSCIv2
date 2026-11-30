@@ -15,4 +15,6 @@ return [
     'backup_minute' => (int) env('PERF_SAUVEGARDE_MINUTE', 0),
     // Opt-in : un seul export groupé de bulletins en cours par instance.
     'serialiser_exports_bulletins' => env('PERF_SERIALISER_EXPORTS_BULLETINS', false),
+    // 0 = historique sans verrou ; attente bornée à 5 s pour les PDF identiques.
+    'pdf_cache_lock_wait_seconds' => (int) env('PERF_PDF_CACHE_LOCK_WAIT_SECONDS', 0),
 ];

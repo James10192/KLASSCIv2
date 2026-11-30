@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Novembre 2026
 
 ### Stabilisation et sécurité (30 novembre)
+- Cache PDF : coordination facultative par verrou sur la clé complète, attente bornée et relecture sous verrou ; le téléchargement reste disponible si le magasin ou l'attente échoue.
 - Exports financiers : instantané scalaire commun XLSX/CSV, libération des modèles avant construction du classeur et mesure du rendu Excel détaillé dans les traces lentes.
 - Exports détaillés des paiements : lecture des champs et relations utiles, plafond côté service, compatibilité du statut historique facultatif, Excel sans insertion tardive de lignes et format FCFA sur la colonne montant.
 - Classements et résultats BTS : calcul groupé de l'assiduité par classe réelle et semestre, uniquement après une moyenne brute calculable, en réutilisant les règles de saisie manuelle et de justification existantes, sans cache partagé.

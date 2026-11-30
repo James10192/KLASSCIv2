@@ -133,6 +133,8 @@ Route::get('/export-excel', ...)->middleware('throttle:10,1');
 
 `ExportRenderer::pdfDownload()` cache le binaire PDF pour 5 min via `Cache::remember`, sous une clé versionnée incluant `$report->cacheKey()`, l'instance, la configuration DB, le compte, le papier, l'orientation et l'empreinte du HTML courant. Ne jamais réutiliser une entrée par filtres seuls ; le HTML autorisé doit être construit avant lecture du cache. Désactivable via setting `analytics.exports.cache_enabled`.
 
+La coordination facultative `PERF_PDF_CACHE_LOCK_WAIT_SECONDS` (0 par défaut, maximum 5 secondes) utilise un verrou atomique par clé complète, avec relecture après acquisition. En cas de contention prolongée ou de panne du magasin, conserver le téléchargement historique ; des rendus concurrents restent possibles. Aucun verrou sur les hits, aperçus ou emails.
+
 `pdfPreview()` ne cache PAS (preview = doit toujours refléter l'état réel courant).
 
 ## Email PDF (Phase 7)
