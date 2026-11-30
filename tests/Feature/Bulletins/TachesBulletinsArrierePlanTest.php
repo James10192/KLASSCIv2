@@ -581,6 +581,43 @@ class TachesBulletinsArrierePlanTest extends TestCase
         $verrou->release();
     }
 
+    public function test_cache_indisponible_avant_verrou_ne_consomme_pas_d_essai(): void
+    {
+        $tache = $this->generation();
+        $cache = Mockery::mock(Cache::getFacadeRoot());
+        $cache->shouldReceive('lock')->once()->with('bulletin_tache.'.$tache->id, 180)
+            ->andThrow(new \RuntimeException('cache indisponible'));
+        Cache::swap($cache);
+
+        $this->assertNull(app(ExecuteurTachesBulletins::class)->avancer($tache, 50));
+        $this->assertSame(BulletinTache::EN_ATTENTE, $tache->fresh()->statut);
+        $this->assertSame(0, $tache->fresh()->essais_position);
+        $this->assertSame([], $this->tranchesGenerees);
+    }
+
+    public function test_panne_de_liberation_export_ne_masque_pas_la_tranche_enregistree(): void
+    {
+        config(['performance.serialiser_exports_bulletins' => true, 'app.tenant_code' => 'test-lws']);
+        DB::table('esbtp_bulletins')->insert([
+            'id' => 501, 'classe_id' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $tache = app(LancementTachesBulletins::class)->export(User::findOrFail(1), 'apercu', [501], ['filtres' => ['classe_id' => 1]]);
+        $individuel = Mockery::mock(\Illuminate\Contracts\Cache\Lock::class);
+        $individuel->shouldReceive('get')->once()->andReturnTrue();
+        $individuel->shouldReceive('release')->once()->andReturnTrue();
+        $global = Mockery::mock(\Illuminate\Contracts\Cache\Lock::class);
+        $global->shouldReceive('get')->once()->andReturnTrue();
+        $global->shouldReceive('release')->once()->andThrow(new \RuntimeException('cache indisponible'));
+        $cache = Mockery::mock(Cache::getFacadeRoot());
+        $cache->shouldReceive('lock')->once()->with('bulletin_tache.'.$tache->id, 180)->andReturn($individuel);
+        $cache->shouldReceive('lock')->once()->with('bulletin_tache.export.test-lws', 600)->andReturn($global);
+        Cache::swap($cache);
+
+        $this->assertSame(1, app(ExecuteurTachesBulletins::class)->avancer($tache, 50));
+        $this->assertSame(1, $tache->fresh()->position);
+        $this->assertSame(BulletinTache::EN_COURS, $tache->fresh()->statut);
+    }
+
     public function test_relancer_la_meme_generation_rend_la_tache_en_cours(): void
     {
         $premiere = $this->generation();

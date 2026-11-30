@@ -14,6 +14,7 @@ use App\Models\ESBTPLMDBulletin;
 use App\Services\BulletinBulkPdfExporter;
 use App\Services\DocumentPrintGuard;
 use Barryvdh\DomPDF\PDF;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -115,8 +116,14 @@ class ExecuteurTachesBulletins
      */
     public function avancer(BulletinTache $tache, float $budgetSecondes, ?int $maxTranches = null): ?int
     {
-        $verrou = Cache::lock('bulletin_tache.'.$tache->id, self::VERROU_SECONDES);
-        if (! $verrou->get()) {
+        try {
+            $verrou = Cache::lock('bulletin_tache.'.$tache->id, self::VERROU_SECONDES);
+            if (! $verrou->get()) {
+                return null;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Verrou de tâche bulletins indisponible', ['tache' => $tache->id, 'erreur' => class_basename($e)]);
+
             return null;
         }
 
@@ -222,14 +229,29 @@ class ExecuteurTachesBulletins
             ]);
             $this->echouer($tache, "Le travail s'est arrêté sur une erreur inattendue. Relancez-le ; si cela se reproduit, prévenez le support.");
         } finally {
-            try {
-                $verrouExport?->release();
-            } finally {
-                $verrou->release();
-            }
+            $this->libererVerrou($verrouExport, 'export', $tache->id);
+            $this->libererVerrou($verrou, 'tache', $tache->id);
         }
 
         return $faites;
+    }
+
+    /** Une panne à la libération ne doit pas masquer une avancée déjà écrite. */
+    private function libererVerrou(?Lock $verrou, string $portee, int $tacheId): void
+    {
+        if ($verrou === null) {
+            return;
+        }
+
+        try {
+            $verrou->release();
+        } catch (\Throwable $e) {
+            // Ne pas forcer la suppression : le bail peut appartenir à un
+            // autre processus. L'expiration naturelle reste le filet de sécurité.
+            Log::warning('Libération du verrou bulletins indisponible', [
+                'portee' => $portee, 'tache' => $tacheId, 'erreur' => class_basename($e),
+            ]);
+        }
     }
 
     /**
