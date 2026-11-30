@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Novembre 2026
 
 ### Stabilisation et sécurité (30 novembre)
+- Diagnostic local : pics mémoire processus agrégés et traces invalides signalées ; une écriture interrompue ne doit plus absorber la trace suivante.
 - Bulletins groupés : cache indisponible avant acquisition = report sans essai ; panne de libération journalisée sans masquer une tranche déjà enregistrée.
 - CI : exécution explicite des suites métier sur MariaDB éphémère (caisse, EXPLAIN, assiduité, précontrôles, rendez-vous et droits) ; protocole de recette LWS avec registre de preuves et critères de blocage.
 - Exploitation : EXPLAIN facultatifs et contextualisés pour inscriptions, notes, moyennes et assiduité BTS, via la commande et l'API de diagnostic existantes.

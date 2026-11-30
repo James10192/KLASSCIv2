@@ -119,3 +119,5 @@ Voir [guide exploitation](../exploitation/PERFORMANCE_LWS.md).
 - **Novembre 2026** — mode fichier facultatif, contrats de lecture étendus sans supprimer les clés historiques. Hors mode fichier, le comportement initial est conservé.
 
 - **Novembre 2026** — ajout facultatif de `heures` pour la CLI distante ; aucune modification des paramètres historiques.
+
+- **Novembre 2026** — mode fichier : `memoire_max_mo` (rapport et action, maximum des pics processus observés en Mio, null si inconnu), `lignes_invalides` (fragments/lignes illisibles dans les fichiers parcourus, pas nécessairement attribuables au filtre), couverture partielle `tronque=true` si corruption. Champs additifs ; aucun changement de la source base historique. Le pic du processus n'est ni la mémoire propre d'une action imbriquée ni une valeur cumulable.

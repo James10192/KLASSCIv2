@@ -40,11 +40,14 @@ class PerformanceRapport extends Command
         if (! $rapport['collecte_active'] || $rapport['tronque']) {
             $this->warn('Collecte inactive ou couverture partielle : voir --json.');
         }
-        $this->table(['Type', 'Action', 'Traces', 'P95 ms', 'SQL total ms', 'Requêtes SQL', 'Répétitions max', '429', 'Échecs'], array_map(
-            static fn ($a) => [$a['type'], $a['nom'], $a['nombre'], $a['p95_ms'], $a['temps_sql_total_ms'], $a['requetes_sql_total'], $a['repetition_max'], $a['http_429'], $a['echecs']],
+        $this->table(['Type', 'Action', 'Traces', 'P95 ms', 'Pic processus Mio', 'SQL total ms', 'Requêtes SQL', 'Répétitions max', '429', 'Échecs'], array_map(
+            static fn ($a) => [$a['type'], $a['nom'], $a['nombre'], $a['p95_ms'], $a['memoire_max_mo'] ?? '—', $a['temps_sql_total_ms'], $a['requetes_sql_total'], $a['repetition_max'], $a['http_429'], $a['echecs']],
             $rapport['actions']
         ));
-        $this->line('Événements collectés uniquement ; les mesures imbriquées peuvent se recouvrir.');
+        $this->line('Événements collectés uniquement ; les mesures imbriquées peuvent se recouvrir. Pic mémoire du processus, non cumulable.');
+        if ($rapport['lignes_invalides'] > 0) {
+            $this->warn('Lignes de journal invalides : '.$rapport['lignes_invalides']);
+        }
 
         return self::SUCCESS;
     }
