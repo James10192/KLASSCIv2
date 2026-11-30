@@ -217,6 +217,10 @@ jobs:
         if: github.event_name == 'pull_request'
         run: node --test tests/js/inscriptions-validation-http.test.cjs
 
+      - name: Actualisations HTTP de la navbar
+        if: github.event_name == 'pull_request'
+        run: node --test tests/js/navbar-http.test.cjs
+
       - name: Phrase du suivi des notes
         if: github.event_name == 'pull_request'
         run: node --test tests/js/couverture-phrase.test.cjs

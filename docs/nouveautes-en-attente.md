@@ -16,3 +16,5 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 - 2026-11-30 · #1841 · Recherche de rendez-vous plus stable en cas de surcharge et navigation allégée ; captures et annonce après recette presentation.
 - 2026-11-30 · #1842 · Centre de contrôle technique ADC enrichi (superAdmin uniquement) ; documenter le mode incident après recette presentation.
+
+- 2026-11-30 · #1844 · Actualisations de la navbar regroupées et historique des rendez-vous robuste aux filtres invalides ; captures et annonce après recette presentation.

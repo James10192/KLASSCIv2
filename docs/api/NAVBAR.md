@@ -12,7 +12,7 @@ Même garde web/auth que les trois endpoints historiques. Réponse JSON privée,
 }
 ```
 
-Les trois sous-objets ont le même contrat que GET /navbar/notifications, GET /navbar/messages et GET /navbar/quick-actions. Les routes historiques et les mutations restent disponibles. Le layout fait un seul appel au chargement puis après les actions qui actualisaient déjà la navbar. Une requête précédente est annulée côté navigateur lors d'une nouvelle actualisation ; l'annulation ne garantit pas l'arrêt d'un traitement PHP déjà commencé.
+Les trois sous-objets ont le même contrat que GET /navbar/notifications, GET /navbar/messages et GET /navbar/quick-actions. Les routes historiques et les mutations restent disponibles. Le layout fait un seul appel au chargement puis après les actions qui actualisaient déjà la navbar. Les actualisations sont sérialisées : une seule lecture en cours et une actualisation suivante regroupant les demandes reçues pendant cette lecture. Une réponse devenue obsolète n'est pas rendue. Aucune relance spontanée après erreur, aucun changement de contrat serveur.
 
 ## Historique
 
@@ -27,3 +27,5 @@ Les trois sous-objets ont le même contrat que GET /navbar/notifications, GET /n
 - Lors du déploiement habituel, régénérer les caches routes/vues selon le processus de l'instance. Aucune migration ni modification d'environnement requise.
 - Comparer avant/après sur une fenêtre de fréquentation comparable : volume des routes navbar et RDV, p50/p95 des réponses réussies, nombre et proportion des 429 signalés MySQL, snapshots CPU/MySQL par instance. Ne pas extrapoler une baisse du nombre de requêtes HTTP en baisse identique de CPU ou SQL.
 - Si la surcharge subsiste : relever les requêtes lentes et les plans EXPLAIN des SELECT sur une copie de recette ; vérifier les index existants avant toute migration. Auditer les cron et workers de toutes les instances, les listes d'inscriptions/étudiants, les PDF et les traitements de masse. Aucun test de charge sur une production déjà saturée.
+
+- Novembre 2026 : sérialisation des actualisations navbar côté navigateur, badge zéro cohérent, restauration RDV robuste aux valeurs d'URL invalides. Tests Node exécutés dans Laravel CI. Vérifier desktop/mobile, plusieurs mutations rapprochées et historique RDV sur presentation.

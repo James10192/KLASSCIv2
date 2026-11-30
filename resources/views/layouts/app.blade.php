@@ -3266,42 +3266,53 @@
 
         // Une seule requête authentifiée : pas de trois démarrages Laravel
         // simultanés. Les anciens endpoints restent disponibles pour les autres clients.
-        let navbarRequestNumber = 0;
-        let navbarAbortController = null;
+        let navbarChargement = false;
+        let navbarActualisationDemandee = false;
         async function loadNavbarData() {
-            const numero = ++navbarRequestNumber;
-            navbarAbortController?.abort();
-            const controleur = new AbortController();
-            navbarAbortController = controleur;
+            // L'annulation de fetch n'arrête pas nécessairement PHP. Une seule
+            // lecture à la fois ; les mutations reçues pendant celle-ci sont
+            // regroupées dans une actualisation suivante, sans rendre l'ancienne.
+            navbarActualisationDemandee = true;
+            if (navbarChargement) return;
+            navbarChargement = true;
             try {
-                const response = await fetch('{{ route("navbar.summary") }}', {
-                    headers: { 'Accept': 'application/json' },
-                    credentials: 'same-origin',
-                    signal: controleur.signal
-                });
-                if (!response.ok) throw new Error('HTTP ' + response.status);
-                const data = await response.json();
-                if (numero !== navbarRequestNumber) return;
-                updateNotifications(data.notifications.notifications, data.notifications.unread_count);
-                updateMessages(data.messages.messages, data.messages.unread_count);
-                updateQuickActions(data.quick_actions.actions);
-            } catch (error) {
-                if (numero !== navbarRequestNumber || error.name === 'AbortError') return;
-                debugError('Erreur chargement navbar:', error);
-                const contenu = '<i class="fas fa-exclamation-triangle text-warning"></i>' +
-                    '<div class="dropdown-empty-title">Erreur de chargement</div>' +
-                    '<div class="dropdown-empty-text">Données temporairement indisponibles.</div>';
-                ['notifications-list', 'messages-list', 'quick-actions-list'].forEach(id => {
-                    const liste = document.getElementById(id);
-                    if (liste) {
-                        const item = document.createElement(id === 'quick-actions-list' ? 'div' : 'li');
-                        item.className = 'dropdown-empty';
-                        item.innerHTML = contenu;
-                        liste.replaceChildren(item);
+                do {
+                    navbarActualisationDemandee = false;
+                    try {
+                        const response = await fetch('{{ route("navbar.summary") }}', {
+                            headers: { 'Accept': 'application/json' },
+                            credentials: 'same-origin'
+                        });
+                        if (!response.ok) throw new Error('HTTP ' + response.status);
+                        const data = await response.json();
+                        if (navbarActualisationDemandee) continue;
+                        if (!Array.isArray(data?.notifications?.notifications)
+                            || !Array.isArray(data?.messages?.messages)
+                            || !Array.isArray(data?.quick_actions?.actions)) {
+                            throw new Error('Réponse navbar incomplète');
+                        }
+                        updateNotifications(data.notifications.notifications, data.notifications.unread_count);
+                        updateMessages(data.messages.messages, data.messages.unread_count);
+                        updateQuickActions(data.quick_actions.actions);
+                    } catch (error) {
+                        if (navbarActualisationDemandee) continue;
+                        debugError('Erreur chargement navbar:', error);
+                        const contenu = '<i class="fas fa-exclamation-triangle text-warning"></i>' +
+                            '<div class="dropdown-empty-title">Erreur de chargement</div>' +
+                            '<div class="dropdown-empty-text">Données temporairement indisponibles.</div>';
+                        ['notifications-list', 'messages-list', 'quick-actions-list'].forEach(id => {
+                            const liste = document.getElementById(id);
+                            if (liste) {
+                                const item = document.createElement(id === 'quick-actions-list' ? 'div' : 'li');
+                                item.className = 'dropdown-empty';
+                                item.innerHTML = contenu;
+                                liste.replaceChildren(item);
+                            }
+                        });
                     }
-                });
+                } while (navbarActualisationDemandee);
             } finally {
-                if (numero === navbarRequestNumber) navbarAbortController = null;
+                navbarChargement = false;
             }
         }
 
@@ -3317,6 +3328,7 @@
                 notificationsCount.textContent = unreadCount > 99 ? '99+' : unreadCount;
                 notificationsCount.style.display = 'inline';
             } else {
+                notificationsCount.textContent = '0';
                 notificationsCount.style.display = 'none';
             }
             document.getElementById('notificationsDropdown')?.setAttribute('aria-label',
@@ -3397,6 +3409,7 @@
                 messagesCount.textContent = unreadCount > 99 ? '99+' : unreadCount;
                 messagesCount.style.display = 'inline';
             } else {
+                messagesCount.textContent = '0';
                 messagesCount.style.display = 'none';
             }
 
@@ -3782,7 +3795,7 @@
 
                 const unreadNotifications = document.querySelectorAll('.notification-item.unread');
                 const badge = document.getElementById('notifications-count');
-                const badgeCount = badge && badge.textContent ? parseInt(badge.textContent, 10) : 0;
+                const badgeCount = badge && badge.style.display !== 'none' && badge.textContent ? parseInt(badge.textContent, 10) : 0;
 
                 // Marquer toutes les notifications comme vues (pas supprimées, juste vues)
                 if (unreadNotifications.length > 0 || badgeCount > 0) {

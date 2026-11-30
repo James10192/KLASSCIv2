@@ -249,7 +249,10 @@
         champ.value = params.get('q') || '';
         ['quand', 'type', 'statut'].forEach((nom) => {
             const valeur = params.get(nom) || (nom === 'quand' ? (champ.value.trim() ? 'tous' : 'a_venir') : '');
-            const radio = form.querySelector('input[name="' + nom + '"][value="' + valeur + '"]');
+            // La valeur de l'URL n'est pas un fragment de sélecteur CSS.
+            const radios = [...form.querySelectorAll('input[name="' + nom + '"]')];
+            const repli = nom === 'quand' ? (champ.value.trim() ? 'tous' : 'a_venir') : '';
+            const radio = radios.find(r => r.value === valeur) || radios.find(r => r.value === repli);
             if (radio) radio.checked = true;
         });
         periodeChoisie = params.has('quand');
