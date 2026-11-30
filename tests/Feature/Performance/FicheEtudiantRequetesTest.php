@@ -86,6 +86,24 @@ class FicheEtudiantRequetesTest extends TestCase
         $this->assertNull($snapshot['attendance_note']);
         $this->assertSame(0, $requetes['esbtp_attendances'] ?? 0);
         $this->assertSame(0, $requetes['esbtp_attendance_manual_hours'] ?? 0);
+
+        // Des notes toutes absentes peuvent exister sans produire de moyenne.
+        \App\Helpers\SettingsHelper::setOrCreate(\App\Services\NoteCalculationService::REGLAGE_ABSENCES_SEULES_COMPTENT_ZERO, '0', 'bulletin');
+        $evaluation = $this->evaluation($classe, ESBTPMatiere::factory()->create(), 'semestre1');
+        ESBTPNote::withoutEvents(fn () => ESBTPNote::factory()->create([
+            'evaluation_id' => $evaluation->id, 'etudiant_id' => $eleve->id,
+            'matiere_id' => $evaluation->matiere_id, 'classe_id' => $classe->id,
+            'annee_universitaire' => $this->annee->name, 'note' => 0, 'valeur' => 0, 'is_absent' => true,
+        ]));
+        $groupe = [];
+        $requetes = $this->requetesParTable(function () use ($eleve, $classe, &$groupe) {
+            $groupe = app(BtsCurrentResultSnapshotService::class)
+                ->getPeriodeSnapshotsPourCohorte([$eleve->id], $classe->id, $this->annee->id, 'semestre1');
+        });
+        $this->assertNull($groupe[$eleve->id]['raw_total']);
+        $this->assertNull($groupe[$eleve->id]['attendance_note']);
+        $this->assertSame(0, $requetes['esbtp_attendances'] ?? 0);
+        $this->assertSame(0, $requetes['esbtp_attendance_manual_hours'] ?? 0);
     }
 
     public function test_assiduite_groupee_preserve_les_totaux_et_borne_les_requetes(): void
@@ -154,11 +172,13 @@ class FicheEtudiantRequetesTest extends TestCase
             'date_debut' => '2025-09-01', 'date_fin' => '2026-01-31', 'is_active' => true, 'is_current' => true,
         ]);
         $seances = [];
-        foreach ($matieres as $matiere) {
+        foreach ($matieres as $index => $matiere) {
+            $debut = $index === 0 ? '08:00:00' : '10:00:00';
+            $fin = $index === 0 ? '09:30:00' : '11:30:00';
             $seances[] = \App\Models\ESBTPSeanceCours::create([
                 'emploi_temps_id' => $planning->id, 'classe_id' => $classe->id,
                 'matiere_id' => $matiere->id, 'teacher_id' => $teacher->id,
-                'jour' => 'lundi', 'heure_debut' => '08:00:00', 'heure_fin' => '09:30:00',
+                'jour' => 'lundi', 'heure_debut' => $debut, 'heure_fin' => $fin,
                 'annee_universitaire_id' => $this->annee->id, 'date_seance' => '2025-10-06',
                 'type' => \App\Models\ESBTPSeanceCours::TYPE_COURSE, 'type_seance' => 'cours', 'is_active' => true,
             ]);
@@ -176,7 +196,8 @@ class FicheEtudiantRequetesTest extends TestCase
                 'seance_cours_id' => $seance->id, 'etudiant_id' => $ids[$eleve],
                 'classe_id' => $classe->id, 'matiere_id' => $seance->matiere_id,
                 'teacher_id' => $teacher->id, 'annee_universitaire_id' => $this->annee->id,
-                'date' => '2025-10-06', 'heure_debut' => '08:00:00', 'heure_fin' => '09:30:00',
+                'date' => '2025-10-06', 'heure_debut' => $matiere === 0 ? '08:00:00' : '10:00:00',
+                'heure_fin' => $matiere === 0 ? '09:30:00' : '11:30:00',
                 'statut' => $statut, 'call_type' => 'merged', 'justification_status' => $justification,
                 'deleted_at' => $supprime ? now() : null,
             ]);

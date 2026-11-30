@@ -13,7 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Novembre 2026
 
 ### Stabilisation et sécurité (30 novembre)
-- Classements et résultats BTS : calcul groupé de l'assiduité par classe réelle et semestre, en réutilisant les règles de saisie manuelle et de justification existantes, sans cache partagé.
+- Classements et résultats BTS : calcul groupé de l'assiduité par classe réelle et semestre, uniquement après une moyenne brute calculable, en réutilisant les règles de saisie manuelle et de justification existantes, sans cache partagé.
 - Sécurité des exports : cache PDF cloisonné par instance, compte et contenu rendu ; anciennes clés non réutilisées, réponses privées.
 - Exploitation : diagnostic MySQL accessible à klassci-cli via endpoint authentifié et limité, même service que la commande Artisan.
 - Exploitation : commande performance:mysql en lecture de métadonnées et EXPLAIN estimé pour comparer les filtres de dates et inventorier les index réels par instance.

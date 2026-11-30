@@ -59,8 +59,8 @@ class BtsCurrentResultSnapshotService
     /** @var array<string, Collection> */
     private array $moyennesPrechargees = [];
 
-    /** @var array<string, float> Notes d'assiduité limitées au calcul de cohorte. */
-    private array $assiduitePrechargee = [];
+    /** @var array<string, array> Snapshots semestriels limités au calcul de cohorte. */
+    private array $semestresPrecharges = [];
 
     /**
      * Memoire pour la vie de l'instance, comme `classesChargees` : une
@@ -148,7 +148,7 @@ class BtsCurrentResultSnapshotService
             // note saisie entre deux appels doit compter.
             $this->notesPrechargees = [];
             $this->moyennesPrechargees = [];
-            $this->assiduitePrechargee = [];
+            $this->semestresPrecharges = [];
         }
     }
 
@@ -198,18 +198,26 @@ class BtsCurrentResultSnapshotService
             $this->moyennesPrechargees[$cle] = ($moyennes->get($etudiantId) ?? collect())
                 ->filter(fn (ESBTPResultat $resultat) => (int) $resultat->classe_id === $classeDuSemestre)
                 ->values();
-            if ($this->notesPrechargees[$cle]->isNotEmpty() || $this->moyennesPrechargees[$cle]->isNotEmpty()) {
+            if (! in_array($semestre, ['semestre1', 'semestre2'], true)) {
+                continue;
+            }
+
+            // La moyenne brute, pas la simple présence de lignes de notes,
+            // décide si l'assiduité est nécessaire.
+            $brut = $this->buildRawSemesterSnapshot($etudiantId, $classeDuSemestre, $anneeUniversitaireId, $semestre);
+            $this->semestresPrecharges[$cle] = $brut;
+            unset($this->notesPrechargees[$cle], $this->moyennesPrechargees[$cle]);
+            if ($brut['raw_total'] !== null) {
                 $candidatsAssiduite[$classeDuSemestre][] = $etudiantId;
             }
         }
 
         // Les classes réelles du semestre restent distinctes (TC/spécialité).
-        // Un semestre sans aucune note ni moyenne ne lit toujours pas l'assiduité.
-        if (in_array($semestre, ['semestre1', 'semestre2'], true)) {
-            foreach ($candidatsAssiduite as $classeDuSemestre => $ids) {
-                foreach ($this->bulletinService->calculateEffectiveAttendanceNotesForCohort($ids, $classeDuSemestre, $anneeUniversitaireId, $semestre) as $id => $note) {
-                    $this->assiduitePrechargee[$this->clePrechargement($id, $classeDuSemestre, $anneeUniversitaireId, $semestre)] = $note;
-                }
+        foreach ($candidatsAssiduite as $classeDuSemestre => $ids) {
+            $notesAssiduite = $this->bulletinService->calculateEffectiveAttendanceNotesForCohort($ids, $classeDuSemestre, $anneeUniversitaireId, $semestre);
+            foreach ($ids as $id) {
+                $cle = $this->clePrechargement($id, $classeDuSemestre, $anneeUniversitaireId, $semestre);
+                $this->semestresPrecharges[$cle] = $this->finaliserAssiduite($this->semestresPrecharges[$cle], $notesAssiduite[$id]);
             }
         }
     }
@@ -314,6 +322,31 @@ class BtsCurrentResultSnapshotService
     }
 
     private function buildSemesterSnapshot(int $etudiantId, int $classeId, int $anneeUniversitaireId, string $periode): array
+    {
+        $cle = $this->clePrechargement($etudiantId, $classeId, $anneeUniversitaireId, $periode);
+        if (isset($this->semestresPrecharges[$cle])) {
+            return $this->semestresPrecharges[$cle];
+        }
+
+        $brut = $this->buildRawSemesterSnapshot($etudiantId, $classeId, $anneeUniversitaireId, $periode);
+        if ($brut['raw_total'] === null) {
+            return $brut;
+        }
+
+        return $this->finaliserAssiduite($brut, $this->bulletinService->calculateEffectiveAttendanceNoteForStudent(
+            $etudiantId, $classeId, $anneeUniversitaireId, $periode
+        ));
+    }
+
+    private function finaliserAssiduite(array $snapshot, float $note): array
+    {
+        $snapshot['attendance_note'] = round($note, 2);
+        $snapshot['effective_total'] = round($snapshot['raw_total'] + $snapshot['attendance_note'], 2);
+
+        return $snapshot;
+    }
+
+    private function buildRawSemesterSnapshot(int $etudiantId, int $classeId, int $anneeUniversitaireId, string $periode): array
     {
         $notes = $this->notesDuSemestre($etudiantId, $classeId, $anneeUniversitaireId, $periode);
         $manualResultats = $this->moyennesManuelles($etudiantId, $classeId, $anneeUniversitaireId, $periode);
@@ -499,25 +532,12 @@ class BtsCurrentResultSnapshotService
             }
         }
 
-        // Sans moyenne, le résultat d'assiduité était calculé puis jeté.
-        // Ne pas lire les absences de toute une cohorte encore non notée.
-        $attendanceNote = $rawTotal === null ? null : round(
-            $this->assiduitePrechargee[$this->clePrechargement($etudiantId, $classeId, $anneeUniversitaireId, $periode)]
-            ?? $this->bulletinService->calculateEffectiveAttendanceNoteForStudent(
-                $etudiantId,
-                $classeId,
-                $anneeUniversitaireId,
-                $periode
-            ),
-            2
-        );
-
         return [
             'state' => $state,
             'periode' => $periode,
             'raw_total' => $rawTotal,
-            'attendance_note' => $attendanceNote,
-            'effective_total' => $rawTotal !== null ? round($rawTotal + $attendanceNote, 2) : null,
+            'attendance_note' => null,
+            'effective_total' => null,
             'subjects' => array_values($subjects),
             'notes_count' => $notes->count(),
             'manual_resultats_count' => $manualResultats->count(),
