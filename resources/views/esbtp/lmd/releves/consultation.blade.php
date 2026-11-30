@@ -7,7 +7,7 @@
             <div><h1>Relevés de notes LMD</h1><p>{{ $classe->name }} · {{ $annee->display_name }}</p></div>
             <a class="btn-acasi secondary" href="{{ route('esbtp.lmd.resultats.classe', ['classe'=>$classe, 'annee_universitaire_id'=>$annee->id]) }}">Retour aux résultats</a>
         </div>
-        <div class="alert alert-info">Document de consultation : résultats des bulletins déjà calculés, avec leur état de publication. Aucun relevé officiel n'est émis. Un semestre absent reste visible.</div>
+        <div class="alert alert-info">Document de consultation : résultats des bulletins déjà calculés, avec leur état de publication. Aucun relevé officiel n'est émis. Un semestre absent reste visible. Les autorisations d’impression et contrôles de solde des bulletins restent applicables.</div>
         @if($etudiants->isEmpty() || $semestres === [])
             <p>Aucun étudiant inscrit ou aucun semestre configuré pour cette classe.</p>
         @else
@@ -36,7 +36,7 @@
                         @endforeach
                     </div>
                 </div>
-                <p class="text-muted">Pour les gros effectifs, sélectionnez des groupes successifs. PDF : 100 étudiant-semestres maximum ; Excel : 500. Les limites de lignes sont également vérifiées.</p>
+                <p class="text-muted">Pour les gros effectifs, sélectionnez des groupes successifs. PDF : {{ \App\Domain\Releves\LmdReleveConsultation::PDF_MAX_PERIODES }} étudiant-semestres maximum ; Excel : {{ \App\Domain\Releves\LmdReleveConsultation::EXCEL_MAX_PERIODES }}. Les limites de lignes sont également vérifiées.</p>
                 <div class="d-flex flex-wrap gap-2 align-items-center">
                     <x-export-modal
                         :preview-url="route('esbtp.lmd.releves.consultation.exporter', ['classe'=>$classe,'format'=>'preview'])"

@@ -7,6 +7,8 @@ use App\Models\ESBTPClasse;
 use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPLMDBulletin;
 use App\Services\LMDBulletinService;
+use App\Services\DocumentPrintGuard;
+use App\Models\User;
 use Illuminate\Support\Collection;
 
 /** Lecture seule des bulletins calculés : aucune émission officielle ni recalcul. */
@@ -17,7 +19,7 @@ final class LmdReleveConsultation
     public const PDF_MAX_LIGNES = 3000;
     public const EXCEL_MAX_LIGNES = 20000;
 
-    public function __construct(private readonly LMDBulletinService $bulletins) {}
+    public function __construct(private readonly LMDBulletinService $bulletins, private readonly DocumentPrintGuard $garde) {}
 
     public function cohorte(ESBTPClasse $classe, ESBTPAnneeUniversitaire $annee): Collection
     {
@@ -28,10 +30,10 @@ final class LmdReleveConsultation
 
     public function periodes(ESBTPClasse $classe): array
     {
-        return collect($classe->getSemestresLMD())->map(fn ($s) => (int) $s)->unique()->sort()->values()->all();
+        return collect($classe->niveau ? $classe->getSemestresLMD() : [])->map(fn ($s) => (int) $s)->unique()->sort()->values()->all();
     }
 
-    public function assembler(ESBTPClasse $classe, ESBTPAnneeUniversitaire $annee, array $ids, array $semestres, string $format): array
+    public function assembler(ESBTPClasse $classe, ESBTPAnneeUniversitaire $annee, array $ids, array $semestres, string $format, User $actor): array
     {
         abort_unless($classe->systeme_academique === 'LMD', 422);
         $semestres = array_values(array_unique(array_map('intval', $semestres)));
@@ -52,6 +54,12 @@ final class LmdReleveConsultation
         // Borne avant chargement des relations. Un doublon ne doit jamais être choisi arbitrairement.
         $bulletins = $query->limit($max + 1)->get();
         abort_if($bulletins->count() > $max, 422, 'Trop de bulletins dans la sélection.');
+        // Un export ne doit pas devenir une voie de contournement du contrôle
+        // d'impression des bulletins, y compris en Excel et en aperçu.
+        $autorises = $this->garde->filtrerExport($actor, 'bulletin', $bulletins, true);
+        abort_if(count($autorises['allowed_ids']) !== $bulletins->count(), 422,
+            sprintf('Export bloqué : %d bulletin(s) avec impayé, %d sans autorisation d’impression. Réduisez la sélection ou régularisez.',
+                $autorises['bloques_solde'], $autorises['bloques_approbation']));
         $groups = $bulletins->groupBy(fn ($b) => $b->etudiant_id.':'.$b->semestre);
         abort_if($groups->contains(fn ($g) => $g->count() !== 1), 422, 'Plusieurs bulletins existent pour un étudiant et un semestre. Faites vérifier ces résultats.');
         $maxLignes = $format === 'excel' ? self::EXCEL_MAX_LIGNES : self::PDF_MAX_LIGNES;
@@ -59,6 +67,8 @@ final class LmdReleveConsultation
         $ecueCount = \App\Models\ESBTPLMDResultatECUE::query()->whereIn('bulletin_id', $bulletins->pluck('id'))->count();
         abort_if($ueCount + $ecueCount + count($ids) * count($semestres) > $maxLignes, 422, 'Trop de lignes de résultats : réduisez la sélection.');
         $bulletins->load(['resultatsUEs.uniteEnseignement', 'resultatsUEs.resultatsECUEs.matiere']);
+        // Une modification concurrente ne peut pas rendre le plafond inopérant.
+        abort_if($bulletins->sum(fn ($b) => $b->resultatsUEs->sum(fn ($ue) => 1 + $ue->resultatsECUEs->count())) + count($ids) * count($semestres) > $maxLignes, 422, 'Trop de lignes de résultats.');
 
         $etudiants = $students->map(function ($student) use ($groups, $semestres) {
             $periodes = array_map(fn ($s) => $this->periode($s, $groups->get($student->id.':'.$s)?->first()), $semestres);

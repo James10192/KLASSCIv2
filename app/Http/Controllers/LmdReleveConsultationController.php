@@ -43,7 +43,7 @@ final class LmdReleveConsultationController extends Controller
         $annee = ESBTPAnneeUniversitaire::findOrFail($v['annee_universitaire_id']);
         $ids = $v['scope'] === 'classe' ? $this->releves->cohorte($classe, $annee)->all() : ($v['etudiants'] ?? []);
         abort_if(($v['scope'] === 'classe' || count($ids) > 1) && ! $request->user()->can('lmd.bulletins.export.bulk'), 403);
-        $report = new LmdReleveConsultationReport($this->releves->assembler($classe, $annee, $ids, $v['semestres'], $v['format']));
+        $report = new LmdReleveConsultationReport($this->releves->assembler($classe, $annee, $ids, $v['semestres'], $v['format'], $request->user()));
         $response = match ($v['format']) {
             'excel' => $renderer->excelDownload($report),
             'preview' => $renderer->pdfPreview($report),

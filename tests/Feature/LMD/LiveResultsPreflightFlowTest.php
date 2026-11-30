@@ -174,6 +174,66 @@ class LiveResultsPreflightFlowTest extends TestCase
         $this->assertSame('no_grade_data', $response->json('groupes.0.code'));
     }
 
+    public function test_releve_consultation_respecte_annee_cohorte_semestres_et_garde_impression(): void
+    {
+        Schema::table('esbtp_lmd_bulletins', function (Blueprint $table): void {
+            $table->boolean('is_published')->default(false);
+            $table->unsignedInteger('credits_capitalises')->nullable();
+            $table->unsignedInteger('credits_totaux')->nullable();
+            $table->string('decision_deliberation')->nullable();
+        });
+        Schema::table('esbtp_lmd_resultats_ues', function (Blueprint $table): void {
+            $table->float('moyenne')->nullable();
+            $table->integer('credit')->nullable();
+            $table->string('statut')->nullable();
+        });
+        Schema::table('esbtp_lmd_resultats_ecues', function (Blueprint $table): void {
+            $table->float('moyenne')->nullable();
+            $table->integer('credit')->nullable();
+            $table->float('note_session_normale')->nullable();
+            $table->float('note_rattrapage')->nullable();
+            $table->float('note_finale')->nullable();
+        });
+        DB::table('esbtp_lmd_bulletins')->insert(['id'=>300, 'etudiant_id'=>100, 'classe_id'=>40, 'annee_universitaire_id'=>10,
+            'semestre'=>1, 'is_published'=>true, 'moyenne_generale'=>12, 'credits_capitalises'=>5, 'credits_totaux'=>5]);
+        DB::table('esbtp_lmd_resultats_ues')->insert(['id'=>301, 'bulletin_id'=>300, 'unite_enseignement_id'=>50,
+            'moyenne'=>12, 'credit'=>5, 'statut'=>'AQ']);
+        DB::table('esbtp_lmd_resultats_ecues')->insert(['id'=>302, 'bulletin_id'=>300, 'resultat_ue_id'=>301, 'matiere_id'=>60,
+            'moyenne'=>0, 'note_session_normale'=>0, 'note_rattrapage'=>12, 'note_finale'=>12, 'credit'=>5]);
+        $actor = new \App\Models\User();
+        $garde = \Mockery::mock(\App\Services\DocumentPrintGuard::class);
+        $garde->shouldReceive('filtrerExport')->once()->withArgs(fn ($u, $type, $docs, $lmd) =>
+            $u === $actor && $type === 'bulletin' && $lmd && $docs->pluck('id')->all() === [300])
+            ->andReturn(['allowed_ids'=>[300], 'bloques_solde'=>0, 'bloques_approbation'=>0]);
+        $service = new \App\Domain\Releves\LmdReleveConsultation(app(LMDBulletinService::class), $garde);
+        $classe = \App\Models\ESBTPClasse::findOrFail(40);
+        $annee = \App\Models\ESBTPAnneeUniversitaire::findOrFail(10);
+        $payload = $service->assembler($classe, $annee, [100,101], [2,1], 'excel', $actor);
+        $this->assertSame([1,2], $payload['semestres']);
+        $this->assertSame([100,101], array_column($payload['etudiants'], 'id'));
+        $this->assertSame('Publié', $payload['etudiants'][0]['periodes'][0]['etat']);
+        $ecue = $payload['etudiants'][0]['periodes'][0]['ues'][0]['ecues'][0];
+        $this->assertSame(0.0, $ecue['normale']);
+        $this->assertSame(12.0, $ecue['effective']);
+        $this->assertSame('Non généré', $payload['etudiants'][0]['periodes'][1]['etat']);
+        $this->assertNull($payload['etudiants'][1]['periodes'][0]['moyenne']);
+        $this->assertSame(1, DB::table('esbtp_lmd_bulletins')->count());
+
+        foreach ([[[102], [1]], [[100], [3]]] as [$ids, $semestres]) {
+            try {
+                $service->assembler($classe, $annee, $ids, $semestres, 'pdf', $actor);
+                $this->fail('Sélection hors périmètre acceptée.');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $this->assertSame(422, $e->getStatusCode());
+            }
+        }
+        $garde->shouldReceive('filtrerExport')->once()
+            ->andReturn(['allowed_ids'=>[], 'bloques_solde'=>1, 'bloques_approbation'=>0]);
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $this->expectExceptionMessage('Export bloqué');
+        $service->assembler($classe, $annee, [100], [1], 'excel', $actor);
+    }
+
     private function poserReglageFiches(string $valeur): void
     {
         DB::table('settings')->updateOrInsert(

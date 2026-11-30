@@ -14,7 +14,7 @@ final class LmdReleveConsultationTest extends TestCase
 {
     public function test_periode_absente_et_note_zero_restent_distinctes_dans_excel(): void
     {
-        $service = new LmdReleveConsultation(Mockery::mock(LMDBulletinService::class));
+        $service = new LmdReleveConsultation(Mockery::mock(LMDBulletinService::class), Mockery::mock(\App\Services\DocumentPrintGuard::class));
         $missing = $service->periode(4, null);
         $published = array_replace($service->periode(3, null), ['etat'=>'Publié','moyenne'=>0.0,'credits_acquis'=>0,'credits_totaux'=>30,
             'ues'=>[['code'=>'UE1','nom'=>'Mathématiques','credits'=>5,'moyenne'=>0.0,'statut'=>'NAQ',
