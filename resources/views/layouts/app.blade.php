@@ -3264,72 +3264,45 @@
             debugLog('🎉 Initialisation terminée !');
         });
 
-        // Load navbar data (notifications, messages, quick actions)
-        function loadNavbarData() {
-            debugLog('📡 Début chargement données navbar...');
-
-            // Load notifications
-            fetch('{{ route("navbar.notifications") }}')
-                .then(response => {
-                    debugLog('🔔 Réponse notifications:', response.status);
-                    return response.json();
-                })
-                .then(data => {
-                    debugLog('🔔 Données notifications reçues:', data);
-                    updateNotifications(data.notifications, data.unread_count);
-                })
-                .catch(error => {
-                    debugError('❌ Erreur chargement notifications:', error);
-                    document.getElementById('notifications-list').innerHTML = `
-                        <li class="dropdown-empty">
-                            <i class="fas fa-exclamation-triangle text-warning"></i>
-                            <div class="dropdown-empty-title">Erreur de chargement</div>
-                            <div class="dropdown-empty-text">Impossible de charger les notifications. Veuillez réessayer.</div>
-                        </li>
-                    `;
+        // Une seule requête authentifiée : pas de trois démarrages Laravel
+        // simultanés. Les anciens endpoints restent disponibles pour les autres clients.
+        let navbarRequestNumber = 0;
+        let navbarAbortController = null;
+        async function loadNavbarData() {
+            const numero = ++navbarRequestNumber;
+            navbarAbortController?.abort();
+            const controleur = new AbortController();
+            navbarAbortController = controleur;
+            try {
+                const response = await fetch('{{ route("navbar.summary") }}', {
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin',
+                    signal: controleur.signal
                 });
-
-            // Load messages
-            fetch('{{ route("navbar.messages") }}')
-                .then(response => {
-                    debugLog('💬 Réponse messages:', response.status);
-                    return response.json();
-                })
-                .then(data => {
-                    debugLog('💬 Données messages reçues:', data);
-                    updateMessages(data.messages, data.unread_count);
-                })
-                .catch(error => {
-                    debugError('❌ Erreur chargement messages:', error);
-                    document.getElementById('messages-list').innerHTML = `
-                        <li class="dropdown-empty">
-                            <i class="fas fa-exclamation-triangle text-warning"></i>
-                            <div class="dropdown-empty-title">Erreur de chargement</div>
-                            <div class="dropdown-empty-text">Impossible de charger les messages. Veuillez réessayer.</div>
-                        </li>
-                    `;
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                const data = await response.json();
+                if (numero !== navbarRequestNumber) return;
+                updateNotifications(data.notifications.notifications, data.notifications.unread_count);
+                updateMessages(data.messages.messages, data.messages.unread_count);
+                updateQuickActions(data.quick_actions.actions);
+            } catch (error) {
+                if (numero !== navbarRequestNumber || error.name === 'AbortError') return;
+                debugError('Erreur chargement navbar:', error);
+                const contenu = '<i class="fas fa-exclamation-triangle text-warning"></i>' +
+                    '<div class="dropdown-empty-title">Erreur de chargement</div>' +
+                    '<div class="dropdown-empty-text">Données temporairement indisponibles.</div>';
+                ['notifications-list', 'messages-list', 'quick-actions-list'].forEach(id => {
+                    const liste = document.getElementById(id);
+                    if (liste) {
+                        const item = document.createElement(id === 'quick-actions-list' ? 'div' : 'li');
+                        item.className = 'dropdown-empty';
+                        item.innerHTML = contenu;
+                        liste.replaceChildren(item);
+                    }
                 });
-
-            // Load quick actions
-            fetch('{{ route("navbar.quick-actions") }}')
-                .then(response => {
-                    debugLog('⚡ Réponse actions rapides:', response.status);
-                    return response.json();
-                })
-                .then(data => {
-                    debugLog('⚡ Données actions rapides reçues:', data);
-                    updateQuickActions(data.actions);
-                })
-                .catch(error => {
-                    debugError('❌ Erreur chargement actions rapides:', error);
-                    document.getElementById('quick-actions-list').innerHTML = `
-                        <div class="dropdown-empty">
-                            <i class="fas fa-exclamation-triangle text-warning"></i>
-                            <div class="dropdown-empty-title">Erreur de chargement</div>
-                            <div class="dropdown-empty-text">Impossible de charger les actions rapides. Veuillez réessayer.</div>
-                        </div>
-                    `;
-                });
+            } finally {
+                if (numero === navbarRequestNumber) navbarAbortController = null;
+            }
         }
 
         // Update notifications

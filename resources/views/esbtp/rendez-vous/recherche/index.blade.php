@@ -109,6 +109,7 @@
             <span class="rdr-lecteur">Rechercher</span>
             <input type="search" name="q" value="{{ $filtres['q'] }}" placeholder="Nom, téléphone, référence ou matricule…" autocomplete="off" autofocus>
         </label>
+        <button type="submit" class="rdv-btn rdv-btn--primary"><i class="fas fa-magnifying-glass"></i> Rechercher</button>
         <div class="rdr-filtres">
             <div class="rdr-groupe" role="radiogroup" aria-label="Période">
                 @foreach(['a_venir' => 'À venir', 'passes' => 'Passés', 'tous' => 'Tous'] as $_v => $_l)
@@ -129,64 +130,8 @@
         </div>
     </form>
 
-    <div id="rdr-resultats" aria-live="polite">
-        <section class="rdr-carte">
-            @if($reservations->total() === 0 && $elevesSansRdv->isNotEmpty())
-                {{-- Personne n'a reserve, mais la saisie designe un eleve connu :
-                     on le montre tout de suite, sans bloc vide au-dessus. --}}
-                <div class="rdr-carte-tete">
-                    <span><strong>Aucun rendez-vous</strong> pour « {{ $filtres['q'] }} »</span>
-                </div>
-                <div class="rdr-avis">
-                    <i class="fas fa-user-clock"></i>
-                    <span>{{ $elevesSansRdv->count() === 1 ? 'Cet élève est connu de l\'école, mais sa famille n\'a jamais réservé de créneau.' : 'Ces élèves sont connus de l\'école, mais leurs familles n\'ont jamais réservé de créneau.' }}</span>
-                </div>
-                @include('esbtp.rendez-vous.recherche._eleves_sans_rdv')
-            @elseif($reservations->total() === 0)
-                <div class="rdr-vide">
-                    <i class="fas fa-magnifying-glass"></i>
-                    @if($filtres['q'] !== '')
-                        <h3>Aucun rendez-vous pour « {{ $filtres['q'] }} »</h3>
-                        @if($eleveDesigne === true)
-                            {{-- L'eleve existe et a deja reserve : ce sont les filtres qui le cachent. --}}
-                            <p>Un élève répond à cette recherche et a déjà un rendez-vous, mais pas dans les filtres choisis. Remettez la période, le dossier et le statut sur « Tous ».</p>
-                        @elseif($eleveDesigne === false)
-                            <p>Aucun élève de l'école ne répond non plus à ce nom ou à ce numéro. Vérifiez l'orthographe, ou cherchez par téléphone ou par référence du dossier.</p>
-                        @else
-                            <p>Vérifiez l'orthographe, cherchez par téléphone ou par référence, ou élargissez les filtres à « Tous ». Une famille qui n'a jamais réservé n'apparaît pas ici.</p>
-                        @endif
-                    @else
-                        <h3>Aucun rendez-vous pour ces filtres</h3>
-                        <p>Changez la période ou le statut pour voir d'autres rendez-vous.</p>
-                    @endif
-                </div>
-            @else
-                <div class="rdr-carte-tete">
-                    <span><strong>{{ number_format($reservations->total(), 0, ',', ' ') }}</strong> rendez-vous{{ $filtres['q'] !== '' ? ' pour « '.$filtres['q'].' »' : '' }}</span>
-                </div>
-                @if($approchant)
-                    <div class="rdr-avis">
-                        <i class="fas fa-circle-info"></i>
-                        <span>Aucun nom ne correspond exactement : voici les orthographes voisines. Vérifiez la date de naissance ou le téléphone avant de confondre deux familles.</span>
-                    </div>
-                @endif
-                <ul class="rdr-lignes" id="rdr-lignes">
-                    @foreach($reservations as $resa)
-                        @include('esbtp.rendez-vous.recherche._ligne')
-                    @endforeach
-                </ul>
-                <x-liste-infinie :paginateur="$reservations" cible="#rdr-lignes" libelle="rendez-vous"
-                                 :url="route('esbtp.rendez-vous.recherche')" />
-                @if($elevesSansRdv->isNotEmpty())
-                    <div class="rdr-sous-tete">
-                        <i class="fas fa-user-clock"></i>
-                        <span><strong>{{ $elevesSansRdv->count() === 1 ? 'Élève connu, sans rendez-vous' : 'Élèves connus, sans rendez-vous' }}</strong> — la famille n'a pas encore réservé.</span>
-                    </div>
-                    @include('esbtp.rendez-vous.recherche._eleves_sans_rdv')
-                @endif
-            @endif
-        </section>
-    </div>
+    <p data-rdr-status role="status" class="small text-muted mb-2" hidden></p>
+    @include('esbtp.rendez-vous.recherche._resultats')
 </div>
 @endsection
 
@@ -200,6 +145,15 @@
     if (!form || !zone) return;
     let numero = 0;
     let minuterie = null;
+    let requete = null;
+    let urlEnCours = null;
+    const statut = document.querySelector('[data-rdr-status]');
+    const champ = form.querySelector('input[name="q"]');
+
+    function message(texte = '') {
+        statut.textContent = texte;
+        statut.hidden = !texte;
+    }
 
     function adresse() {
         const params = new URLSearchParams(new FormData(form));
@@ -208,47 +162,89 @@
         return form.action + (q ? '?' + q : '');
     }
 
+    function annuler() {
+        clearTimeout(minuterie);
+        minuterie = null;
+        ++numero;
+        requete?.abort();
+        requete = null;
+        urlEnCours = null;
+        zone.classList.remove('is-chargement');
+        zone.removeAttribute('aria-busy');
+    }
+
     async function rafraichir(url, empiler = true) {
-        const n = ++numero;
+        if (requete && urlEnCours === url) return;
+        annuler();
+        const n = numero;
+        const controleur = new AbortController();
+        requete = controleur;
+        urlEnCours = url;
+        message();
         zone.classList.add('is-chargement');
+        zone.setAttribute('aria-busy', 'true');
         try {
-            const res = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
+            const res = await fetch(url, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Klassci-Rdv-Results': '1' },
+                credentials: 'same-origin',
+                signal: controleur.signal
+            });
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const html = await res.text();
             if (n !== numero) return;
             const doc = new DOMParser().parseFromString(html, 'text/html');
             const neuf = doc.getElementById('rdr-resultats');
-            if (neuf) zone.innerHTML = neuf.innerHTML;
-            if (empiler) window.history.pushState({}, '', url);
+            if (!neuf) throw new Error('Réponse inattendue');
+            zone.innerHTML = neuf.innerHTML;
+            if (empiler && window.location.href !== url) window.history.pushState({}, '', url);
         } catch (e) {
-            if (n === numero) window.location.href = url;
+            if (n !== numero || e.name === 'AbortError') return;
+            // Ne jamais redemander automatiquement une page qui vient d'échouer
+            // (notamment 429/503) : cela aggrave la saturation du serveur.
+            message('Recherche indisponible. Les résultats précédents sont conservés. Réessayez avec le bouton Rechercher.');
         } finally {
-            if (n === numero) zone.classList.remove('is-chargement');
+            if (n === numero) {
+                requete = null;
+                urlEnCours = null;
+                zone.classList.remove('is-chargement');
+                zone.removeAttribute('aria-busy');
+            }
         }
     }
 
-    form.addEventListener('submit', (ev) => { ev.preventDefault(); rafraichir(adresse()); });
-    // « À venir » est un defaut pour la liste vide, pas un choix : des qu'on
-    // tape un nom, on cherche partout — la famille a peut-etre deja ete recue.
-    // Une periode choisie a la main, elle, est respectee.
+    form.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        clearTimeout(minuterie);
+        rafraichir(adresse());
+    });
+    // « À venir » est le défaut de la liste vide ; une période choisie reste respectée.
     let periodeChoisie = {{ request()->filled('quand') ? 'true' : 'false' }};
     form.addEventListener('change', (ev) => {
         if (ev.target.type !== 'radio') return;
         if (ev.target.name === 'quand') periodeChoisie = true;
+        clearTimeout(minuterie);
         rafraichir(adresse());
     });
-    const champ = form.querySelector('input[name="q"]');
-    champ.addEventListener('input', () => {
+    champ.addEventListener('input', (ev) => {
+        annuler();
+        message();
+        if (ev.isComposing) return;
+        const texte = champ.value.trim();
         if (!periodeChoisie) {
-            const cible = form.querySelector('input[name="quand"][value="' + (champ.value.trim() ? 'tous' : 'a_venir') + '"]');
+            const cible = form.querySelector('input[name="quand"][value="' + (texte ? 'tous' : 'a_venir') + '"]');
             if (cible) cible.checked = true;
         }
-        clearTimeout(minuterie);
-        minuterie = setTimeout(() => rafraichir(adresse()), 350);
+        // Une saisie courte reste possible via le bouton ou Entrée.
+        if (texte.length > 0 && texte.length < 3) {
+            message('Saisissez au moins 3 caractères pour la recherche automatique, ou cliquez sur Rechercher.');
+            return;
+        }
+        minuterie = setTimeout(() => rafraichir(adresse()), 650);
     });
     // « Precedent » : le formulaire reprend les filtres de l'adresse avant de
     // relire la liste, sinon il afficherait d'autres filtres que les resultats.
     window.addEventListener('popstate', () => {
+        annuler();
         const params = new URLSearchParams(window.location.search);
         champ.value = params.get('q') || '';
         ['quand', 'type', 'statut'].forEach((nom) => {
