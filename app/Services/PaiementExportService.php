@@ -120,12 +120,7 @@ class PaiementExportService
         }
 
         // Période — date début / fin
-        if (! empty($filters['date_debut'])) {
-            $query->whereDate('date_paiement', '>=', $filters['date_debut']);
-        }
-        if (! empty($filters['date_fin'])) {
-            $query->whereDate('date_paiement', '<=', $filters['date_fin']);
-        }
+        PaymentFilterService::appliquerDates($query, $filters['date_debut'] ?? null, $filters['date_fin'] ?? null);
 
         // Modes de paiement (multi)
         // Chaque mode choisi couvre toutes ses formes stockees (code et libelle).

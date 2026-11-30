@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Novembre 2026
 
 ### Stabilisation et sécurité (30 novembre)
+- Paiements : quatre compteurs SQL regroupés en un SELECT ; bornes ISO indexables partagées par la liste et les exports détaillés, sans changer la date métier ni les montants.
 - Exports : évite le double rendu PDF en cas de panne d'écriture du cache ; composition du répertoire pédagogique réutilisée dans le même rapport ; sérialisation facultative des PDF groupés par instance.
 - Précontrôle LMD : comptage des notes éligibles groupé sur la cohorte, sans modifier les décisions ou les avertissements académiques.
 - Bulletins BTS : lecture groupée des bulletins existants pendant le précontrôle ; aucune lecture d'assiduité pour un semestre sans moyenne. Les règles académiques et les protections de génération restent en place.

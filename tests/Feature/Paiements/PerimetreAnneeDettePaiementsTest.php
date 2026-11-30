@@ -47,6 +47,62 @@ class PerimetreAnneeDettePaiementsTest extends TestCase
         ]);
     }
 
+    public function test_compteurs_paiements_groupes_preservent_les_filtres_et_suppressions_logiques(): void
+    {
+        $ids = [];
+        foreach (['validé', 'validé', 'en_attente', 'rejeté', 'validé'] as $statut) {
+            $ids[] = ESBTPPaiement::factory()->pour($this->inscriptionCourante)->create(['status' => $statut])->id;
+        }
+        // Suppression logique sans déclencher les opérations métier du modèle.
+        \Illuminate\Support\Facades\DB::table('esbtp_paiements')->where('id', end($ids))
+            ->update(['deleted_at' => now()]);
+        $service = app(PaymentFilterService::class);
+        foreach ([null, 'validé', 'en_attente', 'rejeté'] as $filtre) {
+            $query = $service->baseFilteredQuery(Request::create('/esbtp/paiements', 'GET', ['status' => $filtre]))
+                ->whereIn('esbtp_paiements.id', $ids);
+            $attendu = [
+                'total' => (clone $query)->count(),
+                'valides' => (clone $query)->where('status', 'validé')->count(),
+                'en_attente' => (clone $query)->where('status', 'en_attente')->count(),
+                'rejetes' => (clone $query)->where('status', 'rejeté')->count(),
+            ];
+            $db = \Illuminate\Support\Facades\DB::connection();
+            $db->flushQueryLog();
+            $db->enableQueryLog();
+            try {
+                $this->assertSame($attendu, $service->compteurs($query));
+                $this->assertCount(1, $db->getQueryLog());
+            } finally {
+                $db->disableQueryLog();
+                $db->flushQueryLog();
+            }
+            $this->assertSame($attendu['total'], $query->count());
+        }
+        $this->assertSame(['total' => 0, 'valides' => 0, 'en_attente' => 0, 'rejetes' => 0],
+            $service->compteurs(ESBTPPaiement::query()->whereRaw('1 = 0')));
+    }
+
+    public function test_bornes_dates_directes_ont_la_meme_semantique_que_where_date(): void
+    {
+        $ids = [];
+        foreach (['2026-10-31', '2026-11-01', '2026-11-30', '2026-12-01'] as $date) {
+            $ids[] = ESBTPPaiement::factory()->pour($this->inscriptionCourante)->create(['date_paiement' => $date])->id;
+        }
+        $service = app(PaymentFilterService::class);
+        foreach ([['2026-11-01', '2026-11-30'], [null, '2026-11-30'], ['2026-11-01', null], ['2026-11-30', '2026-11-30']] as [$debut, $fin]) {
+            $historique = ESBTPPaiement::query()->whereIn('id', $ids);
+            if ($debut) $historique->whereDate('date_paiement', '>=', $debut);
+            if ($fin) $historique->whereDate('date_paiement', '<=', $fin);
+            $filtres = ['date_debut' => $debut, 'date_fin' => $fin];
+            $liste = $service->baseFilteredQuery(Request::create('/esbtp/paiements', 'GET', $filtres))->whereIn('esbtp_paiements.id', $ids);
+            $export = app(\App\Services\PaiementExportService::class)->buildQuery($filtres)->whereIn('esbtp_paiements.id', $ids);
+            $this->assertStringNotContainsString('date(', strtolower($liste->toSql()));
+            $this->assertStringNotContainsString('date(', strtolower($export->toSql()));
+            $this->assertEqualsCanonicalizing($historique->pluck('id')->all(), $liste->pluck('id')->all());
+            $this->assertEqualsCanonicalizing($historique->pluck('id')->all(), $export->pluck('id')->all());
+        }
+    }
+
     public function test_annee_de_la_dette_et_date_du_paiement_ne_creent_pas_de_faux_inscrits(): void
     {
         $compte = app(StudentCountService::class);

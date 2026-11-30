@@ -9,6 +9,7 @@ use App\Services\Frais\MontantsParFrais;
 use App\Services\FuzzyNameMatcher;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Log;
@@ -62,13 +63,7 @@ class PaymentFilterService
             $query->where('status', $status);
         }
 
-        if ($dateDebut = $request->input('date_debut')) {
-            $query->whereDate('date_paiement', '>=', $dateDebut);
-        }
-
-        if ($dateFin = $request->input('date_fin')) {
-            $query->whereDate('date_paiement', '<=', $dateFin);
-        }
+        self::appliquerDates($query, $request->input('date_debut'), $request->input('date_fin'));
 
         // Un versement reparti concerne plusieurs frais : le scope lit les
         // allocations quand il y en a, la categorie propre sinon.
@@ -86,6 +81,30 @@ class PaymentFilterService
         self::appliquerPortee($query, (string) $request->input('portee', 'tous'));
 
         return $query;
+    }
+
+    /**
+     * Une date ISO valide permet une comparaison directe, sans DATE(colonne).
+     * La borne haute exclusive conserve toute la dernière journée, même sur
+     * une ancienne instance où la colonne serait de type DATETIME.
+     * Pour les valeurs historiques non ISO, conserver le prédicat d'origine.
+     */
+    public static function appliquerDates(Builder $query, mixed $debut, mixed $fin): void
+    {
+        $iso = static fn ($valeur): bool => is_string($valeur)
+            && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $valeur) === 1
+            && checkdate((int) substr($valeur, 5, 2), (int) substr($valeur, 8, 2), (int) substr($valeur, 0, 4));
+
+        if ($debut) {
+            $iso($debut)
+                ? $query->where('date_paiement', '>=', $debut)
+                : $query->whereDate('date_paiement', '>=', $debut);
+        }
+        if ($fin) {
+            $iso($fin) && $fin !== '9999-12-31'
+                ? $query->where('date_paiement', '<', Carbon::createFromFormat('!Y-m-d', $fin, 'UTC')->addDay()->toDateString())
+                : $query->whereDate('date_paiement', '<=', $fin);
+        }
     }
 
     /**
@@ -302,13 +321,7 @@ class PaymentFilterService
         // IMPORTANT: Calculer les stats UNIQUEMENT sur les paiements filtrés
         // ===================================================================
 
-        // Compter les paiements filtrés
-        $stats = [
-            'total' => (clone $statsQueryBase)->count(),
-            'valides' => (clone $statsQueryBase)->where('status', 'validé')->count(),
-            'en_attente' => (clone $statsQueryBase)->where('status', 'en_attente')->count(),
-            'rejetes' => (clone $statsQueryBase)->where('status', 'rejeté')->count(),
-        ];
+        $stats = $this->compteurs($statsQueryBase);
 
         // Calculer les montants sur les paiements filtrés
         //
@@ -390,6 +403,22 @@ class PaymentFilterService
                 'per_page' => $paiements->perPage(),
             ],
         ];
+    }
+
+    /**
+     * Même périmètre et mêmes comparaisons SQL que les quatre COUNT
+     * historiques, sans hydrater les paiements ni relire quatre fois la table.
+     */
+    public function compteurs(Builder $query): array
+    {
+        $ligne = (clone $query)->toBase()->reorder()
+            ->selectRaw('COUNT(*) AS total')
+            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) AS valides', ['validé'])
+            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) AS en_attente', ['en_attente'])
+            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) AS rejetes', ['rejeté'])
+            ->first();
+
+        return array_map(static fn ($nombre): int => (int) $nombre, (array) $ligne);
     }
 
     /**
