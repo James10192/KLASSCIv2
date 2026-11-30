@@ -3,8 +3,7 @@
 `GET /api/cli/traces/lentes` — lecture seule, jeton personnel Sanctum avec ability `cli:read`. Une session web (TransientToken) ne suffit pas. Réponse privée non stockable (`Cache-Control: private, no-store`).
 
 Les actions de l'école qui ont dépassé leur seuil, ou qui ont échoué, regroupées
-par (type, nom) et classées par fréquence. C'est ce que lit le contrôle
-`slow_actions` de la santé du parc (adminKlassci, `tenant:health-check`).
+par (type, nom) et classées par fréquence. Le contrôle `slow_actions` de la santé du parc (adminKlassci, `tenant:health-check`) lit actuellement la table historique directement, pas cet endpoint. Il ne voit pas la collecte fichier ; un relevé SQL vide en mode fichier ne permet pas de conclure à l'absence de lenteurs.
 
 | | |
 |---|---|
@@ -123,3 +122,5 @@ Voir [guide exploitation](../exploitation/PERFORMANCE_LWS.md).
 - **Novembre 2026** — mode fichier : `memoire_max_mo` (rapport et action, maximum des pics processus observés en Mio, null si inconnu), `lignes_invalides` (fragments/lignes illisibles dans les fichiers parcourus, pas nécessairement attribuables au filtre), couverture partielle `tronque=true` si corruption. Champs additifs ; aucun changement de la source base historique. Le pic du processus n'est ni la mémoire propre d'une action imbriquée ni une valeur cumulable.
 
 - **Novembre 2026** — durcissement de l'authentification : seuls les vrais jetons personnels avec `cli:read` sont admis, même si une session web Sanctum annonce toutes les abilities. Les clients CLI utilisant un jeton personnel conservent le contrat de succès. Les refus 403 n'incluent plus les métadonnées métier ; aucun cache HTTP autorisé.
+
+- **Novembre 2026** — en mode fichier, les métadonnées métier `annee_universitaire_courante` et `user_context` valent `null`, avec `meta.metadonnees_metier_omises=true`. Les métadonnées statiques et `success`, `message`, `data` restent inchangées. Le mode base conserve les métadonnées historiques. Après authentification, le contrôleur ne lit aucune table métier, de réglages ou de traces. L'authentification Sanctum, le middleware d'installation et la limitation de débit peuvent encore dépendre de la base ou du cache ; la route distante ne constitue pas un accès hors ligne. Si elle est indisponible, utiliser la commande Artisan locale depuis un accès serveur autorisé.

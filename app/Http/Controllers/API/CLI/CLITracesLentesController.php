@@ -17,6 +17,20 @@ use Laravel\Sanctum\PersonalAccessToken;
  */
 class CLITracesLentesController extends BaseApiController
 {
+    /** En mode incident, aucune lecture métier pour habiller le rapport. */
+    protected function getBaseMeta(): array
+    {
+        if (! config('performance.file_mode', false)) {
+            return parent::getBaseMeta();
+        }
+
+        return $this->getStaticMeta() + [
+            'annee_universitaire_courante' => null,
+            'user_context' => null,
+            'metadonnees_metier_omises' => true,
+        ];
+    }
+
     public function index(Request $request, AgregatDesTraces $agregat, SeuilsDesTraces $seuils): JsonResponse
     {
         // Sanctum attribue toutes les abilities au TransientToken d'une

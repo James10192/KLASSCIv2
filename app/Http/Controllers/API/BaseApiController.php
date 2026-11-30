@@ -103,14 +103,7 @@ class BaseApiController extends Controller
         $annee = $this->getAnneeCouraante();
         $user = auth()->user();
 
-        return [
-            'timestamp' => now()->toISOString(),
-            'api_version' => '1.0',
-            'lms_integration' => [
-                'supported_features' => ['matieres', 'evaluations', 'notes', 'emploi_temps', 'presences'],
-                'readonly_data' => ['classes', 'etudiants', 'enseignants', 'planning'],
-                'writable_data' => ['notes', 'presences']
-            ],
+        return $this->getStaticMeta() + [
             'annee_universitaire_courante' => $annee ? [
                 'id' => $annee->id,
                 'nom' => $annee->display_name,
@@ -125,6 +118,20 @@ class BaseApiController extends Controller
                 'is_coordinateur' => $user->can('identity.coordinate'),
                 'is_etudiant' => $user->can('identity.student')
             ] : null
+        ];
+    }
+
+    /** Métadonnées du contrat qui ne dépendent ni de la base ni des rôles. */
+    protected function getStaticMeta(): array
+    {
+        return [
+            'timestamp' => now()->toISOString(),
+            'api_version' => '1.0',
+            'lms_integration' => [
+                'supported_features' => ['matieres', 'evaluations', 'notes', 'emploi_temps', 'presences'],
+                'readonly_data' => ['classes', 'etudiants', 'enseignants', 'planning'],
+                'writable_data' => ['notes', 'presences']
+            ],
         ];
     }
 
