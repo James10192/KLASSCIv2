@@ -100,3 +100,19 @@ Cette route ne se trace pas elle-même : la console la lit chaque heure.
 
 - **Octobre 2026** — création.
 - **Octobre 2026** — seuils bornés aussi par le haut ; lecture tronquée sur les plus récentes ; résultat `interrompue` ; route exclue de sa propre mesure. Pas de rupture de contrat.
+
+## Mode incident LWS (stockage fichier, opt-in)
+
+`TRACES_LENTES_FICHIER=true` et `TRACES_LENTES=true` : la collecte existante
+écrit dans un anneau privé de sept fichiers UTC, au maximum 1 Mio chacun,
+au lieu de la table MySQL. Les fichiers ne sont pas envoyés au Master.
+L'endpoint existant lit alors les agrégats locaux (mêmes clés principales,
+champs supplémentaires `source`, `temps_sql_total_ms`, `p95_sql_ms`,
+`sql_max_ms`, `repetition_max`, `http_429`, etc.). Le classement passe
+de la fréquence au temps SQL cumulé observé en mode fichier seulement.
+Les seuils de ce mode viennent de l'environnement, pas des réglages SQL.
+Le passage schedule:run est également mesuré en mode fichier (le SQL des
+processus enfants n'est pas inclus ; les temps peuvent se recouvrir).
+Voir [guide exploitation](../exploitation/PERFORMANCE_LWS.md).
+
+- **Novembre 2026** — mode fichier facultatif, contrats de lecture étendus sans supprimer les clés historiques. Hors mode fichier, le comportement initial est conservé.

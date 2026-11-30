@@ -1,0 +1,13 @@
+<?php
+
+return [
+    // Mode incident opt-in : remplace les INSERT de traces_lentes par un
+    // journal local borne. Ne pas activer APP_DEBUG pour profiler.
+    'file_mode' => env('TRACES_LENTES_FICHIER', false),
+    'duration_ms' => (int) env('PERF_DUREE_MS', 1000),
+    'sql_ms' => (int) env('PERF_SQL_MS', 500),
+    'query_count' => (int) env('PERF_REQUETES', 100),
+    'single_query_ms' => (int) env('PERF_SQL_UNITAIRE_MS', 250),
+    'repetition_count' => (int) env('PERF_REPETITIONS', 10),
+    'sample_percent' => (int) env('PERF_ECHANTILLON_PCT', 0),
+];

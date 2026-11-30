@@ -34,11 +34,17 @@ class CLITracesLentesController extends BaseApiController
         $jusqua = isset($v['jusqua']) ? Carbon::parse($v['jusqua'])->endOfDay() : now();
         $depuis = isset($v['depuis']) ? Carbon::parse($v['depuis'])->startOfDay() : $jusqua->copy()->subDays((int) ($v['jours'] ?? 7));
 
-        $resultat = $agregat->calculer($depuis, $jusqua, $v['type'] ?? null, $v['nom'] ?? null, (int) ($v['limite'] ?? 20));
+        $fichier = (bool) config('performance.file_mode', false);
+        $resultat = $fichier
+            ? app(\App\Domain\Exploitation\TracesLentes\JournalDiagnostic::class)->rapport($depuis->timestamp, $jusqua->timestamp, $v['type'] ?? null, $v['nom'] ?? null, (int) ($v['limite'] ?? 20))
+            : $agregat->calculer($depuis, $jusqua, $v['type'] ?? null, $v['nom'] ?? null, (int) ($v['limite'] ?? 20));
 
         return $this->successResponse([
             'periode' => ['depuis' => $depuis->toIso8601String(), 'jusqua' => $jusqua->toIso8601String()],
-            'seuils' => ['duree_ms' => $seuils->dureeMs(), 'requetes_sql' => $seuils->requetes()],
+            'seuils' => $fichier
+                ? \App\Domain\Exploitation\TracesLentes\DiagnosticFichier::seuils()
+                : ['duree_ms' => $seuils->dureeMs(), 'requetes_sql' => $seuils->requetes()],
+            'source' => $fichier ? 'fichier' : 'base',
             'actif' => EnregistreurDeTraces::actif(),
         ] + $resultat, count($resultat['actions']).' action(s) lente(s)');
     }

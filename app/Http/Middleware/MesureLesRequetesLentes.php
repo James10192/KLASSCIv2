@@ -70,7 +70,7 @@ class MesureLesRequetesLentes
                 'role' => $request->user()?->roles?->pluck('name')->first(),
                 'request_id' => $request->attributes->get('request_id'),
             ],
-            $statut >= 500,
+            $statut >= 500 || (config('performance.file_mode', false) && $statut === 429),
         );
         $this->enregistreur->vider();
     }
