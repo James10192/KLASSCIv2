@@ -108,15 +108,21 @@ class FicheEtudiantRequetesTest extends TestCase
         $manuel::create(array_merge($ligne, ['etudiant_id' => $ids[1], 'classe_id' => $autreClasse->id, 'matiere_id' => null]));
         $manuel::create(array_merge($ligne, ['etudiant_id' => $ids[2], 'matiere_id' => null, 'periode' => 'semestre2']));
 
+        $this->creerSeancesPourAssiduite($classe, $contexte['matieres']->all(), $ids);
+
         $service = fn () => app(\App\Services\ESBTP\ESBTPAbsenceService::class);
         $groupe = [];
         $requetes = $this->requetesParTable(function () use ($service, $ids, $classe, &$groupe) {
-            $groupe = $service()->calculerDetailAbsencesPourCohorte($ids, $classe->id, '2025-09-01', '2026-07-31', $this->annee->id, 'semestre1');
+            $groupe = $service()->calculerTotauxAbsencesPourCohorte($ids, $classe->id, '2025-09-01', '2026-07-31', $this->annee->id, 'semestre1');
         });
         $this->assertSame(1, $requetes['esbtp_attendance_manual_hours'] ?? 0);
         $this->assertSame(1, $requetes['esbtp_attendances'] ?? 0);
-        $this->assertSame(3.0, $groupe[$ids[0]]['non_justifiees']);
-        $this->assertSame(0.0, $groupe[$ids[2]]['total']);
+        $this->assertSame(3.0, $groupe[$ids[0]]['non_justifiees']); // global prioritaire
+        $this->assertSame(3.0, $groupe[$ids[1]]['non_justifiees']); // séance de la matière manuelle exclue
+        $this->assertSame(3.0, $groupe[$ids[1]]['justifiees']); // 1,5 manuel + 1,5 validée ailleurs
+        $this->assertSame(1.5, $groupe[$ids[2]]['non_justifiees']); // justification en attente
+        $this->assertSame(0.0, $groupe[$ids[3]]['total']); // présence et absence supprimée
+        $this->assertArrayNotHasKey('detail', $groupe[$ids[1]]);
         foreach ($ids as $id) {
             $unitaire = $service()->calculerDetailAbsences($id, $classe->id, '2025-09-01', '2026-07-31', $this->annee->id, 'semestre1');
             foreach (['justifiees', 'non_justifiees', 'total', 'has_global'] as $cle) {
@@ -134,6 +140,46 @@ class FicheEtudiantRequetesTest extends TestCase
         $this->assertSame(1, $requetes['esbtp_attendances'] ?? 0);
         foreach ($ids as $id) {
             $this->assertSame(app(BtsCurrentResultSnapshotService::class)->getPeriodeSnapshot($id, $classe->id, $this->annee->id, 'semestre1'), $snapshots[$id]);
+        }
+    }
+
+    private function creerSeancesPourAssiduite(ESBTPClasse $classe, array $matieres, array $ids): void
+    {
+        $teacher = \App\Models\ESBTPTeacher::create([
+            'user_id' => User::factory()->create()->id, 'matricule' => 'ENS-PERF-ASSIDUITE', 'status' => 'active',
+        ]);
+        $planning = \App\Models\ESBTPEmploiTemps::create([
+            'titre' => 'Planning assiduité', 'classe_id' => $classe->id,
+            'annee_universitaire_id' => $this->annee->id, 'semestre' => 'semestre1',
+            'date_debut' => '2025-09-01', 'date_fin' => '2026-01-31', 'is_active' => true, 'is_current' => true,
+        ]);
+        $seances = [];
+        foreach ($matieres as $matiere) {
+            $seances[] = \App\Models\ESBTPSeanceCours::create([
+                'emploi_temps_id' => $planning->id, 'classe_id' => $classe->id,
+                'matiere_id' => $matiere->id, 'teacher_id' => $teacher->id,
+                'jour' => 'lundi', 'heure_debut' => '08:00:00', 'heure_fin' => '09:30:00',
+                'annee_universitaire_id' => $this->annee->id, 'date_seance' => '2025-10-06',
+                'type' => \App\Models\ESBTPSeanceCours::TYPE_COURSE, 'type_seance' => 'cours', 'is_active' => true,
+            ]);
+        }
+        foreach ([
+            [0, 0, 'absent', null, false],
+            [1, 0, 'absent', null, false],
+            [1, 1, 'absent', 'approved', false],
+            [2, 0, 'absent', 'pending', false],
+            [3, 0, 'present', null, false],
+            [3, 1, 'absent', null, true],
+        ] as [$eleve, $matiere, $statut, $justification, $supprime]) {
+            $seance = $seances[$matiere];
+            DB::table('esbtp_attendances')->insert([
+                'seance_cours_id' => $seance->id, 'etudiant_id' => $ids[$eleve],
+                'classe_id' => $classe->id, 'matiere_id' => $seance->matiere_id,
+                'teacher_id' => $teacher->id, 'annee_universitaire_id' => $this->annee->id,
+                'date' => '2025-10-06', 'heure_debut' => '08:00:00', 'heure_fin' => '09:30:00',
+                'statut' => $statut, 'call_type' => 'merged', 'justification_status' => $justification,
+                'deleted_at' => $supprime ? now() : null,
+            ]);
         }
     }
 

@@ -242,7 +242,7 @@ class BulletinService
             return array_fill_keys($etudiantIds, 0.0);
         }
 
-        $absences = $this->absenceService->calculerDetailAbsencesPourCohorte(
+        $absences = $this->absenceService->calculerTotauxAbsencesPourCohorte(
             $etudiantIds, $classeId, $annee->date_debut ?? null, $annee->date_fin ?? null, $anneeId, $periode
         );
         $regle = $this->getAttendanceNoteRule();

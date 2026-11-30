@@ -75,7 +75,7 @@ class ESBTPAbsenceService
      *
      * @return array<int, array>
      */
-    public function calculerDetailAbsencesPourCohorte(array $etudiantIds, int $classeId, $dateDebut, $dateFin, int $anneeId, string $periode): array
+    public function calculerTotauxAbsencesPourCohorte(array $etudiantIds, int $classeId, $dateDebut, $dateFin, int $anneeId, string $periode): array
     {
         if (! in_array($periode, ['semestre1', 'semestre2'], true)) {
             throw new \InvalidArgumentException('Le calcul groupé attend un semestre canonique.');
@@ -100,19 +100,24 @@ class ESBTPAbsenceService
             foreach ($ids as $id) {
                 $snapshot = $snapshots[$id];
                 if ($snapshot->global !== null) {
-                    $resultats[$id] = $this->buildGlobalResult($snapshot);
+                    $resultats[$id] = $this->totaux($this->buildGlobalResult($snapshot));
                     continue;
                 }
                 $exclusions = array_map('intval', $snapshot->matiereIdsWithManual());
                 $lignes = $sessions->get($id, collect())->filter(fn ($ligne) =>
                     $ligne->matiere_id === null || ! in_array((int) $ligne->matiere_id, $exclusions, true));
-                $resultats[$id] = $this->buildSessionsWithPerMatiere(
+                $resultats[$id] = $this->totaux($this->buildSessionsWithPerMatiere(
                     $id, $classeId, $dateDebut, $dateFin, $snapshot, $this->sumSessionRows($lignes)
-                );
+                ));
             }
         }
 
         return $resultats;
+    }
+
+    private function totaux(array $resultat): array
+    {
+        return array_intersect_key($resultat, array_flip(['justifiees', 'non_justifiees', 'total', 'has_global']));
     }
 
     /**
