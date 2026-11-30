@@ -551,6 +551,36 @@ class TachesBulletinsArrierePlanTest extends TestCase
         }
     }
 
+    public function test_mode_lws_libere_le_verrou_apres_chaque_tranche_et_assemble_ensuite(): void
+    {
+        config(['performance.serialiser_exports_bulletins' => true, 'app.tenant_code' => 'test-lws']);
+        DB::table('esbtp_bulletins')->insert([
+            ['id' => 501, 'classe_id' => 1, 'created_at' => now(), 'updated_at' => now()],
+            ['id' => 502, 'classe_id' => 1, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        $lancement = app(LancementTachesBulletins::class);
+        $a = $lancement->export(User::findOrFail(1), 'apercu', [501], ['filtres' => ['classe_id' => 1]]);
+        $b = $lancement->export(User::findOrFail(1), 'apercu', [502], ['filtres' => ['classe_id' => 1]]);
+        $executeur = app(ExecuteurTachesBulletins::class);
+
+        $this->assertNotSame($a->id, $b->id);
+        $this->assertSame(1, $executeur->avancer($a, 50));
+        $this->assertSame(BulletinTache::EN_COURS, $a->fresh()->statut);
+        $this->assertSame(1, $a->fresh()->position);
+        $this->assertSame(1, $executeur->avancer($b, 50));
+        $this->assertSame(BulletinTache::EN_COURS, $b->fresh()->statut);
+
+        foreach ([$a, $b] as $tache) {
+            $executeur->avancer($tache, 50);
+            $tache->refresh();
+            $this->assertSame(BulletinTache::TERMINEE, $tache->statut);
+            $this->assertSame(1, (new Fpdi)->setSourceFile($tache->fichier));
+        }
+        $verrou = Cache::lock('bulletin_tache.export.test-lws', 60);
+        $this->assertTrue($verrou->get());
+        $verrou->release();
+    }
+
     public function test_relancer_la_meme_generation_rend_la_tache_en_cours(): void
     {
         $premiere = $this->generation();

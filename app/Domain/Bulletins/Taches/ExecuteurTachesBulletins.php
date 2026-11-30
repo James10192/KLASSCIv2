@@ -132,8 +132,16 @@ class ExecuteurTachesBulletins
             if ($tache->type === BulletinTache::TYPE_EXPORT && config('performance.serialiser_exports_bulletins', false)) {
                 // Même verrou pour l'onglet et le planificateur, isolé par
                 // instance. Aucun essai consommé lorsqu'un autre PDF tourne.
-                $candidat = Cache::lock('bulletin_tache.export.'.config('app.tenant_code'), self::VERROU_EXPORT_SECONDES);
-                if (! $candidat->get()) {
+                try {
+                    $candidat = Cache::lock('bulletin_tache.export.'.config('app.tenant_code'), self::VERROU_EXPORT_SECONDES);
+                    if (! $candidat->get()) {
+                        return null;
+                    }
+                } catch (\Throwable $e) {
+                    // Sans verrou, ne jamais lancer un export concurrent ni
+                    // déclarer définitivement échoué un document non commencé.
+                    Log::warning('Verrou des exports groupés indisponible', ['exception' => $e]);
+
                     return null;
                 }
                 $verrouExport = $candidat;

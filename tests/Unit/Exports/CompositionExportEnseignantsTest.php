@@ -76,6 +76,22 @@ final class CompositionExportEnseignantsTest extends TestCase
         $this->assertCount(5, $excel->collection()); // 2 rubriques + 3 noms
     }
 
+    public function test_le_rapport_reutilise_la_meme_composition_pour_pdf_et_excel(): void
+    {
+        $options = Composition::options('liste', ['nom'], 'matiere');
+        $attendu = Composition::creer([], $this->affectations(), 'liste', $options);
+        $rapport = new \App\Domain\Exports\Reports\EnseignantsReport(
+            [], [], $this->affectations(), vue: 'liste', options: $options
+        );
+        $data = $rapport->viewData();
+        $this->assertSame($attendu, $data['composition']);
+        $this->assertSame(Composition::orientation($attendu, 'auto'), $rapport->orientation());
+        $this->assertSame($attendu, $rapport->composition());
+        $excel = new EnseignantsCompositionExport($attendu);
+        $this->assertSame($excel->headings(), $rapport->excelExport()->headings());
+        $this->assertSame($excel->collection()->all(), $rapport->excelExport()->collection()->all());
+    }
+
     public function test_groupement_sans_colonne_matiere_ne_peut_masquer_le_contexte(): void
     {
         $this->expectException(ValidationException::class);
