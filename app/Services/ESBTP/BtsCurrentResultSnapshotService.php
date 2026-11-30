@@ -256,7 +256,7 @@ class BtsCurrentResultSnapshotService
      * @param  list<int>  $etudiantIds
      * @param  array<int|string>  $evaluationClassIds
      */
-    private function requeteNotes(array $etudiantIds, int $anneeUniversitaireId, string $periode, array $evaluationClassIds): Builder
+    public function requeteNotes(array $etudiantIds, int $anneeUniversitaireId, string $periode, array $evaluationClassIds): Builder
     {
         return ESBTPNote::query()
             ->whereIn('etudiant_id', $etudiantIds)
@@ -279,7 +279,7 @@ class BtsCurrentResultSnapshotService
      * @param  list<int>  $etudiantIds
      * @param  list<int>  $classeIds
      */
-    private function requeteMoyennes(array $etudiantIds, array $classeIds, int $anneeUniversitaireId, string $periode): Builder
+    public function requeteMoyennes(array $etudiantIds, array $classeIds, int $anneeUniversitaireId, string $periode): Builder
     {
         return ESBTPResultat::query()
             ->whereIn('etudiant_id', $etudiantIds)

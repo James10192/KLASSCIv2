@@ -182,6 +182,29 @@ class PerimetreAnneeDettePaiementsTest extends TestCase
         $this->assertCount(3, $sql->filter(fn ($q) => str_starts_with(strtolower($q), 'explain ')));
         $this->assertFalse($sql->contains(fn ($q) => preg_match('/^\s*select\b.*\bfrom\s+[\x60"]?esbtp_paiements\b/is', $q) === 1));
         $this->assertSame(2, \Illuminate\Support\Facades\Artisan::call('performance:mysql', ['--jours' => 91]));
+        $this->assertSame(2, \Illuminate\Support\Facades\Artisan::call('performance:mysql', ['--classe' => 1]));
+
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $code = \Illuminate\Support\Facades\Artisan::call('performance:mysql', [
+                '--jours' => 7, '--annee' => $this->anneeCourante->id,
+                '--classe' => $this->inscriptionCourante->classe_id,
+                '--etudiant' => $this->inscriptionCourante->etudiant_id,
+                '--semestre' => 'semestre2', '--json' => true,
+            ]);
+            $rapport = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true, 512, JSON_THROW_ON_ERROR);
+            $sql = collect($db->getQueryLog())->pluck('query');
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+        $this->assertSame(0, $code);
+        $this->assertSame('semestre2', $rapport['contexte_academique']['semestre']);
+        $this->assertSame(['liste_historique', 'liste_optimisee', 'export_detaille', 'inscriptions_classe',
+            'notes_bts', 'moyennes_bts', 'absences_manuelles_bts', 'presences_bts_fenetre'], array_keys($rapport['plans']));
+        $this->assertCount(8, $sql->filter(fn ($q) => str_starts_with(strtolower($q), 'explain ')));
+        $this->assertFalse($sql->contains(fn ($q) => preg_match('/^\s*select\b.*\bfrom\s+[\x60"]?esbtp_/is', $q) === 1));
     }
 
     public function test_annee_de_la_dette_et_date_du_paiement_ne_creent_pas_de_faux_inscrits(): void

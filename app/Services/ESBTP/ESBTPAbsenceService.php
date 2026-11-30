@@ -89,11 +89,8 @@ class ESBTPAbsenceService
             $sansGlobal = array_values(array_filter($ids, fn ($id) => $snapshots[$id]->global === null));
             $sessions = collect();
             if ($sansGlobal !== []) {
-                $sessions = ESBTPAttendance::query()
-                    ->whereIn('etudiant_id', $sansGlobal)
-                    ->whereBetween('date', [$dateDebut, $dateFin])
-                    ->when($classeId > 0, fn ($q) => $q->where('classe_id', $classeId))
-                    ->get(['etudiant_id', 'matiere_id', 'date', 'heure_debut', 'heure_fin', 'commentaire', 'justification_status', 'statut'])
+                $sessions = $this->requeteSessionsCohorte($sansGlobal, $classeId, $dateDebut, $dateFin)
+                    ->get()
                     ->groupBy('etudiant_id');
             }
 
@@ -113,6 +110,16 @@ class ESBTPAbsenceService
         }
 
         return $resultats;
+    }
+
+    /** Builder commun au calcul groupé et au diagnostic EXPLAIN. */
+    public function requeteSessionsCohorte(array $ids, int $classeId, $dateDebut, $dateFin): \Illuminate\Database\Eloquent\Builder
+    {
+        return ESBTPAttendance::query()
+            ->whereIn('etudiant_id', $ids)
+            ->whereBetween('date', [$dateDebut, $dateFin])
+            ->when($classeId > 0, fn ($q) => $q->where('classe_id', $classeId))
+            ->select(['etudiant_id', 'matiere_id', 'date', 'heure_debut', 'heure_fin', 'commentaire', 'justification_status', 'statut']);
     }
 
     private function totaux(array $resultat): array

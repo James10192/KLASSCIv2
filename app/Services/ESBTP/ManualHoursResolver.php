@@ -74,13 +74,7 @@ class ManualHoursResolver
             return [];
         }
 
-        $groupes = ESBTPAttendanceManualHours::query()
-            ->whereIn('etudiant_id', $etudiantIds)
-            ->where('classe_id', $classeId)
-            ->where('annee_universitaire_id', $anneeId)
-            ->where('periode', $periode)
-            ->with('matiere')
-            ->get()->groupBy('etudiant_id');
+        $groupes = $this->requeteCohorte($etudiantIds, $classeId, $anneeId, $periode)->get()->groupBy('etudiant_id');
 
         $snapshots = [];
         foreach ($etudiantIds as $id) {
@@ -88,6 +82,17 @@ class ManualHoursResolver
         }
 
         return $snapshots;
+    }
+
+    /** Builder commun au calcul groupé et au diagnostic EXPLAIN. */
+    public function requeteCohorte(array $ids, int $classeId, int $anneeId, string $periode): \Illuminate\Database\Eloquent\Builder
+    {
+        return ESBTPAttendanceManualHours::query()
+            ->whereIn('etudiant_id', $ids)
+            ->where('classe_id', $classeId)
+            ->where('annee_universitaire_id', $anneeId)
+            ->where('periode', $periode)
+            ->with('matiere');
     }
 
     private function fromRows(\Illuminate\Support\Collection $rows): ManualHoursSnapshot

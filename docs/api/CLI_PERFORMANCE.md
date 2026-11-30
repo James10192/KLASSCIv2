@@ -4,3 +4,6 @@
 
 ## Historique
 - Novembre 2026 : création additive, aucun changement de contrat historique.
+
+## Extension facultative BTS (rétrocompatible)
+Ajouter `annee`, `classe`, `etudiant` (trois IDs entiers positifs ensemble), et éventuellement `semestre=semestre1|semestre2` (défaut semestre1). Sans eux les trois plans historiques sont inchangés. Avec eux : `contexte_academique` et cinq plans supplémentaires dans `plans` (inscriptions_classe, notes_bts, moyennes_bts, absences_manuelles_bts, presences_bts_fenetre). Aucun contrôle d'existence ne lit les lignes métier. Choisir les IDs réels d'une classe BTS déjà résolue pour ce semestre ; les présences utilisent la fenêtre de jours, pas toute l'année académique. Scénario un étudiant, une classe, sans recherche ni résolution TC/spécialité ni lectures eager-load. Une ancienne version serveur ignore ces options ; vérifier la présence du contexte avant toute comparaison. Pas de breaking change.

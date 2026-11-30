@@ -11,9 +11,9 @@ use Illuminate\Console\Command;
  */
 class PerformanceMysql extends Command
 {
-    protected $signature = 'performance:mysql {--jours=7 : fenêtre de paiement de 1 à 90 jours} {--json}';
+    protected $signature = 'performance:mysql {--jours=7 : fenêtre de paiement de 1 à 90 jours} {--annee= : ID année} {--classe= : ID classe} {--etudiant= : ID étudiant} {--semestre= : semestre1 ou semestre2} {--json}';
 
-    protected $description = 'Inventorie les index réels et explique les lectures de paiements sans exécuter les SELECT métier';
+    protected $description = 'Inventorie les index réels et explique les lectures de paiements et BTS sans exécuter les SELECT métier';
 
     public function handle(DiagnosticMysql $diagnostic): int
     {
@@ -25,7 +25,15 @@ class PerformanceMysql extends Command
         }
 
         try {
-            $rapport = $diagnostic->rapport($jours);
+            $contexte = DiagnosticMysql::contexte([
+                'annee' => $this->option('annee'), 'classe' => $this->option('classe'),
+                'etudiant' => $this->option('etudiant'), 'semestre' => $this->option('semestre'),
+            ]);
+            $rapport = $diagnostic->rapport($jours, $contexte);
+        } catch (\InvalidArgumentException $e) {
+            $this->error($e->getMessage());
+
+            return self::INVALID;
         } catch (\DomainException $e) {
             $this->error($e->getMessage());
 
