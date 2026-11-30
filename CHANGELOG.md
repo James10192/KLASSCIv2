@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Novembre 2026
 
 ### Stabilisation et sécurité (30 novembre)
+- Exploitation : diagnostic MySQL accessible à klassci-cli via endpoint authentifié et limité, même service que la commande Artisan.
 - Exploitation : commande performance:mysql en lecture de métadonnées et EXPLAIN estimé pour comparer les filtres de dates et inventorier les index réels par instance.
 - Paiements : quatre compteurs SQL regroupés en un SELECT ; bornes ISO indexables partagées par la liste et les exports détaillés, sans changer la date métier ni les montants.
 - Exports : évite le double rendu PDF en cas de panne d'écriture du cache ; composition du répertoire pédagogique réutilisée dans le même rapport ; sérialisation facultative des PDF groupés par instance.

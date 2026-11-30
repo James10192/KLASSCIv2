@@ -2,11 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Services\PaiementExportService;
-use App\Services\PaymentFilterService;
+use App\Domain\Exploitation\DiagnosticMysql;
 use Illuminate\Console\Command;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Inventaire de l'instance courante et plans estimés de requêtes existantes.
@@ -18,20 +15,7 @@ class PerformanceMysql extends Command
 
     protected $description = 'Inventorie les index réels et explique les lectures de paiements sans exécuter les SELECT métier';
 
-    private const TABLES = [
-        'esbtp_paiements',
-        'esbtp_paiement_allocations',
-        'esbtp_inscriptions',
-        'esbtp_etudiants',
-        'esbtp_notes',
-        'esbtp_evaluations',
-        'esbtp_attendances',
-        'esbtp_attendance_manual_hours',
-        'esbtp_bulletins',
-        'esbtp_lmd_bulletins',
-    ];
-
-    public function handle(PaymentFilterService $liste, PaiementExportService $export): int
+    public function handle(DiagnosticMysql $diagnostic): int
     {
         $jours = filter_var($this->option('jours'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 90]]);
         if ($jours === false) {
@@ -40,55 +24,18 @@ class PerformanceMysql extends Command
             return self::INVALID;
         }
 
-        $db = DB::connection();
-        if (! in_array($db->getDriverName(), ['mysql', 'mariadb'], true)) {
-            $this->error('Ce diagnostic nécessite MySQL ou MariaDB.');
+        try {
+            $rapport = $diagnostic->rapport($jours);
+        } catch (\DomainException $e) {
+            $this->error($e->getMessage());
 
             return self::INVALID;
-        }
-
-        $fin = today();
-        $debut = $fin->copy()->subDays($jours - 1);
-        $filtres = ['date_debut' => $debut->toDateString(), 'date_fin' => $fin->toDateString(), 'portee' => 'tous'];
-
-        $rapport = [
-            'instance' => config('app.tenant_code'),
-            'fenetre' => $filtres,
-            'tables' => [],
-            'plans' => [],
-        ];
-
-        $schema = $db->getSchemaBuilder();
-        try {
-            foreach (self::TABLES as $table) {
-                $presente = $schema->hasTable($table);
-                $rapport['tables'][$table] = [
-                    'presente' => $presente,
-                    'index' => $presente ? $schema->getIndexes($table) : [],
-                ];
-            }
-
-            // Le scénario est volontairement sans recherche ni utilisateur :
-            // il ne représente pas les requêtes d'un caissier limité à ses
-            // encaissements. Les builders sont ceux de l'application.
-            $optimisee = $liste->baseFilteredQuery(Request::create('/esbtp/paiements', 'GET', $filtres))->toBase()->limit(15);
-            $historique = $liste->baseFilteredQuery(Request::create('/esbtp/paiements', 'GET'))->toBase()
-                ->whereDate('date_paiement', '>=', $filtres['date_debut'])
-                ->whereDate('date_paiement', '<=', $filtres['date_fin'])->limit(15);
-            $detail = $export->buildQuery($filtres)->toBase();
-
-            foreach (['liste_historique' => $historique, 'liste_optimisee' => $optimisee, 'export_detaille' => $detail] as $nom => $query) {
-                // EXPLAIN simple : les lignes métier ne sont pas lues par le
-                // SELECT lui-même. Les estimations ne sont pas des durées.
-                $rapport['plans'][$nom] = $db->select('EXPLAIN '.$query->toSql(), $query->getBindings());
-            }
         } catch (\Throwable $e) {
-            // Ne pas afficher une QueryException qui pourrait inclure les
-            // identifiants de connexion ou des paramètres du serveur.
             $this->error('Diagnostic incomplet : accès aux métadonnées ou EXPLAIN indisponible ('.class_basename($e).').');
 
             return self::FAILURE;
         }
+        $filtres = $rapport['fenetre'];
 
         if ($this->option('json')) {
             $this->line(json_encode($rapport, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));

@@ -23,7 +23,7 @@ class MesureLesRequetesLentes
      * La lecture des traces par la console ne se trace pas elle-même : appelée
      * chaque heure, elle deviendrait « l'action lente habituelle » de l'école.
      */
-    private const ROUTES_IGNOREES = ['api.cli.traces.lentes'];
+    private const ROUTES_IGNOREES = ['api.cli.traces.lentes', 'api.cli.performance.mysql'];
 
     public function __construct(
         private readonly MesuresEnCours $mesures,
