@@ -8,6 +8,7 @@ use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPEvaluation;
 use App\Models\ESBTPMatiere;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Feature\Bts\Concerns\MonteUneClasseBts;
 use Tests\TestCase;
 
@@ -86,6 +87,31 @@ class PreflightBulletinVideTest extends TestCase
         $ligne = collect($preflight['blocking_errors'] ?? [])->firstWhere('student_id', $etudiantId);
 
         return $ligne['code'] ?? null;
+    }
+
+    public function test_le_precontrole_lit_les_bulletins_existants_en_une_requete_groupee(): void
+    {
+        $eleves = [];
+        for ($i = 0; $i < 5; $i++) {
+            $eleves[] = $this->etudiantAvecBulletin(12.5);
+        }
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $preflight = $this->preControle();
+            $sql = collect(DB::getQueryLog())->pluck('query');
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        foreach ($eleves as $eleve) {
+            $this->assertSame('bulletin_exists', $this->motifPour($preflight, (int) $eleve->id));
+        }
+        $lectures = $sql->filter(fn ($q) => preg_match('/from \x60esbtp_bulletins\x60/i', $q)
+            && preg_match('/\x60etudiant_id\x60 (?:in \(|=)/i', $q));
+        $this->assertCount(1, $lectures);
+        $this->assertMatchesRegularExpression('/\x60etudiant_id\x60 in \(/i', $lectures->first());
     }
 
     public function test_un_bulletin_vide_est_a_refaire_et_non_ecarte(): void

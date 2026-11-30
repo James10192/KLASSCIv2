@@ -19,6 +19,7 @@ use App\Models\ESBTPMatiere;
 use App\Models\User;
 use App\Services\BulletinService;
 use Illuminate\Support\Collection;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -88,8 +89,10 @@ final class BtsBulkBulletinGenerationService
             ];
         }
 
+        $bulletins = $this->bulletinsPourPrecontrole($students->pluck('id')->all(), $classe->id, $academicYearId, $period);
+
         foreach ($students as $student) {
-            $existing = $this->findBulletin((int) $student->id, $classe->id, $academicYearId, $period);
+            $existing = $bulletins->get((int) $student->id);
 
             if ($ecart = $this->ecartPourBulletinExistant($existing, $recalculate)) {
                 $skipped[] = $this->studentPayload($student) + $ecart + ['bulletin_id' => $existing->id];
@@ -594,14 +597,49 @@ final class BtsBulkBulletinGenerationService
             ->all();
     }
 
-    private function findBulletin(int $studentId, int $classeId, int $academicYearId, string $period): ?ESBTPBulletin
+    private function bulletinsDeLaPeriode(int $classeId, int $academicYearId, string $period): Builder
     {
-        return ESBTPBulletin::where('etudiant_id', $studentId)
+        return ESBTPBulletin::query()
             ->where('classe_id', $classeId)
             ->where('annee_universitaire_id', $academicYearId)
-            ->whereIn('periode', $this->bulletinService->periodeAliases($period))
+            ->whereIn('periode', $this->bulletinService->periodeAliases($period));
+    }
+
+    private function findBulletin(int $studentId, int $classeId, int $academicYearId, string $period): ?ESBTPBulletin
+    {
+        return $this->bulletinsDeLaPeriode($classeId, $academicYearId, $period)
+            ->where('etudiant_id', $studentId)
             ->latest('updated_at')
             ->first();
+    }
+
+    /**
+     * Lecture groupée réservée au pré-contrôle : seules les colonnes de
+     * décision sont nécessaires. La génération garde ses lectures fraîches.
+     * Si deux variantes de période ont exactement la même date,
+     * on conserve la lecture unitaire historique pour ce cas ambigu.
+     */
+    private function bulletinsPourPrecontrole(array $ids, int $classeId, int $academicYearId, string $period): Collection
+    {
+        if ($ids === []) {
+            return collect();
+        }
+
+        return $this->bulletinsDeLaPeriode($classeId, $academicYearId, $period)
+            ->whereIn('etudiant_id', $ids)
+            ->latest('updated_at')
+            ->get(['id', 'etudiant_id', 'updated_at', 'moyenne_generale', 'is_published',
+                'signature_responsable', 'signature_directeur', 'signature_parent'])
+            ->groupBy('etudiant_id')
+            ->map(function (Collection $groupe, $id) use ($classeId, $academicYearId, $period) {
+                $premier = $groupe->first();
+                $second = $groupe->get(1);
+                if ($second !== null && $premier->getRawOriginal('updated_at') === $second->getRawOriginal('updated_at')) {
+                    return $this->findBulletin((int) $id, $classeId, $academicYearId, $period);
+                }
+
+                return $premier;
+            });
     }
 
     private function isProtected(ESBTPBulletin $bulletin): bool

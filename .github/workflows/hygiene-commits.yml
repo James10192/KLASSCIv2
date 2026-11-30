@@ -473,6 +473,11 @@ jobs:
           done
           exit $echec
 
+      - name: Performance des bulletins et fiches BTS
+        run: |
+          php vendor/bin/phpunit tests/Feature/Bts/PreflightBulletinVideTest.php --no-coverage
+          php vendor/bin/phpunit tests/Feature/Performance/FicheEtudiantRequetesTest.php --no-coverage --filter test_un_semestre_sans_moyenne_ne_lit_pas_les_absences
+
       - name: Plage horaire des cours, reglage d ecole
         run: php vendor/bin/phpunit tests/Feature/Settings/PlageHoraireCoursEnregistrementTest.php --no-coverage
 

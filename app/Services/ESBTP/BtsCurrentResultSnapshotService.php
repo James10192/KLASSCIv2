@@ -481,7 +481,9 @@ class BtsCurrentResultSnapshotService
             }
         }
 
-        $attendanceNote = round(
+        // Sans moyenne, le résultat d'assiduité était calculé puis jeté.
+        // Ne pas lire les absences de toute une cohorte encore non notée.
+        $attendanceNote = $rawTotal === null ? null : round(
             $this->bulletinService->calculateEffectiveAttendanceNoteForStudent(
                 $etudiantId,
                 $classeId,
@@ -495,7 +497,7 @@ class BtsCurrentResultSnapshotService
             'state' => $state,
             'periode' => $periode,
             'raw_total' => $rawTotal,
-            'attendance_note' => $rawTotal !== null ? $attendanceNote : null,
+            'attendance_note' => $attendanceNote,
             'effective_total' => $rawTotal !== null ? round($rawTotal + $attendanceNote, 2) : null,
             'subjects' => array_values($subjects),
             'notes_count' => $notes->count(),

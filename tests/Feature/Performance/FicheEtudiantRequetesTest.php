@@ -70,6 +70,24 @@ class FicheEtudiantRequetesTest extends TestCase
         ]);
     }
 
+    public function test_un_semestre_sans_moyenne_ne_lit_pas_les_absences(): void
+    {
+        $classe = $this->classeBts();
+        $eleve = ESBTPEtudiant::factory()->create();
+        $this->inscrire($eleve, $classe, $this->annee);
+        $snapshot = null;
+        $requetes = $this->requetesParTable(function () use ($eleve, $classe, &$snapshot) {
+            $snapshot = app(BtsCurrentResultSnapshotService::class)
+                ->getPeriodeSnapshot($eleve->id, $classe->id, $this->annee->id, 'semestre1');
+        });
+        $this->assertSame('no_data', $snapshot['state']);
+        $this->assertNull($snapshot['raw_total']);
+        $this->assertNull($snapshot['effective_total']);
+        $this->assertNull($snapshot['attendance_note']);
+        $this->assertSame(0, $requetes['esbtp_attendances'] ?? 0);
+        $this->assertSame(0, $requetes['esbtp_attendance_manual_hours'] ?? 0);
+    }
+
     public function test_la_fiche_ne_relit_plus_les_notes_de_chaque_camarade(): void
     {
         $classe = $this->classeNotee($this->annee, 2);

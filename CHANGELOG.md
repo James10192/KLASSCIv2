@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Novembre 2026
 
 ### Stabilisation et sécurité (30 novembre)
+- Bulletins BTS : lecture groupée des bulletins existants pendant le précontrôle ; aucune lecture d'assiduité pour un semestre sans moyenne. Les règles académiques et les protections de génération restent en place.
 - Exploitation : décalage facultatif des sauvegardes par instance pour répartir la charge, avec fréquence historique conservée.
 - Liste des inscriptions : les six compteurs filtrés sont calculés en une seule requête ; les listes des filtres ne sont plus relues lors du rafraîchissement AJAX.
 - Recherche de rendez-vous : recherche AJAX allégée, résultats conservés en cas d'indisponibilité, recherche manuelle toujours accessible.
