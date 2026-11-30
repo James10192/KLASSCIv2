@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithEvents;
+use Maatwebsite\Excel\Concerns\WithCustomStartCell;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithTitle;
@@ -25,7 +26,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  * gestion ownership : la colonne "Encaissé par" n'est affichée
  * que si l'utilisateur a paiements.view).
  */
-class PaiementDetailleExport implements FromCollection, WithHeadings, WithMapping, WithTitle, ShouldAutoSize, WithEvents
+class PaiementDetailleExport implements FromCollection, WithHeadings, WithMapping, WithTitle, ShouldAutoSize, WithEvents, WithCustomStartCell
 {
     protected Collection $paiements;
     protected bool $showCreator;
@@ -56,6 +57,11 @@ class PaiementDetailleExport implements FromCollection, WithHeadings, WithMappin
     public function collection()
     {
         return $this->paiements;
+    }
+
+    public function startCell(): string
+    {
+        return 'A6';
     }
 
     public function headings(): array
@@ -117,9 +123,7 @@ class PaiementDetailleExport implements FromCollection, WithHeadings, WithMappin
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet = $event->sheet->getDelegate();
 
-                // Header bandeau (5 lignes)
-                $sheet->insertNewRowBefore(1, 5);
-
+                // Les données commencent en A6 : aucune translation des cellules.
                 $highestColumn = $sheet->getHighestDataColumn();
                 $headingRow = 6;
                 $dataStartRow = $headingRow + 1;
@@ -133,8 +137,8 @@ class PaiementDetailleExport implements FromCollection, WithHeadings, WithMappin
                     $this->styleDataRows($sheet, $dataStartRow, $dataEndRow, $highestColumn);
                     $this->applyStatusBadges($sheet, $dataStartRow, $dataEndRow);
 
-                    // Format monétaire colonne H (Montant)
-                    $sheet->getStyle("H{$dataStartRow}:H{$dataEndRow}")
+                    // Format monétaire colonne I (Montant)
+                    $sheet->getStyle("I{$dataStartRow}:I{$dataEndRow}")
                         ->getNumberFormat()
                         ->setFormatCode('#,##0 "FCFA"');
                 }

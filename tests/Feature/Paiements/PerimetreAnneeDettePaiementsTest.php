@@ -47,6 +47,39 @@ class PerimetreAnneeDettePaiementsTest extends TestCase
         ]);
     }
 
+    public function test_lecture_export_bornee_preserve_lignes_totaux_et_ownership(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $factory = ESBTPPaiement::factory()->pour($this->inscriptionCourante);
+        $first = $factory->create(['created_by' => $owner->id, 'montant' => 15000]);
+        $second = $factory->create(['created_by' => $owner->id, 'montant' => 5000, 'status' => 'en_attente']);
+        $factory->create(['created_by' => $other->id]);
+        $deleted = $factory->create(['created_by' => $owner->id]);
+        \Illuminate\Support\Facades\DB::table('esbtp_paiements')->where('id', $deleted->id)
+            ->update(['deleted_at' => now()]);
+
+        $user = $this->createPartialMock(User::class, ['can']);
+        $user->id = $owner->id;
+        $user->method('can')->willReturnCallback(fn ($ability) => $ability === 'paiements.view_own');
+        $service = app(\App\Services\PaiementExportService::class);
+        $filters = ['portee' => 'annee', 'etudiant_id' => $this->inscriptionCourante->etudiant_id];
+        $historique = $service->buildQuery($filters, $user)->get();
+        $lignes = $service->lirePourExport($filters, $user, 2);
+        $this->assertSame([$second->id, $first->id], $lignes->modelKeys());
+        $this->assertSame($historique->modelKeys(), $lignes->modelKeys());
+        $this->assertSame(ESBTPPaiement::netCashFrom($historique), ESBTPPaiement::netCashFrom($lignes));
+        $this->assertSame(20000.0, ESBTPPaiement::netCashFrom($lignes));
+        $this->assertFalse($lignes->first()->relationLoaded('createdBy'));
+        $this->assertFalse($lignes->first()->inscription->relationLoaded('filiere'));
+        $this->assertSame($historique->first()->inscription->classe?->name, $lignes->first()->inscription->classe?->name);
+        $this->assertArrayNotHasKey('metadata', $lignes->first()->getAttributes());
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Affinez les filtres');
+        $service->lirePourExport($filters, $user, 1);
+    }
+
     public function test_compteurs_paiements_groupes_preservent_les_filtres_et_suppressions_logiques(): void
     {
         $ids = [];

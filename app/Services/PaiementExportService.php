@@ -9,6 +9,7 @@ use App\Services\Exports\PdfParLots;
 use App\Services\PaymentFilterService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
@@ -132,6 +133,39 @@ class PaiementExportService
     }
 
     /**
+     * Lecture bornée : le précomptage du contrôleur peut devenir obsolète.
+     * Même filtre, même ordre et mêmes attributs nécessaires au total net.
+     */
+    public function lirePourExport(array $filters, ?User $user, int $maximum): Collection
+    {
+        $relations = [
+            'etudiant:id,matricule,nom,prenoms',
+            'inscription:id,classe_id,annee_universitaire_id',
+            'inscription.anneeUniversitaire:id,name',
+            'inscription.classe:id,name',
+        ];
+        if ($this->shouldShowCreatorColumn($user)) {
+            $relations[] = 'createdBy:id,name';
+        }
+
+        $paiements = $this->buildQuery($filters, $user)
+            ->setEagerLoads([])
+            ->with($relations)
+            ->limit($maximum + 1)
+            ->get([
+                'id', 'etudiant_id', 'inscription_id', 'created_by', 'date_paiement',
+                'numero_recu', 'mode_paiement', 'montant', 'status', 'statut',
+                'nature', 'avoir_kind',
+            ]);
+
+        if ($paiements->count() > $maximum) {
+            throw new \RuntimeException("Volume trop important pour un export. Affinez les filtres (maximum : {$maximum}).");
+        }
+
+        return $paiements;
+    }
+
+    /**
      * Génère un export PDF (DomPDF) — paysage si > 8 colonnes (avec colonne Encaissé par).
      */
     public function exportPdf(array $filters, ?User $user = null): Response
@@ -178,7 +212,7 @@ class PaiementExportService
      */
     private function donneesPdf(array $filters, ?User $user): array
     {
-        $paiements = $this->buildQuery($filters, $user)->get();
+        $paiements = $this->lirePourExport($filters, $user, self::PDF_MAX_ROWS);
         $count = $paiements->count();
         $totalMontant = \App\Models\ESBTPPaiement::netCashFrom($paiements);
         $showCreator = $this->shouldShowCreatorColumn($user);
@@ -207,7 +241,7 @@ class PaiementExportService
      */
     public function exportExcel(array $filters, ?User $user = null): Response
     {
-        $paiements = $this->buildQuery($filters, $user)->get();
+        $paiements = $this->lirePourExport($filters, $user, self::EXCEL_MAX_ROWS);
         $count = $paiements->count();
         $showCreator = $this->shouldShowCreatorColumn($user);
         $totalMontant = \App\Models\ESBTPPaiement::netCashFrom($paiements);

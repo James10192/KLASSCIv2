@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Novembre 2026
 
 ### Stabilisation et sécurité (30 novembre)
+- Exports détaillés des paiements : lecture des champs et relations utiles, plafond côté service, Excel sans insertion tardive de lignes et format FCFA sur la colonne montant.
 - Classements et résultats BTS : calcul groupé de l'assiduité par classe réelle et semestre, uniquement après une moyenne brute calculable, en réutilisant les règles de saisie manuelle et de justification existantes, sans cache partagé.
 - Sécurité des exports : cache PDF cloisonné par instance, compte et contenu rendu ; anciennes clés non réutilisées, réponses privées.
 - Exploitation : diagnostic MySQL accessible à klassci-cli via endpoint authentifié et limité, même service que la commande Artisan.
