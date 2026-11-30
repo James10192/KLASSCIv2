@@ -179,60 +179,10 @@ class ESBTPInscriptionController extends Controller
             );
         }
 
-        // Récupérer les listes pour les filtres
-        $filieres = ESBTPFiliere::where("is_active", true)->get();
-        $niveaux = ESBTPNiveauEtude::where("is_active", true)->get();
-        $annees = ESBTPAnneeUniversitaire::orderBy("start_date", "desc")->get();
-        $anneeEnCours = ESBTPAnneeUniversitaire::where(
-            "is_current",
-            true,
-        )->first();
-        // Données LMD pour le picker mention + cascade parcours dans la toolbar.
-        $mentions = ESBTPLMDMention::with('domaine')
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get();
-        $parcoursList = ESBTPLMDParcours::with(['mention.domaine', 'filiere'])
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get();
-
-        // Calculer les statistiques
-        // Memes filtres que la liste, statut exclu : chaque compteur pose le sien.
+        // Les six indicateurs partagent exactement la même portée filtrée.
         $statsQuery = ESBTPInscription::query();
         $filtres->appliquer($statsQuery, $request, avecStatut: false);
-
-        $stats = [
-            "total" => $statsQuery->count(),
-            "actives" => (clone $statsQuery)
-                ->where("status", "active")
-                ->where("workflow_step", "etudiant_cree")
-                ->count(),
-            "en_attente" => (clone $statsQuery)
-                ->where("status", "en_attente")
-                ->count(),
-            "non_validees" => (clone $statsQuery)
-                ->where(function ($q) {
-                    $q->where("status", "en_attente")->orWhere(function ($subQ) {
-                        $subQ
-                            ->where("status", "active")
-                            ->where(function ($wq) {
-                                $wq->whereIn("workflow_step", [
-                                    "prospect",
-                                    "documents_complets",
-                                    "en_validation",
-                                ])->orWhereNull("workflow_step");
-                            });
-                    });
-                })
-                ->count(),
-            "annulees" => (clone $statsQuery)
-                ->where("status", "annulée")
-                ->count(),
-            "terminees" => (clone $statsQuery)
-                ->where("status", "terminée")
-                ->count(),
-        ];
+        $stats = $filtres->compteurs($statsQuery);
 
         if ($request->ajax()) {
             // Les bornes EFFECTIVES, pas celles saisies. Deux dates a l'envers
@@ -267,6 +217,24 @@ class ESBTPInscriptionController extends Controller
                 "total" => $inscriptions->total(),
             ]);
         }
+
+        // Récupérer les listes pour les filtres
+        $filieres = ESBTPFiliere::where("is_active", true)->get();
+        $niveaux = ESBTPNiveauEtude::where("is_active", true)->get();
+        $annees = ESBTPAnneeUniversitaire::orderBy("start_date", "desc")->get();
+        $anneeEnCours = ESBTPAnneeUniversitaire::where(
+            "is_current",
+            true,
+        )->first();
+        // Données LMD pour le picker mention + cascade parcours dans la toolbar.
+        $mentions = ESBTPLMDMention::with('domaine')
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get();
+        $parcoursList = ESBTPLMDParcours::with(['mention.domaine', 'filiere'])
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get();
 
         $hideAmounts = app(EnrollmentAmountVisibility::class)->hideAmounts(auth()->user());
 

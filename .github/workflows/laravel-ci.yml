@@ -257,6 +257,10 @@ jobs:
         if: github.event_name == 'pull_request'
         run: php artisan test tests/Unit/Workflows/LaravelCIPathCoverageTest.php --stop-on-failure
 
+      - name: Compteurs inscriptions en une seule requete
+        if: github.event_name == 'pull_request'
+        run: php artisan test tests/Feature/Performance/CompteursInscriptionsTest.php --stop-on-failure
+
       - name: Diagnostic performance local et traces existantes
         if: github.event_name == 'pull_request'
         run: |

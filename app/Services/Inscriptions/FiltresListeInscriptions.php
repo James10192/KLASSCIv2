@@ -157,6 +157,30 @@ class FiltresListeInscriptions
         });
     }
 
+    /**
+     * Les six compteurs du bandeau, en un seul aller-retour SQL. La portée
+     * (année, classe, période, redoublants, etc.) est déjà appliquée sans statut.
+     * COUNT(CASE...) conserve les règles et les zéros même sur une liste vide.
+     *
+     * @return array<string, int>
+     */
+    public function compteurs(Builder $requete): array
+    {
+        $ligne = (clone $requete)->toBase()
+            ->selectRaw('COUNT(*) AS total')
+            ->selectRaw('COUNT(CASE WHEN status = ? AND workflow_step = ? THEN 1 END) AS actives', ['active', 'etudiant_cree'])
+            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) AS en_attente', ['en_attente'])
+            ->selectRaw(
+                'COUNT(CASE WHEN status = ? OR (status = ? AND (workflow_step IN (?, ?, ?) OR workflow_step IS NULL)) THEN 1 END) AS non_validees',
+                ['en_attente', 'active', 'prospect', 'documents_complets', 'en_validation']
+            )
+            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) AS annulees', ['annulée'])
+            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) AS terminees', ['terminée'])
+            ->first();
+
+        return array_map(static fn ($nombre): int => (int) $nombre, (array) $ligne);
+    }
+
     /** 'BTS' | 'LMD' | null (= tous systemes). */
     public function systeme(Request $request): ?string
     {

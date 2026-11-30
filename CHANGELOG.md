@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Novembre 2026
 
 ### Stabilisation et sécurité (30 novembre)
+- Liste des inscriptions : les six compteurs filtrés sont calculés en une seule requête ; les listes des filtres ne sont plus relues lors du rafraîchissement AJAX.
 - Recherche de rendez-vous : recherche AJAX allégée, résultats conservés en cas d'indisponibilité, recherche manuelle toujours accessible.
 - Navigation : un seul appel pour notifications, messages et actions rapides, droits inchangés.
 - Exploitation ADC : diagnostic SQL local facultatif par instance, classement des actions coûteuses et suivi des tâches planifiées.
