@@ -12,6 +12,12 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Novembre 2026
 
+### Stabilisation et sécurité (30 novembre)
+- Recherche de rendez-vous : recherche AJAX allégée, résultats conservés en cas d'indisponibilité, recherche manuelle toujours accessible.
+- Navigation : un seul appel pour notifications, messages et actions rapides, droits inchangés.
+- Exploitation ADC : diagnostic SQL local facultatif par instance, classement des actions coûteuses et suivi des tâches planifiées.
+- Sécurité : mises à jour ciblées Symfony 7.4 et JWT Web Push.
+
 ### Ajouts
 - Fiche de notes Excel de la classe : choix d'une seule matière (ou ECUE) au téléchargement ; zone de dépôt et résultat de vérification refaits (bilan, une carte par feuille modifiée avec ses nouvelles évaluations et ses erreurs, feuilles inchangées regroupées).
 - Import Excel des notes depuis l'écran des notes BTS (bouton « Importer Excel » rétabli, il manquait au HTML) et depuis l'écran des notes LMD (boutons « Notes Excel » et « Importer Excel » par ECUE). Fenêtre commune `esbtp.notes.partials.import-excel` : vérification puis enregistrement tout ou rien ; un fichier d'une autre classe, matière ou période est refusé.

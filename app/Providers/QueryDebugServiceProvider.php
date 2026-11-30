@@ -15,7 +15,8 @@ class QueryDebugServiceProvider extends ServiceProvider
 
     public function boot()
     {
-        if (config('app.debug')) {
+        // Le diagnostic incident n'a jamais besoin des bindings ou de backtraces.
+        if (config('app.debug') && ! config('performance.file_mode', false)) {
             DB::listen(function ($query) {
                 $sql = $query->sql;
                 $bindings = $query->bindings;

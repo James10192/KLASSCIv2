@@ -15,6 +15,32 @@ use App\Support\PorteDeRoute;
 
 class NavbarController extends Controller
 {
+    private bool $anneeCouranteChargee = false;
+
+    private ?ESBTPAnneeUniversitaire $anneeCourante = null;
+
+    private function anneeCourante(): ?ESBTPAnneeUniversitaire
+    {
+        if (! $this->anneeCouranteChargee) {
+            $this->anneeCourante = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+            $this->anneeCouranteChargee = true;
+        }
+
+        return $this->anneeCourante;
+    }
+
+    /**
+     * Un seul cycle HTTP/Laravel, sans cache partagé ni changement des droits.
+     */
+    public function getSummary()
+    {
+        return response()->json([
+            'notifications' => $this->getNotifications()->getData(true),
+            'messages' => $this->getMessages()->getData(true),
+            'quick_actions' => $this->getQuickActions()->getData(true),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     /**
      * Récupérer les notifications pour la navbar
      */
@@ -110,7 +136,7 @@ class NavbarController extends Controller
             return collect();
         }
 
-        $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        $anneeEnCours = $this->anneeCourante();
         if (! $anneeEnCours) {
             return collect();
         }
@@ -155,7 +181,7 @@ class NavbarController extends Controller
             return collect();
         }
 
-        $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        $anneeEnCours = $this->anneeCourante();
         if (! $anneeEnCours) {
             return collect();
         }
@@ -200,7 +226,7 @@ class NavbarController extends Controller
             return collect();
         }
 
-        $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        $anneeEnCours = $this->anneeCourante();
         if (! $anneeEnCours) {
             return collect();
         }
@@ -305,7 +331,7 @@ class NavbarController extends Controller
             $etudiant = ESBTPEtudiant::where('user_id', $user->id)->first();
             $classeId = $etudiant ? $etudiant->inscriptions()->anneeEnCours()->latest()->value('classe_id') : null;
 
-            $messages = ESBTPAnnonce::with(['createdBy', 'classes', 'etudiants']) // Charger les relations nécessaires
+            $messages = ESBTPAnnonce::with('createdBy') // Seul le créateur est utilisé pour le rendu ; whereHas filtre les destinataires.
                 ->where(function ($query) use ($etudiant, $classeId) {
                     // Annonces générales pour tous les étudiants
                     $query->where('type', 'general');

@@ -40,6 +40,24 @@ class ActionsRapidesSelonLesDroitsTest extends TestCase
             ->pluck('title')->all();
     }
 
+    public function test_le_resume_navbar_conserve_les_droits_et_les_contrats_historiques(): void
+    {
+        $caissier = User::factory()->create();
+        $caissier->givePermissionTo(['admin.access', 'paiements.create', 'module.caisse.access', 'cash_session.manage']);
+        $this->getJson(route('navbar.summary'))->assertUnauthorized();
+
+        $this->actingAs($caissier);
+        $actions = $this->getJson(route('navbar.quick-actions'))->assertOk()->json('actions');
+        $resume = $this->getJson(route('navbar.summary'))->assertOk()
+            ->assertJsonStructure([
+                'notifications' => ['notifications', 'unread_count'],
+                'messages' => ['messages', 'unread_count'],
+                'quick_actions' => ['actions'],
+            ]);
+        $this->assertSame($actions, $resume->json('quick_actions.actions'));
+        $this->assertStringContainsString('no-store', $resume->headers->get('Cache-Control'));
+    }
+
     public function test_le_caissier_ne_voit_que_ce_qu_il_peut_ouvrir(): void
     {
         $caissier = User::factory()->create();

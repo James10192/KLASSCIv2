@@ -167,6 +167,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Routes pour les fonctionnalitÃ©s de la navbar
     Route::prefix('navbar')->name('navbar.')->group(function () {
+        Route::get('/summary', [NavbarController::class, 'getSummary'])->name('summary');
         Route::get('/notifications', [NavbarController::class, 'getNotifications'])->name('notifications');
         Route::get('/messages', [NavbarController::class, 'getMessages'])->name('messages');
         Route::get('/quick-actions', [NavbarController::class, 'getQuickActions'])->name('quick-actions');
