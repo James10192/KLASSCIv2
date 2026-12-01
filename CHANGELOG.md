@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Fiche étudiant : lecture groupée des encaissements nets de l'historique financier, sans changer les règles de calcul.
 - Inscriptions : après validation, annulation ou régénération collective, les lectures des lignes sont sérialisées et dédupliquées ; une surcharge 429 suspend les lectures restantes sans répéter la mutation ni perdre les lignes déjà chargées.
 - Inscriptions : le rafraîchissement AJAX d'une ligne réutilise les six compteurs SQL groupés de la liste, mêmes valeurs et même périmètre annuel.
 - Caisse : extraction de la recherche dans une action de lecture et un partial JavaScript dédiés, sans modification du contrat HTTP.

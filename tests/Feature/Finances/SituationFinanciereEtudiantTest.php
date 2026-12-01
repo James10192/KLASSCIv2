@@ -148,6 +148,60 @@ class SituationFinanciereEtudiantTest extends TestCase
         }
     }
 
+    public function test_agregats_groupes_preservent_les_montants_et_ne_croissent_pas_avec_les_annees(): void
+    {
+        $troisieme = ESBTPInscription::factory()->create([
+            'etudiant_id' => $this->ancien->etudiant_id,
+            'status' => 'active',
+        ]);
+        $autreEtudiant = ESBTPInscription::factory()->create();
+        $parent = ESBTPPaiement::factory()->pour($this->nouveau)->montant(80000)->create();
+        ESBTPPaiement::factory()->pour($this->nouveau)->montant(15000)->create([
+            'nature' => 'avoir', 'avoir_kind' => AvoirService::KIND_CREDIT,
+            'parent_paiement_id' => $parent->id,
+        ]);
+        ESBTPPaiement::factory()->pour($this->ancien)->montant(12000)->create(['nature' => null]);
+        ESBTPPaiement::factory()->pour($this->nouveau)->enAttente()->montant(9000)->create();
+        ESBTPPaiement::factory()->pour($this->nouveau)->reliquat()->montant(50000)->create();
+        $supprime = ESBTPPaiement::factory()->pour($this->nouveau)->montant(7000)->create();
+        \Illuminate\Support\Facades\DB::table('esbtp_paiements')->where('id', $supprime->id)->update(['deleted_at' => now()]);
+        ESBTPPaiement::factory()->pour($autreEtudiant)->montant(99999)->create();
+
+        $ids = [$this->ancien->id, $this->nouveau->id, $troisieme->id];
+        $attendus = [];
+        foreach ($ids as $id) {
+            $attendus[$id] = ESBTPPaiement::netPaidForInscription($id);
+        }
+        $this->assertSame(12000.0, $attendus[$this->ancien->id]);
+        $this->assertSame(65000.0, $attendus[$this->nouveau->id]);
+        $this->assertSame(0.0, $attendus[$troisieme->id]);
+
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $s = $this->situation();
+            $requetes = $db->getQueryLog();
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+
+        $this->assertCount(3, $s['annees']);
+        foreach ($s['annees'] as $ligne) {
+            $this->assertSame($attendus[$ligne['inscription_id']], $ligne['paye']);
+        }
+
+        $agregats = array_filter($requetes, static function (array $q): bool {
+            $sql = strtolower($q['query']);
+            return str_contains($sql, 'esbtp_paiements') && str_contains($sql, 'sum(');
+        });
+        $this->assertCount(2, $agregats);
+        foreach ($agregats as $q) {
+            $this->assertStringContainsString('group by', strtolower($q['query']));
+        }
+    }
+
     private function paiementReliquat(int $montant): ESBTPPaiement
     {
         return ESBTPPaiement::create([

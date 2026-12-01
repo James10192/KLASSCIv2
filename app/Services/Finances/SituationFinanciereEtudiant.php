@@ -59,9 +59,10 @@ final class SituationFinanciereEtudiant
         $reportParSource = $uniques->groupBy('inscription_source_id')
             ->map(fn ($g) => (float) $g->sum('montant_reliquat'));
 
-        $annees = $inscriptions->map(function ($ins) use ($frais, $reportParSource, $actuelle) {
+        $payes = $this->paiementsNetsParInscription($ids);
+        $annees = $inscriptions->map(function ($ins) use ($frais, $reportParSource, $actuelle, $payes) {
             $du = (float) ($frais->get($ins->id, collect()))->sum(fn ($s) => $s->chargedAmount());
-            $paye = ESBTPPaiement::netPaidForInscription((int) $ins->id);
+            $paye = $payes[$ins->id] ?? 0.0;
             $reporte = (float) ($reportParSource->get($ins->id) ?? 0);
             $nonReporte = max(0.0, round($du - $paye - $reporte, 2));
 
@@ -105,6 +106,33 @@ final class SituationFinanciereEtudiant
             'anomalies' => $doublons->count(), // créances d'origine reportées plusieurs fois
             'inscription_courante_id' => (int) $actuelle->id,
         ];
+    }
+
+    /**
+     * Même périmètre que netPaidForInscription(id), sans catégorie ni attente.
+     * Deux agrégats groupés, indépendants du nombre d'années : conserver les
+     * scopes historiques et la borne à zéro séparément pour chaque inscription.
+     * Aucun cache ; les avoirs et reliquats restent traités par leurs règles.
+     *
+     * @param array<int, int> $ids
+     * @return array<int, float>
+     */
+    private function paiementsNetsParInscription(array $ids): array
+    {
+        $base = ESBTPPaiement::query()->whereIn('inscription_id', $ids)->valides()->horsReliquat();
+        $encaissements = (clone $base)->encaissements()
+            ->groupBy('inscription_id')->selectRaw('inscription_id, SUM(montant) AS total')
+            ->pluck('total', 'inscription_id');
+        $avoirs = (clone $base)->avoires()
+            ->groupBy('inscription_id')->selectRaw('inscription_id, SUM(montant) AS total')
+            ->pluck('total', 'inscription_id');
+
+        $nets = [];
+        foreach ($ids as $id) {
+            $nets[$id] = max(0.0, (float) ($encaissements[$id] ?? 0) - (float) ($avoirs[$id] ?? 0));
+        }
+
+        return $nets;
     }
 
     private function vide(): array
