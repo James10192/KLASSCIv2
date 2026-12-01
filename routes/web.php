@@ -755,7 +755,7 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
                     ->middleware('throttle:30,1')
                     ->name('api.bulk-preview');
                 Route::post('api/bulk-execute', [\App\Http\Controllers\ESBTP\ESBTPReinscriptionController::class, 'bulkExecute'])
-                    ->middleware('throttle:10,1')
+                    ->middleware(['permission:inscriptions.create', 'throttle:10,1'])
                     ->name('api.bulk-execute');
                 Route::get('api/classes-list', [\App\Http\Controllers\ESBTP\ESBTPReinscriptionController::class, 'classesList'])
                     ->name('api.classes-list');

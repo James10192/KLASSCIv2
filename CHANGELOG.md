@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Réinscriptions groupées : imposer côté serveur le droit de création déjà exigé par les boutons, avant toute exécution.
 - Réinscriptions : grouper les analyses du filtre des étudiants éligibles en conservant la sélection et l'ordre.
 - Preview des réinscriptions : grouper les soldes des dossiers sélectionnés et préserver le cas sans frais facturés.
 - Preview des réinscriptions : mutualiser la lecture des notes, moyennes et règles académiques sur les inscriptions sélectionnées.
