@@ -22,3 +22,7 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 - 2026-12-01 · Recherche caisse #1854 · Extraction du sélecteur dans un composant dédié ; même recherche, mêmes filtres et même parcours de paiement ; capture et annonce avec le correctif de surcharge.
 - 2026-12-01 · Inscriptions · Actualisations collectives sans rafales HTTP, conservation du défilement et avertissement en cas de surcharge ; capture et annonce après recette presentation.
 - 2026-12-01 · Reçus PDF · Préparation partagée du logo et de la ventilation entre exemplaires, présentation et données inchangées ; capture et annonce après recette presentation.
+
+- 2026-12-01 · Reçus PDF #1836 · Typographie en points et adaptation à une page A4, recette impression et annonce à effectuer.
+
+- 2026-12-01 · #1836 · Paramètres d'impression du reçu A4 : aperçu fictif, polices et espacements configurables, adaptation au contenu ; captures et annonce publique après recette presentation.

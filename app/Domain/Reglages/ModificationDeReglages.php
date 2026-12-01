@@ -162,6 +162,10 @@ class ModificationDeReglages
     /** Refus de toute écriture à distance (CLI comme Nanan). */
     public function refusDistant(string $cle): ?string
     {
+        if (str_starts_with(self::cleNormalisee($cle), \App\Support\ReceiptPrintSettings::PREFIX)) {
+            return 'Ce profil de reçu A4 se modifie depuis son écran dédié avec contrôle du PDF.';
+        }
+
         // La collation de la table (utf8mb4_unicode_ci) ignore la casse :
         // « MAIL_MAILER » atteint la ligne « mail_mailer ». Le refus aussi.
         if (in_array(self::cleNormalisee($cle), array_map([self::class, 'cleNormalisee'], MailerDeLEcole::REGLAGES_RESERVES_A_L_ECRAN), true)) {

@@ -401,6 +401,8 @@ jobs:
         run: php artisan test tests/Feature/Paiements/ReliquatCaisseAjaxTest.php --stop-on-failure
       - name: "Reçu : état financier réel"
         run: php artisan test tests/Feature/Paiements/EtatRecuPaiementTest.php --stop-on-failure
+      - name: Paramètres et aperçu des reçus A4
+        run: php artisan test tests/Feature/Settings/ReceiptPrintSettingsTest.php --stop-on-failure
       - name: Accueil caissier et parité du net guichet
         run: php artisan test tests/Feature/Dashboard/CaissierAccueilMobileTest.php --stop-on-failure
       - name: Parité de l'accueil comptable et de l'analyse financière

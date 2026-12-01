@@ -3930,6 +3930,7 @@
                             </div>
                             <small class="text-muted">S'applique à la prévisualisation et aux nouveaux PDF générés, sans modifier le nom dans les données financières.</small>
                         </fieldset>
+                        @can('settings.pdf.manage') @include('esbtp.settings.partials.receipt-print') @endcan
                     </div>
                     <div class="settings-section" id="compta-saari">
                         <div class="section-header">
