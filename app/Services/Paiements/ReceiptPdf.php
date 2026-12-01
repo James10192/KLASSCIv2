@@ -31,15 +31,21 @@ final class ReceiptPdf
 
     public function forPayment(array $data, array $print): PDF
     {
+        return $this->composer($data, $print)['pdf'];
+    }
+
+    /** @return array{pdf: PDF, adaptation: int} */
+    public function composer(array $data, array $print): array
+    {
         return app(EnregistreurDeTraces::class)->mesurer(
             EnregistreurDeTraces::TRAVAIL, 'recu.pdf:adaptation-a4',
             fn () => $this->adapter($data, $print)
         );
     }
 
-    private function adapter(array $data, array $print): PDF
+    private function adapter(array $data, array $print): array
     {
-        $profils = [$print, ReceiptPrintSettings::compact($print), ReceiptPrintSettings::minimumLisible($print)];
+        $profils = [$print, ReceiptPrintSettings::compact($print), ReceiptPrintSettings::equilibre($print), ReceiptPrintSettings::minimumLisible($print)];
         $precedent = null;
         foreach ($profils as $niveau => $profil) {
             if ($profil === $precedent) {
@@ -51,7 +57,7 @@ final class ReceiptPdf
                 if ($niveau > 0) {
                     Log::notice('Reçu A4 : profil adaptatif utilisé.', ['niveau' => $niveau]);
                 }
-                return $pdf;
+                return ['pdf' => $pdf, 'adaptation' => $niveau];
             }
             unset($pdf);
         }

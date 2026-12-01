@@ -37,9 +37,9 @@ final class ReceiptPrintSettingsTest extends TestCase
             $payload['setting_receipt_print_'.$key] = $value;
         }
         $this->actingAs($user)->postJson(route('esbtp.settings.receipt-preview'), $payload)
-            ->assertOk()->assertHeader('X-Receipt-Pages', '1')->assertHeader('Content-Type', 'application/pdf');
+            ->assertOk()->assertHeader('X-Receipt-Pages', '1')->assertHeader('X-Receipt-Adaptation', '0')->assertHeader('Content-Type', 'application/pdf');
         $this->assertDatabaseMissing('settings', ['key' => ReceiptPrintSettings::PROFILE]);
-        $this->actingAs($user)->postJson(route('esbtp.settings.receipt-print'), $payload)->assertOk()->assertJsonPath('pages', 1);
+        $this->actingAs($user)->postJson(route('esbtp.settings.receipt-print'), $payload)->assertOk()->assertJsonPath('pages', 1)->assertJsonPath('adaptation', 0);
         $this->assertSame((float) $values['font_student'], app(ReceiptPrintSettings::class)->read()['font_student']);
         $this->assertSame(1, Setting::where('key', 'like', 'receipt_print_%')->count());
         $this->assertDatabaseHas('settings', ['key' => ReceiptPrintSettings::PROFILE, 'type' => 'json']);

@@ -24,7 +24,7 @@
     <table width="100%" border="0" cellspacing="0" cellpadding="0">
         <tr>
             <!-- Logo Column -->
-            <td width="16%" style="background-color: {{ $hdrBg }};  text-align: center; vertical-align: middle; border-right: 0.5pt solid {{ $hdrText }};">
+            <td style="width: {{ $print['logo_width'] + 3 }}mm; background-color: {{ $hdrBg }}; text-align: center; vertical-align: middle;">
                 @if(isset($settings['show_logo']) && $settings['show_logo'] && isset($settings['logo_base64']))
                     <img src="{{ $settings['logo_base64'] }}" alt="Logo">
                 @else
@@ -32,25 +32,25 @@
                 @endif
             </td>
             <!-- Info Column -->
-            <td width="84%" style="background-color: {{ $hdrBg }};  vertical-align: middle;">
+            <td class="school-info" style="vertical-align: middle;">
                 <!-- School Name -->
-                <div class="rf-school" style="font-weight: bold; color: {{ $hdrText }};">
+                <div class="rf-school" style="font-weight: bold; color: {{ $primary }};">
                     {{ $settings['school_name'] ?? 'KLASSCI' }}
                 </div>
                 <!-- Contact -->
-                <div class="rf-contact" style="color: {{ $hdrText }};">
+                <div class="rf-contact" style="color: #475569;">
                     @if($settings['school_address'] ?? false){{ $settings['school_address'] }}@endif
                     @if($settings['school_phone'] ?? false) &nbsp;|&nbsp; Tél: {{ $settings['school_phone'] }}@endif
                     @if($settings['school_email'] ?? false) &nbsp;|&nbsp; Email: {{ $settings['school_email'] }}@endif
                 </div>
                 <!-- Divider + Title -->
-                <div style="border-top: 0.5pt solid {{ $hdrText }};">
-                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                <div>
+                    <table class="title-row" width="100%" border="0" cellspacing="0" cellpadding="0">
                         <tr>
-                            <td width="60%" class="rf-title" style="font-weight: bold; color: {{ $hdrText }};">
+                            <td width="70%" class="rf-title" style="font-weight: bold; color: {{ $primary }};">
                                 REÇU DE PAIEMENT
                             </td>
-                            <td width="40%" class="rf-year" style="color: {{ $hdrText }}; text-align: right;">
+                            <td width="30%" class="rf-year" style="color: #475569; text-align: right;">
                                 {{ $paiement->inscription->anneeUniversitaire->name ?? '' }}
                             </td>
                         </tr>
@@ -73,15 +73,15 @@
 
 <table class="meta" width="100%" border="0" cellspacing="0" cellpadding="0">
     <tr>
-        <td width="18%">
+        <td width="22%">
             <div class="lbl">Matricule</div>
             <div class="val mono rf-matricule">{{ $paiement->etudiant->matricule }}</div>
         </td>
-        <td width="34%">
+        <td width="35%">
             <div class="lbl">Nom et Prénoms</div>
             <div class="val rf-student">{{ $paiement->etudiant?->nom_complet ?: $paiement->etudiant?->user?->name ?? 'N/A' }}</div>
         </td>
-        <td width="30%">
+        <td width="25%">
             <div class="lbl">Filière</div>
             <div class="val rf-filiere">{{ $paiement->inscription->filiere->name ?? 'N/A' }}</div>
         </td>
@@ -94,14 +94,6 @@
         <td>
             <div class="lbl">Date de paiement</div>
             <div class="val rf-date">{{ $paiement->date_paiement->format('d/m/Y') }}</div>
-            {{-- La date métier n'a aucune heure (colonne DATE). L'heure vérifiable
-                 de saisie vient de created_at, pas de date_paiement à 00:00. --}}
-            @if($paiement->created_at)
-                <div class="rf-timestamp">Saisi le {{ $paiement->created_at->format('d/m/Y à H:i') }}</div>
-            @endif
-            @if($paiement->date_validation)
-                <div class="rf-timestamp">Validé le {{ $paiement->dateValidationLisible() }}</div>
-            @endif
         </td>
         <td>
             <div class="lbl">Statut d'affectation</div>
@@ -120,12 +112,27 @@
             </div>
         </td>
     </tr>
+    @if($paiement->created_at || $paiement->date_validation)
+    <tr class="audit-row">
+        <td colspan="4">
+            {{-- La date métier n'a aucune heure (colonne DATE). L'heure vérifiable
+                 de saisie vient de created_at, pas de date_paiement à 00:00. --}}
+            @if($paiement->created_at)
+                <span class="rf-timestamp">Saisi le {{ $paiement->created_at->format('d/m/Y à H:i') }}</span>
+            @endif
+            @if($paiement->created_at && $paiement->date_validation) &nbsp;·&nbsp; @endif
+            @if($paiement->date_validation)
+                <span class="rf-timestamp">Validé le {{ $paiement->dateValidationLisible() }}</span>
+            @endif
+        </td>
+    </tr>
+    @endif
     @if($categoryName || $paiement->fraisCategory?->accepts_in_kind || $paiement->tranche || $paiement->reference_paiement || $paiement->ventilation_rectifiee_le)
     <tr>
-        <td colspan="4">
+        <td colspan="4" class="fee-category">
             @if($categoryName)
-                <div class="lbl">Catégorie de frais</div>
-                <div class="val rf-category">{{ $categoryName }}</div>
+                <span class="lbl">Catégorie de frais : </span>
+                <span class="val rf-category">{{ $categoryName }}</span>
             @endif
             @if($paiement->ventilation_rectifiee_le)
                 <div class="rf-fee_note" style="color: #92400e;">

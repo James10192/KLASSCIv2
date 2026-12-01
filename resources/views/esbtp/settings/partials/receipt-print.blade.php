@@ -29,6 +29,7 @@
         } catch (e) { this.message = e.message; } finally { this.busy = false; }
     },
     async preview() {
+        if (this.busy) return;
         this.busy = true; this.message = '';
         try {
             const form = new FormData();
@@ -42,7 +43,8 @@
             if (this.url) URL.revokeObjectURL(this.url);
             this.url = URL.createObjectURL(await response.blob());
             const pages = Number(response.headers.get('X-Receipt-Pages'));
-            this.message = pages === 1 ? '1 page A4 — deux exemplaires.' : pages + ' pages : réduisez les réglages avant enregistrement.';
+            const niveau = Number(response.headers.get('X-Receipt-Adaptation'));
+            this.message = pages === 1 ? '1 page A4 — deux exemplaires. ' + (['Réglages exacts.', 'Espacements ajustés.', 'Typographie harmonisée.', 'Profil minimal lisible.'][niveau] || '') : 'Aperçu non conforme.';
         } catch (e) { this.message = e.message; } finally { this.busy = false; }
     },
     destroy() { if (this.url) URL.revokeObjectURL(this.url); }
@@ -50,7 +52,7 @@
     <div class="section-header">
         <div class="section-icon pdf"><i class="fas fa-print"></i></div>
         <div><h3 class="section-title">Impression des reçus A4</h3>
-            <p class="section-description">Deux exemplaires, tailles physiques en points. Ces réglages ne changent pas les bulletins ni les écritures comptables. Pour un reçu dense, le moteur réduit d'abord les espacements, puis les polices si nécessaire.</p></div>
+            <p class="section-description">Deux exemplaires, tailles physiques en points. Ces réglages ne changent pas les bulletins ni les écritures comptables. Les tailles sont des préférences : l'aperçu utilise le même moteur que l'impression. Pour un reçu dense, il réduit les espacements puis harmonise les polices, sans tronquer les données.</p></div>
     </div>
     <div class="d-flex flex-wrap gap-2 my-3">
         <button type="button" class="btn btn-outline-primary" @click="preset('compact')">Compact</button>
