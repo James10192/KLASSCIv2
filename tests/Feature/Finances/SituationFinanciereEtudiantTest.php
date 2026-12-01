@@ -294,6 +294,37 @@ class SituationFinanciereEtudiantTest extends TestCase
         $this->assertSame($attendu, $nouveau->solde_restant);
     }
 
+    public function test_preview_reinscription_groupe_le_controle_des_dossiers_deja_inscrits(): void
+    {
+        \App\Models\ESBTPAnneeUniversitaire::query()->update(['is_current' => false]);
+        \App\Models\ESBTPAnneeUniversitaire::whereKey($this->nouveau->annee_universitaire_id)
+            ->update(['is_current' => true]);
+        $autre = ESBTPInscription::factory()->create([
+            'annee_universitaire_id' => $this->nouveau->annee_universitaire_id,
+            'status' => 'active',
+        ]);
+        $service = app(\App\Services\Reinscription\BulkReinscriptionService::class);
+        $ids = [$this->nouveau->etudiant_id, $autre->etudiant_id, $this->nouveau->etudiant_id];
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $preview = $service->preview($ids);
+            $sql = collect($db->getQueryLog())->pluck('query')->map(fn ($q) => strtolower($q));
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+        $this->assertSame($ids, array_column($preview['rows'], 'etudiant_id'));
+        $this->assertSame(3, $preview['stats']['blocked']['analyse_error']);
+        $this->assertSame(0, $preview['stats']['eligible']);
+        foreach ($preview['rows'] as $ligne) {
+            $this->assertStringContainsString('Déjà inscrit', $ligne['error']);
+        }
+        $this->assertCount(1, $sql->filter(fn ($q) => str_contains($q, 'select distinct')
+            && str_contains($q, 'esbtp_inscriptions') && str_contains($q, 'etudiant_id')));
+    }
+
     private function paiementReliquat(int $montant): ESBTPPaiement
     {
         return ESBTPPaiement::create([

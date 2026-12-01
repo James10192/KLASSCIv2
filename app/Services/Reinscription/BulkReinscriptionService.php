@@ -142,15 +142,26 @@ class BulkReinscriptionService
         ];
 
         $rows = [];
-        foreach ($etudiantIds as $id) {
-            $etudiant = ESBTPEtudiant::with(['inscriptions' => function ($q) use ($anneePrecedente) {
+        // Le preview HTTP est limité à 100 IDs. Précharger le dossier et le
+        // contrôle d'existence courant une seule fois, sans changer l'ordre
+        // demandé (ni les éventuels doublons).
+        $etudiants = ESBTPEtudiant::query()->whereIn('id', $etudiantIds)
+            ->with(['inscriptions' => function ($q) use ($anneePrecedente) {
                 if ($anneePrecedente) {
                     $q->where('annee_universitaire_id', $anneePrecedente->id)
                         ->where('status', 'active')
                         ->where('workflow_step', 'etudiant_cree')
                         ->with(['classe.niveau', 'classe.filiere']);
                 }
-            }])->find($id);
+            }])->get()->keyBy('id');
+        $dejaInscrits = $anneeCourante
+            ? ESBTPInscription::whereIn('etudiant_id', $etudiantIds)
+                ->where('annee_universitaire_id', $anneeCourante->id)
+                ->distinct()->pluck('etudiant_id')->flip()
+            : collect();
+
+        foreach ($etudiantIds as $id) {
+            $etudiant = $etudiants->get($id);
 
             if (!$etudiant) {
                 $rows[] = ['etudiant_id' => $id, 'error' => 'Étudiant introuvable'];
@@ -160,10 +171,7 @@ class BulkReinscriptionService
             // Defense in depth : refuser tout étudiant ayant déjà une inscription en année courante.
             // Évite la corruption si le frontend list est stale ou contourné.
             if ($anneeCourante) {
-                $aDejaInscrit = \App\Models\ESBTPInscription::where('etudiant_id', $id)
-                    ->where('annee_universitaire_id', $anneeCourante->id)
-                    ->exists();
-                if ($aDejaInscrit) {
+                if ($dejaInscrits->has($id)) {
                     $rows[] = [
                         'etudiant_id' => $id,
                         'matricule' => $etudiant->matricule,
