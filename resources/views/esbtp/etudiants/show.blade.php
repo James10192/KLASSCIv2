@@ -4705,11 +4705,12 @@
 
         // Charger les bulletins selon le système académique
         if ($autreIsLMD) {
-            $autreBulsLMD = \App\Models\ESBTPLMDBulletin::where('etudiant_id', $etudiant->id)
-                ->where('classe_id', optional($autreInsc->classe)->id)
-                ->where('annee_universitaire_id', $autreInsc->annee_universitaire_id)
-                ->with(['resultatsUEs.uniteEnseignement', 'resultatsECUEs.matiere'])
-                ->orderBy('semestre')->get();
+            $lecteurLmdFiche = app(\App\Services\LMD\BulletinsFicheEtudiant::class);
+            // Repli pour un rendu autonome de la vue.
+            $allLmdBulletins ??= $lecteurLmdFiche->charger((int) $etudiant->id,
+                $etudiant->inscriptions->filter(fn ($i) => $i->classe?->isLMD())->pluck('classe_id'));
+            $autreBulsLMD = $lecteurLmdFiche->pourClasseAnnee($allLmdBulletins,
+                (int) $autreInsc->classe_id, (int) $autreInsc->annee_universitaire_id);
             $autreBuls = collect(); // pas de BTS bulletins
         } else {
             $autreBulsLMD = collect();

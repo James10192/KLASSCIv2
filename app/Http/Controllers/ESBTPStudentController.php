@@ -653,24 +653,22 @@ class ESBTPStudentController extends Controller
         $bulletinsLMD = collect();
         $lmdMoyenneAnnuelle = null;
 
+        // Une lecture des bulletins pour les CECT et les cartes annuelles.
+        $allLmdInscs = $etudiant->inscriptions->filter(fn($i) => optional($i->classe)->systeme_academique === 'LMD');
+        $lecteurLmd = app(\App\Services\LMD\BulletinsFicheEtudiant::class);
+        $allLmdBulletins = $lecteurLmd->charger((int) $etudiant->id, $allLmdInscs->pluck('classe_id'));
+
         // ── isLMD = inscrit cette année dans classe LMD (pour KPIs courants) ──
         if ($classeCourante && $classeCourante->isLMD()) {
             $isLMD = true;
             $parcours = $classeCourante->parcours?->load('mention.domaine');
             [$bulletinsLMD, $bulletinLMD, $lmdMoyenneAnnuelle] = $this->contexteLmdDeLAnnee(
-                $etudiant,
-                $classeCourante,
-                $anneeCourante
+                $lecteurLmd->pourClasseAnnee($allLmdBulletins, (int) $classeCourante->id, (int) $anneeCourante->id)
             );
         }
 
         // ── Crédits CECT cumulés = TOUTES les inscriptions LMD (capitalisés à vie) ──
-        $allLmdInscs = $etudiant->inscriptions->filter(fn($i) => optional($i->classe)->systeme_academique === 'LMD');
         if ($allLmdInscs->count()) {
-            $allLmdClasseIds = $allLmdInscs->pluck('classe_id')->unique()->filter();
-            $allLmdBulletins = \App\Models\ESBTPLMDBulletin::where('etudiant_id', $etudiant->id)
-                ->whereIn('classe_id', $allLmdClasseIds)
-                ->get();
 
             // Parcours : depuis l'inscription LMD la plus récente (même si pas année courante)
             if (!$parcours) {
@@ -729,7 +727,7 @@ class ESBTPStudentController extends Controller
 
         return view('esbtp.etudiants.show', compact(
             'etudiant', 'anneeCourante', 'voirFinances', 'situationFinanciere',
-            'isLMD', 'bulletinLMD', 'bulletinsLMD', 'lmdMoyenneAnnuelle', 'parcours', 'lmdCredits',
+            'isLMD', 'bulletinLMD', 'bulletinsLMD', 'lmdMoyenneAnnuelle', 'parcours', 'lmdCredits', 'allLmdBulletins',
             'statistiques', 'reliquatsEntrants', 'reliquatsSortants', 'categoriesfrais',
             'tpeAttendu', 'tpeParSemestre', 'btsJourney', 'academicJourney', 'inscriptionRepairClasses', 'presencesFiche',
             'reinscriptionCible', 'anneeCouranteEchue', 'doitProposerReinscription'
@@ -794,16 +792,10 @@ class ESBTPStudentController extends Controller
      * @return array{0: \Illuminate\Support\Collection, 1: ?\App\Models\ESBTPLMDBulletin, 2: ?float}
      */
     private function contexteLmdDeLAnnee(
-        ESBTPEtudiant $etudiant,
-        ESBTPClasse $classeCourante,
-        ESBTPAnneeUniversitaire $anneeCourante
+        \Illuminate\Database\Eloquent\Collection $bulletins
     ): array {
-        $bulletins = \App\Models\ESBTPLMDBulletin::where('etudiant_id', $etudiant->id)
-            ->where('classe_id', $classeCourante->id)
-            ->where('annee_universitaire_id', $anneeCourante->id)
-            ->with(['resultatsUEs.uniteEnseignement', 'resultatsECUEs.matiere', 'deliberation'])
-            ->orderBy('semestre')
-            ->get();
+        // Seul le détail de l'année courante utilise les UE, ECUE et délibérations.
+        $bulletins->loadMissing(['resultatsUEs.uniteEnseignement', 'resultatsECUEs.matiere', 'deliberation']);
 
         return [
             $bulletins,

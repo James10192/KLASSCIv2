@@ -74,6 +74,53 @@ class EtudiantAcademicJourneyPresenterTest extends TestCase
         $this->assertSame([12.5, 14.0, 13.0], $journey['items']->map(fn (array $item) => (float) $item['metrics']['moyenne'])->all());
     }
 
+    public function test_bulletins_lmd_de_fiche_reutilises_sans_melanger_classes_annees_ni_etudiants(): void
+    {
+        $etudiant = ESBTPEtudiant::factory()->create();
+        $autre = ESBTPEtudiant::factory()->create();
+        [$c1, $a1] = $this->makeClasse('Licence', 1, '2023-2024');
+        [$c2, $a2] = $this->makeClasse('Licence', 2, '2024-2025');
+        $c3 = $this->makeClasseForAnnee('Licence', 3, $a2);
+        $creer = fn ($etu, $classe, $annee, $semestre, $moyenne) => ESBTPLMDBulletin::create([
+            'etudiant_id' => $etu->id,
+            'classe_id' => $classe->id,
+            'annee_universitaire_id' => $annee->id,
+            'semestre' => $semestre,
+            'moyenne_generale' => $moyenne,
+            'credits_totaux' => 30,
+            'credits_capitalises' => 15,
+        ]);
+        $s2 = $creer($etudiant, $c1, $a1, 2, 0);
+        $s1 = $creer($etudiant, $c1, $a1, 1, 10);
+        $s3 = $creer($etudiant, $c2, $a2, 3, 12);
+        $croise = $creer($etudiant, $c1, $a2, 1, 19);
+        $creer($autre, $c1, $a1, 1, 18);
+        $creer($etudiant, $c3, $a2, 5, 20);
+        $creer($etudiant, $c2, $a2, 4, 16)->delete();
+
+        $lecteur = app(\App\Services\LMD\BulletinsFicheEtudiant::class);
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->enableQueryLog();
+        $db->flushQueryLog();
+        try {
+            $lot = $lecteur->charger((int) $etudiant->id, [$c1->id, $c2->id, $c1->id]);
+            $this->assertCount(1, $db->getQueryLog());
+            $this->assertEqualsCanonicalizing([$s1->id, $s2->id, $s3->id, $croise->id], $lot->modelKeys());
+            $db->flushQueryLog();
+            $annee1 = $lecteur->pourClasseAnnee($lot, $c1->id, $a1->id);
+            $this->assertSame([$s1->id, $s2->id], $annee1->modelKeys());
+            $this->assertSame([$s3->id], $lecteur->pourClasseAnnee($lot, $c2->id, $a2->id)->modelKeys());
+            $this->assertTrue($lecteur->pourClasseAnnee($lot, $c2->id, $a1->id)->isEmpty());
+            $this->assertSame(5.0, \App\Services\LMD\AgregatDeLaPeriode::moyenne(
+                \App\Services\LMD\AgregatDeLaPeriode::parSemestre($annee1)));
+            $this->assertTrue($lecteur->charger((int) $etudiant->id, [])->isEmpty());
+            $this->assertCount(0, $db->getQueryLog());
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+    }
+
     /**
      * @return array{0: ESBTPClasse, 1: ESBTPAnneeUniversitaire}
      */
