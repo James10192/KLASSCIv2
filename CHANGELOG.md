@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Inscriptions : le rafraîchissement AJAX d'une ligne réutilise les six compteurs SQL groupés de la liste, mêmes valeurs et même périmètre annuel.
 - Caisse : extraction de la recherche dans une action de lecture et un partial JavaScript dédiés, sans modification du contrat HTTP.
 - Caisse : recherche AJAX sérialisée, derniers filtres prioritaires et erreur distincte d'une liste vide ; projection SQL des colonnes utiles sans changement des critères de recherche ni du périmètre des dettes.
 

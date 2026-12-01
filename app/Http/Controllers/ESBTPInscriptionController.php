@@ -2204,26 +2204,7 @@ class ESBTPInscriptionController extends Controller
             if ($anneeEnCours) {
                 $statsQuery->where("annee_universitaire_id", $anneeEnCours->id);
             }
-            $stats = [
-                "total" => $statsQuery->count(),
-                "actives" => (clone $statsQuery)
-                    ->where("status", "active")
-                    ->where("workflow_step", "etudiant_cree")
-                    ->count(),
-                "en_attente" => (clone $statsQuery)->where("status", "en_attente")->count(),
-                "non_validees" => (clone $statsQuery)
-                    ->where(function ($q) {
-                        $q->where("status", "en_attente")->orWhere(function ($subQ) {
-                            $subQ->where("status", "active")->where(function ($wq) {
-                                $wq->whereIn("workflow_step", ["prospect", "documents_complets", "en_validation"])
-                                    ->orWhereNull("workflow_step");
-                            });
-                        });
-                    })
-                    ->count(),
-                "annulees" => (clone $statsQuery)->where("status", "annulée")->count(),
-                "terminees" => (clone $statsQuery)->where("status", "terminée")->count(),
-            ];
+            $stats = app(\App\Services\Inscriptions\FiltresListeInscriptions::class)->compteurs($statsQuery);
 
             return response()->json([
                 "success" => true,

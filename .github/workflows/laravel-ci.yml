@@ -375,6 +375,8 @@ jobs:
           php artisan migrate --force --no-interaction
       - name: Caisse, export, droits API et plans EXPLAIN
         run: php artisan test tests/Feature/Paiements/PerimetreAnneeDettePaiementsTest.php --stop-on-failure
+      - name: Rafraîchissement inscription et compteurs groupés
+        run: php artisan test tests/Feature/Performance/RafraichissementInscriptionCompteursTest.php --stop-on-failure
       - name: Fiches BTS et assiduité groupée
         run: php artisan test tests/Feature/Performance/FicheEtudiantRequetesTest.php --stop-on-failure
       - name: Précontrôle BTS
