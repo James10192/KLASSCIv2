@@ -276,17 +276,39 @@ class Kernel extends ConsoleKernel
             ->name('mailpulse-prune-parent-chatbot-inbound-responses')
             ->description('Supprime les reponses chiffrees expirees du chatbot parent MailPulse');
 
+        $this->planifierMaintenance($schedule);
+
+        $schedule->command('academic-pilotage:refresh-snapshots --limit=100')
+            ->everyFiveMinutes()
+            ->withoutOverlapping()
+            ->onOneServer()
+            ->name('academic-pilotage-refresh-snapshots')
+            ->description('Rafraichit les snapshots academiques invalides');
+
+        $schedule->command('academic-pilotage:refresh-alerts --chunk-size=100')
+            ->everyFifteenMinutes()
+            ->withoutOverlapping()
+            ->onOneServer()
+            ->name('academic-pilotage-refresh-alerts')
+            ->description('Rafraichit les alertes academiques idempotentes');
+    }
+
+    /** Maintenance différable : même fréquence et mêmes jobs, minute locale configurable. */
+    private function planifierMaintenance(Schedule $schedule): void
+    {
+        $minute = max(0, min(59, (int) config('performance.maintenance_minute', 0)));
+
         $schedule->command('queue:prune-batches --hours=168')
             ->weekly()
             ->sundays()
-            ->at('04:00')
+            ->at(sprintf('04:%02d', $minute))
             ->name('nettoyage-batches')
             ->description('Nettoyage des anciens batches de jobs');
 
         $schedule->command('queue:prune-failed --hours=168')
             ->weekly()
             ->sundays()
-            ->at('04:15')
+            ->at(sprintf('04:%02d', ($minute + 15) % 60))
             ->name('nettoyage-failed-jobs')
             ->description('Nettoyage des jobs échoués anciens');
 
@@ -308,47 +330,37 @@ class Kernel extends ConsoleKernel
             ->name('restart-workers')
             ->description('Redémarrage préventif des workers de queue');
 
-        $schedule->call(function () {
-            \DB::statement('OPTIMIZE TABLE jobs, failed_jobs, esbtp_paiements, esbtp_relances');
-            \Log::info('Optimisation base de données terminée');
-        })
-            ->weekly()
-            ->sundays()
-            ->at('05:00')
-            ->name('optimisation-database')
-            ->description('Optimisation hebdomadaire de la base de données');
+        // OPTIMIZE TABLE peut reconstruire des tables InnoDB : laisser
+        // l'exploitant choisir explicitement une maintenance hors charge.
+        if (config('performance.weekly_optimize_database', true)) {
+            $schedule->call(function () {
+                \DB::statement('OPTIMIZE TABLE jobs, failed_jobs, esbtp_paiements, esbtp_relances');
+                \Log::info('Optimisation base de données terminée');
+            })
+                ->weekly()
+                ->sundays()
+                ->at(sprintf('05:%02d', $minute))
+                ->name('optimisation-database')
+                ->description('Optimisation hebdomadaire de la base de données');
+        }
 
         $schedule->job(new ComputeAnalyticsPredictionsJob)
-            ->dailyAt('04:00')
+            ->dailyAt(sprintf('04:%02d', $minute))
             ->name('analytics-predictions-daily')
             ->description('Calcul quotidien cash flow + default risk + persistence + cache warm-up')
             ->onOneServer();
 
         $schedule->job(new DetectAnalyticsAnomaliesJob)
-            ->everySixHours()
+            ->cron(sprintf('%d */6 * * *', $minute))
             ->name('analytics-anomaly-detection')
             ->description('Détection anomalies revenue + paiements outliers + notification admin/comptables')
             ->onOneServer();
 
         $schedule->job(new EvaluateAnalyticsAccuracyJob)
-            ->monthlyOn(1, '05:00')
+            ->monthlyOn(1, sprintf('05:%02d', $minute))
             ->name('analytics-accuracy-evaluation')
             ->description('Comparaison predicted vs actual du mois écoulé + update accuracy_score')
             ->onOneServer();
-
-        $schedule->command('academic-pilotage:refresh-snapshots --limit=100')
-            ->everyFiveMinutes()
-            ->withoutOverlapping()
-            ->onOneServer()
-            ->name('academic-pilotage-refresh-snapshots')
-            ->description('Rafraichit les snapshots academiques invalides');
-
-        $schedule->command('academic-pilotage:refresh-alerts --chunk-size=100')
-            ->everyFifteenMinutes()
-            ->withoutOverlapping()
-            ->onOneServer()
-            ->name('academic-pilotage-refresh-alerts')
-            ->description('Rafraichit les alertes academiques idempotentes');
     }
 
     /**

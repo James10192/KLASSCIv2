@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Exploitation LWS : décalage facultatif des maintenances et option explicite pour suspendre OPTIMIZE TABLE hebdomadaire, horaires historiques préservés.
 - Navbar et rappels : regroupement des compteurs de publication et de notation des évaluations.
 - Reçu A4 : deux demi-pages remplies, bande de découpe centrale et adaptation mesurée sur la géométrie DomPDF.
 - Reçu A4 : composition allégée, horodatages sur ligne dédiée et typographie adaptative proportionnelle ; PDF de recette fictifs en CI.
