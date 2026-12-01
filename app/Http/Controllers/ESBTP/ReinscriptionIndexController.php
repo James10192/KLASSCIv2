@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPFiliere;
 use App\Models\ESBTPNiveauEtude;
-use App\Services\Reinscription\BulkReinscriptionService;
 use App\Services\Reinscription\ReinscriptionDashboardStats;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -23,7 +22,6 @@ final class ReinscriptionIndexController extends Controller
     public function __invoke(
         Request $request,
         ReinscriptionDashboardStats $dashboardStats,
-        BulkReinscriptionService $bulk,
     ) {
         try {
             $anneeCourante = ESBTPAnneeUniversitaire::where('is_current', true)->first();
@@ -36,24 +34,11 @@ final class ReinscriptionIndexController extends Controller
 
             $statistiques = $dashboardStats->calculate();
 
-            // Le modal groupe ne doit jamais rendre toute la page indisponible.
-            // S'il rencontre une donnee historique incoherente, la page reste
-            // consultable et le probleme est journalise pour correction.
-            try {
-                $bulkEligibleStudents = $bulk->listEligibleStudents();
-            } catch (\Throwable $e) {
-                $bulkEligibleStudents = collect();
-                Log::warning('Reinscription index: liste bulk indisponible', [
-                    'error' => $e->getMessage(),
-                ]);
-            }
-
             return view('esbtp.reinscription.index', compact(
                 'statistiques',
                 'anneeAcademique',
                 'filieres',
-                'niveaux',
-                'bulkEligibleStudents'
+                'niveaux'
             ))->withErrors(collect());
         } catch (\Throwable $e) {
             Log::error('Reinscription index: echec du chargement', [
@@ -68,7 +53,6 @@ final class ReinscriptionIndexController extends Controller
                 : date('Y').'-'.(date('Y') + 1);
             $filieres = $filieres ?? collect();
             $niveaux = $niveaux ?? collect();
-            $bulkEligibleStudents = collect();
             $statistiques = [
                 'passages' => 0,
                 'rattrapages' => 0,
@@ -83,8 +67,7 @@ final class ReinscriptionIndexController extends Controller
                 'statistiques',
                 'anneeAcademique',
                 'filieres',
-                'niveaux',
-                'bulkEligibleStudents'
+                'niveaux'
             ))->withErrors([
                 'error' => 'Certaines donnees de reinscription n’ont pas pu etre analysees. La page reste disponible ; le detail a ete journalise.',
             ]);

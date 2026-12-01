@@ -384,9 +384,11 @@ class SituationFinanciereEtudiantTest extends TestCase
             $ids[] = $inscription->etudiant_id;
         }
         $analyse = \Mockery::mock(\App\Services\ReeinscriptionService::class);
-        $analyse->shouldReceive('analyserSituationEtudiantParInscription')->times(6)
-            ->andReturnUsing(fn ($inscription) => ['decision' => $inscription->etudiant_id == $ids[2]
-                ? 'redoublement' : 'passage', 'moyenne_generale' => 14, 'matieres_echouees' => []]);
+        $analyse->shouldReceive('analysesPourPreview')->twice()
+            ->andReturnUsing(fn ($inscriptions) => $inscriptions->mapWithKeys(fn ($inscription) => [
+                $inscription->id => ['decision' => $inscription->etudiant_id == $ids[2]
+                    ? 'redoublement' : 'passage', 'moyenne_generale' => 14, 'matieres_echouees' => []],
+            ])->all());
         $analyse->shouldReceive('calculerSoldeInscription')->times(6)->andReturn(0.0);
         $classes = \Mockery::mock(\App\Services\Reinscription\ClassesDeReinscription::class);
         $classes->shouldReceive('pour')->with(\Mockery::on(fn ($c) => $c->id === $classe->id), 'passage')

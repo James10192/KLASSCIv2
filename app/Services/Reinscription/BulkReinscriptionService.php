@@ -151,7 +151,7 @@ class BulkReinscriptionService
                     $q->where('annee_universitaire_id', $anneePrecedente->id)
                         ->where('status', 'active')
                         ->where('workflow_step', 'etudiant_cree')
-                        ->with(['classe.niveau', 'classe.filiere']);
+                        ->with(['classe.niveau', 'classe.filiere', 'etudiant', 'anneeUniversitaire']);
                 }
             }])->get()->keyBy('id');
         $dejaInscrits = $anneeCourante
@@ -159,6 +159,13 @@ class BulkReinscriptionService
                 ->where('annee_universitaire_id', $anneeCourante->id)
                 ->distinct()->pluck('etudiant_id')->flip()
             : collect();
+
+        // Seules les inscriptions effectivement analysées entrent dans le lot.
+        $aAnalyser = $etudiants->reject(fn ($e) => $dejaInscrits->has($e->id))
+            ->map(fn ($e) => $e->inscriptions->first())->filter()->values();
+        $analyses = $anneePrecedente && $aAnalyser->isNotEmpty()
+            ? $this->reeinscriptionService->analysesPourPreview($aAnalyser, $anneePrecedente->name ?? (string) $anneePrecedente->id)
+            : [];
 
         // Données de suggestion identiques pour le couple classe/décision.
         // Mémo local au preview ; une exécution ultérieure relit les classes.
@@ -209,10 +216,14 @@ class BulkReinscriptionService
             ];
 
             try {
-                $analyse = $this->reeinscriptionService->analyserSituationEtudiantParInscription(
-                    $inscription,
-                    $anneePrecedente->name ?? (string) $anneePrecedente->id
-                );
+                $analyse = array_key_exists($inscription->id, $analyses)
+                    ? $analyses[$inscription->id]
+                    : $this->reeinscriptionService->analyserSituationEtudiantParInscription(
+                        $inscription, $anneePrecedente->name ?? (string) $anneePrecedente->id
+                    );
+                if ($analyse instanceof \Throwable) {
+                    throw $analyse;
+                }
                 $row['moyenne'] = $analyse['moyenne_generale'] ?? null;
                 $row['decision'] = $analyse['decision'] ?? 'inconnu';
                 $row['matieres_echouees'] = collect($analyse['matieres_echouees'] ?? [])

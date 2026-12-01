@@ -13,6 +13,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Preview des réinscriptions : mutualiser la lecture des notes, moyennes et règles académiques sur les inscriptions sélectionnées.
+- Réinscriptions : charger les étudiants éligibles seulement à l’ouverture de la modale, avec les droits du tableau de bord et de création.
 - Preview des réinscriptions : réutiliser les suggestions de classes calculées pour le même couple classe et décision.
 - Réinscriptions : le filtre financier utilise les soldes réels, jamais les zéros provisoires de l'analyse académique.
 - Preview des réinscriptions groupées : précharger les étudiants et le contrôle des inscriptions de l'année cible.
