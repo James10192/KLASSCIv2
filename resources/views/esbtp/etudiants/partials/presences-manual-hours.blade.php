@@ -11,12 +11,11 @@
                                  dark, on supprime le chrome card et on
                                  masque l'en-tête dupliqué)
 
-    La récupération se fait ici (plutôt que dans le controller-god) pour
-    garder la vue autonome ; le coût est une requête par année affichée,
-    bornée aux années où l'étudiant est inscrit.
+    $mhRowsPrechargees : collection de l'année, même vide, fournie par la
+    fiche ; repli de lecture locale pour les rendus autonomes.
 --}}
 @php
-    $mhRows = \App\Models\ESBTPAttendanceManualHours::with('matiere:id,name')
+    $mhRows = $mhRowsPrechargees ?? \App\Models\ESBTPAttendanceManualHours::with('matiere:id,name')
         ->where('etudiant_id', $etudiantId)
         ->where('annee_universitaire_id', $anneeId)
         ->orderBy('matiere_id')

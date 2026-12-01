@@ -713,6 +713,9 @@ class ESBTPStudentController extends Controller
             }
         }
 
+        $presencesFiche = app(\App\Services\Attendance\PresencesFicheEtudiant::class)
+            ->pour((int) $etudiant->id, $etudiant->inscriptions->pluck('anneeUniversitaire.id'));
+
         $btsJourney = $this->resolveBtsJourney($etudiant);
         $academicJourney = $this->academicJourneyPresenter->present($etudiant);
 
@@ -728,7 +731,7 @@ class ESBTPStudentController extends Controller
             'etudiant', 'anneeCourante', 'voirFinances', 'situationFinanciere',
             'isLMD', 'bulletinLMD', 'bulletinsLMD', 'lmdMoyenneAnnuelle', 'parcours', 'lmdCredits',
             'statistiques', 'reliquatsEntrants', 'reliquatsSortants', 'categoriesfrais',
-            'tpeAttendu', 'tpeParSemestre', 'btsJourney', 'academicJourney', 'inscriptionRepairClasses',
+            'tpeAttendu', 'tpeParSemestre', 'btsJourney', 'academicJourney', 'inscriptionRepairClasses', 'presencesFiche',
             'reinscriptionCible', 'anneeCouranteEchue', 'doitProposerReinscription'
         ));
     }

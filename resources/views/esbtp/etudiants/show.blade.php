@@ -2251,7 +2251,12 @@
 @php
     // Le contrôleur fournit l'année de travail et, séparément, la cible de
     // réinscription. Repli conservé pour les rendus isolés de la vue.
-    $anneeCourante = $anneeCourante ?? \App\Models\ESBTPAnneeUniversitaire::where('is_current', true)->first();
+    if (!array_key_exists('anneeCourante', get_defined_vars())) {
+        $anneeCourante = \App\Models\ESBTPAnneeUniversitaire::where('is_current', true)->first();
+    }
+    // Repli pour les rendus isolés, même lecteur groupé que le contrôleur.
+    $presencesFiche = $presencesFiche ?? app(\App\Services\Attendance\PresencesFicheEtudiant::class)
+        ->pour((int) $etudiant->id, $etudiant->inscriptions->pluck('anneeUniversitaire.id'));
     $reinscriptionCible = $reinscriptionCible ?? null;
     $anneeCouranteEchue = $anneeCouranteEchue ?? false;
     $doitProposerReinscription = $doitProposerReinscription ?? false;
@@ -2506,27 +2511,14 @@
         $totalAbsences   = null; // calculé après $tauxPresence (dépend de $inscCourante)
         $nbInscriptions  = $etudiant->inscriptions->count();
 
-        // taux presence depuis les absences de l'étudiant (année courante uniquement)
+        // Les trois affichages lisent le même agrégat annuel définitif.
         $tauxPresence = null;
         if ($inscCourante && $inscCourante->anneeUniversitaire) {
-            $anneeId = $inscCourante->anneeUniversitaire->id;
-            $attStats = \App\Models\ESBTPAttendance::finalOnly()
-                ->where('etudiant_id', $etudiant->id)
-                ->where('annee_universitaire_id', $anneeId)
-                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN statut='present' THEN 1 ELSE 0 END) as nb_pres, SUM(CASE WHEN statut IN ('retard','late') THEN 1 ELSE 0 END) as nb_ret")
-                ->first();
+            $attStats = $presencesFiche['seances']->get($inscCourante->anneeUniversitaire->id);
+            $totalAbsences = (int) ($attStats->nb_absences ?? 0);
             if ($attStats && $attStats->total > 0) {
-                $tauxPresence = round((($attStats->nb_pres + $attStats->nb_ret) / $attStats->total) * 100, 1);
+                $tauxPresence = round((($attStats->nb_presences + $attStats->nb_retards) / $attStats->total) * 100, 1);
             }
-        }
-
-        // Absences de l'année courante uniquement
-        if ($inscCourante && $inscCourante->anneeUniversitaire) {
-            $totalAbsences = \App\Models\ESBTPAttendance::finalOnly()
-                ->where('etudiant_id', $etudiant->id)
-                ->where('annee_universitaire_id', $inscCourante->anneeUniversitaire->id)
-                ->where('statut', 'absent')
-                ->count();
         }
     @endphp
     <div class="hero-kpi-strip">
@@ -3712,7 +3704,7 @@
                     || $i->inscription_origine_id === $acadRef->id))));
 
     /* Notice : données d'une année différente de l'année courante */
-    $acadAnneeCourante = $presAnneeCourante ?? \App\Models\ESBTPAnneeUniversitaire::where('is_current', true)->first();
+    $acadAnneeCourante = $anneeCourante;
     $acadIsNotCurrentYear = $acadAnneeCourante && $acadRef
         && $acadRef->annee_universitaire_id !== $acadAnneeCourante->id;
 @endphp
@@ -4972,7 +4964,7 @@
 {{-- ─── TAB: PRÉSENCES ─────────────────────────────────────────── --}}
 <div class="tab-panel" id="tab-presences">
     @php
-        $presAnneeCourante    = \App\Models\ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        $presAnneeCourante    = $anneeCourante;
         $inscriptionsPresences = $etudiant->inscriptions->sortByDesc(fn($i) => optional($i->anneeUniversitaire)->start_date);
         $presInscCourante     = $presAnneeCourante
             ? $inscriptionsPresences->first(fn($i) => $i->annee_universitaire_id === $presAnneeCourante->id)
@@ -4997,11 +4989,7 @@
         $hasManualHoursCur = false;
         if ($presInscCourante) {
             $anneePresId    = $presAnneeCourante->id;
-            $attRowCur = \App\Models\ESBTPAttendance::finalOnly()
-                ->where('etudiant_id', $etudiant->id)
-                ->where('annee_universitaire_id', $anneePresId)
-                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN statut='present' THEN 1 ELSE 0 END) as nb_presences, SUM(CASE WHEN statut='absent' THEN 1 ELSE 0 END) as nb_absences, SUM(CASE WHEN statut='excuse' THEN 1 ELSE 0 END) as nb_absences_just, SUM(CASE WHEN statut IN ('retard','late') THEN 1 ELSE 0 END) as nb_retards")
-                ->first();
+            $attRowCur = $presencesFiche['seances']->get($anneePresId);
             $totalCur  = (int)($attRowCur->total ?? 0);
             $presCur   = (int)($attRowCur->nb_presences ?? 0);
             $retardCur = (int)($attRowCur->nb_retards ?? 0);
@@ -5013,10 +5001,7 @@
             // ça évite d'afficher le message "Aucune séance enregistrée"
             // alors que la card manual-hours juste en-dessous contient des
             // données — la séparation visuelle paraissait incohérente.
-            $hasManualHoursCur = \App\Models\ESBTPAttendanceManualHours::query()
-                ->where('etudiant_id', $etudiant->id)
-                ->where('annee_universitaire_id', $anneePresId)
-                ->exists();
+            $hasManualHoursCur = $presencesFiche['manuelles']->has($anneePresId);
         }
 
         // Skip totalement le dark hero quand l'étudiant n'a QUE des heures
@@ -5044,6 +5029,7 @@
             @include('esbtp.etudiants.partials.presences-manual-hours', [
                 'etudiantId' => $etudiant->id,
                 'anneeId' => $presAnneeCourante->id,
+                'mhRowsPrechargees' => $presencesFiche['manuelles']->get($presAnneeCourante->id, collect()),
                 'isCurrentYear' => true,
                 'embedded' => true,
             ])
@@ -5182,6 +5168,7 @@
         @include('esbtp.etudiants.partials.presences-manual-hours', [
             'etudiantId' => $etudiant->id,
             'anneeId' => $presAnneeCourante->id,
+                'mhRowsPrechargees' => $presencesFiche['manuelles']->get($presAnneeCourante->id, collect()),
             'isCurrentYear' => true,
         ])
     @endif
@@ -5200,13 +5187,7 @@
         @php
             $anneePresId = optional($inscPres->anneeUniversitaire)->id;
             $anneePresLabel = optional($inscPres->anneeUniversitaire)->name ?? 'Année N/A';
-            $attRow = $anneePresId
-                ? \App\Models\ESBTPAttendance::finalOnly()
-                    ->where('etudiant_id', $etudiant->id)
-                    ->where('annee_universitaire_id', $anneePresId)
-                    ->selectRaw("COUNT(*) as total, SUM(CASE WHEN statut='present' THEN 1 ELSE 0 END) as nb_presences, SUM(CASE WHEN statut='absent' THEN 1 ELSE 0 END) as nb_absences, SUM(CASE WHEN statut='excuse' THEN 1 ELSE 0 END) as nb_absences_just, SUM(CASE WHEN statut IN ('retard','late') THEN 1 ELSE 0 END) as nb_retards")
-                    ->first()
-                : null;
+            $attRow = $presencesFiche['seances']->get($anneePresId);
             $total  = (int)($attRow->total ?? 0);
             $pres   = (int)($attRow->nb_presences ?? 0);
             $retard = (int)($attRow->nb_retards ?? 0);
@@ -5224,12 +5205,7 @@
             // évite l'affichage du message "Aucune séance enregistrée" en
             // doublon avec la card mh-card quand seules des heures manuelles
             // existent (même logique que l'année courante).
-            $hasManualHoursPres = $anneePresId
-                ? \App\Models\ESBTPAttendanceManualHours::query()
-                    ->where('etudiant_id', $etudiant->id)
-                    ->where('annee_universitaire_id', $anneePresId)
-                    ->exists()
-                : false;
+            $hasManualHoursPres = $presencesFiche['manuelles']->has($anneePresId);
         @endphp
         <div class="presence-year">
             <div class="presence-year-head" onclick="this.closest('.presence-year').classList.toggle('open')">
@@ -5341,6 +5317,7 @@
                     @include('esbtp.etudiants.partials.presences-manual-hours', [
                         'etudiantId' => $etudiant->id,
                         'anneeId' => $anneePresId,
+                        'mhRowsPrechargees' => $presencesFiche['manuelles']->get($anneePresId, collect()),
                         'isCurrentYear' => false,
                         'anneeLabel' => $anneePresLabel,
                     ])
@@ -5359,6 +5336,7 @@
                     @include('esbtp.etudiants.partials.presences-manual-hours', [
                         'etudiantId' => $etudiant->id,
                         'anneeId' => $anneePresId,
+                        'mhRowsPrechargees' => $presencesFiche['manuelles']->get($anneePresId, collect()),
                         'isCurrentYear' => false,
                         'anneeLabel' => $anneePresLabel,
                     ])
@@ -5379,7 +5357,7 @@
 <div class="tab-panel" id="tab-finances">
     @php
         /* ── Inscription de l'année courante (priorité absolue) ── */
-        $finAnneeCourante = \App\Models\ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        $finAnneeCourante = $anneeCourante;
         $finInscActive = $finAnneeCourante
             ? $etudiant->inscriptions->first(fn($i) => $i->annee_universitaire_id === $finAnneeCourante->id)
             : null;
