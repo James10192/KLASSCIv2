@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Dashboard coordinateur : compteurs des évaluations et des notes manquantes mutualisés.
 - Dashboard caissier : lecture groupée du net de la journée et de la veille, sans changer les règles de caisse.
 - Dashboard comptable : périodes d'encaissement regroupées, avec le même calcul net et les mêmes filtres.
 - Dashboard coordinateur : indicateurs des emplois du temps mutualisés entre la page et son actualisation AJAX.

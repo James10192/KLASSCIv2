@@ -574,11 +574,9 @@ class DashboardController extends Controller
 
         // Évaluations - Coordinateurs peuvent voir les évaluations (filtré par année en cours)
         try {
-            $evalQuery = ESBTPEvaluation::query();
-            if ($anneeEnCours) {
-                $evalQuery->whereHas('classe', fn($q) => $q->where('annee_universitaire_id', $anneeEnCours->id));
-            }
-            $data['totalExamens'] = (clone $evalQuery)->count();
+            $evaluations = app(\App\Services\Dashboard\IndicateursEvaluations::class);
+            $evalQuery = $evaluations->portee($anneeEnCours?->id);
+            $data += $evaluations->compteurs($evalQuery);
             $data['recentExamens'] = (clone $evalQuery)
                 ->with(['classe', 'matiere'])
                 ->withCount('notes')
@@ -594,10 +592,6 @@ class DashboardController extends Controller
                 ->orderBy('date_evaluation', 'desc')
                 ->take(5)
                 ->get();
-            $data['evaluationsSansNotesCount'] = (clone $evalQuery)
-                ->whereDate('date_evaluation', '<', today())
-                ->whereDoesntHave('notes')
-                ->count();
         } catch (\Exception $e) {
             $data['totalExamens'] = 0;
             $data['recentExamens'] = collect();
@@ -747,11 +741,11 @@ class DashboardController extends Controller
                         });
                     })->count();
 
-                $evalQuery = ESBTPEvaluation::whereHas('classe', fn($q) => $q->where('annee_universitaire_id', $anneeEnCours->id));
-                $totalExamens = (clone $evalQuery)->count();
-                $evaluationsSansNotesCount = (clone $evalQuery)
-                    ->whereDate('date_evaluation', '<', today())
-                    ->whereDoesntHave('notes')->count();
+                $evaluations = app(\App\Services\Dashboard\IndicateursEvaluations::class);
+                [
+                    'totalExamens' => $totalExamens,
+                    'evaluationsSansNotesCount' => $evaluationsSansNotesCount,
+                ] = $evaluations->compteurs($evaluations->portee($anneeEnCours->id));
 
                 [
                     'totalEmploiTemps' => $totalEmploiTemps,
