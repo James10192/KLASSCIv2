@@ -723,14 +723,19 @@ class ESBTPStudentController extends Controller
         $btsJourney = $this->resolveBtsJourney($etudiant);
         $academicJourney = $this->academicJourneyPresenter->present($etudiant);
 
-        $inscriptionRepairClasses = ESBTPClasse::with(['filiere', 'niveauEtude'])
-            ->where('is_active', true)
-            ->where(function ($query) {
-                $query->whereNull('systeme_academique')
-                    ->orWhere('systeme_academique', '!=', 'LMD');
-            })
-            ->orderBy('name')
-            ->get(['id', 'name', 'filiere_id', 'niveau_etude_id', 'systeme_academique', 'places_totales', 'places_occupees']);
+        // La liste complète des classes ne sert qu'au panneau des doublons.
+        $inscriptionRepairClasses = collect();
+        if ($academicJourney['summary']['duplicate_years']->isNotEmpty()
+            && (auth()->user()->can('students.view') || auth()->user()->can('inscriptions.view'))) {
+            $inscriptionRepairClasses = ESBTPClasse::with(['filiere', 'niveauEtude'])
+                ->where('is_active', true)
+                ->where(function ($query) {
+                    $query->whereNull('systeme_academique')
+                        ->orWhere('systeme_academique', '!=', 'LMD');
+                })
+                ->orderBy('name')
+                ->get(['id', 'name', 'filiere_id', 'niveau_etude_id', 'systeme_academique', 'places_totales', 'places_occupees']);
+        }
 
         $voirFinances = auth()->user()->can('finances.etudiants.voir');
         $situationFinanciere = $voirFinances
