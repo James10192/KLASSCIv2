@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Dashboard comptable : périodes d'encaissement regroupées, avec le même calcul net et les mêmes filtres.
 - Dashboard coordinateur : indicateurs des emplois du temps mutualisés entre la page et son actualisation AJAX.
 - Dashboard secrétaire : cinq comptages des inscriptions en attente regroupés, sans modifier le périmètre ni les valeurs.
 - Dashboard superAdmin : lecture groupée des douze points du graphique des inscriptions, mêmes séries et valeurs sans cache.

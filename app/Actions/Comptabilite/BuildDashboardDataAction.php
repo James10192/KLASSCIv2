@@ -110,19 +110,8 @@ class BuildDashboardDataAction
         $countPaid = (int) ($statusAgg->count_paid ?? 0);
         $countPartiallyPaid = (int) ($statusAgg->count_pending ?? 0);
 
-        // « Aujourd'hui » = date de paiement, la date de la caisse. La date de
-        // validation donnait un autre montant que l'accueil pour la même
-        // question (revue adverse, septembre 2026).
-        $aujourdhui = $this->netEntre($filters, Carbon::today(), Carbon::today());
-        $hier = $this->netEntre($filters, Carbon::yesterday(), Carbon::yesterday());
-        $mois = $this->netEntre($filters, Carbon::today()->startOfMonth(), Carbon::today());
-        // Le mois précédent à la même date : un mois entamé face à un mois
-        // complet baisserait toujours.
-        $moisPrecedent = $this->netEntre(
-            $filters,
-            Carbon::today()->subMonthNoOverflow()->startOfMonth(),
-            Carbon::today()->subMonthNoOverflow()
-        );
+        $encaissements = app(\App\Domain\Comptabilite\TableauDeBord\EncaissementsParPeriode::class)
+            ->pour($this->paiementsQuery($filters));
 
         [$labelsMois, $dataEncaissements] = $this->buildMonthlySeries($filters, $annee);
         [$labelPrecedente, $dataPrecedente] = $this->serieAnneePrecedente($filters, $annee, count($labelsMois));
@@ -141,11 +130,7 @@ class BuildDashboardDataAction
             // Ceux que la liste des relances montre (PopulationDesRelances).
             'countARelancer' => (int) $analyse['aRelancer']['count'],
             'totalARelancer' => (float) $analyse['aRelancer']['amount'],
-            'countValidatedToday' => $aujourdhui['count'],
-            'totalValidatedToday' => $aujourdhui['total'],
-            'totalPaidYesterday' => $hier['total'],
-            'totalPaidMonth' => $mois['total'],
-            'totalPaidPrevMonthToDate' => $moisPrecedent['total'],
+            ...$encaissements,
             'labelsMois' => $labelsMois,
             'dataEncaissements' => $dataEncaissements,
             'labelAnneePrecedente' => $labelPrecedente,
@@ -162,21 +147,6 @@ class BuildDashboardDataAction
             'labelsMoisDepenses' => $labelsMois,
             'dataDepensesMensuelles' => array_fill(0, count($labelsMois), 0),
         ];
-    }
-
-    /**
-     * @return array{count: int, total: float}
-     */
-    private function netEntre(ComptabiliteFilters $filters, Carbon $debut, Carbon $fin): array
-    {
-        $ligne = $this->paiementsQuery($filters)
-            ->where('status', self::PAYMENT_STATUS_VALIDATED)
-            ->whereDate('date_paiement', '>=', $debut->toDateString())
-            ->whereDate('date_paiement', '<=', $fin->toDateString())
-            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM('.ESBTPPaiement::sqlCashCase().'), 0) as total')
-            ->first();
-
-        return ['count' => (int) ($ligne->cnt ?? 0), 'total' => round((float) ($ligne->total ?? 0), 2)];
     }
 
     /**

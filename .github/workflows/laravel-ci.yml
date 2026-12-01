@@ -273,6 +273,10 @@ jobs:
         if: github.event_name == 'pull_request'
         run: php artisan test tests/Feature/Performance/IndicateursEmploiTempsTest.php --stop-on-failure
 
+      - name: Périodes d'encaissement du dashboard comptable
+        if: github.event_name == 'pull_request'
+        run: php artisan test tests/Feature/Performance/EncaissementsParPeriodeTest.php --stop-on-failure
+
       - name: Regression des exports PDF et Excel
         if: github.event_name == 'pull_request'
         run: |
@@ -393,6 +397,8 @@ jobs:
         run: php artisan test tests/Feature/Paiements/ReliquatCaisseAjaxTest.php --stop-on-failure
       - name: "Reçu : état financier réel"
         run: php artisan test tests/Feature/Paiements/EtatRecuPaiementTest.php --stop-on-failure
+      - name: Parité de l'accueil comptable et de l'analyse financière
+        run: php artisan test tests/Feature/Dashboard/ComptableAccueilTest.php --stop-on-failure
       - name: Précontrôle BTS
         run: php artisan test tests/Feature/Bts/PreflightBulletinVideTest.php --stop-on-failure
       - name: Précontrôle LMD
