@@ -29,6 +29,24 @@ final class SoldeDeReinscription
     /** @return array<int, array{du: float, paye: float}> */
     public static function pourInscriptions(array $ids): array
     {
+        return array_map(fn ($ligne) => ['du' => $ligne['du'], 'paye' => $ligne['paye']], self::agregats($ids));
+    }
+
+    /**
+     * Le preview conserve le cas historique de calculerSoldeInscription :
+     * sans souscription facturée, zéro même en présence de paiements.
+     * Une souscription facturée de montant nul n'est pas une absence.
+     *
+     * @return array<int, float>
+     */
+    public static function soldesPourPreview(array $ids): array
+    {
+        return array_map(fn ($ligne) => $ligne['facturee'] ? $ligne['du'] - $ligne['paye'] : 0.0, self::agregats($ids));
+    }
+
+    /** @return array<int, array{du: float, paye: float, facturee: bool}> */
+    private static function agregats(array $ids): array
+    {
         $resultats = [];
         foreach (array_chunk(array_values(array_unique(array_map('intval', $ids))), 100) as $lot) {
             $dus = ESBTPFraisSubscription::query()->whereIn('inscription_id', $lot)->charged()
@@ -36,7 +54,11 @@ final class SoldeDeReinscription
                 ->pluck('total', 'inscription_id');
             $payes = \App\Services\Finances\MontantsNetsParInscription::pour($lot);
             foreach ($lot as $id) {
-                $resultats[$id] = ['du' => (float) ($dus[$id] ?? 0), 'paye' => $payes[$id]];
+                $resultats[$id] = [
+                    'du' => (float) ($dus[$id] ?? 0),
+                    'paye' => $payes[$id],
+                    'facturee' => $dus->has($id),
+                ];
             }
         }
 

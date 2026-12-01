@@ -166,6 +166,7 @@ class BulkReinscriptionService
         $analyses = $anneePrecedente && $aAnalyser->isNotEmpty()
             ? $this->reeinscriptionService->analysesPourPreview($aAnalyser, $anneePrecedente->name ?? (string) $anneePrecedente->id)
             : [];
+        $soldes = SoldeDeReinscription::soldesPourPreview($aAnalyser->pluck('id')->all());
 
         // Données de suggestion identiques pour le couple classe/décision.
         // Mémo local au preview ; une exécution ultérieure relit les classes.
@@ -266,7 +267,8 @@ class BulkReinscriptionService
                 ?: \App\Models\ESBTPInscription::DEFAULT_AFFECTATION_STATUS;
             $row['observations'] = null;
 
-            $row['solde_restant'] = (float) $this->reeinscriptionService->calculerSoldeInscription($inscription);
+            $row['solde_restant'] = $soldes[$inscription->id]
+                ?? (float) $this->reeinscriptionService->calculerSoldeInscription($inscription);
             // Le seuil de l'école et la même dérogation que la fiche et la garde
             // (`admin.access`), plus le seul rôle superAdmin.
             $row['peut_reinscrire'] = $row['solde_restant'] <= EligibiliteReinscription::tolerance()
