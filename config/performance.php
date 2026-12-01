@@ -13,6 +13,11 @@ return [
     // 0 conserve les horaires historiques ; choisir une minute distincte
     // sur chaque instance partageant le même quota de ressources.
     'backup_minute' => (int) env('PERF_SAUVEGARDE_MINUTE', 0),
+    // Décalage des tâches de maintenance différables, distinct des sauvegardes.
+    'maintenance_minute' => (int) env('PERF_MAINTENANCE_MINUTE', 0),
+    // Désactivation explicite seulement : OPTIMIZE TABLE est une maintenance
+    // potentiellement coûteuse, pas une tâche métier ni une sauvegarde.
+    'weekly_optimize_database' => env('PERF_OPTIMISATION_DB_HEBDOMADAIRE', true),
     // Opt-in : un seul export groupé de bulletins en cours par instance.
     'serialiser_exports_bulletins' => env('PERF_SERIALISER_EXPORTS_BULLETINS', false),
     // 0 = historique sans verrou ; attente bornée à 5 s pour les PDF identiques.
