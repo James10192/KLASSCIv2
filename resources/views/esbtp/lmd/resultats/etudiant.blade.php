@@ -128,6 +128,11 @@
                     <strong style="color:{{ $moyenne === null ? '#94a3b8' : ($moyenne >= 10 ? '#047857' : '#b91c1c') }};">{{ $moyenne !== null ? number_format($moyenne, 2) : '-' }}/20</strong>
                     <span class="lmd-badge {{ $statusClass }}">{{ $statusLabel }}</span>
                     <span class="lmd-badge lmd-badge--muted">{{ $resultat['credits_capitalises'] }}/{{ $resultat['credits_totaux'] }} crédits</span>
+                    @if($anneeId && $resultat['classe'] && \Illuminate\Support\Facades\Route::has('esbtp.lmd.releves.consultation'))
+                        @can('lmd.releve.view')
+                            <a class="btn-acasi secondary" href="{{ route('esbtp.lmd.releves.consultation', ['classe'=>$resultat['classe'], 'annee_universitaire_id'=>$anneeId, 'etudiant_id'=>$etudiant->id]) }}">Relevé de notes</a>
+                        @endcan
+                    @endif
                     @if($bulletin)
                         <a href="{{ route('esbtp.lmd.bulletins.pdf-preview', $bulletin) }}" class="btn-acasi secondary" target="_blank">Aperçu</a>
                         <a href="{{ route('esbtp.lmd.bulletins.pdf', $bulletin) }}" class="btn-acasi primary">PDF</a>

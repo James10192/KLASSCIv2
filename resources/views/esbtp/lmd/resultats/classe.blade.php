@@ -107,6 +107,11 @@
                 <a href="{{ route('esbtp.lmd.resultats.index', ['annee_universitaire_id' => $anneeId]) }}" class="rc-btn">
                     <i class="fas fa-arrow-left"></i>Retour
                 </a>
+                @if($anneeId && \Illuminate\Support\Facades\Route::has('esbtp.lmd.releves.consultation'))
+                    @can('lmd.releve.view')
+                        <a class="rc-btn" href="{{ route('esbtp.lmd.releves.consultation', ['classe'=>$classe,'annee_universitaire_id'=>$anneeId]) }}"><i class="fas fa-file-alt"></i> Relevés de notes</a>
+                    @endcan
+                @endif
                 <form id="rc-generate-form" method="POST" action="{{ route('esbtp.lmd.bulletins.generer-classe') }}" style="display:none;">
                     @csrf
                     <input type="hidden" name="classe_id" value="{{ $classe->id }}">

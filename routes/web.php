@@ -3502,6 +3502,12 @@ Route::prefix('esbtp/lmd')->name('esbtp.lmd.')->middleware(['auth', 'permission:
     Route::get('resultats/etudiant/{etudiant}', [\App\Http\Controllers\ESBTPLMDResultatController::class, 'etudiant'])
         ->middleware('permission:lmd.resultats.view')->name('resultats.etudiant');
 
+    // Relevés de consultation : séparés des émissions officielles.
+    Route::get('resultats/classe/{classe}/releves', [\App\Http\Controllers\LmdReleveConsultationController::class, 'index'])
+        ->middleware(['permission:lmd.resultats.view', 'permission:lmd.releve.view'])->name('releves.consultation');
+    Route::get('resultats/classe/{classe}/releves/exporter', [\App\Http\Controllers\LmdReleveConsultationController::class, 'exporter'])
+        ->middleware(['permission:lmd.resultats.view', 'permission:lmd.releve.view', 'throttle:10,1'])->name('releves.consultation.exporter');
+
     // --- Bulletins ---
     Route::get('bulletins', [\App\Http\Controllers\ESBTPLMDBulletinController::class, 'index'])
         ->middleware('permission:lmd.bulletins.view')->name('bulletins.index');
