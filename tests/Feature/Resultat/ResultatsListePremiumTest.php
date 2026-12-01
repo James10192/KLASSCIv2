@@ -198,6 +198,46 @@ class ResultatsListePremiumTest extends TestCase
         $this->assertSame($this->annee->id, $reponse->viewData('anneeUniversitaire')->id);
     }
 
+    public function test_performance_resultats_reutilisent_le_classement_et_preservent_hors_cohorte(): void
+    {
+        $this->monterLaClasse();
+        $actif = $this->etudiantInscrit();
+        $inactif = $this->etudiantInscrit();
+        \App\Models\ESBTPInscription::where('etudiant_id', $inactif->id)->update(['status' => 'annulée']);
+        $matiere = $this->matiereConfiguree();
+        $evaluation = $this->evaluationDe($matiere);
+        $this->noter($actif, $evaluation, 14);
+        $this->noter($inactif, $evaluation, 12);
+        \App\Helpers\SettingsHelper::setOrCreate('bulletin_show_attendance_note', '1', 'bulletin', 'boolean');
+        \Illuminate\Support\Facades\Cache::forget('setting_bulletin_show_attendance_note');
+
+        $this->actingAs($this->unSuperAdmin());
+        $classeId = $this->classe->id;
+        $anneeId = $this->annee->id;
+        $snapshotService = app(\App\Services\ESBTP\BtsCurrentResultSnapshotService::class);
+        $attendus = [
+            $actif->id => $snapshotService->getAnnualSnapshot($actif->id, $classeId, $anneeId),
+            $inactif->id => $snapshotService->getAnnualSnapshot($inactif->id, $classeId, $anneeId),
+        ];
+        $classement = app(\App\Services\RankingService::class)->calculerRangsClasse($classeId, $anneeId, 'annuel');
+        $this->assertFalse($classement['rows']->contains('etudiant_id', $inactif->id));
+        $canonique = $classement['rows']->firstWhere('etudiant_id', $actif->id);
+        $this->assertNotNull($canonique);
+
+        $reponse = $this->get(route('esbtp.resultats.classe', [$classeId,
+            'annee_universitaire_id' => $anneeId, 'include_all_statuses' => 1]))->assertOk();
+        $lignes = collect($reponse->viewData('resultats'))->keyBy(fn ($r) => $r['etudiant']->id);
+        foreach ($attendus as $id => $snapshot) {
+            $this->assertSame($snapshot['state'], $lignes[$id]['annual_state']);
+            $this->assertSame($snapshot['effective_total'] !== null, $lignes[$id]['has_average']);
+        }
+        $this->assertSame($canonique['rang'], $lignes[$actif->id]['rang_canonique']);
+        $this->assertSame($canonique['moyenne_avec_assiduite'], $lignes[$actif->id]['moyenne_avec_assiduite']);
+        $this->assertSame($canonique['note_assiduite'], $lignes[$actif->id]['note_assiduite']);
+        $this->assertArrayNotHasKey('rang_canonique', $lignes[$inactif->id]);
+        $this->assertSame($attendus[$inactif->id]['effective_total'], $lignes[$inactif->id]['moyenne']);
+    }
+
     private function premierIdRendu(string $html): string
     {
         $this->assertSame(1, preg_match('/student-checkbox" type="checkbox" value="(\d+)"/', $html, $m));

@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Détail résultats BTS : réutiliser les snapshots annuels du classement et limiter les calculs historiques d'assiduité aux inscrits hors cohorte.
 - Résultats LMD : mutualiser la composition des UE par classe et alléger les projections statistiques sans modifier moyennes, crédits et états.
 - Résultats BTS : ne plus relire les filtres sur la grille AJAX, compter les notes par étudiant en un passage et réutiliser l'année déjà chargée.
 - Caisse : mutualiser la lecture du reste dû pour l'aperçu de ventilation, sans réutiliser cet état à l'encaissement réel.

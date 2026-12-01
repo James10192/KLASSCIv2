@@ -489,26 +489,50 @@ class ESBTPResultatController extends Controller
             ];
         }
 
-        // Calcul de l'assiduité si le setting est activé
+        // Le classement calcule déjà les snapshots canoniques en groupe.
+        // Les valeurs d'assiduité des lignes classées (même rang null)
+        // écrasaient systématiquement celles du calcul historique.
+        $rankingPeriode = $periode ?: 'annuel';
+        $rankingData = app(\App\Services\RankingService::class)->calculerRangsClasse(
+            $classe->id,
+            $annee_universitaire_id,
+            $rankingPeriode
+        );
+        $rankingByEtudiantId = $rankingData['rows']->keyBy('etudiant_id');
+        $idsHorsCohorte = $students->pluck('id')
+            ->reject(fn ($id) => $rankingByEtudiantId->has($id))
+            ->map(fn ($id) => (int) $id)->values()->all();
+
         $afficherNoteAssiduite = \App\Helpers\SettingsHelper::drapeau('bulletin_show_attendance_note', true);
         $anneeObj = $annees_universitaires->firstWhere('id', $annee_universitaire_id);
 
-        if ($afficherNoteAssiduite && $anneeObj) {
+        if ($afficherNoteAssiduite && $anneeObj && $idsHorsCohorte !== []) {
+            // Le chemin historique utilise les bornes de l'année et la classe
+            // demandée, pas la classe résolue par le snapshot du semestre.
+            // Les absences annuelles conservent leur traitement particulier.
+            $absencesGroupees = $semestre ? $this->absenceService->calculerTotauxAbsencesPourCohorte(
+                $idsHorsCohorte, $classe->id, $anneeObj->date_debut ?? null,
+                $anneeObj->date_fin ?? null, $annee_universitaire_id, $rankingPeriode
+            ) : [];
+
             foreach ($resultats as &$r) {
-                $absences = $this->absenceService->calculerDetailAbsences(
-                    $r['etudiant']->id,
+                $etudiantId = $r['etudiant']->id;
+                if ($rankingByEtudiantId->has($etudiantId)) {
+                    continue;
+                }
+
+                $absences = $absencesGroupees[$etudiantId] ?? $this->absenceService->calculerDetailAbsences(
+                    $etudiantId,
                     $classe->id,
                     $anneeObj->date_debut ?? null,
                     $anneeObj->date_fin ?? null,
                     $annee_universitaire_id,
-                    $periode ?: 'annuel'
+                    $rankingPeriode
                 );
                 $noteAssid = $this->bulletinService->resolveAttendanceNote($absences['justifiees'] ?? 0, $absences['non_justifiees'] ?? 0);
                 $r['note_assiduite'] = $noteAssid;
 
-                // Sans note exploitable, le bonus d'assiduité produisait une
-                // moyenne à lui seul : un étudiant sans aucune note s'affichait
-                // à 0,13. L'assiduité ajuste une moyenne, elle n'en crée pas.
+                // L'assiduité ajuste une moyenne, elle n'en crée pas.
                 $r['moyenne_avec_assiduite'] = $r['has_average']
                     ? $r['moyenne'] + $noteAssid
                     : null;
@@ -517,12 +541,17 @@ class ESBTPResultatController extends Controller
         }
 
         if (! $semestre) {
-            foreach ($resultats as &$r) {
-                $annualSnapshot = $this->currentResultSnapshotService->getAnnualSnapshot(
-                    $r['etudiant']->id,
-                    $classe->id,
-                    $annee_universitaire_id
+            $annualSnapshots = $rankingData['snapshots'];
+            $idsManquants = $students->pluck('id')->reject(fn ($id) => isset($annualSnapshots[$id]))
+                ->map(fn ($id) => (int) $id)->values()->all();
+            if ($idsManquants !== []) {
+                $annualSnapshots += $this->currentResultSnapshotService->getPeriodeSnapshotsPourCohorte(
+                    $idsManquants, $classe->id, $annee_universitaire_id, 'annuel'
                 );
+            }
+
+            foreach ($resultats as &$r) {
+                $annualSnapshot = $annualSnapshots[$r['etudiant']->id];
                 $displayAverage = $annualSnapshot['effective_total'] ?? null;
 
                 $r['moyenne'] = $displayAverage;
@@ -532,16 +561,6 @@ class ESBTPResultatController extends Controller
             }
             unset($r);
         }
-
-        // Source de vérité unique : RankingService garantit cohérence avec etudiants.show
-        // (cohort active + workflow_step etudiant_cree, respect du flag bulletin_show_attendance_note).
-        $rankingPeriode = $periode ?: 'annuel';
-        $rankingData = app(\App\Services\RankingService::class)->calculerRangsClasse(
-            $classe->id,
-            $annee_universitaire_id,
-            $rankingPeriode
-        );
-        $rankingByEtudiantId = $rankingData['rows']->keyBy('etudiant_id');
 
         // Override la moyenne et le rang avec les valeurs canoniques. Le détail matières/notes
         // calculé ci-dessus reste affiché pour la transparence.
