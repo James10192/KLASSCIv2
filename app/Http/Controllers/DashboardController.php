@@ -607,25 +607,7 @@ class DashboardController extends Controller
 
         // Emplois du temps - Coordinateurs gèrent la planification (filtré par année en cours)
         try {
-            $edtQuery = ESBTPEmploiTemps::query();
-            if ($anneeEnCours) {
-                $edtQuery->where('annee_universitaire_id', $anneeEnCours->id);
-            }
-            $data['totalEmploiTemps'] = (clone $edtQuery)->count();
-            $data['activeEmploiTemps'] = (clone $edtQuery)
-                ->where('is_active', true)
-                ->whereDate('date_debut', '<=', today())
-                ->whereDate('date_fin', '>=', today())
-                ->count();
-            $data['expiredEmploiTemps'] = (clone $edtQuery)
-                ->whereDate('date_fin', '<', today())
-                ->count();
-
-            // Classes sans emploi du temps pour l'année courante
-            $classesAvecEdt = (clone $edtQuery)->pluck('classe_id')->unique();
-            $data['classesWithoutTimetable'] = ESBTPClasse::where('is_active', true)
-                ->whereNotIn('id', $classesAvecEdt)
-                ->count();
+            $data += app(\App\Services\Dashboard\IndicateursEmploiTemps::class)->pour($anneeEnCours?->id);
         } catch (\Exception $e) {
             $data['totalEmploiTemps'] = 0;
             $data['activeEmploiTemps'] = 0;
@@ -771,15 +753,12 @@ class DashboardController extends Controller
                     ->whereDate('date_evaluation', '<', today())
                     ->whereDoesntHave('notes')->count();
 
-                $edtQuery = ESBTPEmploiTemps::where('annee_universitaire_id', $anneeEnCours->id);
-                $totalEmploiTemps = (clone $edtQuery)->count();
-                $activeEmploiTemps = (clone $edtQuery)->where('is_active', true)
-                    ->whereDate('date_debut', '<=', today())
-                    ->whereDate('date_fin', '>=', today())->count();
-                $expiredEmploiTemps = (clone $edtQuery)->whereDate('date_fin', '<', today())->count();
-                $classesAvecEdt = (clone $edtQuery)->pluck('classe_id')->unique();
-                $classesWithoutTimetable = ESBTPClasse::where('is_active', true)
-                    ->whereNotIn('id', $classesAvecEdt)->count();
+                [
+                    'totalEmploiTemps' => $totalEmploiTemps,
+                    'activeEmploiTemps' => $activeEmploiTemps,
+                    'expiredEmploiTemps' => $expiredEmploiTemps,
+                    'classesWithoutTimetable' => $classesWithoutTimetable,
+                ] = app(\App\Services\Dashboard\IndicateursEmploiTemps::class)->pour($anneeEnCours->id);
 
                 $attendanceStats = $this->presencesDuJour($anneeEnCours);
             }
