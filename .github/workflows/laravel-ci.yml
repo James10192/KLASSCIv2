@@ -426,6 +426,8 @@ jobs:
         run: php artisan test tests/Feature/Performance/RafraichissementInscriptionCompteursTest.php --stop-on-failure
       - name: Fiches BTS et assiduité groupée
         run: php artisan test tests/Feature/Performance/FicheEtudiantRequetesTest.php --stop-on-failure
+      - name: Carte annuelle BTS — parité des parcours et budget du repli par notes
+        run: php artisan test tests/Unit/BtsTroncCommun/BtsAnnualClassMapResolverTest.php --stop-on-failure
       - name: Assiduité annuelle — parcours tronc commun et spécialité
         run: php artisan test tests/Feature/Attendance/TroncCommunAttendanceTest.php --stop-on-failure
       - name: Résultats BTS — parité des réponses historiques et budgets SQL
