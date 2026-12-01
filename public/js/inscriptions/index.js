@@ -562,7 +562,7 @@
                 if (sel.filtre) {
                     rechargerLaListe();
                 } else {
-                    sel.ids.forEach((id) => refreshLigne(id, problems[id] ? 'reject' : 'validate'));
+                    rafraichirSelection(sel.ids, (id) => problems[id] ? 'reject' : 'validate');
                 }
                 clearSelection();
             })
@@ -619,10 +619,7 @@
                         if (sel.filtre) {
                             rechargerLaListe();
                         } else {
-                            (data.processed_ids || sel.ids).forEach((id) => {
-                                const hasErr = data.errors && data.errors[id];
-                                refreshLigne(id, hasErr ? 'reject' : 'cancel');
-                            });
+                            rafraichirSelection(data.processed_ids || sel.ids, (id) => data.errors?.[id] ? 'reject' : 'cancel');
                         }
                     } else {
                         showToast(data.message || 'Erreur annulation.', 'error');
@@ -666,32 +663,34 @@
         showToast(`Export CSV de ${sel.n.toLocaleString('fr-FR')} inscription(s)...`, 'info');
     };
 
-    // ====================================================================
-    // Refresh single row
-    // ====================================================================
+    function rafraichirSelection(ids, action) {
+        return window.iiRafraichirLignesEnSerie(ids, (id) => refreshLigne(id, action(id), false), (restants) => {
+            restants.forEach((id) => setRowLoading(id, false));
+            if (restants.length) showToast('Surcharge du serveur : certaines lignes restent à synchroniser. Changez de filtre après le rétablissement, sans répéter le traitement.', 'warning');
+        });
+    }
 
-    function refreshLigne(inscriptionId, actionType = 'update') {
+    function refreshLigne(inscriptionId, actionType = 'update', restaurerSelection = true) {
         const row = document.querySelector(`tr[data-inscription-id="${inscriptionId}"]`);
         if (!row) {
             debugWarn('[inscriptions] row not found for refresh:', inscriptionId);
             return;
         }
         const checkbox = row.querySelector('.inscription-checkbox');
-        const wasChecked = checkbox ? checkbox.checked : false;
+        const wasChecked = restaurerSelection && Boolean(checkbox?.checked);
 
         setRowLoading(inscriptionId, true);
 
-        fetch(resolveRoute(ROUTES.refreshLigne, inscriptionId), {
+        return fetch(resolveRoute(ROUTES.refreshLigne, inscriptionId), {
             method: 'GET',
             headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
         })
             .then((r) => {
-                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), {status: r.status});
                 return r.json();
             })
             .then((data) => {
                 if (!data.success || !data.html) throw new Error('Réponse invalide');
-                // Update KPIs si stats fournies
                 if (data.stats) updateKpisFromStats(data.stats);
                 const template = document.createElement('template');
                 template.innerHTML = data.html.trim();
@@ -751,7 +750,8 @@
             .catch((err) => {
                 debugError('[inscriptions] refresh ligne error:', err);
                 setRowLoading(inscriptionId, false);
-                showToast('Erreur lors de la mise à jour.', 'error');
+                showToast(err.status === 429 ? 'Serveur surchargé : mise à jour de la ligne indisponible.' : 'Erreur lors de la mise à jour.', 'error');
+                return err.status;
             });
     }
     window.refreshInscriptionLigne = refreshLigne;
@@ -1193,7 +1193,7 @@
                 onDone: function (data) {
                     showToast(data.message || 'Frais régénérés.', 'success');
                     if (sel.filtre) rechargerLaListe();
-                    else sel.ids.forEach((id) => refreshLigne(id, 'validate'));
+                    else rafraichirSelection(sel.ids, () => 'validate');
                     clearSelection();
                 },
             });

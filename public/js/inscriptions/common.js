@@ -359,6 +359,20 @@
         });
     };
 
+    // Les mutations sont déjà terminées. Sérialiser seulement les lectures
+    // des lignes conserve les résultats du défilement infini et les messages.
+    // En cas de 429, ne pas relancer les lectures restantes automatiquement.
+    window.iiRafraichirLignesEnSerie = async function (ids, rafraichir, abandonner) {
+        const uniques = Array.from(new Set(ids.map(String)));
+        for (let i = 0; i < uniques.length; i++) {
+            const statut = await rafraichir(uniques[i]);
+            if (statut === 429) {
+                abandonner(uniques.slice(i + 1));
+                return;
+            }
+        }
+    };
+
     // Styles globaux pour triggerRowHighlight
     if (!document.getElementById('ii-common-flash-style')) {
         const st = document.createElement('style');

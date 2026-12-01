@@ -176,3 +176,37 @@ test('les notifications partagées affichent les réponses serveur en texte, jam
     assert.match(index, /toast\.querySelector\('span'\)\.textContent = String\(message\)/);
     assert.doesNotMatch(index, /String\(message\)\.replace\(\/\[<>\]\/g, ''\)/);
 });
+
+
+test('les rafraîchissements groupés sont séquentiels et dédupliqués', async () => {
+    const {window} = client(async () => response(200, '{}'));
+    const appels = [], fins = [];
+    const travail = window.iiRafraichirLignesEnSerie([12, '12', 13, 14],
+        id => new Promise(resolve => { appels.push(id); fins.push(resolve); }),
+        () => assert.fail('Aucun abandon attendu'));
+    assert.deepEqual(appels, ['12']);
+    fins[0](); await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(appels, ['12','13']);
+    fins[1](); await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(appels, ['12','13','14']);
+    fins[2](); await travail;
+});
+
+test('un refus 429 suspend les lectures restantes sans réitérer la mutation', async () => {
+    const {window} = client(async () => response(200, '{}'));
+    const appels = [], abandons = [];
+    await window.iiRafraichirLignesEnSerie([1,2,3,4], async id => {
+        appels.push(id); return id === '2' ? 429 : undefined;
+    }, ids => abandons.push(...ids));
+    assert.deepEqual(appels, ['1','2']);
+    assert.deepEqual(abandons, ['3','4']);
+});
+
+test('une erreur isolée non 429 ne bloque pas les autres lignes', async () => {
+    const {window} = client(async () => response(200, '{}'));
+    const appels = [];
+    await window.iiRafraichirLignesEnSerie([1,2], async id => {
+        appels.push(id); return id === '1' ? 500 : undefined;
+    }, () => assert.fail('Aucun abandon attendu'));
+    assert.deepEqual(appels, ['1','2']);
+});
