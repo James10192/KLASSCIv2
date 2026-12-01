@@ -282,7 +282,7 @@
             }
         } catch (e) { /* stockage indisponible */ }
     }
-    var DELAI_FRAPPE = 140;
+    var DELAI_FRAPPE = 350;
 
     function estMacPlateforme() {
         var p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
@@ -316,6 +316,7 @@
             _suggestions: null,
             _minuteur: null,
             _controleur: null,
+            _enAttente: null,
             _ecouteurs: [],
 
             init: function () {
@@ -376,7 +377,8 @@
             destroy: function () {
                 this._ecouteurs.forEach(function (e) { e[0].removeEventListener(e[1], e[2], e[3]); });
                 this._ecouteurs = [];
-                if (this._controleur) { this._controleur.abort(); }
+                if (this._controleur) { this._controleur.abort(); this._controleur = null; }
+                this._enAttente = null;
                 clearTimeout(this._minuteur);
             },
 
@@ -433,7 +435,7 @@
 
             fermer: function () {
                 this.ouvert = false;
-                if (this._controleur) { this._controleur.abort(); this._controleur = null; }
+                this._enAttente = null;
                 clearTimeout(this._minuteur);
                 this.chargement = false;
             },
@@ -507,7 +509,7 @@
                 var self = this;
                 var q = this.saisie.trim();
                 clearTimeout(this._minuteur);
-                if (this._controleur) { this._controleur.abort(); this._controleur = null; }
+                this._enAttente = null;
                 this.erreur = false;
 
                 if (q.length === 0) {
@@ -523,11 +525,16 @@
                 }
 
                 this.chargement = true;
+                this.poser([]); // Ne jamais ouvrir un résultat de la saisie précédente avec Entrée.
                 this.messageVide = '';
                 this._minuteur = setTimeout(function () { self.chercher(q); }, immediat ? 0 : DELAI_FRAPPE);
             },
 
             chercher: function (q) {
+                if (!this.ouvert || this.saisie.trim() !== q) { return; }
+                // Une seule recherche SQL en vol par palette. Une annulation HTTP
+                // n'arrête pas nécessairement le traitement sur le serveur.
+                if (this._controleur) { this._enAttente = q; return; }
                 var self = this;
                 var controleur = new AbortController();
                 this._controleur = controleur;
@@ -537,11 +544,13 @@
                     credentials: 'same-origin',
                     signal: controleur.signal
                 }).then(function (reponse) {
-                    if (reponse.status === 429) { throw new Error('trop'); }
+                    if (reponse.status === 429 || reponse.status === 503) { throw new Error('trop'); }
                     if (!reponse.ok) { throw new Error('http'); }
                     return reponse.json();
                 }).then(function (donnees) {
-                    if (controleur.signal.aborted || self.saisie.trim() !== q) { return; }
+                    if (controleur.signal.aborted || !self.ouvert || self.saisie.trim() !== q) { return; }
+                    self._enAttente = null;
+                    clearTimeout(self._minuteur);
                     self.chargement = false;
                     var resultats = Array.isArray(donnees.results) ? donnees.results : [];
                     self.poser(resultats);
@@ -551,13 +560,27 @@
                         self.messageVide = '';
                     }
                 }).catch(function (e) {
-                    if (e && e.name === 'AbortError') { return; }
+                    if (controleur.signal.aborted) { return; }
+                    var surcharge = e && e.message === 'trop';
+                    if (surcharge) {
+                        self._enAttente = null;
+                        clearTimeout(self._minuteur);
+                    }
+                    if (!self.ouvert || self.saisie.trim().length < 2 || (!surcharge && self.saisie.trim() !== q)) { return; }
                     self.chargement = false;
                     self.erreur = true;
                     self.poser([]);
-                    self.messageVide = e && e.message === 'trop'
+                    self.messageVide = surcharge
                         ? 'Trop de recherches à la suite. Patientez quelques secondes.'
                         : 'La recherche est momentanément indisponible.';
+                }).finally(function () {
+                    if (self._controleur !== controleur) { return; }
+                    self._controleur = null;
+                    var suivante = self._enAttente;
+                    self._enAttente = null;
+                    if (suivante !== null && self.ouvert && self.saisie.trim() === suivante) {
+                        self.chercher(suivante);
+                    }
                 });
             },
 

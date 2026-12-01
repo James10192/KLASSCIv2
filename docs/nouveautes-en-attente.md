@@ -40,3 +40,5 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 - 2026-12-01 · Reçus PDF #1836 · Deux demi-pages A4 remplies jusqu'aux marges, bande centrale de découpe >=8 mm et adaptation contrôlée par la géométrie réelle ; recette impression avant annonce.
 
 - 2026-12-01 · Reçus PDF #1836 · Retour au bandeau institutionnel PDF commun, répartition des espaces dans les sections et montant mieux hiérarchisé ; contrôle physique des PDF courts et chargés, recette réelle avant annonce.
+
+- 2026-12-01 · Recherche globale · Saisie temporisée, résultats obsolètes neutralisés et absence de relance automatique après surcharge ; recette desktop et mobile avant annonce.

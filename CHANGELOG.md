@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Recherche globale : saisie temporisée, une recherche textuelle à la fois et résultats obsolètes neutralisés, sans relance automatique après surcharge.
 - Reçus PDF : réduction locale des logos raster volumineux à une résolution adaptée à l’impression, transparence et proportions conservées.
 - Exploitation LWS : décalage facultatif des maintenances et option explicite pour suspendre OPTIMIZE TABLE hebdomadaire, horaires historiques préservés.
 - Reçus A4 : bandeau PDF institutionnel commun, espaces répartis entre sections et vérification physique des PDF courts/chargés.
