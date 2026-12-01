@@ -6,10 +6,8 @@
     <title>Reçu de Paiement - {{ $paiement->numero_recu }}</title>
     @php
         $print = $receiptPrint ?? \App\Support\ReceiptPrintSettings::defaults();
-        $pdfCfg  = \App\Helpers\SettingsHelper::getPdfSettings();
+        $pdfCfg  = $pdfCfg ?? \App\Helpers\SettingsHelper::getPdfSettings();
         $primary = $pdfCfg['primary_color'] ?? '#0453cb';
-        $hdrBg   = $pdfCfg['header_bg_color'] ?? $primary;
-        $hdrText = $pdfCfg['header_text_on_bg'] ?? $pdfCfg['header_text_color'] ?? '#ffffff';
         $categoryName = null;
         if ($paiement->fraisCategory) {
             $categoryName = $paiement->fraisCategory->name;
@@ -35,15 +33,26 @@
         .cut-cell td { padding: 0; vertical-align: middle; }
         .cut-rule { height: 0; border-top: 0.5pt dashed #94a3b8; }
         .header-section, .copy-bar, .meta, .amount-section, .fees, .reste, .vers, .encaissed, .signs { margin-bottom: {{ $print['gap'] }}mm; }
-        .header-section img { max-height: {{ $print['logo_height'] }}mm; max-width: {{ $print['logo_width'] }}mm; }
-        .header-section td, .meta td, .fees td, .vers td, .amount-section td, .reste td, .encaissed td { padding: {{ $print['padding'] }}mm 1.2mm; vertical-align: middle; }
+        .meta td, .fees td, .vers td, .amount-section td, .reste td, .encaissed td { padding: {{ $print['padding'] }}mm 1.2mm; vertical-align: middle; }
         .meta td, .fees td, .vers td { border-bottom: 0.35pt solid #e2e8f0; vertical-align: top; }
         .meta .audit-row td { color: #475569; background: #f8fafc; }
+        .meta .lbl { margin-bottom: 0.45mm; }
+        .meta .val { line-height: 1.12; }
         .audit-row .rf-timestamp { display: inline; }
-        .header-section { border-bottom: 1pt solid {{ $primary }}; }
-        .header-section .school-info { padding-left: 2mm; word-wrap: break-word; }
-        .header-section .title-row { table-layout: fixed; }
-        .header-section .title-row td { padding: 0; word-wrap: break-word; }
+        /* Le bandeau commun des exports PDF, adapté uniquement aux dimensions du reçu. */
+        .header-section .pdf-banner-logo-cell { width: 16%; padding: {{ $print['padding'] + 0.8 }}mm 1.5mm; }
+        .header-section .pdf-banner-logo-frame { padding: 0.8mm; }
+        .header-section .pdf-banner-logo { max-height: {{ $print['logo_height'] }}mm; max-width: {{ $print['logo_width'] }}mm; }
+        .header-section .pdf-banner-info-cell { padding: {{ $print['padding'] + 0.8 }}mm 2mm; word-wrap: break-word; }
+        .header-section .pdf-school-name { font-size: {{ $print['font_school'] }}pt; margin: 0; line-height: 1.12; }
+        .header-section .pdf-school-meta { font-size: {{ $print['font_contact'] }}pt; margin: 0 0 0.5mm; line-height: 1.12; }
+        .header-section .pdf-banner-divider { padding-top: 0.5mm; }
+        .header-section .pdf-banner-title { font-size: {{ $print['font_title'] }}pt; letter-spacing: 0; line-height: 1.12; }
+        .header-section .pdf-banner-subtitle { font-size: {{ $print['font_year'] }}pt; margin: 0; }
+        /* Six espaces extensibles identiques, sans déformer la zone de signature. */
+        .receipt-air { font-size: 0; line-height: 0; margin: 0; padding: 0; }
+        #receipt-copy-0 .receipt-air { height: {{ (float) ($receiptEspaces[0] ?? 0) / 6 }}pt; }
+        #receipt-copy-1 .receipt-air { height: {{ (float) ($receiptEspaces[1] ?? 0) / 6 }}pt; }
         .copy-bar { table-layout: fixed; }
         .copy-bar td { vertical-align: middle; padding: {{ $print['padding'] }}mm 0; word-wrap: break-word; }
         .copy-tag { width: 62%; }
@@ -59,10 +68,12 @@
         .mono { font-family: DejaVu Sans, sans-serif; }
         .badge { font-size: {{ $print['font_status'] }}pt; font-weight: bold; text-transform: uppercase; }
         .badge-success { color: #166534; } .badge-warning { color: #92400e; } .badge-danger { color: #991b1b; }
-        .amount-label { width: 23%; background: #f0fdf4; color: #166534; border-left: 1.5pt solid #166534; font-size: {{ $print['font_amount_label'] }}pt; font-weight: bold; text-transform: uppercase; }
-        .amount-value { width: 37%; background: #f0fdf4; color: #065f46; font-size: {{ $print['font_amount'] }}pt; font-weight: bold; }
+        .amount-section td { background: #f1f5f9; padding: {{ $print['padding'] + 0.5 }}mm 2mm; }
+        .amount-section .amount-main { width: 44%; border-left: 1.5pt solid {{ $primary }}; }
+        .amount-label { color: #475569; font-size: {{ $print['font_amount_label'] }}pt; font-weight: bold; text-transform: uppercase; margin-bottom: 0.4mm; }
+        .amount-value { color: {{ $primary }}; font-size: {{ $print['font_amount'] }}pt; font-weight: bold; line-height: 1.12; }
         .amount-value span { font-size: {{ $print['font_currency'] }}pt; }
-        .amount-words { background: #f0fdf4; color: #334155; font-size: {{ $print['font_words'] }}pt; }
+        .amount-words { color: #334155; font-size: {{ $print['font_words'] }}pt; word-wrap: break-word; }
         .fees td { font-size: {{ $print['font_fee'] }}pt; width: {{ 100 / $print['fee_columns'] }}%; }
         .chk { font-size: {{ $print['font_check'] }}pt; font-weight: bold; color: {{ $primary }}; }
         .chk-off { color: #475569; } .fee-now { font-weight: bold; }
@@ -77,16 +88,10 @@
         .encaissed-val { font-size: {{ $print['font_cashier'] }}pt; color: {{ $primary }}; font-weight: bold; }
         .signs td { width: 50%; text-align: center; vertical-align: top; padding: 0 4mm; }
         .sign-title { font-size: {{ $print['font_signature_title'] }}pt; font-weight: bold; color: {{ $primary }}; margin-bottom: {{ $print['signature_space'] }}mm; }
-        #receipt-copy-0 .sign-title { padding-bottom: {{ (float) ($receiptEspaces[0] ?? 0) }}pt; }
-        #receipt-copy-1 .sign-title { padding-bottom: {{ (float) ($receiptEspaces[1] ?? 0) }}pt; }
         .sign-line { border-top: 0.7pt solid {{ $primary }}; font-size: {{ $print['font_signature'] }}pt; }
         .footer-section { border-top: 0.5pt solid {{ $primary }}; text-align: center; }
-        .footer-warning { font-size: {{ $print['font_notice'] }}pt; color: #475569; }
+        .footer-warning { font-size: {{ $print['font_notice'] }}pt; color: #475569; padding-top: 0.4mm; }
         .footer-contact { font-size: {{ $print['font_footer'] }}pt; color: #475569; }
-        .rf-school { font-size: {{ $print['font_school'] }}pt; }
-        .rf-contact { font-size: {{ $print['font_contact'] }}pt; }
-        .rf-title { font-size: {{ $print['font_title'] }}pt; }
-        .rf-year { font-size: {{ $print['font_year'] }}pt; }
 
         .rf-student { font-size: {{ $print['font_student'] }}pt; }
         .rf-matricule { font-size: {{ $print['font_matricule'] }}pt; }
@@ -127,8 +132,8 @@
                 'paiement' => $paiement,
                 'settings' => $settings,
                 'primary' => $primary,
-                'hdrBg' => $hdrBg,
-                'hdrText' => $hdrText,
+                'pdfCfg' => $pdfCfg,
+                'copyIndex' => $loop->index,
                 'categoryName' => $categoryName,
                 'recuVentilation' => $recuVentilation,
                 'fraisLignes' => $fraisLignes ?? collect(),
@@ -141,9 +146,9 @@
         </div>
         @if (! $loop->last)
             <div class="cut-cell" id="receipt-cut">
-                <table><tr>
+                <table width="100%" border="0" cellspacing="0" cellpadding="0"><tr>
                     <td width="36%"><div class="cut-rule"></div></td>
-                    <td width="28%">✂ Couper ici</td>
+                    <td width="28%" id="receipt-cut-label" style="text-align: center;">✂ Couper ici</td>
                     <td width="36%"><div class="cut-rule"></div></td>
                 </tr></table>
             </div>

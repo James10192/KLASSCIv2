@@ -20,46 +20,23 @@
     }
 @endphp
 
-<div class="header-section">
-    <table width="100%" border="0" cellspacing="0" cellpadding="0">
-        <tr>
-            <!-- Logo Column -->
-            <td style="width: {{ $print['logo_width'] + 3 }}mm; background-color: {{ $hdrBg }}; text-align: center; vertical-align: middle;">
-                @if(isset($settings['show_logo']) && $settings['show_logo'] && isset($settings['logo_base64']))
-                    <img src="{{ $settings['logo_base64'] }}" alt="Logo">
-                @else
-                    <div class="rf-title" style="font-weight: bold; color: {{ $hdrText }};">{{ mb_substr($settings['school_name'] ?? 'KLASSCI', 0, 1) }}</div>
-                @endif
-            </td>
-            <!-- Info Column -->
-            <td class="school-info" style="vertical-align: middle;">
-                <!-- School Name -->
-                <div class="rf-school" style="font-weight: bold; color: {{ $primary }};">
-                    {{ $settings['school_name'] ?? 'KLASSCI' }}
-                </div>
-                <!-- Contact -->
-                <div class="rf-contact" style="color: #475569;">
-                    @if($settings['school_address'] ?? false){{ $settings['school_address'] }}@endif
-                    @if($settings['school_phone'] ?? false) &nbsp;|&nbsp; Tél: {{ $settings['school_phone'] }}@endif
-                    @if($settings['school_email'] ?? false) &nbsp;|&nbsp; Email: {{ $settings['school_email'] }}@endif
-                </div>
-                <!-- Divider + Title -->
-                <div>
-                    <table class="title-row" width="100%" border="0" cellspacing="0" cellpadding="0">
-                        <tr>
-                            <td width="70%" class="rf-title" style="font-weight: bold; color: {{ $primary }};">
-                                REÇU DE PAIEMENT
-                            </td>
-                            <td width="30%" class="rf-year" style="color: #475569; text-align: right;">
-                                {{ $paiement->inscription->anneeUniversitaire->name ?? '' }}
-                            </td>
-                        </tr>
-                    </table>
-                </div>
-            </td>
-        </tr>
-    </table>
+<div class="header-section" id="receipt-header-{{ $copyIndex }}">
+    @include('pdf.partials.banner', [
+        'school' => [
+            'name' => $settings['school_name'] ?? config('app.name'),
+            'address' => $settings['school_address'] ?? '',
+            'phone' => $settings['school_phone'] ?? '',
+            'email' => $settings['school_email'] ?? '',
+        ],
+        'pdfSettings' => $pdfCfg,
+        'logo' => !empty($settings['show_logo']) && !empty($settings['logo_base64'])
+            ? ['data_uri' => $settings['logo_base64']] : false,
+        'title' => 'Reçu de paiement',
+        'subtitle' => $paiement->inscription->anneeUniversitaire->name ?? '',
+        'compact' => true,
+    ])
 </div>
+<div class="receipt-air"></div>
 
 <table class="copy-bar" width="100%" border="0" cellspacing="0" cellpadding="0">
     <tr>
@@ -70,6 +47,7 @@
         </td>
     </tr>
 </table>
+<div class="receipt-air"></div>
 
 <table class="meta" width="100%" border="0" cellspacing="0" cellpadding="0">
     <tr>
@@ -151,14 +129,21 @@
     </tr>
     @endif
 </table>
+<div class="receipt-air"></div>
 
 <table class="amount-section" width="100%" border="0" cellspacing="0" cellpadding="0">
     <tr>
-        <td class="amount-label">Montant du paiement</td>
-        <td class="amount-value">{{ number_format($paiement->montant, 0, ',', ' ') }} <span>FCFA</span></td>
-        <td class="amount-words">{{ ucfirst(\App\Services\NumberToWords::convert($paiement->montant)) }} Francs CFA</td>
+        <td class="amount-main">
+            <div class="amount-label">Montant du paiement</div>
+            <div class="amount-value">{{ number_format($paiement->montant, 0, ',', ' ') }} <span>FCFA</span></div>
+        </td>
+        <td class="amount-words">
+            <div class="amount-label">Montant en lettres</div>
+            {{ ucfirst(\App\Services\NumberToWords::convert($paiement->montant)) }} Francs CFA
+        </td>
     </tr>
 </table>
+<div class="receipt-air"></div>
 
 @php
     $fraisLignes = collect($fraisLignes ?? []);
@@ -233,6 +218,7 @@
 </table>
 @endif
 
+<div class="receipt-air"></div>
 <table class="signs" width="100%" border="0" cellspacing="0" cellpadding="0">
     <tr>
         <td>
@@ -252,7 +238,8 @@
     </tr>
 </table>
 
-<div class="footer-section">
+<div class="receipt-air"></div>
+<div class="footer-section" id="receipt-footer-{{ $copyIndex }}">
     <div class="footer-warning">Ce reçu est un document officiel. Toute falsification constitue un délit passible de poursuites judiciaires.</div>
     <div class="footer-contact">{{ $settings['school_name'] ?? 'KLASSCI' }} — {{ $settings['school_address'] ?? '' }}@if(!empty($settings['school_phone'])) — Tél: {{ $settings['school_phone'] }}@endif</div>
 </div>

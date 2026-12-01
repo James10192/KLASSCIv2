@@ -41,6 +41,9 @@ final class ReceiptPdf
     /** @return array{pdf: PDF, adaptation: int} */
     public function composer(array $data, array $print): array
     {
+        // Les couleurs sont les mêmes pour chaque tentative de composition.
+        $data['pdfCfg'] = \App\Helpers\SettingsHelper::getPdfSettings();
+
         return app(EnregistreurDeTraces::class)->mesurer(
             EnregistreurDeTraces::TRAVAIL, 'recu.pdf:adaptation-a4',
             fn () => $this->adapter($data, $print)
@@ -68,7 +71,7 @@ final class ReceiptPdf
         Log::warning('Reçu A4 : contenu incompatible avec deux demi-pages lisibles.');
         abort(422, 'Ce reçu dépasse la capacité d’une feuille A4 avec deux exemplaires lisibles. Contactez le service technique.');
     }
-    /** Mesure le flux naturel, puis répartit la réserve dans les deux signatures. */
+    /** Mesure le flux naturel, puis répartit la réserve entre les sections de chaque exemplaire. */
     private function renduEquilibre(array $data, array $profil): ?PDF
     {
         $layout = new ReceiptSheetLayout;

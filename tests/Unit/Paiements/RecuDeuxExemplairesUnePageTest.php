@@ -56,6 +56,8 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
             'Les deux exemplaires du recu doivent tenir sur une seule page A4.'
         );
         $this->assertStringContainsString('EXEMPLAIRE ÉLÈVE / PARENT', $html);
+        $this->assertSame(2, substr_count($html, 'class="pdf-banner"'));
+        $this->assertSame(12, substr_count($html, 'class="receipt-air"'));
         $this->assertStringContainsString('EXEMPLAIRE CAISSE', $html);
         $this->assertStringContainsString('exempté', $html);
         $this->assertSame(2, substr_count($html, 'Saisi le 22/10/2026 à 11:21'));
@@ -202,6 +204,17 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
                 if (! is_dir($dir)) mkdir($dir, 0755, true);
                 file_put_contents($dir.'/'.$nom.'.pdf', $pdf->output());
             }
+        }
+        // Un reçu court doit remplir les deux demi-pages, pas seulement le cas dense.
+        $data['fraisLignes'] = $data['fraisLignes']->take(1);
+        $data['paiement']->reference_paiement = null;
+        $data['paiement']->tranche = null;
+        $data['versementsAvant'] = collect($data['versementsAvant'])->take(1);
+        $data['versementsApres'] = collect();
+        $pdf = $renderer->forPayment($data, $normal);
+        $this->assertSame(1, $renderer->pages($pdf));
+        if (getenv('RECEIPT_VISUAL_ARTIFACTS')) {
+            file_put_contents(storage_path('app/receipt-visual/court.pdf'), $pdf->output());
         }
     }
 

@@ -191,6 +191,12 @@ jobs:
           RECEIPT_VISUAL_ARTIFACTS: '1'
         run: php artisan test tests/Unit/Paiements/RecuDeuxExemplairesUnePageTest.php --stop-on-failure
 
+      - name: Contrôler les coordonnées des PDF réellement émis
+        if: github.event_name == 'pull_request'
+        run: |
+          command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
+          python3 tests/scripts/check-receipt-geometry.py storage/app/receipt-visual
+
       - name: Publier les reçus fictifs de recette visuelle
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
