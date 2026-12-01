@@ -160,7 +160,7 @@ class SituationFinanciereEtudiantTest extends TestCase
             'nature' => 'avoir', 'avoir_kind' => AvoirService::KIND_CREDIT,
             'parent_paiement_id' => $parent->id,
         ]);
-        ESBTPPaiement::factory()->pour($this->ancien)->montant(12000)->create(['nature' => null]);
+        ESBTPPaiement::factory()->pour($this->ancien)->montant(12000)->create(['type_paiement' => null]);
         ESBTPPaiement::factory()->pour($this->nouveau)->enAttente()->montant(9000)->create();
         ESBTPPaiement::factory()->pour($this->nouveau)->reliquat()->montant(50000)->create();
         $supprime = ESBTPPaiement::factory()->pour($this->nouveau)->montant(7000)->create();
