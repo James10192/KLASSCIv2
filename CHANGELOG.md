@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Manifest PWA : ne lire que les trois réglages utiles, conserver le profil de session et distinguer les variantes par cookie.
 - Caisse : différer le premier chargement réseau de la variante masquée par le shell jusqu'à son affichage, sans réinitialiser le formulaire.
 - Caisse mobile : recherche temporisée, dernière portée retenue, blocage des choix obsolètes et nouvelle tentative explicite en cas de surcharge.
 - Recherche globale : saisie temporisée, une recherche textuelle à la fois et résultats obsolètes neutralisés, sans relance automatique après surcharge.

@@ -28,9 +28,10 @@ class PwaController extends Controller
         $connecte = auth()->check();
         $profil = $connecte ? $resolver->resolve(auth()->user()) : null;
 
-        $school = SettingsHelper::getSchoolInfo();
-        $schoolName = trim((string) ($school['name'] ?? '')) ?: 'KLASSCI';
-        $shortName = trim((string) ($school['acronym'] ?? '')) ?: $schoolName;
+        // Le manifest n'utilise que le nom, le sigle et le primaire PDF.
+        // Ne pas charger le carnet d'adresses ni la composition PDF complète.
+        $schoolName = trim((string) SettingsHelper::get('school_name', config('app.name', 'KLASSCI'))) ?: 'KLASSCI';
+        $shortName = trim((string) SettingsHelper::get('school_acronym', config('app.name', 'KLASSCI'))) ?: $schoolName;
 
         // Couleur de thème : priorité au primaire PDF (défaut #0453cb = bleu KLASSCI),
         // sinon thème, sinon fallback bleu KLASSCI.
@@ -76,6 +77,8 @@ class PwaController extends Controller
         return response()->json($manifest, 200, [
             'Content-Type' => 'application/manifest+json',
             'Cache-Control' => $connecte ? 'private, no-cache' : 'public, max-age=3600',
+            // L'accueil anonyme ne doit pas masquer le profil de la session.
+            'Vary' => 'Cookie',
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
@@ -126,8 +129,7 @@ class PwaController extends Controller
      */
     private function resolvePrimaryColor(): string
     {
-        $pdf = SettingsHelper::getPdfSettings();
-        $color = trim((string) ($pdf['primary_color'] ?? ''));
+        $color = trim((string) SettingsHelper::get('pdf_primary_color', '#0453cb'));
 
         if ($this->isValidHexColor($color)) {
             return $color;

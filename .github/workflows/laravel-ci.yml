@@ -249,6 +249,10 @@ jobs:
         if: github.event_name == 'pull_request'
         run: node --test tests/js/spotlight-http.test.cjs
 
+      - name: Manifest PWA — réglages utiles et isolation du profil
+        if: github.event_name == 'pull_request'
+        run: php artisan test tests/Unit/Controllers/PwaManifestTest.php --stop-on-failure
+
       - name: Phrase du suivi des notes
         if: github.event_name == 'pull_request'
         run: node --test tests/js/couverture-phrase.test.cjs
