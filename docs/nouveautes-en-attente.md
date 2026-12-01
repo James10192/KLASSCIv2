@@ -42,3 +42,5 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 - 2026-12-01 · Reçus PDF #1836 · Retour au bandeau institutionnel PDF commun, répartition des espaces dans les sections et montant mieux hiérarchisé ; contrôle physique des PDF courts et chargés, recette réelle avant annonce.
 
 - 2026-12-01 · Recherche globale · Saisie temporisée, résultats obsolètes neutralisés et absence de relance automatique après surcharge ; recette desktop et mobile avant annonce.
+
+- 2026-12-01 · Caisse mobile · Recherche plus stable, erreur distincte d'une liste vide et nouvelle tentative sans rechargement ; recette mobile et paiement depuis une fiche avant annonce.

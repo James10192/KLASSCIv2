@@ -69,3 +69,57 @@ test('la destruction annule la lecture navigateur et empêche une reprise', asyn
     a[0].resolve(ok(7)); await work;
     assert.equal(a.length, 1); assert.equal(p.rows.length, 0);
 });
+
+const mobileBlade = fs.readFileSync(path.resolve(__dirname, '../../resources/views/esbtp/paiements/partials/_encaisser-mobile.blade.php'), 'utf8');
+const mobileSource = mobileBlade.slice(mobileBlade.indexOf('<script>') + 8, mobileBlade.lastIndexOf('</script>'));
+function mobileEnv() {
+    const appels = [], timers = new Map();
+    let id = 0;
+    const ctx = {window: {}, URLSearchParams, AbortController,
+        setTimeout: fn => { timers.set(++id, fn); return id; },
+        clearTimeout: n => timers.delete(n),
+        fetch: (url, options) => new Promise(resolve => appels.push({url, options, resolve}))};
+    vm.runInNewContext(mobileSource, ctx);
+    const p = ctx.window.mabEncaisser();
+    p.cfg.urls.inscriptions = '/caisse';
+    const tick = () => { const fns = [...timers.values()]; timers.clear(); fns.forEach(fn => fn()); };
+    return {p, appels, tick};
+}
+test('mobile : saisie temporisée, dernière portée seule, aucune annulation SQL présumée', async () => {
+    const {p, appels:a, tick} = mobileEnv();
+    p.planifierRecherche('a'); p.planifierRecherche('ab'); tick();
+    assert.equal(a.length, 1); assert.match(a[0].url, /q=ab$/);
+    p.planifierRecherche('abc'); tick();
+    p.rechercheAnciens = true; p.chercher();
+    assert.equal(a.length, 1); assert.equal(a[0].options.signal.aborted, false);
+    a[0].resolve(ok(1)); await tour();
+    assert.equal(a.length, 2);
+    assert.match(a[1].url, /q=abc&anciennes=1/);
+    assert.equal(p.inscriptions.length, 0);
+    a[1].resolve(ok(2)); await tour();
+    assert.equal(p.inscriptions[0].id, 2); assert.equal(p.chargement.liste, false);
+    let choisi = null; p.choisirInscription = row => { choisi = row.id; };
+    p.choisirLigne({id:1}); assert.equal(choisi, null);
+    p.choisirLigne({id:2}); assert.equal(choisi, 2);
+    p.planifierRecherche('autre'); p.choisirLigne({id:2}); assert.equal(p.inscriptions.length, 0);
+});
+for (const status of [429, 503]) {
+    test('mobile : surcharge '+status+' sans relance automatique, reprise explicite', async () => {
+        const {p, appels:a, tick} = mobileEnv();
+        p.erreurGlobale = 'Erreur de résolution à conserver';
+        const work = p.chercher(); p.planifierRecherche('a'); tick(); p.planifierRecherche('ab');
+        a[0].resolve({ok:false,status}); await work; tick();
+        assert.equal(a.length, 1); assert.match(p.erreurListe, /surchargé/);
+        assert.equal(p.erreurGlobale, 'Erreur de résolution à conserver');
+        assert.equal(p.chargement.liste, false);
+        const next = p.chercher(); a[1].resolve(ok(3)); await next;
+        assert.equal(p.erreurListe, ''); assert.equal(p.inscriptions[0].id, 3);
+    });
+}
+test('mobile : destruction empêche une lecture suivante et un résultat tardif', async () => {
+    const {p, appels:a, tick} = mobileEnv();
+    const work = p.chercher(); p.planifierRecherche('a'); tick(); p.destroy();
+    assert.equal(a[0].options.signal.aborted, true);
+    a[0].resolve(ok(4)); await work;
+    assert.equal(a.length, 1); assert.equal(p.inscriptions.length, 0);
+});

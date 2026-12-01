@@ -202,15 +202,19 @@
             </p>
             <label class="m-search">
                 <x-m.icon name="search" />
-                <input type="search" x-model="q" x-on:input.debounce.300ms="chercher()" x-ref="recherche"
+                <input type="search" x-model="q" x-on:input="planifierRecherche($event.target.value)" x-ref="recherche"
                        placeholder="Nom, prénom ou matricule" autocomplete="off" inputmode="search">
             </label>
 
             <div class="m-skel" x-show="chargement.liste" x-cloak><i></i><i></i><i></i></div>
 
-            <div class="m-list one" x-show="!chargement.liste">
+            <div class="mab-err" x-show="erreurListe" x-cloak role="alert">
+                <span x-text="erreurListe"></span>
+                <button type="button" class="m-btn g" x-on:click="chercher()">Réessayer</button>
+            </div>
+            <div class="m-list one" x-show="!chargement.liste && !erreurListe">
                 <template x-for="row in inscriptions" x-bind:key="row.id">
-                    <button type="button" class="m-row mab-row" x-on:click="choisirInscription(row)">
+                    <button type="button" class="m-row mab-row" x-bind:disabled="chargement.liste || !!erreurListe" x-on:click="choisirLigne(row)">
                         <div class="av" aria-hidden="true" x-text="initiales(row.nom)"></div>
                         <div class="tt">
                             <b x-text="row.nom"></b>
@@ -406,6 +410,9 @@ if (typeof window.mabEncaisser !== 'function') {
         // Hors de l'état réactif : un AbortController derrière le Proxy d'Alpine
         // lève « Illegal invocation » à l'appel de abort().
         let listeCtrl = null;
+        let listeAttente = false;
+        let listeTimer = null;
+        let listeDetruit = false;
         let apercuCtrl = null;
         let apercuTimer = null;
 
@@ -415,6 +422,7 @@ if (typeof window.mabEncaisser !== 'function') {
             q: '',
             rechercheAnciens: false,
             inscriptions: [],
+            erreurListe: '',
             sel: null,
             frais: [],
             choix: [],
@@ -560,28 +568,85 @@ if (typeof window.mabEncaisser !== 'function') {
             },
 
             /* ---------- étape 1 ---------- */
-            async chercher() {
-                if (listeCtrl) { listeCtrl.abort(); }
-                listeCtrl = new AbortController();
-                this.chargement.liste = true;
+            cleRecherche() {
                 const params = new URLSearchParams();
                 if (this.q.trim()) { params.set('q', this.q.trim()); }
                 if (this.rechercheAnciens) { params.set('anciennes', '1'); }
-                try {
-                    const res = await fetch(this.cfg.urls.inscriptions + '?' + params.toString(), {
-                        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                        signal: listeCtrl.signal,
-                    });
-                    if (!res.ok) { throw new Error('HTTP ' + res.status); }
-                    const data = await res.json();
-                    this.inscriptions = data.results || [];
-                } catch (e) {
-                    if (e.name === 'AbortError') { return; }
-                    this.inscriptions = [];
-                    this.erreurGlobale = 'Liste des étudiants indisponible. Vérifiez la connexion puis réessayez.';
-                } finally {
-                    this.chargement.liste = false;
+                return params.toString();
+            },
+            planifierRecherche(valeur) {
+                this.q = valeur;
+                this.inscriptions = [];
+                this.erreurListe = '';
+                this.chargement.liste = true;
+                clearTimeout(listeTimer);
+                listeAttente = false;
+                listeTimer = setTimeout(() => {
+                    listeTimer = null;
+                    this.chercher();
+                }, 350);
+            },
+            destroy() {
+                listeDetruit = true;
+                clearTimeout(listeTimer);
+                listeAttente = false;
+                listeCtrl?.abort();
+                clearTimeout(apercuTimer);
+                apercuCtrl?.abort();
+            },
+            async chercher() {
+                if (listeDetruit || this.etape !== 1) return;
+                clearTimeout(listeTimer);
+                listeTimer = null;
+                this.erreurListe = '';
+                this.chargement.liste = true;
+                this.inscriptions = [];
+                if (listeCtrl) {
+                    listeAttente = true;
+                    return;
                 }
+
+                try {
+                    do {
+                        listeAttente = false;
+                        const cle = this.cleRecherche();
+                        listeCtrl = new AbortController();
+                        const res = await fetch(this.cfg.urls.inscriptions + '?' + cle, {
+                            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                            signal: listeCtrl.signal,
+                        });
+                        if (!res.ok) {
+                            const erreur = new Error('HTTP ' + res.status);
+                            erreur.status = res.status;
+                            throw erreur;
+                        }
+                        const data = await res.json();
+                        if (!Array.isArray(data.results)) throw new Error('Réponse invalide');
+                        if (listeDetruit || this.etape !== 1) return;
+                        if (cle === this.cleRecherche()) {
+                            clearTimeout(listeTimer);
+                            listeTimer = null;
+                            listeAttente = false;
+                            this.inscriptions = data.results;
+                        }
+                    } while (listeAttente && !listeDetruit && this.etape === 1);
+                } catch (e) {
+                    if (listeDetruit || this.etape !== 1) return;
+                    clearTimeout(listeTimer);
+                    listeTimer = null;
+                    listeAttente = false;
+                    this.inscriptions = [];
+                    this.erreurListe = [429, 503].includes(e.status)
+                        ? 'Serveur temporairement surchargé. Réessayez dans quelques instants.'
+                        : 'Liste des étudiants indisponible. Vérifiez la connexion puis réessayez.';
+                } finally {
+                    listeCtrl = null;
+                    if (!listeDetruit) this.chargement.liste = listeTimer !== null;
+                }
+            },
+            choisirLigne(row) {
+                if (this.chargement.liste || this.erreurListe || !this.inscriptions.some(item => item.id === row.id)) return;
+                this.choisirInscription(row);
             },
             async resoudreInscription(etu) {
                 // Arrivée depuis une fiche étudiant sans inscription précisée : la
