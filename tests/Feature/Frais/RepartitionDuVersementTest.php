@@ -13,6 +13,7 @@ use App\Models\ESBTPReliquatDetail;
 use App\Models\User;
 use App\Services\Frais\RepartitionDuVersement;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -104,6 +105,46 @@ class RepartitionDuVersementTest extends TestCase
         // celle posee par la reprise d'historique (RepartitionTropPercu).
         $this->assertSame(155000.0, $allocations[$this->scolarite->id]);
         $this->assertSame(100000.0, $allocations[$this->tenue->id]);
+    }
+
+    public function test_l_apercu_partage_une_seule_lecture_du_reste_avec_le_calcul(): void
+    {
+        DB::enableQueryLog();
+
+        try {
+            DB::flushQueryLog();
+            $reste = $this->repartition->resteConnuParFrais($this->inscription->id);
+            $budget = count(DB::getQueryLog());
+            $this->assertGreaterThan(0, $budget);
+
+            DB::flushQueryLog();
+            $apercu = $this->repartition->apercu($this->inscription->id, 255000, $this->scolarite->id);
+            $this->assertLessThanOrEqual($budget, count(DB::getQueryLog()));
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        $this->assertSame($reste, $apercu['reste']);
+        $this->assertNull($apercu['refus']);
+        $this->assertSame($this->calculer(255000, $this->scolarite), $apercu['allocations']);
+        $this->assertSame(0, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
+    }
+
+    public function test_l_apercu_garde_le_reste_en_cas_de_refus_ou_de_montant_nul(): void
+    {
+        $reste = $this->repartition->resteConnuParFrais($this->inscription->id);
+        $refuse = $this->repartition->apercu(
+            $this->inscription->id, 100000, $this->scolarite->id, [$this->scolarite->id => 20000]
+        );
+
+        $this->assertSame($reste, $refuse['reste']);
+        $this->assertSame([], $refuse['allocations']);
+        $this->assertStringContainsString('La repartition totalise', $refuse['refus']);
+        $this->assertSame(
+            ['reste' => $reste, 'allocations' => [], 'refus' => null],
+            $this->repartition->apercu($this->inscription->id, 0, $this->scolarite->id)
+        );
     }
 
     public function test_les_allocations_ecrites_totalisent_le_versement(): void

@@ -204,6 +204,31 @@ class EncaisserMobileTest extends TestCase
         $this->assertSame(0, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
     }
 
+    public function test_l_apercu_de_ventilation_conserve_le_contrat_json_sans_ecriture(): void
+    {
+        $payload = [
+            'inscription_id' => $this->inscription->id,
+            'frais_category_id' => $this->scolarite->id,
+            'montant' => 255000,
+        ];
+
+        $this->postJson(route('esbtp.paiements.repartition.apercu'), $payload)
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('reste.'.$this->scolarite->id, 150000)
+            ->assertJsonPath('allocations.0.montant', 155000)
+            ->assertJsonPath('allocations.1.montant', 100000);
+
+        $this->postJson(route('esbtp.paiements.repartition.apercu'), $payload + [
+            'repartition' => [$this->scolarite->id => 20000],
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('reste.'.$this->scolarite->id, 150000)
+            ->assertJsonStructure(['message']);
+
+        $this->assertSame(0, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
+    }
+
     public function test_l_enregistrement_repond_en_json_avec_de_quoi_aller_au_recu(): void
     {
         $reponse = $this->postJson(route('esbtp.paiements.store'), $this->versement(255000));

@@ -112,8 +112,36 @@ class RepartitionDuVersement
             return [];
         }
 
-        $reste = $this->resteConnuParFrais($inscriptionId, $saufPaiementId);
+        return $this->calculerSurReste(
+            $montant, $fraisDesigne, $saisie, $this->resteConnuParFrais($inscriptionId, $saufPaiementId)
+        );
+    }
 
+    /**
+     * Aperçu en lecture seule : le reste affiché et le calcul proviennent du
+     * même état. L'encaissement réel relira toujours son propre état.
+     *
+     * @return array{reste: array<int, float>, allocations: array<int, float>, refus: ?string}
+     */
+    public function apercu(int $inscriptionId, float $montant, ?int $fraisDesigne, ?array $saisie = null): array
+    {
+        $reste = $this->resteConnuParFrais($inscriptionId);
+        $montant = round($montant, 2);
+
+        try {
+            $allocations = $montant <= ServirLesFrais::EPSILON
+                ? []
+                : $this->calculerSurReste($montant, $fraisDesigne, $saisie, $reste);
+
+            return ['reste' => $reste, 'allocations' => $allocations, 'refus' => null];
+        } catch (RepartitionRefuseeException $e) {
+            return ['reste' => $reste, 'allocations' => [], 'refus' => $e->getMessage()];
+        }
+    }
+
+    /** Calcul commun sur le reste lu par le service, jamais fourni par le navigateur. */
+    private function calculerSurReste(float $montant, ?int $fraisDesigne, ?array $saisie, array $reste): array
+    {
         if ($saisie !== null && $saisie !== []) {
             return $this->verifierLaSaisie($saisie, $montant, $reste, $fraisDesigne);
         }

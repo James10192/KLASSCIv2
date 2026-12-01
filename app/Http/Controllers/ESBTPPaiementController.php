@@ -819,23 +819,23 @@ class ESBTPPaiementController extends Controller
             'repartition.*' => 'numeric|min:0',
         ]);
 
-        $reste = $repartition->resteConnuParFrais((int) $donnees['inscription_id']);
+        $apercu = $repartition->apercu(
+            (int) $donnees['inscription_id'],
+            (float) $donnees['montant'],
+            isset($donnees['frais_category_id']) ? (int) $donnees['frais_category_id'] : null,
+            $donnees['repartition'] ?? null
+        );
+        $reste = $apercu['reste'];
 
-        try {
-            $allocations = $repartition->calculer(
-                (int) $donnees['inscription_id'],
-                (float) $donnees['montant'],
-                isset($donnees['frais_category_id']) ? (int) $donnees['frais_category_id'] : null,
-                $donnees['repartition'] ?? null
-            );
-        } catch (RepartitionRefuseeException $e) {
+        if ($apercu['refus'] !== null) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => $apercu['refus'],
                 'reste' => $reste,
             ], 422);
         }
 
+        $allocations = $apercu['allocations'];
         $noms = \App\Models\ESBTPFraisCategory::query()
             ->whereIn('id', array_keys($allocations))
             ->pluck('name', 'id');
