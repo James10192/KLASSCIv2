@@ -72,11 +72,14 @@ class FicheEtudiantFinancesMasqueesTest extends TestCase
             'systeme_academique' => 'BTS',
             'is_active' => true,
         ]);
+        $niveauLmd = \App\Models\ESBTPNiveauEtude::factory()->create(['type' => 'Licence', 'year' => 1]);
         $lmd = ESBTPClasse::factory()->create([
+            'niveau_etude_id' => $niveauLmd->id,
             'annee_universitaire_id' => $annee->id,
             'systeme_academique' => 'LMD',
             'is_active' => true,
         ]);
+        $this->assertSame('LMD', $lmd->fresh()->systeme_academique);
         $inscrire = fn ($classe) => ESBTPInscription::factory()->create([
             'etudiant_id' => $etudiant->id,
             'annee_universitaire_id' => $annee->id,
