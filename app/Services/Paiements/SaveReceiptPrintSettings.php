@@ -16,13 +16,14 @@ final class SaveReceiptPrintSettings
     ) {
     }
 
-    public function save(array $values, int $userId): void
+    public function save(array $values, int $userId): int
     {
         // Un profil entier est testé : pas de combinaison partielle non rendue.
         $fields = ReceiptPrintSettings::fields();
         abort_if(array_diff_key($fields, $values) !== [], 422, 'Transmettez tous les réglages du reçu.');
-        $pdf = $this->renderer->render($this->sample->donnees($this->document->parametresDocument()), $values);
-        abort_if($this->renderer->pages($pdf) !== 1, 422, 'Le reçu de démonstration dépasse une page A4. Réduisez les polices ou espacements.');
+        $resultat = $this->renderer->composer($this->sample->donnees($this->document->parametresDocument()), $values);
+        $adaptation = $resultat['adaptation'];
+        unset($resultat);
         DB::transaction(function () use ($values, $userId) {
             $profile = Setting::query()->where('key', ReceiptPrintSettings::PROFILE)->lockForUpdate()->first();
             if ($profile?->is_active && ReceiptPrintSettings::decode($profile->value) === array_map('floatval', $values)) {
@@ -49,5 +50,7 @@ final class SaveReceiptPrintSettings
                 'updated_by' => $userId,
             ]);
         });
+
+        return $adaptation;
     }
 }
