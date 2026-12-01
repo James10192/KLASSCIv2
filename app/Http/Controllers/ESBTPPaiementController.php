@@ -1053,8 +1053,9 @@ class ESBTPPaiementController extends Controller
 
         $this->authorize('view', $paiement);
 
-        $settings = $this->getReceiptSettings();
+        $settings = $this->getReceiptSettings(true);
         $fraisEtat = app(EtatRecuPaiement::class)->construire($paiement);
+        $recuVentilation = $fraisEtat['ventilation'];
         $fraisLignes = $fraisEtat['lignes'];
         $resteAPayer = $fraisEtat['reste'];
         $totalVerse = $fraisEtat['totalVerse'];
@@ -1066,6 +1067,7 @@ class ESBTPPaiementController extends Controller
             'paiement',
             'settings',
             'fraisLignes',
+            'recuVentilation',
             'resteAPayer',
             'totalVerse',
             'versementsAvant',
@@ -1091,7 +1093,7 @@ class ESBTPPaiementController extends Controller
     /**
      * Récupère les paramètres pour les reçus depuis les settings.
      */
-    public function getReceiptSettings()
+    public function getReceiptSettings(bool $avecFiligrane = false)
     {
         $settings = [
             'school_name' => \App\Helpers\SettingsHelper::get('school_name', config('app.name', 'KLASSCI')),
@@ -1101,40 +1103,21 @@ class ESBTPPaiementController extends Controller
             'show_logo' => \App\Helpers\SettingsHelper::drapeau('receipt_show_logo', true),
         ];
 
-        // Préparer le logo si nécessaire
-        if ($settings['show_logo']) {
-            $logoPath = \App\Helpers\SettingsHelper::get('school_logo');
-            $settings['logo_base64'] = $this->prepareLogoBase64($logoPath);
-        }
-
-        return $settings;
-    }
-
-    /**
-     * Prépare le logo en base64 pour les PDFs.
-     */
-    private function prepareLogoBase64($logoPath)
-    {
-        if (!$logoPath) {
-            return null;
-        }
-
-        // Essayer différents chemins possibles
-        $paths = [
-            storage_path('app/public/' . $logoPath),
-            public_path($logoPath),
-            public_path('images/LOGO-KLASSCI-PNG.png'), // Fallback par défaut
-        ];
-
-        foreach ($paths as $path) {
-            if (file_exists($path)) {
-                $imageData = file_get_contents($path);
-                $extension = pathinfo($path, PATHINFO_EXTENSION);
-                return 'data:image/' . $extension . ';base64,' . base64_encode($imageData);
+        if ($settings['show_logo'] || $avecFiligrane) {
+            $logos = app(\App\Services\Paiements\LogoRecu::class)->preparer(
+                \App\Helpers\SettingsHelper::get('school_logo'),
+                $settings['show_logo'],
+                $avecFiligrane,
+            );
+            if ($settings['show_logo']) {
+                $settings['logo_base64'] = $logos['entete'];
+            }
+            if ($avecFiligrane) {
+                $settings['logo_watermark_base64'] = $logos['filigrane'];
             }
         }
 
-        return null;
+        return $settings;
     }
 
     /**

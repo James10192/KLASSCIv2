@@ -12,6 +12,7 @@ class EtatRecuPaiement
     /**
      * @return array{
      *     lignes: Collection,
+     *     ventilation: Collection,
      *     reste: float,
      *     totalDu: float,
      *     totalVerse: float,
@@ -36,7 +37,8 @@ class EtatRecuPaiement
         // La categorie propre est ajoutee en plus de la ventilation : le recu
         // met en avant tout ce que ce versement touche, y compris le frais que
         // le caissier avait designe s'il ne figure dans aucune allocation.
-        $categoriesDeCeVersement = $paiement->ventilation()
+        $ventilation = $paiement->ventilation();
+        $categoriesDeCeVersement = $ventilation
             ->pluck('frais_id')
             ->push($paiement->frais_category_id)
             ->filter()
@@ -99,6 +101,7 @@ class EtatRecuPaiement
 
         return [
             'lignes' => $lignes,
+            'ventilation' => $ventilation,
             'reste' => $reste,
             'totalDu' => $totalDu,
             'totalVerse' => $netVerse,

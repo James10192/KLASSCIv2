@@ -273,20 +273,13 @@
 </head>
 <body>
     @php
-        $logoPath   = \App\Helpers\SettingsHelper::get('school_logo');
-        $logoBase64Wm = null;
-        if ($logoPath) {
-            foreach ([
-                storage_path('app/public/' . $logoPath),
-                public_path($logoPath),
-            ] as $wmPath) {
-                if (file_exists($wmPath)) {
-                    $wmExt       = pathinfo($wmPath, PATHINFO_EXTENSION);
-                    $logoBase64Wm = 'data:image/' . $wmExt . ';base64,' . base64_encode(file_get_contents($wmPath));
-                    break;
-                }
-            }
-        }
+        // Les appels directs au gabarit gardent le même filigrane.
+        $logoBase64Wm = array_key_exists('logo_watermark_base64', $settings)
+            ? $settings['logo_watermark_base64']
+            : app(\App\Services\Paiements\LogoRecu::class)->preparer(
+                \App\Helpers\SettingsHelper::get('school_logo'), false, true
+            )['filigrane'];
+        $recuVentilation = $recuVentilation ?? $paiement->ventilation();
     @endphp
 
     @if($logoBase64Wm)
@@ -306,6 +299,7 @@
                 'hdrText' => $hdrText,
                 'barText' => $barText,
                 'categoryName' => $categoryName,
+                'recuVentilation' => $recuVentilation,
                 'fraisLignes' => $fraisLignes ?? collect(),
                 'resteAPayer' => $resteAPayer ?? 0,
                 'totalVerse' => $totalVerse ?? 0,

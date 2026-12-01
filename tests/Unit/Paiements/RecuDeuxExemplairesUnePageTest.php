@@ -65,6 +65,39 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
         $this->assertStringNotContainsString('à définir', $html);
     }
 
+    public function test_logo_reel_partage_et_filigrane_independant_du_logo_entete(): void
+    {
+        $service = app(\App\Services\Paiements\LogoRecu::class);
+        $chemin = 'images/LOGO-KLASSCI-PNG.png';
+        $attendu = 'data:image/png;base64,'.base64_encode(file_get_contents(public_path($chemin)));
+
+        $logos = $service->preparer($chemin, true, true);
+        $this->assertSame(['entete' => $attendu, 'filigrane' => $attendu], $logos);
+        $this->assertSame(['entete' => null, 'filigrane' => $attendu], $service->preparer($chemin, false, true));
+        $this->assertSame(['entete' => $attendu, 'filigrane' => null], $service->preparer('logo-absent-test.png', true, true));
+        $this->assertSame(['entete' => null, 'filigrane' => null], $service->preparer(null, true, true));
+        $this->assertSame(['entete' => null, 'filigrane' => null], $service->preparer($chemin, false, false));
+
+        // Le document emploie le filigrane préparé, même si le réglage du
+        // logo d'en-tête est désactivé, et les deux exemplaires partagent
+        // la ventilation préparée par le service de lecture.
+        $data = $this->donneesRecuChargé();
+        $data['settings']['logo_watermark_base64'] = $logos['filigrane'];
+        $data['recuVentilation'] = collect([
+            ['nom' => 'Scolarité test', 'montant' => 40000],
+            ['nom' => 'Tenue test', 'montant' => 20000],
+        ]);
+        $html = view('esbtp.paiements.recu', $data)->render();
+        $this->assertSame(1, substr_count($html, $attendu));
+        $this->assertSame(2, substr_count($html, 'Scolarité test : 40 000'));
+        $this->assertSame(2, substr_count($html, 'Tenue test : 20 000'));
+
+        // Le null explicite évite une deuxième résolution du fichier.
+        Cache::put('setting_school_logo', $chemin, 600);
+        $data['settings']['logo_watermark_base64'] = null;
+        $this->assertStringNotContainsString($attendu, view('esbtp.paiements.recu', $data)->render());
+    }
+
     public function test_le_gabarit_interdit_un_saut_de_page_entre_exemplaires(): void
     {
         $css = file_get_contents(resource_path('views/esbtp/paiements/recu.blade.php'));

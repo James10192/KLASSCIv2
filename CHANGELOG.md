@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Reçus PDF : réutiliser le logo encodé et la ventilation du versement sur les deux exemplaires, même personnalisation et même gabarit.
 - Caisse : mutualiser la lecture des paiements et des plafonds sur le GET montant restant, mêmes montants et règles de répartition.
 - Fiche étudiant : ne charger le catalogue des classes de réparation que pour une année contenant des inscriptions multiples.
 - Fiche étudiant : lecture groupée des encaissements nets de l'historique financier, sans changer les règles de calcul.
