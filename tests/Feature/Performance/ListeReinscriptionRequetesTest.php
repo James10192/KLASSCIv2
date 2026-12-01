@@ -167,6 +167,48 @@ class ListeReinscriptionRequetesTest extends TestCase
         $this->assertSame([], $service->analysesPourPreview(collect(), $this->precedente->name));
     }
 
+    public function test_le_filtre_des_eligibles_preserve_la_selection_et_le_budget_sql(): void
+    {
+        $premiers = $this->classeNotee($this->precedente, 2);
+        $this->genererLesBulletins($premiers['classe'], $premiers['etudiants']);
+        $service = app(\App\Services\Reinscription\BulkReinscriptionService::class);
+        $lecture = fn () => $service->listEligibleStudents('passage');
+        $avec2 = $this->requetesParTable($lecture);
+
+        $suivants = $this->classeNotee($this->precedente, 6, $premiers['classe']);
+        $this->genererLesBulletins($premiers['classe'], $suivants['etudiants']);
+        $avec8 = $this->requetesParTable($lecture);
+        foreach (['esbtp_notes', 'esbtp_evaluations', 'esbtp_bulletins', 'esbtp_regles_academiques', 'esbtp_inscriptions'] as $table) {
+            $this->assertSame($avec2[$table] ?? 0, $avec8[$table] ?? 0, $table);
+        }
+
+        $sansFiltre = $this->requetesParTable(fn () => $service->listEligibleStudents());
+        $this->assertSame(0, $sansFiltre['esbtp_notes'] ?? 0);
+        $this->assertSame(0, $sansFiltre['esbtp_bulletins'] ?? 0);
+        $eligibles = $service->listEligibleStudents();
+        $this->assertCount(8, $eligibles);
+
+        $analyses = $eligibles->mapWithKeys(fn ($e) => [
+            $e->id => app(ReeinscriptionService::class)->analyserSituationEtudiantParInscription(
+                $e->inscriptions->first(), $this->precedente->name
+            )['decision'],
+        ]);
+        foreach (['passage', 'rattrapage', 'redoublement', 'a_verifier'] as $decision) {
+            $this->assertSame(
+                $analyses->filter(fn ($d) => $d === $decision)->keys()->all(),
+                $service->listEligibleStudents($decision)->pluck('id')->all()
+            );
+        }
+        $this->assertTrue($service->listEligibleStudents('inexistante')->isEmpty());
+
+        // Une inscription déjà présente dans l'année cible reste exclue.
+        $courante = ESBTPAnneeUniversitaire::where('is_current', true)->firstOrFail();
+        $exclu = $premiers['etudiants']->first();
+        $this->inscrire($exclu, $premiers['classe'], $courante);
+        $this->assertNotContains($exclu->id, $service->listEligibleStudents()->pluck('id')->all());
+        $this->assertNotContains($exclu->id, $service->listEligibleStudents($analyses[$exclu->id])->pluck('id')->all());
+    }
+
     private function genererLesBulletins(ESBTPClasse $classe, $etudiants): void
     {
         foreach ($etudiants as $etudiant) {

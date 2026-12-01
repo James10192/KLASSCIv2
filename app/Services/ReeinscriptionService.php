@@ -273,7 +273,7 @@ class ReeinscriptionService
     }
 
     /**
-     * Analyses utiles au preview, par inscription. Un dossier incohérent ne
+     * Analyses utiles au preview et au filtre, par inscription. Un dossier incohérent ne
      * prive pas les autres de leur décision. Les notes brutes ne sont pas
      * conservées dans le résultat.
      *
@@ -286,6 +286,8 @@ class ReeinscriptionService
             $this->reglesMemo = [];
             try {
                 try {
+                    \Illuminate\Database\Eloquent\Collection::make($lot->all())
+                        ->loadMissing(['etudiant', 'classe.niveau', 'classe.filiere', 'anneeUniversitaire']);
                     $this->prechargerNotes($lot, $anneeAcademique);
                     $this->moyennesAnnuellesPrechargees = $this->moyennesAnnuelles->pour($lot);
                 } catch (\Throwable $e) {

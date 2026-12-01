@@ -75,25 +75,32 @@ class BulkReinscriptionService
             return $base;
         }
 
-        return $base->filter(function ($etudiant) use ($decisionFilter, $anneePrecedente) {
-            $inscription = $etudiant->inscriptions->first();
-            if (!$inscription) {
-                return false;
+        // Conserver la première inscription déjà sélectionnée et l'ordre
+        // initial de la liste ; ne retenir que les IDs des décisions demandées.
+        $retenus = [];
+        foreach ($base->chunk(200) as $lot) {
+            $inscriptions = $lot->map(fn ($etudiant) => $etudiant->inscriptions->first())->filter()->values();
+            $analyses = $this->reeinscriptionService->analysesPourPreview(
+                $inscriptions, $anneePrecedente->name ?? (string) $anneePrecedente->id
+            );
+
+            foreach ($lot as $etudiant) {
+                $inscription = $etudiant->inscriptions->first();
+                $analyse = $inscription ? ($analyses[$inscription->id] ?? null) : null;
+                if ($analyse instanceof \Throwable) {
+                    Log::warning('BulkReinscription: analyse decision failed', [
+                        'etudiant_id' => $etudiant->id,
+                        'error' => $analyse->getMessage(),
+                    ]);
+                    continue;
+                }
+                if (($analyse['decision'] ?? null) === $decisionFilter) {
+                    $retenus[$etudiant->id] = true;
+                }
             }
-            try {
-                $analyse = $this->reeinscriptionService->analyserSituationEtudiantParInscription(
-                    $inscription,
-                    $anneePrecedente->name ?? (string) $anneePrecedente->id
-                );
-                return ($analyse['decision'] ?? null) === $decisionFilter;
-            } catch (\Throwable $e) {
-                Log::warning('BulkReinscription: analyse decision failed', [
-                    'etudiant_id' => $etudiant->id,
-                    'error' => $e->getMessage(),
-                ]);
-                return false;
-            }
-        })->values();
+        }
+
+        return $base->filter(fn ($etudiant) => isset($retenus[$etudiant->id]))->values();
     }
 
     /**
