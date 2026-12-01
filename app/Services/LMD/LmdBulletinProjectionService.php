@@ -89,9 +89,12 @@ class LmdBulletinProjectionService
     {
         foreach (array_chunk($semestresParClasse, 25, true) as $lot) {
             $cohortes = $this->bulletins->studentIdsForGenerationCohorts(array_keys($lot), $anneeUniversitaireId);
+            // Mémoire limitée au lot et aux maquettes réellement utilisées.
+            // Aucun résultat étudiant, aucune note ou bulletin n'y est stocké.
+            $maquettes = [];
             foreach ($lot as $classeId => $semestre) {
                 yield $classeId => $this->projeterCohorte(
-                    $classeId, $anneeUniversitaireId, $semestre, $cohortes->get($classeId, collect()), true
+                    $classeId, $anneeUniversitaireId, $semestre, $cohortes->get($classeId, collect()), true, $maquettes
                 );
             }
         }
@@ -102,7 +105,8 @@ class LmdBulletinProjectionService
         int $anneeUniversitaireId,
         int $semestre,
         Collection $studentIds,
-        bool $pourStatistiques
+        bool $pourStatistiques,
+        ?array &$maquettes = null
     ): Collection {
         if ($studentIds->isEmpty()) {
             return collect();
@@ -110,14 +114,25 @@ class LmdBulletinProjectionService
 
         $classe = ESBTPClasse::with(['parcours.mention.domaine', 'parcours.filiere', 'niveau', 'filiere'])
             ->findOrFail($classeId);
-        $ues = $this->bulletins->getUEsForSemestre($classe, $semestre);
         $periodeVariants = $this->bulletins->getPeriodeVariants($semestre);
-        // La composition dépend de la classe/du parcours, pas de l'étudiant.
-        // Garder les objets et pivots canoniques, sans cache entre requêtes.
-        $parcoursId = $classe->parcours_id ? (int) $classe->parcours_id : null;
-        $ecuesParUe = $ues->mapWithKeys(fn ($ue) => [
-            $ue->id => $ue->getEcuesEffectifs($parcoursId),
+        // Inclure aussi filière et niveau : un parcours dont le pivot du
+        // semestre est vide retombe sur ces deux champs dans le service canonique.
+        $cleMaquette = implode(':', [
+            $classe->parcours_id ?? 'null', $classe->filiere_id ?? 'null',
+            $classe->niveau_etude_id ?? 'null', $semestre,
         ]);
+        if ($maquettes !== null && isset($maquettes[$cleMaquette])) {
+            [$ues, $ecuesParUe] = $maquettes[$cleMaquette];
+        } else {
+            $ues = $this->bulletins->getUEsForSemestre($classe, $semestre);
+            $parcoursId = $classe->parcours_id ? (int) $classe->parcours_id : null;
+            $ecuesParUe = $ues->mapWithKeys(fn ($ue) => [
+                $ue->id => $ue->getEcuesEffectifs($parcoursId),
+            ]);
+            if ($maquettes !== null) {
+                $maquettes[$cleMaquette] = [$ues, $ecuesParUe];
+            }
+        }
         $students = ESBTPEtudiant::whereIn('id', $studentIds)->get()->keyBy('id');
         $bulletins = $this->bulletinsQuery($classeId, $anneeUniversitaireId, $semestre)
             ->whereIn('etudiant_id', $studentIds)

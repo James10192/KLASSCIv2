@@ -120,6 +120,35 @@ class LiveResultsPreflightFlowTest extends TestCase
         $cohortes = $sql->filter(fn ($q) => str_contains(strtolower($q), 'esbtp_inscriptions')
             && str_contains(strtolower($q), 'workflow_step'));
         $this->assertCount(1, $cohortes);
+        // Deux classes non vides, même filière, niveau, parcours et semestre :
+        // une seule lecture de la maquette. La troisième est vide.
+        $this->assertCount(1, $sql->filter(fn ($q) => preg_match('/from \x60esbtp_unites_enseignement\x60/i', $q)));
+
+        // Changer le semestre doit isoler la maquette, y compris lorsqu'elle
+        // est vide. Les notes ne doivent jamais être partagées entre classes.
+        $different = [40 => 1, 41 => 2];
+        $separes = [];
+        foreach ($different as $id => $semestre) {
+            $separes[$id] = $service->calculerProjectionsClasse($id, 10, $semestre, pourStatistiques: true)->all();
+        }
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $resultats = [];
+            foreach ($service->projectionsStatistiquesParClasse($different, 10) as $id => $projections) {
+                $resultats[$id] = $projections->all();
+            }
+            $sqlDifferent = collect(DB::getQueryLog())->pluck('query');
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        $this->assertSame($separes, $resultats);
+        $this->assertCount(2, $sqlDifferent->filter(fn ($q) => preg_match('/from \x60esbtp_unites_enseignement\x60/i', $q)));
+        // Une nouvelle lecture doit voir une maquette modifiée.
+        DB::table('esbtp_unites_enseignement')->where('id', 50)->update(['credit' => 7]);
+        $apres = iterator_to_array($service->projectionsStatistiquesParClasse([40 => 1], 10));
+        $this->assertSame(7, $apres[40]->first()['credits_totaux']);
         $this->assertSame([], iterator_to_array($service->projectionsStatistiquesParClasse([], 10)));
     }
 

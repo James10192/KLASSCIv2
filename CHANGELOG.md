@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Résultats LMD : réutiliser les maquettes des classes parallèles dans chaque lot de statistiques, sans mémoriser les notes.
 - BTS : regrouper les votes de notes des parcours de spécialité sans phases renseignées.
 - Résultats BTS : mutualiser les totaux annuels d'absence des étudiants hors cohorte, en conservant les deux classes du parcours.
 - Résultats BTS : afficher l'effectif de la cohorte classée, indépendamment de la pagination et du filtre de classe.
