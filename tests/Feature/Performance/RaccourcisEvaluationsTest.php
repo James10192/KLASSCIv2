@@ -127,6 +127,12 @@ final class RaccourcisEvaluationsTest extends TestCase
             $comptages = array_filter($requetes, fn ($q) => str_contains(strtolower($q['query']), 'count(*) as total'));
             $this->assertCount(1, $comptages);
             $this->assertCount(2, $requetes);
+
+            [$compact, $lecturesCompactes] = $this->mesurer(fn () => app(EvaluationGradingShortcutService::class)->getShortcutSummary(
+                $annee, $user, $jour, avecDetails: false
+            ));
+            $this->assertSame(array_replace($resultat, ['items' => []]), $compact);
+            $this->assertCount(1, $lecturesCompactes);
         }
     }
 

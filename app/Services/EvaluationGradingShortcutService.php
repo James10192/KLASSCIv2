@@ -9,7 +9,7 @@ use Carbon\Carbon;
 
 class EvaluationGradingShortcutService
 {
-    public function getShortcutSummary(?ESBTPAnneeUniversitaire $anneeEnCours, User $user, ?Carbon $today = null): array
+    public function getShortcutSummary(?ESBTPAnneeUniversitaire $anneeEnCours, User $user, ?Carbon $today = null, bool $avecDetails = true): array
     {
         if (! $anneeEnCours || ! $user) {
             return ['show' => false];
@@ -50,7 +50,9 @@ class EvaluationGradingShortcutService
         $missingNotes = (int) $ligne->sans_notes;
         $notesUnpublished = $total - $missingNotes;
 
-        $items = (clone $baseQuery)
+        // La navbar ne consomme que les compteurs. Les autres écrans
+        // conservent par défaut les cinq évaluations détaillées.
+        $items = $avecDetails ? (clone $baseQuery)
             ->with(['classe', 'matiere'])
             ->withCount('notes')
             ->orderBy('date_evaluation', 'asc')
@@ -66,7 +68,7 @@ class EvaluationGradingShortcutService
                     'notes_count' => $evaluation->notes_count ?? 0,
                 ];
             })
-            ->toArray();
+            ->toArray() : [];
 
         return [
             'show' => true,

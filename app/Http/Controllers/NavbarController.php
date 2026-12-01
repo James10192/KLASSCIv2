@@ -231,7 +231,7 @@ class NavbarController extends Controller
             return collect();
         }
 
-        $summary = app(EvaluationGradingShortcutService::class)->getShortcutSummary($anneeEnCours, $user);
+        $summary = app(EvaluationGradingShortcutService::class)->getShortcutSummary($anneeEnCours, $user, avecDetails: false);
         if (empty($summary['show'])) {
             return collect();
         }
