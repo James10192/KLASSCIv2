@@ -68,6 +68,55 @@ class CompteursInscriptionsTest extends TestCase
         $this->assertSame(10, $query->count());
     }
 
+    public function test_dashboard_secretaire_conserve_les_deux_perimetres_en_un_select(): void
+    {
+        foreach ([
+            ['active', 'prospect', 1, null],
+            ['active', 'documents_complets', 1, null],
+            ['active', 'en_validation', 1, null],
+            ['active', null, 1, null],
+            ['active', 'etudiant_cree', 1, null],
+            ['en_attente', null, 1, null],
+            ['pending', 'prospect', 1, null],
+            ['pending', 'etudiant_cree', 1, null],
+            ['annulée', 'prospect', 1, null],
+            ['active', 'prospect', 2, null],
+            ['active', 'prospect', 1, '2026-11-01 10:00:00'],
+        ] as [$status, $workflow, $annee, $supprime]) {
+            DB::table('esbtp_inscriptions')->insert([
+                'status' => $status, 'workflow_step' => $workflow,
+                'annee_universitaire_id' => $annee, 'deleted_at' => $supprime,
+            ]);
+        }
+
+        $service = app(\App\Services\Dashboard\InscriptionsEnAttente::class);
+        foreach ([1 => [
+            'pendingInscriptionsCount' => 7,
+            'pendingCurrentYearInscriptionsCount' => 6,
+            'pendingCurrentYearInscriptionsByStep' => ['prospect' => 2, 'documents_complets' => 1, 'en_validation' => 1],
+        ], 3 => [
+            'pendingInscriptionsCount' => 0,
+            'pendingCurrentYearInscriptionsCount' => 0,
+            'pendingCurrentYearInscriptionsByStep' => ['prospect' => 0, 'documents_complets' => 0, 'en_validation' => 0],
+        ], 0 => [
+            'pendingInscriptionsCount' => 8,
+            'pendingCurrentYearInscriptionsCount' => 0,
+            'pendingCurrentYearInscriptionsByStep' => [],
+        ]] as $annee => $attendu) {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            try {
+                $obtenu = $service->pourSecretaire($annee ?: null);
+                $requetes = DB::getQueryLog();
+            } finally {
+                DB::disableQueryLog();
+                DB::flushQueryLog();
+            }
+            $this->assertSame($attendu, $obtenu);
+            $this->assertCount(1, $requetes);
+        }
+    }
+
     public function test_portee_vide_renvoie_six_zeros_entiers(): void
     {
         $this->assertSame([

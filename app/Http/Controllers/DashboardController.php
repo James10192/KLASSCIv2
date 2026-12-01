@@ -325,40 +325,7 @@ class DashboardController extends Controller
         $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
         $data['anneeEnCours'] = $anneeEnCours;
 
-        // Inscriptions en attente - inclut les actives dont le workflow n'est pas finalisé
-        $pendingSecQuery = \App\Models\ESBTPInscription::where(function ($q) {
-            $q->whereIn('status', ['en_attente', 'pending'])->orWhere(function ($subQ) {
-                $subQ->where('status', 'active')
-                    ->where(function ($wq) {
-                        $wq->whereIn('workflow_step', ['prospect', 'documents_complets', 'en_validation'])
-                            ->orWhereNull('workflow_step');
-                    });
-            });
-        });
-        if ($anneeEnCours) {
-            $pendingSecQuery->where('annee_universitaire_id', $anneeEnCours->id);
-        }
-        $data['pendingInscriptionsCount'] = $pendingSecQuery->count();
-
-        $data['pendingCurrentYearInscriptionsCount'] = 0;
-        $data['pendingCurrentYearInscriptionsByStep'] = [];
-        if ($anneeEnCours) {
-            $pendingCurrentYearQuery = ESBTPInscription::where('annee_universitaire_id', $anneeEnCours->id)
-                ->where(function($query) {
-                    $query->whereIn('status', ['en_attente', 'pending'])
-                        ->orWhere(function($subQuery) {
-                            $subQuery->where('status', 'active')
-                                ->whereIn('workflow_step', ['prospect', 'documents_complets', 'en_validation']);
-                        });
-                });
-
-            $data['pendingCurrentYearInscriptionsCount'] = (clone $pendingCurrentYearQuery)->count();
-            $data['pendingCurrentYearInscriptionsByStep'] = [
-                'prospect' => (clone $pendingCurrentYearQuery)->where('workflow_step', 'prospect')->count(),
-                'documents_complets' => (clone $pendingCurrentYearQuery)->where('workflow_step', 'documents_complets')->count(),
-                'en_validation' => (clone $pendingCurrentYearQuery)->where('workflow_step', 'en_validation')->count(),
-            ];
-        }
+        $data += app(\App\Services\Dashboard\InscriptionsEnAttente::class)->pourSecretaire($anneeEnCours?->id);
 
         // Étudiants - Les secrétaires peuvent voir et créer des étudiants
         try {
