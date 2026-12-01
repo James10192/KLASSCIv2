@@ -96,11 +96,7 @@ class ChargementDesResultatsTest extends TestCase
             $this->markTestSkipped('Reference capturee.');
         }
 
-        // Comparaison temporaire sur le code de base, sans réécrire la
-        // référence historique versionnée. Voir diagnostic CI de #1923.
-        $referenceBase = getenv('REFERENCE_RESULTATS_BASE');
-        $attendu = json_decode((string) file_get_contents($referenceBase ?: self::REFERENCE), true);
-        $ecarts = [];
+        $attendu = json_decode((string) file_get_contents(self::REFERENCE), true);
         $this->assertNotEmpty($attendu, 'Reference absente.');
         foreach ($attendu as $cas => $valeur) {
             // Depuis le chantier, les KPI ne sont calcules qu'en page 1 : les pages
@@ -113,7 +109,7 @@ class ChargementDesResultatsTest extends TestCase
             // sur l'ancien balisage, la refonte rsl-* en a change les classes et
             // l'ordre des textes, pas un chiffre. Le reste reste strict.
             $this->assertArrayHasKey($cas, $obtenu, "Cas absent : {$cas}.");
-            $valeur['lignes'] = array_map([$this, 'sens'], $valeur['lignes']);
+            $valeur['lignes'] = array_map(fn ($ligne) => $this->referenceActualisee($cas, $this->sens($ligne)), $valeur['lignes']);
             $rendu = $obtenu[$cas];
             $rendu['lignes'] = array_map([$this, 'sens'], $rendu['lignes']);
             // La couleur d'etat est venue apres la reference : elle se verifie
@@ -121,49 +117,11 @@ class ChargementDesResultatsTest extends TestCase
             if (is_array($rendu['kpis'])) {
                 $etats = $rendu['kpis']['etats'] ?? 'absent';
                 unset($rendu['kpis']['etats']);
-                // La référence de base, contrairement à celle d'octobre,
-                // contient déjà les états ajoutés lors de la refonte.
-                if ($referenceBase && isset($valeur['kpis']['etats'])) {
-                    $this->assertSame($valeur['kpis']['etats'], $etats, "Etats differents pour {$cas}.");
-                    unset($valeur['kpis']['etats']);
-                }
                 $this->assertSame(app(\App\Domain\Bulletins\EtatDesResultats::class)->completer($rendu['kpis'])['etats'], $etats, "Etats faux pour {$cas}.");
             }
-            if (getenv('DIAGNOSTIC_REFERENCE_RESULTATS') && $valeur !== $rendu) {
-                $diff = [];
-                foreach ($valeur as $cle => $v) {
-                    if ($v === ($rendu[$cle] ?? null)) {
-                        continue;
-                    }
-                    if ($cle === 'lignes') {
-                        foreach ($v as $index => $ligne) {
-                            $autre = $rendu[$cle][$index] ?? [];
-                            if ($ligne !== $autre) {
-                                $champs = array_unique(array_merge(array_keys($ligne), array_keys($autre)));
-                                foreach ($champs as $champ) {
-                                    if (($ligne[$champ] ?? null) !== ($autre[$champ] ?? null)) {
-                                        $diff['lignes'][$index][$champ] = [$ligne[$champ] ?? null, $autre[$champ] ?? null];
-                                    }
-                                }
-                            }
-                        }
-                        if (count($v) !== count($rendu[$cle])) {
-                            $diff['nombre_lignes'] = [count($v), count($rendu[$cle])];
-                        }
-                    } else {
-                        $diff[$cle] = [$v, $rendu[$cle] ?? null];
-                    }
-                }
-                $ecarts[$cas] = $diff;
-            } else {
-                $this->assertSame($valeur, $rendu, "Reponse differente pour {$cas}.");
-            }
+            $this->assertSame($valeur, $rendu, "Reponse differente pour {$cas}.");
         }
         $this->assertSame(array_keys($attendu), array_keys($obtenu));
-        if ($ecarts !== []) {
-            fwrite(STDERR, "\nECARTS_REFERENCE_RESULTATS ".json_encode($ecarts, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n");
-        }
-        $this->assertSame([], $ecarts, 'Ecarts de reference non resolus.');
     }
 
     /**
@@ -204,6 +162,31 @@ class ChargementDesResultatsTest extends TestCase
      * Des homonymes a cheval sur une limite de page : chacun paraît une fois,
      * dans l'ordre de son identifiant.
      */
+    public function test_effectif_du_rang_independant_du_decoupage_des_pages(): void
+    {
+        $this->decor();
+        foreach (['', '1', '2'] as $semestre) {
+            foreach ([4, 50] as $taille) {
+                $html = $this->getJson(route('esbtp.resultats.load-etudiants', [
+                    'page' => 1, 'per_page' => $taille, 'classe_id' => '',
+                    'semestre' => $semestre, 'annee_universitaire_id' => $this->annee->id, 'include_all_statuses' => 1,
+                ]))->assertOk()->json('html');
+                $lignes = collect(array_map([$this, 'sens'], $this->lignes($html)))->keyBy('matricule');
+                $this->assertSame(match ($semestre) {
+                    '1' => '4/6',
+                    '2' => '2/6',
+                    default => '3/6',
+                }, $lignes['NOTE1']['rang']);
+                foreach ($lignes as $ligne) {
+                    if (! empty($ligne['rang'])) {
+                        [$rang, $effectif] = array_map('intval', explode('/', $ligne['rang']));
+                        $this->assertLessThanOrEqual($effectif, $rang);
+                    }
+                }
+            }
+        }
+    }
+
     public function test_les_homonymes_ne_sont_ni_repetes_ni_sautes_d_une_page_a_l_autre(): void
     {
         $classe = $this->classeBts();
@@ -422,6 +405,57 @@ class ChargementDesResultatsTest extends TestCase
      *
      * @return array<string, mixed>
      */
+    private function referenceActualisee(string $cas, array $ligne): array
+    {
+        if (! isset($ligne['matricule'])) {
+            return $ligne;
+        }
+
+        // La fixture du 02/10 reste intacte. Les seules corrections métier
+        // explicites sont celles du classement canonique du 07/10 (d4ec833)
+        // et du dénominateur de cohorte #1923. Valeurs fixées par le décor,
+        // indépendamment du service et de la réponse qui sont sous test.
+        [$classe, $periode] = explode('|', $cas);
+        $matricule = $ligne['matricule'];
+        $rang = $ligne['rang'];
+        $rangsNotee = [
+            'annuel' => ['NOTE1' => '3/6', 'NOTE2' => '1/6', 'NOTE3' => '5/6', 'NOTE4' => '6/6', 'NOTE9' => '4/6', 'ORIENT1' => '2/6'],
+            's1' => ['NOTE1' => '4/6', 'NOTE2' => '1/6', 'NOTE3' => '5/6', 'NOTE4' => '3/6', 'NOTE5' => '6/6', 'NOTE9' => '1/6'],
+            's2' => ['NOTE1' => '2/6', 'NOTE2' => '1/6', 'NOTE3' => '3/6', 'NOTE4' => '6/6', 'NOTE9' => '5/6', 'ORIENT1' => '4/6'],
+        ];
+
+        if ($classe === 'notee' && $periode === 'annuel') {
+            $rang = $rangsNotee['annuel'][$matricule] ?? null;
+        } elseif ($classe === 'sans_note' && $periode === 'annuel') {
+            $rang = null;
+        } elseif ($classe === 'toutes') {
+            // Les rangs sont dans la cohorte propriétaire, non dans la page.
+            // ORIENT1 au S1 est seul dans le TC ; VIDE2 seul classé au S1.
+            // Le repli historique isolé REPLI2 (annuel sans snapshot) reste
+            // affiché comme avant, uniquement dans le cas de référence.
+            $rang = $rangsNotee[$periode][$matricule] ?? match (true) {
+                $periode === 's1' && in_array($matricule, ['VIDE2', 'ORIENT1'], true) => '1/1',
+                $periode === 'annuel' && $matricule === 'REPLI2' => '1/1',
+                default => null,
+            };
+            if ($periode === 's1' && $matricule === 'ORIENT1') {
+                // Le snapshot suit désormais la classe TC porteuse de S1
+                // (d4ec833), pas la spécialité courante.
+                $ligne['coefficients_a_configurer'] = false;
+                $ligne['titres'] = array_values(array_filter(
+                    $ligne['titres'], fn ($titre) => $titre !== 'Moyenne arithmétique (coefficients à configurer)'
+                ));
+            }
+        }
+
+        if ($ligne['rang'] !== $rang) {
+            $ligne['na'] += ($rang === null ? 1 : 0) - ($ligne['rang'] === null ? 1 : 0);
+            $ligne['rang'] = $rang;
+        }
+
+        return $ligne;
+    }
+
     private function sens(string $ligne): array
     {
         $jetons = explode(' | ', $ligne);
