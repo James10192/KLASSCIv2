@@ -155,7 +155,11 @@ jobs:
 
       - name: Test fiche étudiant sans calcul de dossier inutilisé
         if: github.event_name == 'pull_request'
-        run: php artisan test tests/Unit/Controllers/StudentShowDossierWorkloadTest.php tests/Unit/Services/PresencesFicheEtudiantTest.php --stop-on-failure
+        run: php artisan test tests/Unit/Controllers/StudentShowDossierWorkloadTest.php --stop-on-failure
+
+      - name: Fiche étudiant — présences groupées et périmètre
+        if: github.event_name == 'pull_request'
+        run: php artisan test tests/Unit/Services/PresencesFicheEtudiantTest.php --stop-on-failure
 
       - name: Test ergonomie des fiches et modales AJAX
         if: github.event_name == 'pull_request'
