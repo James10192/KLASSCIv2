@@ -426,6 +426,8 @@ jobs:
         run: php artisan test tests/Feature/Performance/RafraichissementInscriptionCompteursTest.php --stop-on-failure
       - name: Fiches BTS et assiduité groupée
         run: php artisan test tests/Feature/Performance/FicheEtudiantRequetesTest.php --stop-on-failure
+      - name: Fiche BTS — lectures réutilisées et périmètre semestriel
+        run: php artisan test tests/Feature/Bts/StudentAcademicTroncCommunTest.php --stop-on-failure
       - name: Séries mensuelles du dashboard et budget SQL
         run: php artisan test tests/Feature/Performance/SeriesMensuellesDashboardTest.php --stop-on-failure
       - name: "Fiche étudiant : confidentialité et catalogue conditionnel"

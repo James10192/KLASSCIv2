@@ -71,6 +71,45 @@ class StudentAcademicTroncCommunTest extends TestCase
         );
     }
 
+    public function test_lecteur_de_fiche_reutilise_uniquement_le_meme_perimetre_sans_cache_global(): void
+    {
+        [$etudiant, $annee, $tc, $spe, $origine] = $this->setupJourney();
+        $autre = ESBTPEtudiant::factory()->create();
+        $matiere = ESBTPMatiere::factory()->create();
+        $b = $this->bulletin($etudiant->id, $annee->id, $spe->id, 'semestre2', 12);
+        $r = $this->resultat($etudiant->id, $annee->id, $spe->id, $matiere->id, 'semestre2', 12);
+        $normal = app(BtsStudentAcademicRecords::class);
+        $lecteur = $normal->pourRenduFiche();
+
+        // Résolution de carte hors mesure, afin de compter les lectures métier.
+        $lecteur->classMap($origine);
+        DB::enableQueryLog();
+        try {
+            $bulletins = $lecteur->bulletins($etudiant->id, $origine);
+            $resultats = $lecteur->resultats($etudiant->id, $origine);
+            $this->assertSame([$b->id], $bulletins->pluck('id')->all());
+            $this->assertSame([$r], $resultats->pluck('id')->all());
+            DB::flushQueryLog();
+            $bulletins->forget(0);
+            $this->assertSame([$b->id], $lecteur->bulletins($etudiant->id, $origine)->pluck('id')->all());
+            $this->assertSame([$r], $lecteur->resultats($etudiant->id, $origine)->pluck('id')->all());
+            $this->assertCount(0, DB::getQueryLog());
+
+            $this->assertTrue($lecteur->bulletins($autre->id, $origine)->isEmpty());
+            $this->assertTrue($lecteur->resultats($autre->id, $origine)->isEmpty());
+            DB::flushQueryLog();
+            $this->assertTrue($lecteur->bulletins($autre->id, $origine)->isEmpty());
+            $this->assertTrue($lecteur->resultats($autre->id, $origine)->isEmpty());
+            $this->assertCount(0, DB::getQueryLog());
+
+            $b->update(['moyenne_generale' => 15]);
+            $this->assertSame(15.0, (float) $normal->bulletins($etudiant->id, $origine)->first()->moyenne_generale);
+            $this->assertSame(15.0, (float) $normal->pourRenduFiche()->bulletins($etudiant->id, $origine)->first()->moyenne_generale);
+        } finally {
+            DB::disableQueryLog();
+        }
+    }
+
     public function test_legacy_dual_inscription_keeps_origin_s1_and_destination_s2(): void
     {
         [$etudiant, $annee, $tc, $spe, $origine] = $this->setupJourney();

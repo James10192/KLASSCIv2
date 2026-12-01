@@ -3462,7 +3462,7 @@
         $i->isSpecialisation() ? 1 : 0,
         $i->id
     ));
-    $acadRecords = app(\App\Services\ESBTP\BtsStudentAcademicRecords::class);
+    $acadRecords = app(\App\Services\ESBTP\BtsStudentAcademicRecords::class)->pourRenduFiche();
 
     /* Inscription de référence : la plus récente avec bulletins calculés (moyenne_generale non null).
        - Classes par semestre : pas de mélange avec d'autres inscriptions/classes (bug bulletin 179).

@@ -20,8 +20,37 @@ use Illuminate\Support\Collection;
  */
 final class BtsStudentAcademicRecords
 {
+    /** @var array<string, Collection>|null Uniquement pour un rendu de fiche. */
+    private ?array $lecturesFiche = null;
+
     public function __construct(private BtsAnnualClassMapResolver $classMapResolver)
     {
+    }
+
+    /**
+     * Lecteur dédié à un seul rendu, jamais partagé avec une écriture ni un
+     * autre appelant. Les appels ordinaires gardent leurs lectures fraîches.
+     */
+    public function pourRenduFiche(): self
+    {
+        $lecteur = new self($this->classMapResolver);
+        $lecteur->lecturesFiche = [];
+
+        return $lecteur;
+    }
+
+    private function lire(string $type, int $etudiantId, ESBTPInscription $inscription, array $map, \Closure $lecture): Collection
+    {
+        if ($this->lecturesFiche === null) {
+            return $lecture();
+        }
+
+        // Même prédicat SQL seulement : étudiant, année, classes S1/S2 et type.
+        $cle = implode(':', [$type, $etudiantId, $inscription->annee_universitaire_id,
+            $map['semestre1_classe_id'], $map['semestre2_classe_id']]);
+
+        // La collection rendue reste indépendante (les modèles sont en lecture seule).
+        return clone ($this->lecturesFiche[$cle] ??= $lecture());
     }
 
     /** @return array{inscription_id:int|null,source_model:string,semestre1_classe_id:int,semestre2_classe_id:int} */
@@ -37,23 +66,27 @@ final class BtsStudentAcademicRecords
     /** @return Collection<int, ESBTPBulletin> */
     public function bulletins(int $etudiantId, ESBTPInscription $inscription): Collection
     {
-        return $this->parcours(
+        $map = $this->classMap($inscription);
+
+        return $this->lire('bulletins', $etudiantId, $inscription, $map, fn () => $this->parcours(
             ESBTPBulletin::query()
                 ->where('etudiant_id', $etudiantId)
                 ->where('annee_universitaire_id', $inscription->annee_universitaire_id),
-            $this->classMap($inscription)
-        )->orderBy('periode')->get();
+            $map
+        )->orderBy('periode')->get());
     }
 
     /** @return Collection<int, ESBTPResultat> */
     public function resultats(int $etudiantId, ESBTPInscription $inscription): Collection
     {
-        return $this->parcours(
+        $map = $this->classMap($inscription);
+
+        return $this->lire('resultats', $etudiantId, $inscription, $map, fn () => $this->parcours(
             ESBTPResultat::query()
                 ->where('etudiant_id', $etudiantId)
                 ->where('annee_universitaire_id', $inscription->annee_universitaire_id),
-            $this->classMap($inscription)
-        )->with('matiere')->get();
+            $map
+        )->with('matiere')->get());
     }
 
     /**

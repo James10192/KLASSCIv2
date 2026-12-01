@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Fiche étudiant : réutiliser les lectures de bulletins et résultats BTS pendant le rendu, éviter les contrôles d'existence inutiles sur les inscriptions déjà autorisées à générer.
 - Fiche étudiant : préchargement groupé des présences définitives et heures manuelles par année, réutilisé dans les indicateurs et historiques.
 - Manifest PWA : ne lire que les trois réglages utiles, conserver le profil de session et distinguer les variantes par cookie.
 - Caisse : différer le premier chargement réseau de la variante masquée par le shell jusqu'à son affichage, sans réinitialiser le formulaire.
