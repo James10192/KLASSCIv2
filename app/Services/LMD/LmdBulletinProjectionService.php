@@ -69,7 +69,8 @@ class LmdBulletinProjectionService
     public function calculerProjectionsClasse(
         int $classeId,
         int $anneeUniversitaireId,
-        int $semestre
+        int $semestre,
+        bool $pourStatistiques = false
     ): Collection {
         $studentIds = $this->bulletins->studentIdsForGenerationCohort($classeId, $anneeUniversitaireId);
         if ($studentIds->isEmpty()) {
@@ -80,6 +81,12 @@ class LmdBulletinProjectionService
             ->findOrFail($classeId);
         $ues = $this->bulletins->getUEsForSemestre($classe, $semestre);
         $periodeVariants = $this->bulletins->getPeriodeVariants($semestre);
+        // La composition dépend de la classe/du parcours, pas de l'étudiant.
+        // Garder les objets et pivots canoniques, sans cache entre requêtes.
+        $parcoursId = $classe->parcours_id ? (int) $classe->parcours_id : null;
+        $ecuesParUe = $ues->mapWithKeys(fn ($ue) => [
+            $ue->id => $ue->getEcuesEffectifs($parcoursId),
+        ]);
         $students = ESBTPEtudiant::whereIn('id', $studentIds)->get()->keyBy('id');
         $bulletins = $this->bulletinsQuery($classeId, $anneeUniversitaireId, $semestre)
             ->whereIn('etudiant_id', $studentIds)
@@ -96,7 +103,8 @@ class LmdBulletinProjectionService
             ->get()
             ->groupBy('etudiant_id')
             ->map(fn (Collection $notes): Collection => $notes->groupBy('matiere_id'));
-        $enseignantMap = ESBTPEvaluation::where('classe_id', $classeId)
+        // Le tableau de bord ne rend ni les enseignants ni les rangs.
+        $enseignantMap = $pourStatistiques ? collect() : ESBTPEvaluation::where('classe_id', $classeId)
             ->where('annee_universitaire_id', $anneeUniversitaireId)
             ->whereIn('periode', $periodeVariants)
             ->whereNotNull('enseignant_id')
@@ -112,14 +120,16 @@ class LmdBulletinProjectionService
                 $semestre,
                 $anneeUniversitaireId,
                 $notesByStudent,
-                $enseignantMap
+                $enseignantMap,
+                $ecuesParUe,
+                $pourStatistiques
             ): ?array {
                 $student = $students->get($studentId);
                 if (! $student) {
                     return null;
                 }
 
-                return $this->buildProjection(
+                $projection = $this->buildProjection(
                     $student,
                     $classe,
                     $bulletins->get($studentId),
@@ -127,14 +137,30 @@ class LmdBulletinProjectionService
                     $semestre,
                     $anneeUniversitaireId,
                     $notesByStudent->get($studentId, collect()),
-                    $enseignantMap
+                    $enseignantMap,
+                    $ecuesParUe
                 );
+
+                if (! $pourStatistiques) {
+                    return $projection;
+                }
+
+                // Conserver exactement les champs consommés par les statistiques.
+                return array_intersect_key($projection, array_flip([
+                    'moyenne_generale', 'credits_totaux', 'credits_capitalises',
+                    'status', 'has_bulletin',
+                ]));
             })
             ->filter()
-            ->sortByDesc(fn (array $projection): float => (float) ($projection['moyenne_generale'] ?? -1))
             ->values();
 
-        return $this->withLiveRanks($projections);
+        if ($pourStatistiques) {
+            return $projections;
+        }
+
+        return $this->withLiveRanks($projections
+            ->sortByDesc(fn (array $projection): float => (float) ($projection['moyenne_generale'] ?? -1))
+            ->values());
     }
 
     private function buildProjection(
@@ -145,7 +171,8 @@ class LmdBulletinProjectionService
         int $semestre,
         int $anneeUniversitaireId,
         Collection $allNotes,
-        Collection $enseignantMap
+        Collection $enseignantMap,
+        ?Collection $ecuesParUe = null
     ): array {
         $resultatsUEs = [];
         $creditsTotaux = 0;
@@ -169,7 +196,8 @@ class LmdBulletinProjectionService
                 $allNotes,
                 $enseignantMap,
                 $notesFinales,
-                $classe->parcours_id ? (int) $classe->parcours_id : null
+                $classe->parcours_id ? (int) $classe->parcours_id : null,
+                $ecuesParUe?->get($ue->id)
             );
 
             $resultatsUEs[] = $resultatUE;
@@ -224,12 +252,13 @@ class LmdBulletinProjectionService
         Collection $allNotes,
         Collection $enseignantMap,
         Collection $notesFinales,
-        ?int $parcoursId = null
+        ?int $parcoursId = null,
+        ?Collection $ecuesPrecharges = null
     ): array {
         // Meme decoupage que le bulletin definitif : sans lui, cet ecran
         // projetterait une moyenne calculee sur une autre composition que celle
         // qui sera delivree, et l'etudiant verrait deux verdicts contraires.
-        $ecues = $ue->getEcuesEffectifs($parcoursId);
+        $ecues = $ecuesPrecharges ?? $ue->getEcuesEffectifs($parcoursId);
         $totalPoints = 0;
         $totalCoefficients = 0;
         $missingEcues = 0;

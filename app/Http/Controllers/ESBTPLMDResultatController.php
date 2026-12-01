@@ -37,7 +37,7 @@ class ESBTPLMDResultatController extends Controller
         $classStats = $classes->mapWithKeys(function (ESBTPClasse $classe) use ($anneeId): array {
             $semestre = (int) ($classe->getSemestresLMD()[0] ?? 1);
             $resultats = $anneeId
-                ? $this->lmdResults->calculerProjectionsClasse($classe->id, (int) $anneeId, $semestre)
+                ? $this->lmdResults->calculerProjectionsClasse($classe->id, (int) $anneeId, $semestre, pourStatistiques: true)
                 : collect();
 
             return [$classe->id => array_merge(

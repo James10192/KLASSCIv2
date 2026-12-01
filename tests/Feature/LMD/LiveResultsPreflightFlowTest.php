@@ -60,6 +60,32 @@ class LiveResultsPreflightFlowTest extends TestCase
         $this->assertSame(0, DB::table('esbtp_lmd_bulletins')->count());
     }
 
+    public function test_statistiques_live_conservent_la_parite_sans_requete_enseignants(): void
+    {
+        $service = app(LmdBulletinProjectionService::class);
+        $champs = array_flip(['moyenne_generale', 'credits_totaux', 'credits_capitalises', 'status', 'has_bulletin']);
+        $complets = $service->calculerProjectionsClasse(40, 10, 1);
+        $attendus = $complets->map(fn ($ligne) => array_intersect_key($ligne, $champs))->values()->all();
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $statistiques = $service->calculerProjectionsClasse(40, 10, 1, pourStatistiques: true);
+            $sql = collect(DB::getQueryLog())->pluck('query');
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        // Le rang n'est pas nécessaire au tableau de bord ; comparer sans ordre.
+        $this->assertEqualsCanonicalizing($attendus, $statistiques->all());
+        $this->assertCount(2, $statistiques);
+        $this->assertFalse($sql->contains(fn ($q) => str_contains(strtolower($q), 'select distinct')
+            && str_contains(strtolower($q), 'enseignant_id')));
+        $this->assertSame([], $service->calculerProjectionsClasse(40, 999, 1, pourStatistiques: true)->all());
+        $this->assertSame(0, DB::table('esbtp_lmd_bulletins')->count());
+    }
+
     public function test_generation_cohort_is_scoped_to_active_created_students_in_selected_year(): void
     {
         $ids = app(LMDBulletinService::class)
