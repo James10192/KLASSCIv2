@@ -1330,11 +1330,13 @@ class ESBTPResultatController extends Controller
             $bulletins = [];
             $annualValueStatuses = [];
             $coefficientsMissingMap = [];
+            $effectifsRang = [];
 
             if ($etudiants->count() > 0) {
                 $calcul = $this->moyennesDeLaListe->calculer($etudiants, $classe_id, $annee_universitaire_id, $semestre);
                 $moyennes = $calcul['moyennes'];
                 $rangs = $calcul['rangs'];
+                $effectifsRang = $calcul['effectifs_rang'];
                 $annualValueStatuses = $calcul['statuts_annuels'];
                 $coefficientsMissingMap = $calcul['coefficients_manquants'];
 
@@ -1349,7 +1351,7 @@ class ESBTPResultatController extends Controller
 
             // Determine which template to use
             $classe = $classe_id ? ESBTPClasse::find($classe_id) : null;
-            $viewData = compact('etudiants', 'moyennes', 'rangs', 'bulletins', 'classe', 'annualValueStatuses') + [
+            $viewData = compact('etudiants', 'moyennes', 'rangs', 'bulletins', 'classe', 'annualValueStatuses', 'effectifsRang') + [
                 'annee_id' => $annee_universitaire_id,
                 'detail_periode' => $detail_periode,
                 'include_all_statuses' => (bool) $include_all_statuses,
