@@ -509,11 +509,14 @@ class ESBTPResultatController extends Controller
         if ($afficherNoteAssiduite && $anneeObj && $idsHorsCohorte !== []) {
             // Le chemin historique utilise les bornes de l'année et la classe
             // demandée, pas la classe résolue par le snapshot du semestre.
-            // Les absences annuelles conservent leur traitement particulier.
+            // En annuel, la mutualisation conserve les deux classes porteuses.
             $absencesGroupees = $semestre ? $this->absenceService->calculerTotauxAbsencesPourCohorte(
                 $idsHorsCohorte, $classe->id, $anneeObj->date_debut ?? null,
                 $anneeObj->date_fin ?? null, $annee_universitaire_id, $rankingPeriode
-            ) : [];
+            ) : $this->absenceService->calculerTotauxAnnuelsPourCohorte(
+                $idsHorsCohorte, $classe->id, $anneeObj->date_debut ?? null,
+                $anneeObj->date_fin ?? null, $annee_universitaire_id
+            );
 
             foreach ($resultats as &$r) {
                 $etudiantId = $r['etudiant']->id;

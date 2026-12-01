@@ -112,6 +112,59 @@ class ESBTPAbsenceService
         return $resultats;
     }
 
+    /**
+     * Totaux annuels, avec le même calcul que calculerDetailAbsences.
+     * Les couples de classes S1/S2 peuvent différer après orientation : ne
+     * jamais appliquer les exclusions d'un étudiant à un autre.
+     *
+     * @return array<int, array>
+     */
+    public function calculerTotauxAnnuelsPourCohorte(array $etudiantIds, int $classeId, $dateDebut, $dateFin, int $anneeId): array
+    {
+        $dateDebut = $dateDebut ?: Carbon::now()->startOfMonth()->format('Y-m-d');
+        $dateFin = $dateFin ?: Carbon::now()->format('Y-m-d');
+        $resultats = [];
+
+        foreach (array_chunk(array_values(array_unique(array_map('intval', $etudiantIds))), 50) as $ids) {
+            $this->classMapResolver->prechargerPourCohorte($ids, $classeId, $anneeId);
+            $groupes = [];
+            foreach ($ids as $id) {
+                $map = $this->classMapResolver->resolve($id, $classeId, $anneeId);
+                $s1 = (int) ($map['semestre1_classe_id'] ?? $classeId);
+                $s2 = (int) ($map['semestre2_classe_id'] ?? $classeId);
+                $groupes[$s1][$s2][] = $id;
+            }
+
+            foreach ($groupes as $classeS1 => $groupesS2) {
+                foreach ($groupesS2 as $classeS2 => $eleves) {
+                    $s1 = $this->resolver->snapshotsPourCohorte($eleves, $classeS1, $anneeId, 'semestre1');
+                    $s2 = $this->resolver->snapshotsPourCohorte($eleves, $classeS2, $anneeId, 'semestre2');
+                    $sansGlobal = array_values(array_filter($eleves, fn ($id) => $s1[$id]->global === null && $s2[$id]->global === null));
+                    $sessions = collect();
+                    if ($sansGlobal !== []) {
+                        $classes = array_values(array_unique(array_filter([$classeS1, $classeS2], fn ($id) => $id > 0)));
+                        $sessions = $this->requeteSessionsCohorte($sansGlobal, 0, $dateDebut, $dateFin)
+                            ->when($classes !== [], fn ($q) => $q->whereIn('classe_id', $classes))
+                            ->get()->groupBy('etudiant_id');
+                    }
+
+                    foreach ($eleves as $id) {
+                        $resultats[$id] = $this->totaux($this->buildAnnualResult(
+                            $s1[$id], $s2[$id], function (array $exclusions) use ($sessions, $id) {
+                                $exclusions = array_map('intval', $exclusions);
+                                return $this->sumSessionRows($sessions->get($id, collect())->filter(
+                                    fn ($ligne) => $ligne->matiere_id === null || ! in_array((int) $ligne->matiere_id, $exclusions, true)
+                                ));
+                            }
+                        ));
+                    }
+                }
+            }
+        }
+
+        return $resultats;
+    }
+
     /** Builder commun au calcul groupé et au diagnostic EXPLAIN. */
     public function requeteSessionsCohorte(array $ids, int $classeId, $dateDebut, $dateFin): \Illuminate\Database\Eloquent\Builder
     {
@@ -280,6 +333,14 @@ class ESBTPAbsenceService
         $s1 = $this->resolver->snapshot($etudiantId, $classeIdS1, $anneeId, 'semestre1');
         $s2 = $this->resolver->snapshot($etudiantId, $classeIdS2, $anneeId, 'semestre2');
 
+        return $this->buildAnnualResult($s1, $s2, fn (array $exclusions) => $this->sumSessions(
+            $etudiantId, [$classeIdS1, $classeIdS2], $dateDebut, $dateFin, $exclusions
+        ));
+    }
+
+    /** La priorité annuelle et les détails restent communs aux deux chemins. */
+    private function buildAnnualResult(ManualHoursSnapshot $s1, ManualHoursSnapshot $s2, callable $lireSeances): array
+    {
         $justifiees = 0.0;
         $nonJustifiees = 0.0;
         $detailJust = [];
@@ -321,9 +382,7 @@ class ESBTPAbsenceService
         // Séances réelles : une seule fois sur l'année, pour les matières sans saisie
         // manuelle, et seulement si aucun semestre n'a de saisie globale.
         if (!$anyGlobal) {
-            // Séances des deux classes du parcours (TC + spécialité si orienté).
-            $annualClasseIds = array_values(array_unique(array_filter([$classeIdS1, $classeIdS2], fn ($id) => $id > 0)));
-            [$sJust, $sNon, $sDetailJust, $sDetailNon] = $this->sumSessions($etudiantId, $annualClasseIds, $dateDebut, $dateFin, $handledMatiereIds);
+            [$sJust, $sNon, $sDetailJust, $sDetailNon] = $lireSeances($handledMatiereIds);
             $justifiees += $sJust;
             $nonJustifiees += $sNon;
             $detailJust = array_merge($detailJust, $sDetailJust);
