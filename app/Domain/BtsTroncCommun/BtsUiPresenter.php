@@ -62,6 +62,18 @@ class BtsUiPresenter
     ];
 
     /**
+     * La fiche contient toutes les inscriptions : charger leurs relations
+     * par lot avant de construire chaque carte, au lieu de les lire une à une.
+     */
+    public function attacherAuxInscriptions(ESBTPEtudiant $etudiant): void
+    {
+        $etudiant->loadMissing(self::RELATIONS_ETUDIANT);
+        foreach ($etudiant->inscriptions as $inscription) {
+            $inscription->setAttribute('bts_journey_ui', $this->forInscription($inscription));
+        }
+    }
+
+    /**
      * Toutes les inscriptions d'un ou plusieurs etudiants, dans l'ordre ou
      * forStudent() les examine quand aucune inscription chargee n'est de tronc
      * commun. Une liste l'interroge une fois pour toute la page.

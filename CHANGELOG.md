@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Fiche étudiant : chargement groupé des relations des parcours BTS avant présentation des cartes.
 - Reçus A4 : moteur adaptatif, tailles physiques en points, ventilation pleine largeur et contrôle réel d'une page ; reprise #1837.
 - Dashboard coordinateur : compteurs des évaluations et des notes manquantes mutualisés.
 - Dashboard caissier : lecture groupée du net de la journée et de la veille, sans changer les règles de caisse.

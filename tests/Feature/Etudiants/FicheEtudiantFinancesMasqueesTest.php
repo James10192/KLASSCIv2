@@ -116,6 +116,55 @@ class FicheEtudiantFinancesMasqueesTest extends TestCase
             ->assertSee('id="inscriptionRepairPanel"', false);
     }
 
+    public function test_les_relations_de_parcours_bts_sont_chargees_en_un_lot_sur_la_fiche(): void
+    {
+        $etudiant = ESBTPEtudiant::factory()->create();
+        $filiere = \App\Models\ESBTPFiliere::factory()->create(['is_tronc_commun' => true, 'semestres_tronc_commun' => 1]);
+        $niveau = \App\Models\ESBTPNiveauEtude::factory()->create(['type' => 'BTS', 'year' => 1]);
+        $ids = [];
+        for ($i = 0; $i < 3; $i++) {
+            $annee = ESBTPAnneeUniversitaire::factory()->create(['is_current' => false]);
+            $classe = ESBTPClasse::factory()->create([
+                'filiere_id' => $filiere->id, 'niveau_etude_id' => $niveau->id,
+                'annee_universitaire_id' => $annee->id, 'systeme_academique' => 'BTS',
+            ]);
+            $inscription = ESBTPInscription::factory()->create([
+                'etudiant_id' => $etudiant->id, 'classe_id' => $classe->id,
+                'filiere_id' => $filiere->id, 'niveau_id' => $niveau->id,
+                'annee_universitaire_id' => $annee->id,
+            ]);
+            $ids[] = $inscription->id;
+            \App\Models\ESBTPInscriptionPhase::create([
+                'inscription_id' => $inscription->id, 'classe_id' => $classe->id,
+                'filiere_id' => $filiere->id, 'type_phase' => 'tronc_commun',
+                'semestre_debut' => 1, 'semestre_fin' => 1, 'is_active' => true,
+            ]);
+        }
+
+        $presenter = app(\App\Domain\BtsTroncCommun\BtsUiPresenter::class);
+        $attendus = [];
+        foreach ($ids as $id) {
+            $attendus[$id] = $presenter->forInscription(ESBTPInscription::findOrFail($id))['timeline'];
+        }
+        $fiche = $etudiant->fresh(['inscriptions']);
+        $db = DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $presenter->attacherAuxInscriptions($fiche);
+            $requetes = $db->getQueryLog();
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+        $phases = array_filter($requetes, fn ($q) => str_contains(strtolower($q['query']), 'esbtp_inscription_phases'));
+        $this->assertCount(1, $phases);
+        foreach ($fiche->inscriptions as $inscription) {
+            $this->assertSame($attendus[$inscription->id], $inscription->bts_journey_ui['timeline']);
+            $this->assertTrue($inscription->relationLoaded('phases'));
+        }
+    }
+
     public function test_un_profil_sans_permission_financiere_ne_voit_aucune_finance(): void
     {
         $html = $this->ficheVuePar(['admin.access', 'students.view']);
