@@ -86,6 +86,43 @@ class LiveResultsPreflightFlowTest extends TestCase
         $this->assertSame(0, DB::table('esbtp_lmd_bulletins')->count());
     }
 
+    public function test_projections_multi_classes_conservent_la_parite_et_groupent_les_cohortes(): void
+    {
+        $classe = (array) DB::table('esbtp_classes')->where('id', 40)->first();
+        DB::table('esbtp_classes')->insert(array_merge($classe, ['id' => 41, 'name' => 'L1 GC B', 'code' => 'L1-GC-B']));
+        DB::table('esbtp_classes')->insert(array_merge($classe, ['id' => 42, 'name' => 'L1 GC C', 'code' => 'L1-GC-C']));
+        $inscription = (array) DB::table('esbtp_inscriptions')->where('id', 200)->first();
+        DB::table('esbtp_inscriptions')->insert(array_merge($inscription, ['id' => 204, 'classe_id' => 41]));
+        DB::table('esbtp_inscriptions')->insert(array_merge($inscription, ['id' => 205, 'classe_id' => 42, 'deleted_at' => now()]));
+        $service = app(LmdBulletinProjectionService::class);
+        $semestres = [40 => 1, 41 => 1, 42 => 1];
+        $attendus = [];
+        foreach ($semestres as $id => $semestre) {
+            $attendus[$id] = $service->calculerProjectionsClasse($id, 10, $semestre, pourStatistiques: true)->all();
+        }
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $obtenus = [];
+            foreach ($service->projectionsStatistiquesParClasse($semestres, 10) as $id => $projections) {
+                $obtenus[$id] = $projections->all();
+            }
+            $sql = collect(DB::getQueryLog())->pluck('query');
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        $this->assertSame($attendus, $obtenus);
+        $this->assertCount(2, $obtenus[40]);
+        $this->assertCount(1, $obtenus[41]);
+        $this->assertNull($obtenus[41][0]['moyenne_generale']);
+        $this->assertSame([], $obtenus[42]);
+        $cohortes = $sql->filter(fn ($q) => str_contains(strtolower($q), 'esbtp_inscriptions')
+            && str_contains(strtolower($q), 'workflow_step'));
+        $this->assertCount(1, $cohortes);
+        $this->assertSame([], iterator_to_array($service->projectionsStatistiquesParClasse([], 10)));
+    }
+
     public function test_generation_cohort_is_scoped_to_active_created_students_in_selected_year(): void
     {
         $ids = app(LMDBulletinService::class)

@@ -73,6 +73,37 @@ class LmdBulletinProjectionService
         bool $pourStatistiques = false
     ): Collection {
         $studentIds = $this->bulletins->studentIdsForGenerationCohort($classeId, $anneeUniversitaireId);
+
+        return $this->projeterCohorte($classeId, $anneeUniversitaireId, $semestre, $studentIds, $pourStatistiques);
+    }
+
+    /**
+     * Tableau de bord : les cohortes sont lues par lots de classes, mais les
+     * notes et projections sont traitées une classe à la fois. Pas de matrice
+     * école entière en mémoire, aucun cache de résultats entre requêtes.
+     *
+     * @param array<int, int> $semestresParClasse
+     * @return \Generator<int, Collection>
+     */
+    public function projectionsStatistiquesParClasse(array $semestresParClasse, int $anneeUniversitaireId): \Generator
+    {
+        foreach (array_chunk($semestresParClasse, 25, true) as $lot) {
+            $cohortes = $this->bulletins->studentIdsForGenerationCohorts(array_keys($lot), $anneeUniversitaireId);
+            foreach ($lot as $classeId => $semestre) {
+                yield $classeId => $this->projeterCohorte(
+                    $classeId, $anneeUniversitaireId, $semestre, $cohortes->get($classeId, collect()), true
+                );
+            }
+        }
+    }
+
+    private function projeterCohorte(
+        int $classeId,
+        int $anneeUniversitaireId,
+        int $semestre,
+        Collection $studentIds,
+        bool $pourStatistiques
+    ): Collection {
         if ($studentIds->isEmpty()) {
             return collect();
         }

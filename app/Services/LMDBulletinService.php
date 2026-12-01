@@ -180,21 +180,39 @@ class LMDBulletinService
 
     public function studentIdsForGenerationCohort(int $classeId, int $anneeUniversitaireId): Collection
     {
-        // Requête brute : les suppressions douces ne sont pas appliquées d'office.
-        // Sans ces deux conditions, un étudiant mis à la corbeille restait dans
-        // la cohorte et bloquait la génération (« Étudiant #2870 », esbtp-abidjan).
-        return DB::table('esbtp_inscriptions')
+        return $this->requeteCohortesGeneration($anneeUniversitaireId)
             ->where('classe_id', $classeId)
+            ->orderBy('etudiant_id')
+            ->pluck('etudiant_id')
+            ->map(fn ($id): int => (int) $id);
+    }
+
+    /** Même périmètre que la génération, pour un lot borné de classes. */
+    public function studentIdsForGenerationCohorts(array $classeIds, int $anneeUniversitaireId): Collection
+    {
+        if ($classeIds === []) {
+            return collect();
+        }
+
+        return $this->requeteCohortesGeneration($anneeUniversitaireId)
+            ->whereIn('classe_id', $classeIds)
+            ->orderBy('classe_id')->orderBy('etudiant_id')
+            ->get(['classe_id', 'etudiant_id'])
+            ->groupBy('classe_id')
+            ->map(fn (Collection $lignes) => $lignes->pluck('etudiant_id')->map(fn ($id): int => (int) $id));
+    }
+
+    private function requeteCohortesGeneration(int $anneeUniversitaireId): \Illuminate\Database\Query\Builder
+    {
+        // Requête brute : appliquer explicitement les deux soft-deletes.
+        return DB::table('esbtp_inscriptions')
             ->where('annee_universitaire_id', $anneeUniversitaireId)
             ->where('status', 'active')
             ->where('workflow_step', 'etudiant_cree')
             ->whereNull('esbtp_inscriptions.deleted_at')
             ->whereExists(fn ($q) => $q->selectRaw('1')->from('esbtp_etudiants')
                 ->whereColumn('esbtp_etudiants.id', 'esbtp_inscriptions.etudiant_id')
-                ->whereNull('esbtp_etudiants.deleted_at'))
-            ->orderBy('etudiant_id')
-            ->pluck('etudiant_id')
-            ->map(fn ($id): int => (int) $id);
+                ->whereNull('esbtp_etudiants.deleted_at'));
     }
 
     /**

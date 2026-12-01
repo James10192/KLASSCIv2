@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Tableau de bord LMD : regrouper les lectures de cohortes par lots de classes, tout en conservant les projections live isolées.
 - Encaissement avec dette reportée : lire uniquement le solde direct requis par le garde, sans reconstruire la fiche financière complète.
 - Détail résultats BTS : réutiliser les snapshots annuels du classement et limiter les calculs historiques d'assiduité aux inscrits hors cohorte.
 - Résultats LMD : mutualiser la composition des UE par classe et alléger les projections statistiques sans modifier moyennes, crédits et états.

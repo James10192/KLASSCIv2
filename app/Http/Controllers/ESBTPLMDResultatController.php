@@ -34,17 +34,20 @@ class ESBTPLMDResultatController extends Controller
             ->orderBy('name')
             ->get();
 
-        $classStats = $classes->mapWithKeys(function (ESBTPClasse $classe) use ($anneeId): array {
-            $semestre = (int) ($classe->getSemestresLMD()[0] ?? 1);
-            $resultats = $anneeId
-                ? $this->lmdResults->calculerProjectionsClasse($classe->id, (int) $anneeId, $semestre, pourStatistiques: true)
-                : collect();
+        $semestres = $classes->mapWithKeys(fn (ESBTPClasse $classe) => [
+            $classe->id => (int) ($classe->getSemestresLMD()[0] ?? 1),
+        ])->all();
+        $classStats = collect();
+        $projections = $anneeId
+            ? $this->lmdResults->projectionsStatistiquesParClasse($semestres, (int) $anneeId)
+            : collect($semestres)->map(fn () => collect());
 
-            return [$classe->id => array_merge(
+        foreach ($projections as $classeId => $resultats) {
+            $classStats->put($classeId, array_merge(
                 $this->statsFromLiveResults($resultats),
-                ['semestre' => $semestre]
-            )];
-        });
+                ['semestre' => $semestres[$classeId]]
+            ));
+        }
 
         return view('esbtp.lmd.resultats.index', compact('classes', 'annees', 'anneeId', 'classStats'));
     }
