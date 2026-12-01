@@ -308,12 +308,15 @@ class MoyennesDeLaListe
         $annee = $anneeId && SettingsHelper::drapeau('bulletin_show_attendance_note', true)
             ? ESBTPAnneeUniversitaire::find($anneeId)
             : null;
-        if ($annee) {
+        if ($annee && $moyennes !== []) {
+            // Le repli historique conserve sa portée : 0 signifie toutes les
+            // classes pour les séances, pas pour les saisies manuelles.
+            $absencesParEtudiant = $this->absenceService->calculerTotauxAbsencesPourCohorte(
+                array_keys($moyennes), (int) ($classeId ?? 0), $annee->date_debut ?? null,
+                $annee->date_fin ?? null, (int) $anneeId, 'semestre'.$semestre
+            );
             foreach ($moyennes as $etudiantId => &$moyenne) {
-                $absences = $this->absenceService->calculerDetailAbsences(
-                    $etudiantId, $classeId ?? 0, $annee->date_debut ?? null, $annee->date_fin ?? null,
-                    $anneeId, 'semestre'.$semestre
-                );
+                $absences = $absencesParEtudiant[$etudiantId];
                 $moyenne += $this->bulletinService->resolveAttendanceNote($absences['justifiees'] ?? 0, $absences['non_justifiees'] ?? 0);
             }
             unset($moyenne);

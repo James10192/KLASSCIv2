@@ -148,6 +148,22 @@ class FicheEtudiantRequetesTest extends TestCase
             }
         }
 
+        // Le repli historique sans filtre de classe transmet 0 : les séances
+        // restent toutes classes, les saisies manuelles restent scopées à 0.
+        $toutesClasses = [];
+        $requetes = $this->requetesParTable(function () use ($service, $ids, &$toutesClasses) {
+            $toutesClasses = $service()->calculerTotauxAbsencesPourCohorte($ids, 0, '2025-09-01', '2026-07-31', $this->annee->id, 'semestre1');
+        });
+        $this->assertSame(1, $requetes['esbtp_attendance_manual_hours'] ?? 0);
+        $this->assertSame(1, $requetes['esbtp_attendances'] ?? 0);
+        $this->assertSame(1.5, $toutesClasses[$ids[0]]['non_justifiees']);
+        foreach ($ids as $id) {
+            $unitaire = $service()->calculerDetailAbsences($id, 0, '2025-09-01', '2026-07-31', $this->annee->id, 'semestre1');
+            foreach (['justifiees', 'non_justifiees', 'total', 'has_global'] as $cle) {
+                $this->assertSame($unitaire[$cle], $toutesClasses[$id][$cle]);
+            }
+        }
+
         \App\Helpers\SettingsHelper::setOrCreate('bulletin_show_attendance_note', '1', 'bulletin', 'boolean');
         \Illuminate\Support\Facades\Cache::forget('setting_bulletin_show_attendance_note');
         $snapshots = [];
