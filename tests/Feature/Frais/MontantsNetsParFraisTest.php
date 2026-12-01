@@ -339,7 +339,7 @@ class MontantsNetsParFraisTest extends TestCase
             array_replace($base, ['frais_category_id' => $cat->id], $params)
         );
         $creer($a);
-        $annuel = $creer($a, ['annee_universitaire_id' => 4103, 'amount' => 2000, 'audience' => 'nouveaux']);
+        $annuel = $creer($a, ['annee_universitaire_id' => 4103, 'amount' => 2000, 'audience' => ESBTPFraisCategory::AUDIENCE_NOUVEAUX]);
         $global = $creer($b);
         $creer($b, ['annee_universitaire_id' => 4103, 'effective_date' => now()->addDay()->toDateString()]);
         $creer($c, ['annee_universitaire_id' => 4104]);
@@ -358,6 +358,9 @@ class MontantsNetsParFraisTest extends TestCase
             $this->assertTrue($global->is($lot->get($b->id)));
             $this->assertNull($lot->get($c->id));
             $this->assertFalse($lot->has($d->id));
+            $resolver = app(\App\Services\ApplicableFraisResolver::class);
+            $this->assertFalse($resolver->categoryAppliesToStudent($a, null, $lot->get($a->id)));
+            $this->assertTrue($resolver->categoryAppliesToStudent($a, \App\Models\ESBTPInscription::STATUT_ETABLISSEMENT_NOUVEAU, $lot->get($a->id)));
             foreach ([$a, $b, $c] as $categorie) {
                 $unitaire = \App\Models\ESBTPFraisConfiguration::getApplicableForScope($categorie->id, $scope);
                 $this->assertSame($unitaire?->id, $lot->get($categorie->id)?->id);
