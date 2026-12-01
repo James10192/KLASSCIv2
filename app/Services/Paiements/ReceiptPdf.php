@@ -5,14 +5,14 @@ namespace App\Services\Paiements;
 use App\Domain\Exploitation\TracesLentes\EnregistreurDeTraces;
 use App\Support\ReceiptPrintSettings;
 use Barryvdh\DomPDF\PDF;
-use Barryvdh\DomPDF\Facade\Pdf;
+use Barryvdh\DomPDF\Facade\Pdf as PdfFacade;
 use Illuminate\Support\Facades\Log;
 
 final class ReceiptPdf
 {
     public function render(array $data, array $print): PDF
     {
-        $pdf = Pdf::loadView('esbtp.paiements.recu', array_replace($data, ['receiptPrint' => $print]))
+        $pdf = PdfFacade::loadView('esbtp.paiements.recu', array_replace($data, ['receiptPrint' => $print]))
             ->setPaper('a4', 'portrait')
             ->setOptions([
                 'dpi' => 150, 'defaultFont' => 'DejaVu Sans',
