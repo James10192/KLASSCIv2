@@ -3,6 +3,7 @@
     'use strict';
     const url = document.currentScript.dataset.url;
     const intervalle = 30 * 60 * 1000;
+    const delaiMax = 5000;
     let derniereTentative = Date.now();
     let enCours = null;
     let soumission = null;
@@ -16,7 +17,10 @@
         if (enCours) return enCours;
         if (!estDue()) return Promise.resolve();
         derniereTentative = Date.now();
+        const controle = new AbortController();
+        const echeance = setTimeout(() => controle.abort(), delaiMax);
         enCours = fetch(url, {
+            signal: controle.signal,
             headers: {Accept: 'application/json'},
             credentials: 'same-origin',
             cache: 'no-store',
@@ -34,6 +38,7 @@
             // garde son jeton précédent et la validation serveur reste active.
             console.warn('Actualisation du formulaire indisponible', error.message);
         }).finally(function () {
+            clearTimeout(echeance);
             enCours = null;
         });
         return enCours;
@@ -64,7 +69,8 @@
             if (!form.isConnected) return;
             reprise = form;
             try {
-                form.requestSubmit(submitter || undefined);
+                if (submitter && submitter.form === form) form.requestSubmit(submitter);
+                else form.requestSubmit();
             } finally {
                 reprise = null;
             }

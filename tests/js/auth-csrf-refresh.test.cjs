@@ -9,7 +9,7 @@ const interval = 30 * 60 * 1000;
 const tour = () => new Promise(resolve => setImmediate(resolve));
 
 function environnement() {
-    let now = 0, timer, submits = 0;
+    let now = 0, timer, timeout, submits = 0;
     const appels = [], listeners = {}, erreurs = [];
     const input = {value: 'ancien'};
     const meta = {setAttribute: (_, val) => { meta.content = val; }};
@@ -31,13 +31,20 @@ function environnement() {
     vm.runInNewContext(source, {
         Date: {now: () => now}, document, window: {addEventListener: (name, fn) => {listeners[name] = fn;}},
         setInterval: (fn, delay) => {assert.equal(delay, interval); timer = fn;},
-        fetch: (url, options) => new Promise(resolve => appels.push({url, options, resolve})),
+        AbortController,
+        setTimeout: (fn, delay) => { assert.equal(delay, 5000); timeout = fn; return 1; },
+        clearTimeout: () => { timeout = null; },
+        fetch: (url, options) => new Promise((resolve, reject) => {
+            options.signal.addEventListener('abort', () => reject(new Error('Timeout')));
+            appels.push({url, options, resolve});
+        }),
         console: {warn: (...args) => erreurs.push(args)},
     });
     return {appels, document, input, meta, erreurs, submit, submits: () => submits,
         tick: (temps) => {now = temps; timer();},
         visible: () => {document.visibilityState = 'visible'; listeners.visibilitychange();},
         pageshow: () => listeners.pageshow(),
+        timeout: () => timeout(),
     };
 }
 
@@ -78,4 +85,16 @@ test('429 : aucune rafale, jeton précédent conservé, soumission native autori
     assert.equal(e.erreurs.length, 1);
     assert.equal(e.input.value, 'ancien');
     assert.equal(e.submit().prevented, false);
+});
+
+test('réseau bloqué : la soumission ne reste pas suspendue au GET', async () => {
+    const e = environnement();
+    e.tick(interval); e.visible();
+    assert.equal(e.submit().prevented, true);
+    e.timeout();
+    await tour();
+    assert.equal(e.appels.length, 1);
+    assert.equal(e.submits(), 1);
+    assert.equal(e.input.value, 'ancien');
+    assert.equal(e.erreurs.length, 1);
 });
