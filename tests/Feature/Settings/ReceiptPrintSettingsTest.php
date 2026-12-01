@@ -49,8 +49,17 @@ final class ReceiptPrintSettingsTest extends TestCase
         $user->revokePermissionTo('settings.pdf.manage');
         $this->actingAs($user)->postJson(route('esbtp.settings.reset', $profile->id))->assertStatus(422);
         $this->actingAs($user)->deleteJson(route('esbtp.settings.destroy', $profile->id))->assertStatus(422);
+        $this->actingAs($user)->deleteJson(route('esbtp.settings.backup.delete', $profile->id))->assertStatus(422);
         $backup = \App\Models\SettingsBackup::where('created_by', $user->id)->latest('id')->firstOrFail();
         $this->actingAs($user)->postJson(route('esbtp.settings.restore', $backup->id))->assertForbidden();
         $this->assertDatabaseHas('settings', ['key' => ReceiptPrintSettings::PROFILE, 'value' => $profile->value]);
+
+        $upload = \Illuminate\Http\UploadedFile::fake()->createWithContent('reglages.json', json_encode(['settings' => [[
+            'key' => ReceiptPrintSettings::PROFILE, 'value' => '{"signature_space":1}', 'type' => 'json',
+        ]]]));
+        $this->actingAs($user)->post(route('esbtp.settings.import'), ['settings_file' => $upload])->assertForbidden();
+        $user->givePermissionTo('settings.pdf.manage');
+        $this->actingAs($user)->post(route('esbtp.settings.import'), ['settings_file' => $upload])->assertStatus(422);
+        $this->assertSame(array_map('floatval', $values), app(ReceiptPrintSettings::class)->read());
     }
 }

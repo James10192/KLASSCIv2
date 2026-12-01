@@ -2,7 +2,7 @@
     $receiptFields = \App\Support\ReceiptPrintSettings::fields();
     $receiptValues = app(\App\Support\ReceiptPrintSettings::class)->read();
 @endphp
-<div class="mt-4" id="receipt-print-settings" x-on:keydown.enter.prevent x-data="{
+<div class="mt-4" id="receipt-print-settings" x-data="{
     fields: @js($receiptFields), values: @js($receiptValues), busy: false, message: '', url: null,
     preset(mode) {
         if (this.busy) return;
@@ -68,7 +68,7 @@
                         <input id="receipt-{{ $key }}" type="number" class="form-control form-control-modern"
                                value="{{ $receiptValues[$key] }}"
                                min="{{ $field['min'] }}" max="{{ $field['max'] }}" step="{{ $field['step'] }}"
-                               x-model.number="values.{{ $key }}" :disabled="busy">
+                               x-model.number="values.{{ $key }}" @keydown.enter.prevent :disabled="busy">
                     </div>
                 @endforeach
             </div>

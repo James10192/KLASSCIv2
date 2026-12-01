@@ -14,7 +14,7 @@ final class ProtectReceiptPrintSettings
     {
         if ($request->routeIs('esbtp.settings.import', 'esbtp.settings.restore')) {
             $this->verifierSauvegarde($request);
-        } elseif ($request->routeIs('esbtp.settings.reset', 'esbtp.settings.destroy')) {
+        } elseif ($request->routeIs('esbtp.settings.reset', 'esbtp.settings.destroy', 'esbtp.settings.backup.delete')) {
             $key = Setting::query()->whereKey($request->route('id'))->value('key');
             abort_if($this->estProfil($key), 422, 'Utilisez le profil par défaut de l’écran reçu A4.');
         } else {

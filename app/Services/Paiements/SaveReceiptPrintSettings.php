@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\DB;
 final class SaveReceiptPrintSettings
 {
     public function __construct(
-        private ReceiptPrintSettings $settings,
         private ReceiptPdf $renderer,
         private ReceiptSample $sample,
         private DocumentRecuPaiement $document,
@@ -25,8 +24,8 @@ final class SaveReceiptPrintSettings
         $pdf = $this->renderer->render($this->sample->donnees($this->document->parametresDocument()), $values);
         abort_if($this->renderer->pages($pdf) !== 1, 422, 'Le reçu de démonstration dépasse une page A4. Réduisez les polices ou espacements.');
         DB::transaction(function () use ($values, $userId) {
-            $current = $this->settings->read();
-            if (array_map('floatval', $current) === array_map('floatval', $values)) {
+            $profile = Setting::query()->where('key', ReceiptPrintSettings::PROFILE)->lockForUpdate()->first();
+            if ($profile?->is_active && ReceiptPrintSettings::decode($profile->value) === array_map('floatval', $values)) {
                 return;
             }
 
