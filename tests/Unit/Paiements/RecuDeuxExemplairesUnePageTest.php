@@ -88,7 +88,7 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
             ['nom' => 'Tenue test', 'montant' => 20000],
         ]);
         $html = view('esbtp.paiements.recu', $data)->render();
-        $this->assertSame(1, substr_count($html, $attendu));
+        $this->assertSame(2, substr_count($html, $attendu));
         $this->assertSame(2, substr_count($html, 'Scolarité test : 40 000'));
         $this->assertSame(2, substr_count($html, 'Tenue test : 20 000'));
 
@@ -156,6 +156,33 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
         $this->assertSame(2, substr_count($html, 'Ventilation rectifiée le'));
         $this->assertSame(1, $renderer->pages($renderer->forPayment($data, $print)));
         $this->assertSame(20, $print['signature_space']);
+    }
+
+    public function test_recette_visuelle_polices_normales_et_grandes(): void
+    {
+        $data = $this->donneesRecuChargé();
+        $data['settings']['school_name'] = 'Institut supérieur de démonstration';
+        $data['paiement']->etudiant->nom = 'EXEMPLE';
+        $data['paiement']->etudiant->prenoms = 'Étudiante fictive';
+        $data['paiement']->creator->name = 'Agent de démonstration';
+        $data['settings']['logo_watermark_base64'] = null;
+        $data['receiptDemo'] = true;
+        $renderer = app(\App\Services\Paiements\ReceiptPdf::class);
+        $normal = \App\Support\ReceiptPrintSettings::defaults();
+        $grand = array_replace($normal, ['font_student' => 12, 'font_amount' => 16, 'font_number' => 14, 'font_filiere' => 10]);
+        $this->assertGreaterThan($normal['font_amount'], $grand['font_amount']);
+        $intermediaire = \App\Support\ReceiptPrintSettings::equilibre($grand);
+        $this->assertGreaterThan(10, $intermediaire['font_amount']);
+        foreach (['normal' => $normal, 'grand' => $grand] as $nom => $profil) {
+            $pdf = $renderer->forPayment($data, $profil);
+            $this->assertSame(1, $renderer->pages($pdf));
+            $this->assertStringStartsWith('%PDF-', $pdf->output());
+            if (getenv('RECEIPT_VISUAL_ARTIFACTS')) {
+                $dir = storage_path('app/receipt-visual');
+                if (! is_dir($dir)) mkdir($dir, 0755, true);
+                file_put_contents($dir.'/'.$nom.'.pdf', $pdf->output());
+            }
+        }
     }
 
     /**

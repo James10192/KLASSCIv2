@@ -187,7 +187,18 @@ jobs:
 
       - name: Test PDF reçu A4 deux exemplaires (cas chargé)
         if: github.event_name == 'pull_request'
+        env:
+          RECEIPT_VISUAL_ARTIFACTS: '1'
         run: php artisan test tests/Unit/Paiements/RecuDeuxExemplairesUnePageTest.php --stop-on-failure
+
+      - name: Publier les reçus fictifs de recette visuelle
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: receipt-visual-a4
+          path: storage/app/receipt-visual/*.pdf
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Test horodatages véridiques des paiements et reçus
         if: github.event_name == 'pull_request'

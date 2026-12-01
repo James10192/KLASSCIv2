@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Reçu A4 : composition allégée, horodatages sur ligne dédiée et typographie adaptative proportionnelle ; PDF de recette fictifs en CI.
 - Fiche étudiant : chargement groupé des relations des parcours BTS avant présentation des cartes.
 - Reçus A4 : moteur adaptatif, tailles physiques en points, ventilation pleine largeur et contrôle réel d'une page ; reprise #1837.
 - Dashboard coordinateur : compteurs des évaluations et des notes manquantes mutualisés.

@@ -39,7 +39,7 @@ final class ReceiptPdf
 
     private function adapter(array $data, array $print): PDF
     {
-        $profils = [$print, ReceiptPrintSettings::compact($print), ReceiptPrintSettings::minimumLisible($print)];
+        $profils = [$print, ReceiptPrintSettings::compact($print), ReceiptPrintSettings::equilibre($print), ReceiptPrintSettings::minimumLisible($print)];
         $precedent = null;
         foreach ($profils as $niveau => $profil) {
             if ($profil === $precedent) {

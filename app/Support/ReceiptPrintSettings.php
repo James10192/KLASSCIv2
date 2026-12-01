@@ -149,6 +149,19 @@ class ReceiptPrintSettings
             'logo_height' => min($values['logo_height'], 8), 'cut_height' => 3,
         ]);
     }
+    /** Intermédiaire : conserve la hiérarchie des tailles choisies, avant le dernier repli. */
+    public static function equilibre(array $values): array
+    {
+        $values = self::compact($values);
+        foreach (self::fields() as $key => $field) {
+            if (str_starts_with($key, 'font_')) {
+                $values[$key] = max($field['min'], floor(($field['min'] + 0.6 * ($values[$key] - $field['min'])) * 2) / 2);
+            }
+        }
+
+        return $values;
+    }
+
     public static function minimumLisible(array $values): array
     {
         $values = self::compact($values);

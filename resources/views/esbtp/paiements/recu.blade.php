@@ -29,13 +29,25 @@
         .copy-wrap { page-break-inside: avoid; position: relative; }
         .meta, .fees, .vers { table-layout: fixed; }
         .meta td, .fees td, .vers td { word-wrap: break-word; }
-        .document-watermark { position: fixed; top: 30%; left: {{ (100 - $print['watermark_size']) / 2 }}%; width: {{ $print['watermark_size'] }}%; opacity: {{ $print['watermark_opacity'] / 100 }}; z-index: 0; text-align: center; }
+        .document-watermark { position: absolute; top: 25%; left: {{ (100 - $print['watermark_size']) / 2 }}%; width: {{ $print['watermark_size'] }}%; opacity: {{ $print['watermark_opacity'] / 100 }}; z-index: 0; text-align: center; }
         .document-watermark img { width: 100%; }
-        .cut-cell { height: {{ $print['cut_height'] }}mm; line-height: {{ $print['cut_height'] }}mm; text-align: center; font-size: {{ $print['font_cut'] }}pt; color: #475569; border-top: 0.5pt dashed #94a3b8; border-bottom: 0.5pt dashed #94a3b8; }
+        .cut-cell { margin: 0.7mm 0; padding: {{ max(0.35, ($print['cut_height'] - 3) / 2) }}mm 0; line-height: 1.1; text-align: center; font-size: {{ $print['font_cut'] }}pt; color: #64748b; border-top: 0.5pt dashed #94a3b8; border-bottom: 0.5pt dashed #94a3b8; }
         .header-section, .copy-bar, .meta, .amount-section, .fees, .reste, .vers, .encaissed, .signs { margin-bottom: {{ $print['gap'] }}mm; }
         .header-section img { max-height: {{ $print['logo_height'] }}mm; max-width: {{ $print['logo_width'] }}mm; }
         .header-section td, .meta td, .fees td, .vers td, .amount-section td, .reste td, .encaissed td { padding: {{ $print['padding'] }}mm 1.2mm; vertical-align: middle; }
-        .meta td, .fees td, .vers td { border: 0.4pt solid #cbd5e1; vertical-align: top; }
+        .meta td, .fees td, .vers td { border-bottom: 0.35pt solid #e2e8f0; vertical-align: top; }
+        .meta .audit-row td { color: #475569; background: #f8fafc; }
+        .audit-row .rf-timestamp { display: inline; }
+        .header-section { border-bottom: 1pt solid {{ $primary }}; }
+        .header-section .school-info { padding-left: 2mm; word-wrap: break-word; }
+        .header-section .title-row td { padding: 0; }
+        .copy-bar { table-layout: fixed; }
+        .copy-bar td { vertical-align: middle; padding: {{ $print['padding'] }}mm 0; word-wrap: break-word; }
+        .copy-tag { width: 62%; }
+        .copy-num { width: 38%; }
+        .meta .fee-category { border-bottom: 0; }
+        .amount-section, .reste, .encaissed, .signs { table-layout: fixed; }
+        .amount-section td, .reste td, .encaissed td, .signs td { word-wrap: break-word; }
         .copy-tag { font-size: {{ $print['font_copy'] }}pt; font-weight: bold; color: {{ $primary }}; text-transform: uppercase; }
         .copy-num { text-align: right; font-size: {{ $print['font_label'] }}pt; color: #475569; }
         .copy-num-val { font-size: {{ $print['font_number'] }}pt; font-weight: bold; color: {{ $primary }}; }
@@ -44,10 +56,10 @@
         .mono { font-family: DejaVu Sans, sans-serif; }
         .badge { font-size: {{ $print['font_status'] }}pt; font-weight: bold; text-transform: uppercase; }
         .badge-success { color: #166534; } .badge-warning { color: #92400e; } .badge-danger { color: #991b1b; }
-        .amount-label { width: 23%; background: #047857; color: white; font-size: {{ $print['font_amount_label'] }}pt; font-weight: bold; text-transform: uppercase; }
-        .amount-value { width: 29%; background: #ecfdf5; color: #065f46; font-size: {{ $print['font_amount'] }}pt; font-weight: bold; }
+        .amount-label { width: 23%; background: #f0fdf4; color: #166534; border-left: 1.5pt solid #166534; font-size: {{ $print['font_amount_label'] }}pt; font-weight: bold; text-transform: uppercase; }
+        .amount-value { width: 37%; background: #f0fdf4; color: #065f46; font-size: {{ $print['font_amount'] }}pt; font-weight: bold; }
         .amount-value span { font-size: {{ $print['font_currency'] }}pt; }
-        .amount-words { background: #ecfdf5; color: #334155; font-size: {{ $print['font_words'] }}pt; }
+        .amount-words { background: #f0fdf4; color: #334155; font-size: {{ $print['font_words'] }}pt; }
         .fees td { font-size: {{ $print['font_fee'] }}pt; width: {{ 100 / $print['fee_columns'] }}%; }
         .chk { font-size: {{ $print['font_check'] }}pt; font-weight: bold; color: {{ $primary }}; }
         .chk-off { color: #475569; } .fee-now { font-weight: bold; }
@@ -55,16 +67,16 @@
         .vers td { width: 50%; }
         .vers-lbl { font-size: {{ $print['font_history_label'] }}pt; color: #475569; font-weight: bold; text-transform: uppercase; }
         .vers-ligne { font-size: {{ $print['font_history'] }}pt; }
-        .reste-lbl { width: 18%; background: {{ $primary }}; color: {{ $barText }}; font-size: {{ $print['font_total_label'] }}pt; font-weight: bold; text-transform: uppercase; }
+        .reste-lbl { width: 18%; background: #f1f5f9; color: #475569; font-size: {{ $print['font_total_label'] }}pt; font-weight: bold; text-transform: uppercase; }
         .reste-val { width: 32%; background: #f1f5f9; color: {{ $primary }}; font-size: {{ $print['font_total'] }}pt; font-weight: bold; }
         .reste-val.rf-balance { font-size: {{ $print['font_balance'] }}pt; }
-        .encaissed-lbl { width: 22%; font-size: {{ $print['font_cashier_label'] }}pt; color: #475569; font-weight: bold; }
+        .encaissed-lbl { width: 24%; font-size: {{ $print['font_cashier_label'] }}pt; color: #475569; font-weight: bold; }
         .encaissed-val { font-size: {{ $print['font_cashier'] }}pt; color: {{ $primary }}; font-weight: bold; }
         .signs td { width: 50%; text-align: center; vertical-align: top; padding: 0 4mm; }
         .sign-title { font-size: {{ $print['font_signature_title'] }}pt; font-weight: bold; color: {{ $primary }}; margin-bottom: {{ $print['signature_space'] }}mm; }
         .sign-line { border-top: 0.7pt solid {{ $primary }}; font-size: {{ $print['font_signature'] }}pt; }
         .footer-section { border-top: 0.5pt solid {{ $primary }}; text-align: center; }
-        .footer-warning { font-size: {{ $print['font_notice'] }}pt; font-weight: bold; color: #dc2626; }
+        .footer-warning { font-size: {{ $print['font_notice'] }}pt; color: #475569; }
         .footer-contact { font-size: {{ $print['font_footer'] }}pt; color: #475569; }
         .rf-school { font-size: {{ $print['font_school'] }}pt; }
         .rf-contact { font-size: {{ $print['font_contact'] }}pt; }
@@ -100,11 +112,11 @@
             )['filigrane'];
         $recuVentilation = $recuVentilation ?? $paiement->ventilation();
     @endphp
-    @if($print['watermark_opacity'] > 0 && $logoBase64Wm)
-        <div class="document-watermark"><img src="{{ $logoBase64Wm }}" alt=""></div>
-    @endif
     @foreach ($copies as $copyTag)
         <div class="copy-wrap">
+            @if($print['watermark_opacity'] > 0 && $logoBase64Wm)
+                <div class="document-watermark"><img src="{{ $logoBase64Wm }}" alt=""></div>
+            @endif
             @include('esbtp.paiements.partials.recu-exemplaire', [
                 'copyTag' => ($receiptDemo ?? false) ? $copyTag.' — DÉMONSTRATION NON VALABLE' : $copyTag,
                 'paiement' => $paiement,
