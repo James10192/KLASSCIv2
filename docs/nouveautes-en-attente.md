@@ -46,3 +46,5 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 - 2026-12-01 · Caisse mobile · Recherche plus stable, erreur distincte d'une liste vide et nouvelle tentative sans rechargement ; recette mobile et paiement depuis une fiche avant annonce.
 
 - 2026-12-01 · Caisse desktop/mobile · Chargement initial seulement de la variante visible, première activation au redimensionnement, saisie préservée ; recette sur presentation avant annonce.
+
+- 2026-12-01 · #1917 · Le filtre des réinscriptions distingue correctement les dossiers soldés et impayés ; recette des deux filtres sur presentation et annonce FR/EN avant propagation.
