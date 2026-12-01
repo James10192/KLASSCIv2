@@ -438,6 +438,10 @@ jobs:
         run: php artisan test tests/Feature/Frais/MontantsNetsParFraisTest.php --stop-on-failure
       - name: Agrégats financiers et parité historique
         run: php artisan test tests/Feature/Finances/SituationFinanciereEtudiantTest.php --stop-on-failure
+      - name: Réinscriptions — chargement différé et permissions HTTP
+        run: php artisan test tests/Feature/Etudiants/PoidsListeEtudiantsTest.php --stop-on-failure
+      - name: Réinscriptions — parité académique et budgets SQL
+        run: php artisan test tests/Feature/Performance/ListeReinscriptionRequetesTest.php --stop-on-failure
       - name: "Caisse : montants restants et reliquats"
         run: php artisan test tests/Feature/Paiements/ReliquatCaisseAjaxTest.php --stop-on-failure
       - name: "Reçu : état financier réel"

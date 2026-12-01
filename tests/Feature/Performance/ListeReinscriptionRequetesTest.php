@@ -130,6 +130,43 @@ class ListeReinscriptionRequetesTest extends TestCase
         );
     }
 
+    public function test_les_analyses_du_preview_preservent_les_decisions_et_groupent_les_lectures(): void
+    {
+        $premiers = $this->classeNotee($this->precedente, 2);
+        $this->genererLesBulletins($premiers['classe'], $premiers['etudiants']);
+        $service = app(ReeinscriptionService::class);
+        $lire = fn () => \App\Models\ESBTPInscription::query()
+            ->where('classe_id', $premiers['classe']->id)
+            ->where('annee_universitaire_id', $this->precedente->id)
+            ->with(['etudiant', 'classe.niveau', 'classe.filiere', 'anneeUniversitaire'])->get();
+
+        $lot2 = $lire();
+        $avec2 = $this->requetesParTable(fn () => $service->analysesPourPreview($lot2, $this->precedente->name));
+        $suivants = $this->classeNotee($this->precedente, 6, $premiers['classe']);
+        $this->genererLesBulletins($premiers['classe'], $suivants['etudiants']);
+        $lot8 = $lire();
+        $avec8 = $this->requetesParTable(fn () => $service->analysesPourPreview($lot8, $this->precedente->name));
+        foreach (['esbtp_notes', 'esbtp_evaluations', 'esbtp_bulletins', 'esbtp_regles_academiques'] as $table) {
+            $this->assertSame($avec2[$table] ?? 0, $avec8[$table] ?? 0, $table);
+        }
+
+        $groupes = $service->analysesPourPreview($lot8, $this->precedente->name);
+        $this->assertCount(8, $groupes);
+        foreach ($lot8 as $inscription) {
+            $unitaire = $service->analyserSituationEtudiantParInscription($inscription);
+            $groupe = $groupes[$inscription->id];
+            $this->assertIsArray($groupe);
+            $this->assertSame($unitaire['decision'], $groupe['decision']);
+            $this->assertEquals($unitaire['moyenne_generale'], $groupe['moyenne_generale']);
+            $this->assertSame($unitaire['matieres_echouees']->pluck('matiere.id')->all(),
+                $groupe['matieres_echouees']->pluck('matiere.id')->all());
+        }
+        // Après le lot, une analyse isolée doit relire les notes.
+        $lectures = $this->requetesParTable(fn () => $service->analyserSituationEtudiantParInscription($lot8->first()));
+        $this->assertGreaterThan(0, $lectures['esbtp_notes'] ?? 0);
+        $this->assertSame([], $service->analysesPourPreview(collect(), $this->precedente->name));
+    }
+
     private function genererLesBulletins(ESBTPClasse $classe, $etudiants): void
     {
         foreach ($etudiants as $etudiant) {

@@ -1539,9 +1539,11 @@ $(document).ready(function() {
 </script>
 
 {{-- Composant Réinscription groupée — modal global (sélection libre, sans pré-filtrage par décision) --}}
+@can('inscriptions.create')
 <x-reinscription-bulk-modal
-    :students="$bulkEligibleStudents ?? collect()"
+    :students-url="route('esbtp.reinscription.bulk-eligibles')"
     modal-id="bulkReinscriptionAllModal"
     title="Réinscription groupée" />
+@endcan
 
 @endsection

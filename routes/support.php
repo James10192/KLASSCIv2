@@ -42,10 +42,16 @@ Route::middleware(['auth'])->prefix('support')->name('support.')->group(function
 | La route finale doit conserver le nom historique, sinon le refresh des lookups
 | de Laravel retire `esbtp.reinscription.index` de la collection des routes.
 */
-Route::get('/esbtp/reinscription', ReinscriptionIndexController::class)
-    ->middleware([
-        'auth',
-        'permission:admin.access|identity.direct_studies|identity.registrar|identity.registrar_clerk|identity.enrollment_officer|identity.communicate',
-        'paywall',
-    ])
-    ->name('esbtp.reinscription.index');
+Route::middleware([
+    'auth',
+    'permission:admin.access|identity.direct_studies|identity.registrar|identity.registrar_clerk|identity.enrollment_officer|identity.communicate',
+    'paywall',
+])->group(function () {
+    Route::get('/esbtp/reinscription', ReinscriptionIndexController::class)
+        ->name('esbtp.reinscription.index');
+
+    // Même porte que le tableau de bord, et permission du bouton de réinscription.
+    Route::get('/esbtp/reinscription/bulk/eligibles', [\App\Http\Controllers\ESBTPStudentController::class, 'reinscriptionEligibles'])
+        ->middleware('permission:inscriptions.create')
+        ->name('esbtp.reinscription.bulk-eligibles');
+});
