@@ -71,8 +71,7 @@ class IndicateursDeCaisse
             $donnees[$famille]['total'] += (float) $ligne->total;
         }
 
-        $donnees['total'] = $this->netDu($this->guichet($user)->whereDate('created_at', $jour));
-        $donnees['hier'] = $this->netDu($this->guichet($user)->whereDate('created_at', $jour->copy()->subDay()));
+        [$donnees['total'], $donnees['hier']] = $this->netJourEtVeille($user, $jour);
         $donnees['count'] = $donnees['especes']['count'] + $donnees['mobile']['count'] + $donnees['autres']['count'];
 
         $attente = ESBTPPaiement::query()
@@ -216,8 +215,24 @@ class IndicateursDeCaisse
         return ESBTPPaiement::query()->ownedBy($agent->id)->where('status', 'validé');
     }
 
-    private function netDu(Builder $requete): float
+    /** Même périmètre que netCashSum, sans quatre lectures pour deux jours. */
+    private function netJourEtVeille(User $agent, Carbon $jour): array
     {
-        return round(ESBTPPaiement::netCashSum($requete), 2);
+        $date = $jour->copy()->startOfDay();
+        $veille = $date->copy()->subDay();
+        $totaux = $this->guichet($agent)
+            ->where('created_at', '>=', $veille)
+            ->where('created_at', '<', $date->copy()->addDay())
+            ->where(function ($q) {
+                $q->encaissements()->orWhere(fn ($a) => $a->avoires()->where('avoir_kind', 'refund'));
+            })
+            ->selectRaw('DATE(created_at) AS jour, SUM('.ESBTPPaiement::sqlCashCase().') AS total')
+            ->groupByRaw('DATE(created_at)')
+            ->toBase()->pluck('total', 'jour');
+
+        return [
+            round((float) ($totaux[$date->toDateString()] ?? 0), 2),
+            round((float) ($totaux[$veille->toDateString()] ?? 0), 2),
+        ];
     }
 }

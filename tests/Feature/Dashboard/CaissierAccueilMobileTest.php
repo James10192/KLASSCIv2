@@ -166,6 +166,44 @@ class CaissierAccueilMobileTest extends TestCase
         $response->assertDontSee(route('esbtp.comptabilite.reconciliation.create'), false);
     }
 
+    public function test_net_du_guichet_et_veille_en_un_select_sans_changer_le_perimetre(): void
+    {
+        $agent = $this->caissier([]);
+        $autre = $this->caissier([]);
+        foreach ([
+            [$agent, '2026-09-04 00:00:00', 10000, 'encaissement', null, 'validé'],
+            [$agent, '2026-09-04 23:59:59', 3000, 'avoir', 'refund', 'validé'],
+            [$agent, '2026-09-04 09:00:00', 2000, 'avoir', 'credit', 'validé'],
+            [$agent, '2026-09-03 23:59:59', 5000, 'encaissement', null, 'validé'],
+            [$agent, '2026-09-03 00:00:00', 1000, 'avoir', 'refund', 'validé'],
+            [$agent, '2026-09-04 10:00:00', 9000, 'encaissement', null, 'en_attente'],
+            [$agent, '2026-09-05 00:00:00', 6000, 'encaissement', null, 'validé'],
+            [$autre, '2026-09-04 10:00:00', 8000, 'encaissement', null, 'validé'],
+        ] as [$user, $date, $montant, $nature, $kind, $status]) {
+            $this->versement($user, ['created_at' => $date, 'montant' => $montant, 'nature' => $nature, 'avoir_kind' => $kind, 'status' => $status]);
+        }
+        $jour = Carbon::today();
+        $portee = ESBTPPaiement::query()->ownedBy($agent->id)->valides();
+        $aujourdhui = round(ESBTPPaiement::netCashSum((clone $portee)->whereDate('created_at', $jour)), 2);
+        $hier = round(ESBTPPaiement::netCashSum((clone $portee)->whereDate('created_at', $jour->copy()->subDay())), 2);
+
+        \Illuminate\Support\Facades\DB::flushQueryLog();
+        \Illuminate\Support\Facades\DB::enableQueryLog();
+        try {
+            $donnees = app(\App\Domain\Comptabilite\TableauDeBord\IndicateursDeCaisse::class)->journeeDuGuichet($agent, $jour);
+            $lectures = collect(\Illuminate\Support\Facades\DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'DATE(created_at) AS jour'));
+        } finally {
+            \Illuminate\Support\Facades\DB::disableQueryLog();
+            \Illuminate\Support\Facades\DB::flushQueryLog();
+        }
+
+        $this->assertSame(7000.0, $aujourdhui);
+        $this->assertSame(4000.0, $hier);
+        $this->assertSame($aujourdhui, $donnees['total']);
+        $this->assertSame($hier, $donnees['hier']);
+        $this->assertCount(1, $lectures);
+    }
+
     public function test_sans_droit_d_annulation_la_carte_annulables_laisse_place_aux_versements_du_jour(): void
     {
         $caissier = $this->caissier(['paiements.view_own']);
