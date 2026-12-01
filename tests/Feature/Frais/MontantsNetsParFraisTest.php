@@ -345,7 +345,7 @@ class MontantsNetsParFraisTest extends TestCase
         $creer($c, ['annee_universitaire_id' => 4104]);
         $creer($c, ['filiere_id' => 4999]);
         $creer($d);
-        $lmd = $creer($a, ['systeme_academique' => 'LMD', 'parcours_id' => 4105, 'annee_universitaire_id' => 4103]);
+        $lmd = $creer($a, ['systeme_academique' => 'LMD', 'filiere_id' => 4106, 'parcours_id' => 4105, 'annee_universitaire_id' => 4103]);
         $scope = ['systeme' => 'BTS', 'filiere_id' => 4101, 'niveau_id' => 4102, 'annee_universitaire_id' => 4103];
         $ids = [$a->id, $b->id, $c->id, $a->id];
 
