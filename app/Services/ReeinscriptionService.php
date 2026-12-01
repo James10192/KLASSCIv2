@@ -272,6 +272,52 @@ class ReeinscriptionService
         return $resultat;
     }
 
+    /**
+     * Analyses utiles au preview et au filtre, par inscription. Un dossier incohérent ne
+     * prive pas les autres de leur décision. Les notes brutes ne sont pas
+     * conservées dans le résultat.
+     *
+     * @return array<int, array|null|\Throwable>
+     */
+    public function analysesPourPreview(Collection $inscriptions, ?string $anneeAcademique): array
+    {
+        $resultats = [];
+        foreach ($inscriptions->chunk(200) as $lot) {
+            $this->reglesMemo = [];
+            try {
+                try {
+                    \Illuminate\Database\Eloquent\Collection::make($lot->all())
+                        ->loadMissing(['etudiant', 'classe.niveau', 'classe.filiere', 'anneeUniversitaire']);
+                    $this->prechargerNotes($lot, $anneeAcademique);
+                    $this->moyennesAnnuellesPrechargees = $this->moyennesAnnuelles->pour($lot);
+                } catch (\Throwable $e) {
+                    // Le chemin unitaire garde son isolation en cas d'échec du lot.
+                    $this->notesPrechargees = [];
+                    $this->moyennesAnnuellesPrechargees = [];
+                    $this->reglesMemo = null;
+                    \Log::warning('Reinscription preview : prechargement indisponible', ['error' => $e->getMessage()]);
+                }
+
+                foreach ($lot as $inscription) {
+                    try {
+                        $analyse = $this->analyserSituationEtudiantParInscription($inscription, $anneeAcademique);
+                        $resultats[$inscription->id] = $analyse === null ? null : array_intersect_key(
+                            $analyse, array_flip(['moyenne_generale', 'decision', 'matieres_echouees'])
+                        );
+                    } catch (\Throwable $e) {
+                        $resultats[$inscription->id] = $e;
+                    }
+                }
+            } finally {
+                $this->reglesMemo = null;
+                $this->notesPrechargees = [];
+                $this->moyennesAnnuellesPrechargees = [];
+            }
+        }
+
+        return $resultats;
+    }
+
     private function classerUneInscription(array &$resultat, $inscription, $anneeAcademique): void
     {
         try {
