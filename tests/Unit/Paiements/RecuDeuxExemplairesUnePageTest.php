@@ -113,11 +113,12 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
             'affectationLabel' => $data['affectationLabel'],
         ]);
         Cache::put('setting_receipt_show_logo', '0', 600);
+        $this->mock(\App\Support\ReceiptPrintSettings::class)->shouldReceive('read')->once()
+            ->andReturn(\App\Support\ReceiptPrintSettings::defaults());
         $document = app(\App\Services\Paiements\DocumentRecuPaiement::class);
         $this->assertSame($data['settings'], $document->parametresEntete());
         $pdf = $document->construire($data['paiement']);
         $dompdf = $pdf->getDomPDF();
-        $dompdf->render();
         $this->assertSame(1, $dompdf->getCanvas()->get_page_count());
         $this->assertStringStartsWith('%PDF-', $pdf->output());
     }
@@ -127,9 +128,34 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
         $css = file_get_contents(resource_path('views/esbtp/paiements/recu.blade.php'));
 
         $this->assertStringContainsString('page-break-inside: avoid', $css);
-        $this->assertMatchesRegularExpression('/\.sign-title\s*\{.*?margin-bottom:\s*15mm\s*;.*?\}\s*\.sign-line\s*\{/s', $css);
+        $this->assertSame(15, \App\Support\ReceiptPrintSettings::defaults()['signature_space']);
+        $this->assertSame(15, \App\Support\ReceiptPrintSettings::fields()['signature_space']['min']);
+        $this->assertStringContainsString("margin-bottom: {{ \$print['signature_space'] }}mm", $css);
         $this->assertStringNotContainsString('margin-bottom: 14mm', $css);
         $this->assertStringNotContainsString('height: 128mm', $css);
+    }
+
+    public function test_le_profil_adaptatif_conserve_la_ventilation_et_une_page(): void
+    {
+        $data = $this->donneesRecuChargé();
+        $data['recuVentilation'] = collect([
+            ['nom' => 'Scolarité', 'montant' => 40000],
+            ['nom' => 'Fournitures pédagogiques', 'montant' => 20000],
+        ]);
+        $data['paiement']->ventilation_rectifiee_le = Carbon::parse('2026-11-01');
+        $print = \App\Support\ReceiptPrintSettings::defaults();
+        $print['font_student'] = 14;
+        $print['font_amount'] = 14;
+        $print['padding'] = 1.5;
+        $print['gap'] = 1.5;
+        $print['signature_space'] = 20;
+        $renderer = app(\App\Services\Paiements\ReceiptPdf::class);
+        $html = view('esbtp.paiements.recu', array_replace($data, ['receiptPrint' => $print]))->render();
+        $this->assertStringContainsString('font-size: 14pt', $html);
+        $this->assertSame(2, substr_count($html, 'Fournitures pédagogiques : 20 000'));
+        $this->assertSame(2, substr_count($html, 'Ventilation rectifiée le'));
+        $this->assertSame(1, $renderer->pages($renderer->forPayment($data, $print)));
+        $this->assertSame(20, $print['signature_space']);
     }
 
     /**

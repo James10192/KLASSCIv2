@@ -5,11 +5,11 @@ namespace App\Services\Paiements;
 use App\Helpers\SettingsHelper;
 use App\Models\ESBTPPaiement;
 use Barryvdh\DomPDF\PDF;
-use Barryvdh\DomPDF\Facade\Pdf as PdfFacade;
+use App\Support\ReceiptPrintSettings;
 
 final class DocumentRecuPaiement
 {
-    public function __construct(private EtatRecuPaiement $etat, private LogoRecu $logo)
+    public function __construct(private EtatRecuPaiement $etat, private LogoRecu $logo, private ReceiptPdf $pdf, private ReceiptPrintSettings $print)
     {
     }
 
@@ -33,7 +33,7 @@ final class DocumentRecuPaiement
         $settings['logo_watermark_base64'] = $logos['filigrane'];
         $etat = $this->etat->construire($paiement);
 
-        return PdfFacade::loadView('esbtp.paiements.recu', [
+        return $this->pdf->forPayment([
             'paiement' => $paiement,
             'settings' => $settings,
             'fraisLignes' => $etat['lignes'],
@@ -43,14 +43,7 @@ final class DocumentRecuPaiement
             'versementsAvant' => $etat['versementsAvant'],
             'versementsApres' => $etat['versementsApres'],
             'affectationLabel' => $etat['affectationLabel'],
-        ])->setPaper('a4', 'portrait')->setOptions([
-            'dpi' => 150,
-            'defaultFont' => 'DejaVu Sans',
-            'isRemoteEnabled' => false,
-            'isHtml5ParserEnabled' => true,
-            'isPhpEnabled' => false,
-            'isFontSubsettingEnabled' => true,
-        ]);
+        ], $this->print->read());
     }
 
     private function parametres(): array
