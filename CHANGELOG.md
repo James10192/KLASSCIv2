@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Fiche étudiant : agréger les montants nets par frais de toutes les inscriptions affichées en un lot, sans modifier les montants ni les droits.
 - Fiche étudiant : réutiliser les lectures de bulletins et résultats BTS pendant le rendu, éviter les contrôles d'existence inutiles sur les inscriptions déjà autorisées à générer.
 - Fiche étudiant : préchargement groupé des présences définitives et heures manuelles par année, réutilisé dans les indicateurs et historiques.
 - Manifest PWA : ne lire que les trois réglages utiles, conserver le profil de session et distinguer les variantes par cookie.

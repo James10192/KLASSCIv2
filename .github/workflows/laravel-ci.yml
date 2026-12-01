@@ -432,6 +432,8 @@ jobs:
         run: php artisan test tests/Feature/Performance/SeriesMensuellesDashboardTest.php --stop-on-failure
       - name: "Fiche étudiant : confidentialité et catalogue conditionnel"
         run: php artisan test tests/Feature/Etudiants/FicheEtudiantFinancesMasqueesTest.php --stop-on-failure
+      - name: Fiche étudiant — parité des frais groupés et budget SQL
+        run: php artisan test tests/Feature/Frais/MontantsNetsParFraisTest.php --stop-on-failure
       - name: Agrégats financiers et parité historique
         run: php artisan test tests/Feature/Finances/SituationFinanciereEtudiantTest.php --stop-on-failure
       - name: "Caisse : montants restants et reliquats"

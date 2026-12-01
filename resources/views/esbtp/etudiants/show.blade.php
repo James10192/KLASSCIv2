@@ -5369,6 +5369,16 @@
         /* ── Autres inscriptions (exclure l'inscription de référence) ── */
         $finAutresInscs = $etudiant->inscriptions->filter(fn($i) => !$finInscRef || $i->id !== $finInscRef->id)->sortByDesc('created_at');
 
+        // Les tableaux de frais partagent la règle canonique de ventilation.
+        // Seulement les inscriptions dont un tableau est rendu, sous la porte
+        // $voirFinances : aucune lecture supplémentaire pour un profil pédagogique.
+        $finIdsAvecFrais = $finAutresInscs->filter(fn ($i) => $i->fraisSubscriptions->isNotEmpty())->pluck('id');
+        if ($finInscActive && $finInscActive->fraisSubscriptions->isNotEmpty()) {
+            $finIdsAvecFrais->push($finInscActive->id);
+        }
+        $finNetsParInscription = app(\App\Services\Frais\MontantsParFrais::class)
+            ->netParInscriptionEtFrais($finIdsAvecFrais->unique()->values()->all(), inclurePending: false);
+
         /* La modale d'encaissement doit exister même sans inscription courante :
            les cartes "Autres années" peuvent encore porter un solde à encaisser. */
         $finHasPaymentTarget = (bool) $finInscRef || $finAutresInscs->isNotEmpty();
@@ -5655,8 +5665,8 @@
                 <tbody>
                 @php
                     $finPayeParCategorie = $finInscActive
-                        ? \App\Models\ESBTPPaiement::netPaidByCategory($finInscActive->id)
-                        : collect();
+                        ? ($finNetsParInscription[$finInscActive->id] ?? [])
+                        : [];
                     $finInKind = app(\App\Services\InKindDepositService::class);
                 @endphp
                 @foreach($finInscActive->fraisSubscriptions as $sub)
@@ -5950,7 +5960,7 @@
                         </thead>
                         <tbody>
                         @php
-                            $autrePayeParCategorie = \App\Models\ESBTPPaiement::netPaidByCategory($autreInsc->id);
+                            $autrePayeParCategorie = $finNetsParInscription[$autreInsc->id] ?? [];
                         @endphp
                         @foreach($autreInsc->fraisSubscriptions as $sub)
                             @php

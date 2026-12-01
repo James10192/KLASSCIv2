@@ -237,6 +237,54 @@ class MontantsNetsParFraisTest extends TestCase
         );
     }
 
+    public function test_lot_multi_inscriptions_parite_des_montants_et_quatre_requetes(): void
+    {
+        $scolarite = $this->frais('Scolarité');
+        $tenue = $this->frais('Tenue');
+        $premiere = $this->inscriptionId;
+        $reparti = $this->versement(150000, $scolarite->id);
+        ESBTPPaiementAllocation::create(['paiement_id' => $reparti, 'frais_category_id' => $scolarite->id, 'montant' => 120000]);
+        ESBTPPaiementAllocation::create(['paiement_id' => $reparti, 'frais_category_id' => $tenue->id, 'montant' => 30000]);
+        $this->versement(10000, $tenue->id, nature: 'avoir');
+        $this->versement(5000, $tenue->id, statut: 'en_attente');
+        $reliquat = $this->versement(90000, $scolarite->id);
+        DB::table('esbtp_paiements')->where('id', $reliquat)->update(['type_paiement' => 'reliquat']);
+        $supprime = $this->versement(80000, $tenue->id);
+        DB::table('esbtp_paiements')->where('id', $supprime)->update(['deleted_at' => now()]);
+
+        $this->inscriptionId = 4243;
+        $deuxieme = $this->inscriptionId;
+        $this->versement(70000, $scolarite->id);
+        $this->versement(90000, $scolarite->id, nature: 'avoir');
+        $this->versement(10000, $tenue->id, nature: 'avoir', statut: 'en_attente');
+
+        $this->inscriptionId = 4244;
+        $this->versement(999999, $scolarite->id);
+
+        $ids = [$premiere, $deuxieme, 4245];
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $lot = $this->regle->netParInscriptionEtFrais($ids, inclurePending: false);
+            $this->assertCount(4, DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        foreach ($ids as $id) {
+            $ancien = ESBTPPaiement::netPaidByCategory($id);
+            foreach ([$scolarite->id, $tenue->id] as $frais) {
+                $this->assertSame((float) ($ancien[$frais] ?? 0), (float) ($lot[$id][$frais] ?? 0));
+            }
+        }
+        $this->assertSame(120000.0, $lot[$premiere][$scolarite->id]);
+        $this->assertSame(20000.0, $lot[$premiere][$tenue->id]);
+        $this->assertSame(0.0, $lot[$deuxieme][$scolarite->id]);
+        $this->assertArrayNotHasKey(4244, $lot);
+        $this->assertArrayNotHasKey(4245, $lot);
+    }
+
     public function test_un_lot_vide_ne_declenche_aucune_requete(): void
     {
         $this->assertSame([], $this->regle->netParInscriptionEtFrais([]));
