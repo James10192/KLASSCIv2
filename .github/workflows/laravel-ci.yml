@@ -381,13 +381,13 @@ jobs:
         run: php artisan test tests/Feature/Performance/FicheEtudiantRequetesTest.php --stop-on-failure
       - name: Séries mensuelles du dashboard et budget SQL
         run: php artisan test tests/Feature/Performance/SeriesMensuellesDashboardTest.php --stop-on-failure
-      - name: Fiche étudiant : confidentialité et catalogue conditionnel
+      - name: "Fiche étudiant : confidentialité et catalogue conditionnel"
         run: php artisan test tests/Feature/Etudiants/FicheEtudiantFinancesMasqueesTest.php --stop-on-failure
       - name: Agrégats financiers et parité historique
         run: php artisan test tests/Feature/Finances/SituationFinanciereEtudiantTest.php --stop-on-failure
-      - name: Caisse : montants restants et reliquats
+      - name: "Caisse : montants restants et reliquats"
         run: php artisan test tests/Feature/Paiements/ReliquatCaisseAjaxTest.php --stop-on-failure
-      - name: Reçu : état financier réel
+      - name: "Reçu : état financier réel"
         run: php artisan test tests/Feature/Paiements/EtatRecuPaiementTest.php --stop-on-failure
       - name: Précontrôle BTS
         run: php artisan test tests/Feature/Bts/PreflightBulletinVideTest.php --stop-on-failure
