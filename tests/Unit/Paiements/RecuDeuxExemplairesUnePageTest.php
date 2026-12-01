@@ -165,11 +165,15 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
         $data['paiement']->etudiant->nom = 'EXEMPLE';
         $data['paiement']->etudiant->prenoms = 'Étudiante fictive';
         $data['paiement']->creator->name = 'Agent de démonstration';
-        $data['settings']['logo_watermark_base64'] = null;
+        $logo = app(\App\Services\Paiements\LogoRecu::class)->preparer('images/LOGO-KLASSCI-PNG.png', true, true);
+        $data['settings']['show_logo'] = true;
+        $data['settings']['logo_base64'] = $logo['entete'];
+        $data['settings']['logo_watermark_base64'] = $logo['filigrane'];
         $data['receiptDemo'] = true;
         $renderer = app(\App\Services\Paiements\ReceiptPdf::class);
         $normal = \App\Support\ReceiptPrintSettings::defaults();
         $grand = array_replace($normal, ['font_student' => 12, 'font_amount' => 16, 'font_number' => 14, 'font_filiere' => 10]);
+        $this->assertSame(9.5, $normal['font_student']);
         $this->assertGreaterThan($normal['font_amount'], $grand['font_amount']);
         $intermediaire = \App\Support\ReceiptPrintSettings::equilibre($grand);
         $this->assertGreaterThan(10, $intermediaire['font_amount']);

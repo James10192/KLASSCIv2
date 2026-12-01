@@ -28,3 +28,5 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 - 2026-12-01 · #1836 · Paramètres d'impression du reçu A4 : aperçu fictif, polices et espacements configurables, adaptation au contenu, navigation clavier et sauvegarde protégée ; captures et annonce publique après recette presentation.
 
 - 2026-12-01 · Reçus PDF #1836 · Harmonisation du reçu A4 : grille allégée, horodatages sur ligne dédiée, en-tête aéré, séparation des exemplaires et hiérarchie typographique adaptative ; captures réelles avant propagation.
+
+- 2026-12-01 · Reçus PDF · Contraste titre et logo, tailles par défaut relevées et filigrane limité à sa copie ; revue de PDF normal/grand et impression à réaliser.

@@ -10,7 +10,6 @@
         $primary = $pdfCfg['primary_color'] ?? '#0453cb';
         $hdrBg   = $pdfCfg['header_bg_color'] ?? $primary;
         $hdrText = $pdfCfg['header_text_on_bg'] ?? $pdfCfg['header_text_color'] ?? '#ffffff';
-        $barText = $pdfCfg['header_text_on_primary'] ?? $hdrText;
         $categoryName = null;
         if ($paiement->fraisCategory) {
             $categoryName = $paiement->fraisCategory->name;
@@ -30,7 +29,7 @@
         .meta, .fees, .vers { table-layout: fixed; }
         .meta td, .fees td, .vers td { word-wrap: break-word; }
         .document-watermark { position: absolute; top: 25%; left: {{ (100 - $print['watermark_size']) / 2 }}%; width: {{ $print['watermark_size'] }}%; opacity: {{ $print['watermark_opacity'] / 100 }}; z-index: 0; text-align: center; }
-        .document-watermark img { width: 100%; }
+        .document-watermark img { max-width: 100%; max-height: 55mm; }
         .cut-cell { margin: 0.7mm 0; padding: {{ max(0.35, ($print['cut_height'] - 3) / 2) }}mm 0; line-height: 1.1; text-align: center; font-size: {{ $print['font_cut'] }}pt; color: #64748b; border-top: 0.5pt dashed #94a3b8; border-bottom: 0.5pt dashed #94a3b8; }
         .header-section, .copy-bar, .meta, .amount-section, .fees, .reste, .vers, .encaissed, .signs { margin-bottom: {{ $print['gap'] }}mm; }
         .header-section img { max-height: {{ $print['logo_height'] }}mm; max-width: {{ $print['logo_width'] }}mm; }
@@ -40,7 +39,8 @@
         .audit-row .rf-timestamp { display: inline; }
         .header-section { border-bottom: 1pt solid {{ $primary }}; }
         .header-section .school-info { padding-left: 2mm; word-wrap: break-word; }
-        .header-section .title-row td { padding: 0; }
+        .header-section .title-row { table-layout: fixed; }
+        .header-section .title-row td { padding: 0; word-wrap: break-word; }
         .copy-bar { table-layout: fixed; }
         .copy-bar td { vertical-align: middle; padding: {{ $print['padding'] }}mm 0; word-wrap: break-word; }
         .copy-tag { width: 62%; }
@@ -124,7 +124,6 @@
                 'primary' => $primary,
                 'hdrBg' => $hdrBg,
                 'hdrText' => $hdrText,
-                'barText' => $barText,
                 'categoryName' => $categoryName,
                 'recuVentilation' => $recuVentilation,
                 'fraisLignes' => $fraisLignes ?? collect(),

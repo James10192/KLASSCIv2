@@ -24,11 +24,11 @@
     <table width="100%" border="0" cellspacing="0" cellpadding="0">
         <tr>
             <!-- Logo Column -->
-            <td width="{{ $print['logo_width'] + 3 }}mm" style="background-color: {{ $hdrBg }}; text-align: center; vertical-align: middle;">
+            <td style="width: {{ $print['logo_width'] + 3 }}mm; background-color: {{ $hdrBg }}; text-align: center; vertical-align: middle;">
                 @if(isset($settings['show_logo']) && $settings['show_logo'] && isset($settings['logo_base64']))
                     <img src="{{ $settings['logo_base64'] }}" alt="Logo">
                 @else
-                    <div class="rf-title" style="font-weight: bold; color: {{ $primary }};">{{ mb_substr($settings['school_name'] ?? 'KLASSCI', 0, 1) }}</div>
+                    <div class="rf-title" style="font-weight: bold; color: {{ $hdrText }};">{{ mb_substr($settings['school_name'] ?? 'KLASSCI', 0, 1) }}</div>
                 @endif
             </td>
             <!-- Info Column -->
@@ -47,10 +47,10 @@
                 <div>
                     <table class="title-row" width="100%" border="0" cellspacing="0" cellpadding="0">
                         <tr>
-                            <td width="60%" class="rf-title" style="font-weight: bold; color: {{ $hdrText }};">
+                            <td width="70%" class="rf-title" style="font-weight: bold; color: {{ $primary }};">
                                 REÇU DE PAIEMENT
                             </td>
-                            <td width="40%" class="rf-year" style="color: #475569; text-align: right;">
+                            <td width="30%" class="rf-year" style="color: #475569; text-align: right;">
                                 {{ $paiement->inscription->anneeUniversitaire->name ?? '' }}
                             </td>
                         </tr>
@@ -73,15 +73,15 @@
 
 <table class="meta" width="100%" border="0" cellspacing="0" cellpadding="0">
     <tr>
-        <td width="18%">
+        <td width="22%">
             <div class="lbl">Matricule</div>
             <div class="val mono rf-matricule">{{ $paiement->etudiant->matricule }}</div>
         </td>
-        <td width="34%">
+        <td width="35%">
             <div class="lbl">Nom et Prénoms</div>
             <div class="val rf-student">{{ $paiement->etudiant?->nom_complet ?: $paiement->etudiant?->user?->name ?? 'N/A' }}</div>
         </td>
-        <td width="30%">
+        <td width="25%">
             <div class="lbl">Filière</div>
             <div class="val rf-filiere">{{ $paiement->inscription->filiere->name ?? 'N/A' }}</div>
         </td>
