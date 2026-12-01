@@ -70,8 +70,17 @@ class EtudiantAcademicJourneyPresenterTest extends TestCase
 
         $journey = app(EtudiantAcademicJourneyPresenter::class)->present($etudiant->fresh());
 
-        $this->assertSame(['Bulletins BTS', 'Résultats saisis', 'Bulletins LMD'], $journey['items']->pluck('metrics.source')->all());
-        $this->assertSame([12.5, 14.0, 13.0], $journey['items']->map(fn (array $item) => (float) $item['metrics']['moyenne'])->all());
+        // Le bilan BTS officiel a remplacé le repli sur la moyenne brute :
+        // un bulletin seul ne suffit plus et un seul semestre est provisoire.
+        $this->assertSame(['Aucun résultat', 'Moyenne provisoire (un semestre)', 'Bulletins LMD'], $journey['items']->pluck('metrics.source')->all());
+        $this->assertNull($journey['items'][0]['metrics']['moyenne']);
+        $bilan = app(\App\Domain\Bulletins\BilanAnnuelBts::class)->pour(
+            (int) $etudiant->id, (int) $btsResultatClasse->id, (int) $btsBulletinAnnee->id
+        );
+        $this->assertTrue($bilan['provisoire']);
+        $this->assertNotNull($bilan['moyenne']);
+        $this->assertSame((float) $bilan['moyenne'], (float) $journey['items'][1]['metrics']['moyenne']);
+        $this->assertSame(13.0, (float) $journey['items'][2]['metrics']['moyenne']);
     }
 
     public function test_bulletins_lmd_de_fiche_reutilises_sans_melanger_classes_annees_ni_etudiants(): void
