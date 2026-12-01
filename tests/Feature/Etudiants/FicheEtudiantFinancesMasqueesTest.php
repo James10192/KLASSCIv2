@@ -4,6 +4,8 @@ namespace Tests\Feature\Etudiants;
 
 use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPEtudiant;
+use App\Models\ESBTPClasse;
+use Illuminate\Support\Facades\DB;
 use App\Models\ESBTPFraisCategory;
 use App\Models\ESBTPFraisSubscription;
 use App\Models\ESBTPInscription;
@@ -57,6 +59,58 @@ class FicheEtudiantFinancesMasqueesTest extends TestCase
             ->get(route('esbtp.etudiants.show', $etudiant))
             ->assertOk()
             ->getContent();
+    }
+
+    public function test_les_classes_de_reparation_ne_sont_chargees_que_pour_un_doublon(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo(['admin.access', 'students.view']);
+        $etudiant = ESBTPEtudiant::factory()->create();
+        $annee = ESBTPAnneeUniversitaire::factory()->create(['is_current' => false]);
+        $classes = ESBTPClasse::factory()->count(2)->create([
+            'annee_universitaire_id' => $annee->id,
+            'systeme_academique' => 'BTS',
+            'is_active' => true,
+        ]);
+        $lmd = ESBTPClasse::factory()->create([
+            'annee_universitaire_id' => $annee->id,
+            'systeme_academique' => 'LMD',
+            'is_active' => true,
+        ]);
+        $inscrire = fn ($classe) => ESBTPInscription::factory()->create([
+            'etudiant_id' => $etudiant->id,
+            'annee_universitaire_id' => $annee->id,
+            'classe_id' => $classe->id,
+            'filiere_id' => $classe->filiere_id,
+            'niveau_id' => $classe->niveau_etude_id,
+        ]);
+        $inscrire($classes[0]);
+        $this->actingAs($user->fresh());
+        $url = route('esbtp.etudiants.show', $etudiant);
+        $db = DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $ordinaire = $this->get($url)->assertOk();
+            $queries = $db->getQueryLog();
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+        $ordinaire->assertViewHas('inscriptionRepairClasses', fn ($c) => $c->isEmpty());
+        $ordinaire->assertDontSee('id="inscriptionRepairPanel"', false);
+        $this->assertCount(0, array_filter($queries, static function (array $q): bool {
+            $sql = strtolower($q['query']);
+            return str_contains($sql, 'esbtp_classes') && str_contains($sql, 'places_totales')
+                && str_contains($sql, 'places_occupees') && str_contains($sql, 'order by');
+        }));
+
+        $inscrire($classes[1]);
+        $this->get($url)->assertOk()
+            ->assertViewHas('inscriptionRepairClasses', fn ($c) =>
+                $c->contains('id', $classes[0]->id) && $c->contains('id', $classes[1]->id)
+                && ! $c->contains('id', $lmd->id))
+            ->assertSee('id="inscriptionRepairPanel"', false);
     }
 
     public function test_un_profil_sans_permission_financiere_ne_voit_aucune_finance(): void
