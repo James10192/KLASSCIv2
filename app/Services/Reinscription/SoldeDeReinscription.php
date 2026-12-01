@@ -26,6 +26,23 @@ final class SoldeDeReinscription
         return ESBTPPaiement::netPaidForInscription($inscriptionId);
     }
 
+    /** @return array<int, array{du: float, paye: float}> */
+    public static function pourInscriptions(array $ids): array
+    {
+        $resultats = [];
+        foreach (array_chunk(array_values(array_unique(array_map('intval', $ids))), 100) as $lot) {
+            $dus = ESBTPFraisSubscription::query()->whereIn('inscription_id', $lot)->charged()
+                ->groupBy('inscription_id')->selectRaw('inscription_id, SUM(amount) AS total')
+                ->pluck('total', 'inscription_id');
+            $payes = \App\Services\Finances\MontantsNetsParInscription::pour($lot);
+            foreach ($lot as $id) {
+                $resultats[$id] = ['du' => (float) ($dus[$id] ?? 0), 'paye' => $payes[$id]];
+            }
+        }
+
+        return $resultats;
+    }
+
     public static function solde(int $inscriptionId): float
     {
         return round(self::du($inscriptionId) - self::paye($inscriptionId), 2);

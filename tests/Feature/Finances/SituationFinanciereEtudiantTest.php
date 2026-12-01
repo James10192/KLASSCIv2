@@ -230,6 +230,43 @@ class SituationFinanciereEtudiantTest extends TestCase
         $this->assertSame(0.0, $service->nonReportePourInscription($this->ancien->etudiant_id, 0));
     }
 
+    public function test_soldes_reinscription_groupes_conservent_le_net_et_le_budget_sql(): void
+    {
+        ESBTPPaiement::factory()->pour($this->ancien)->montant(12000)->create(['type_paiement' => null]);
+        $parent = ESBTPPaiement::factory()->pour($this->nouveau)->montant(80000)->create();
+        ESBTPPaiement::factory()->pour($this->nouveau)->montant(15000)->create([
+            'nature' => 'avoir', 'avoir_kind' => AvoirService::KIND_CREDIT, 'parent_paiement_id' => $parent->id,
+        ]);
+        ESBTPPaiement::factory()->pour($this->nouveau)->enAttente()->montant(9000)->create();
+        ESBTPPaiement::factory()->pour($this->nouveau)->reliquat()->montant(50000)->create();
+        $ids = [$this->ancien->id, $this->nouveau->id];
+        $attendus = [];
+        foreach ($ids as $id) {
+            $attendus[$id] = ['du' => \App\Services\Reinscription\SoldeDeReinscription::du($id),
+                'paye' => \App\Services\Reinscription\SoldeDeReinscription::paye($id)];
+        }
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $obtenus = \App\Services\Reinscription\SoldeDeReinscription::pourInscriptions($ids);
+            $sql = $db->getQueryLog();
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+        $this->assertSame($attendus, $obtenus);
+        $this->assertCount(3, $sql);
+        $this->assertSame([], \App\Services\Reinscription\SoldeDeReinscription::pourInscriptions([]));
+        $etudiant = $this->ancien->etudiant;
+        $service = app(\App\Services\Reinscription\SoldesDeLaListe::class);
+        $service->appliquer(collect([['etudiant' => $etudiant]]), $this->ancien->annee_universitaire_id);
+        $this->assertSame($attendus[$this->ancien->id]['du'] - $attendus[$this->ancien->id]['paye'], $etudiant->solde_restant);
+        $service->appliquer(collect([['etudiant' => $etudiant]]), null);
+        $this->assertSame(0, $etudiant->solde_restant);
+        $this->assertFalse($etudiant->peut_reinscrire);
+    }
+
     private function paiementReliquat(int $montant): ESBTPPaiement
     {
         return ESBTPPaiement::create([

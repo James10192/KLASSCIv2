@@ -729,12 +729,9 @@ class ESBTPReinscriptionController extends Controller
             $etudiantsPagines = $etudiants->slice($offset, $perPage);
             
             // Calculer les soldes pour les étudiants de cette page
-            $etudiantsAvecSoldes = $etudiantsPagines->map(function($etudiant) {
-                if (is_array($etudiant) && isset($etudiant['etudiant'])) {
-                    $this->calculerSoldeEtudiant($etudiant);
-                }
-                return $etudiant;
-            });
+            $etudiantsAvecSoldes = $etudiantsPagines;
+            app(\App\Services\Reinscription\SoldesDeLaListe::class)
+                ->appliquer($etudiantsAvecSoldes, $this->anneeAReSolder()?->id);
             
             $voirFinances = auth()->user()->can('finances.etudiants.voir');
 

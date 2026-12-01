@@ -4,7 +4,6 @@ namespace App\Services\Finances;
 
 use App\Models\ESBTPFraisSubscription;
 use App\Models\ESBTPInscription;
-use App\Models\ESBTPPaiement;
 use App\Models\ESBTPReliquatDetail;
 
 /**
@@ -57,7 +56,7 @@ final class SituationFinanciereEtudiant
         $reportParSource = $uniques->groupBy('inscription_source_id')
             ->map(fn ($g) => (float) $g->sum('montant_reliquat'));
 
-        $payes = $this->paiementsNetsParInscription($ids);
+        $payes = MontantsNetsParInscription::pour($ids);
         $annees = $inscriptions->map(function ($ins) use ($frais, $reportParSource, $actuelle, $payes) {
             $du = (float) ($frais->get($ins->id, collect()))->sum(fn ($s) => $s->chargedAmount());
             $paye = $payes[$ins->id] ?? 0.0;
@@ -126,7 +125,7 @@ final class SituationFinanciereEtudiant
             ->orderBy('id')->get(['id', 'frais_subscription_id', 'inscription_source_id', 'montant_reliquat']);
         $reporte = (float) $this->reportsUniques($reliquats)
             ->where('inscription_source_id', $inscriptionId)->sum('montant_reliquat');
-        $paye = $this->paiementsNetsParInscription([$inscriptionId])[$inscriptionId];
+        $paye = MontantsNetsParInscription::pour([$inscriptionId])[$inscriptionId];
 
         return $this->nonReporte($du, $paye, $reporte);
     }
@@ -145,33 +144,6 @@ final class SituationFinanciereEtudiant
     private function nonReporte(float $du, float $paye, float $reporte): float
     {
         return max(0.0, round($du - $paye - $reporte, 2));
-    }
-
-    /**
-     * Même périmètre que netPaidForInscription(id), sans catégorie ni attente.
-     * Deux agrégats groupés, indépendants du nombre d'années : conserver les
-     * scopes historiques et la borne à zéro séparément pour chaque inscription.
-     * Aucun cache ; les avoirs et reliquats restent traités par leurs règles.
-     *
-     * @param array<int, int> $ids
-     * @return array<int, float>
-     */
-    private function paiementsNetsParInscription(array $ids): array
-    {
-        $base = ESBTPPaiement::query()->whereIn('inscription_id', $ids)->valides()->horsReliquat();
-        $encaissements = (clone $base)->encaissements()
-            ->groupBy('inscription_id')->selectRaw('inscription_id, SUM(montant) AS total')
-            ->pluck('total', 'inscription_id');
-        $avoirs = (clone $base)->avoires()
-            ->groupBy('inscription_id')->selectRaw('inscription_id, SUM(montant) AS total')
-            ->pluck('total', 'inscription_id');
-
-        $nets = [];
-        foreach ($ids as $id) {
-            $nets[$id] = max(0.0, (float) ($encaissements[$id] ?? 0) - (float) ($avoirs[$id] ?? 0));
-        }
-
-        return $nets;
     }
 
     private function vide(): array
