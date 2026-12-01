@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Caisse : différer le premier chargement réseau de la variante masquée par le shell jusqu'à son affichage, sans réinitialiser le formulaire.
 - Caisse mobile : recherche temporisée, dernière portée retenue, blocage des choix obsolètes et nouvelle tentative explicite en cas de surcharge.
 - Recherche globale : saisie temporisée, une recherche textuelle à la fois et résultats obsolètes neutralisés, sans relance automatique après surcharge.
 - Reçus PDF : réduction locale des logos raster volumineux à une résolution adaptée à l’impression, transparence et proportions conservées.

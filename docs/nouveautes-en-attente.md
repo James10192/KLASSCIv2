@@ -44,3 +44,5 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 - 2026-12-01 · Recherche globale · Saisie temporisée, résultats obsolètes neutralisés et absence de relance automatique après surcharge ; recette desktop et mobile avant annonce.
 
 - 2026-12-01 · Caisse mobile · Recherche plus stable, erreur distincte d'une liste vide et nouvelle tentative sans rechargement ; recette mobile et paiement depuis une fiche avant annonce.
+
+- 2026-12-01 · Caisse desktop/mobile · Chargement initial seulement de la variante visible, première activation au redimensionnement, saisie préservée ; recette sur presentation avant annonce.

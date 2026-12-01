@@ -7,6 +7,9 @@ window.caisseInscriptionPicker = function () {
     let timer = null;
     let detruit = false;
     let controleur = null;
+    let media = null;
+    let activation = null;
+    let initialise = false;
     return {
         q: '',
         filiereId: '',
@@ -17,6 +20,24 @@ window.caisseInscriptionPicker = function () {
         rows: [],
         selectedId: null,
         etudiantId: '',
+        init() {
+            // La bascule CSS du shell est à 991,98 px. Sans shell, le
+            // formulaire bureau reste le seul écran, quelle que soit la taille.
+            if (this.$root.closest('.m-only-desktop')) {
+                media = window.matchMedia('(max-width: 991.98px)');
+            }
+            activation = () => {
+                if (detruit || initialise || media?.matches) return;
+                initialise = true;
+                media?.removeEventListener('change', activation);
+                this.charger();
+            };
+            if (media?.matches) {
+                media.addEventListener('change', activation);
+            } else {
+                activation();
+            }
+        },
         initiales(nom) {
             return String(nom || '')
                 .split(/\s+/)
@@ -58,13 +79,14 @@ window.caisseInscriptionPicker = function () {
         },
         destroy() {
             detruit = true;
+            if (activation) media?.removeEventListener('change', activation);
             clearTimeout(timer);
             attente = false;
             // Annulation seulement à la destruction du composant.
             controleur?.abort();
         },
         async charger() {
-            if (detruit) return;
+            if (detruit || (media?.matches && !initialise)) return;
             clearTimeout(timer);
             timer = null;
             this.erreur = '';

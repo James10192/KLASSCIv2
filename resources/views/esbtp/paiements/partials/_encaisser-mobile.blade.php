@@ -413,6 +413,9 @@ if (typeof window.mabEncaisser !== 'function') {
         let listeAttente = false;
         let listeTimer = null;
         let listeDetruit = false;
+        let media = null;
+        let activation = null;
+        let initialise = false;
         let apercuCtrl = null;
         let apercuTimer = null;
 
@@ -443,7 +446,7 @@ if (typeof window.mabEncaisser !== 'function') {
             init() {
                 // Chaque étape repart du haut : sinon l'étape 4 s'ouvre à la
                 // hauteur du clavier de l'étape 3, son récapitulatif sous l'en-tête.
-                this.$watch('etape', () => window.scrollTo({ top: 0 }));
+                this.$watch('etape', () => { if (media?.matches) window.scrollTo({ top: 0 }); });
                 try {
                     this.cfg = JSON.parse(this.$root.dataset.mabCfg || '{}');
                 } catch (e) {
@@ -451,16 +454,25 @@ if (typeof window.mabEncaisser !== 'function') {
                     return;
                 }
                 this.datePaiement = this.cfg.date || '';
-                const pre = this.cfg.preselect || {};
-                if (pre.inscription) {
-                    this.choisirInscription(pre.inscription);
-                    return;
+                media = window.matchMedia('(max-width: 991.98px)');
+                activation = () => {
+                    if (listeDetruit || initialise || !media.matches) return;
+                    initialise = true;
+                    media.removeEventListener('change', activation);
+                    const pre = this.cfg.preselect || {};
+                    if (pre.inscription) {
+                        this.choisirInscription(pre.inscription);
+                    } else if (pre.etudiant) {
+                        this.resoudreInscription(pre.etudiant);
+                    } else {
+                        this.chercher();
+                    }
+                };
+                if (media.matches) {
+                    activation();
+                } else {
+                    media.addEventListener('change', activation);
                 }
-                if (pre.etudiant) {
-                    this.resoudreInscription(pre.etudiant);
-                    return;
-                }
-                this.chercher();
             },
 
             /* ---------- libellés ---------- */
@@ -588,6 +600,7 @@ if (typeof window.mabEncaisser !== 'function') {
             },
             destroy() {
                 listeDetruit = true;
+                if (activation) media?.removeEventListener('change', activation);
                 clearTimeout(listeTimer);
                 listeAttente = false;
                 listeCtrl?.abort();
@@ -595,7 +608,7 @@ if (typeof window.mabEncaisser !== 'function') {
                 apercuCtrl?.abort();
             },
             async chercher() {
-                if (listeDetruit || this.etape !== 1) return;
+                if (listeDetruit || this.etape !== 1 || (media && !initialise)) return;
                 clearTimeout(listeTimer);
                 listeTimer = null;
                 this.erreurListe = '';

@@ -123,3 +123,60 @@ test('mobile : destruction empêche une lecture suivante et un résultat tardif'
     a[0].resolve(ok(4)); await work;
     assert.equal(a.length, 1); assert.equal(p.inscriptions.length, 0);
 });
+
+function mediaFictif(matches) {
+    const listeners = new Set();
+    return {matches, listeners,
+        addEventListener: (type, fn) => listeners.add(fn),
+        removeEventListener: (type, fn) => listeners.delete(fn),
+        changer(value) { this.matches = value; [...listeners].forEach(fn => fn()); }};
+}
+test('bureau : shell masqué ne charge pas, premier affichage seulement', async () => {
+    const media = mediaFictif(true);
+    const appels = [];
+    const ctx = {window: {matchMedia: () => media}, URLSearchParams, AbortController, setTimeout, clearTimeout,
+        fetch: (url, options) => new Promise(resolve => appels.push({url, options, resolve})), debugWarn() {}};
+    vm.runInNewContext(source, ctx);
+    const p = ctx.window.caisseInscriptionPicker();
+    p.$root = {closest: () => ({})};
+    p.init(); await p.charger();
+    assert.equal(appels.length, 0);
+    media.changer(false); assert.equal(appels.length, 1);
+    appels[0].resolve(ok(1)); await tour();
+    media.changer(true); media.changer(false);
+    assert.equal(appels.length, 1); assert.equal(media.listeners.size, 0);
+    assert.equal(p.rows[0].id, 1);
+});
+test('bureau sans shell : charge immédiatement même sur écran étroit', async () => {
+    const {picker:p, appels:a} = env();
+    p.$root = {closest: () => null}; p.init();
+    assert.equal(a.length, 1); a[0].resolve(ok(1)); await tour();
+    assert.equal(p.rows[0].id, 1);
+});
+test('mobile : initialise une seule fois au premier affichage, y compris présélection', () => {
+    for (const [pre, attendu] of [[{}, 'liste'], [{inscription:{id:8}}, 'inscription'], [{etudiant:{id:7}}, 'etudiant']]) {
+        const media = mediaFictif(false);
+        const ctx = {window: {matchMedia: () => media}, URLSearchParams, AbortController, setTimeout, clearTimeout};
+        vm.runInNewContext(mobileSource, ctx);
+        const p = ctx.window.mabEncaisser();
+        p.$watch = () => {};
+        p.$root = {dataset: {mabCfg: JSON.stringify({preselect:pre})}};
+        const appels = [];
+        p.chercher = () => appels.push('liste');
+        p.choisirInscription = () => appels.push('inscription');
+        p.resoudreInscription = () => appels.push('etudiant');
+        p.init(); assert.equal(appels.length, 0);
+        media.changer(true); media.changer(false); media.changer(true);
+        assert.deepEqual(appels, [attendu]); assert.equal(media.listeners.size, 0);
+    }
+});
+test('mobile masqué : destruction retire le listener avant activation', () => {
+    const media = mediaFictif(false);
+    const ctx = {window: {matchMedia: () => media}, URLSearchParams, AbortController, setTimeout, clearTimeout};
+    vm.runInNewContext(mobileSource, ctx);
+    const p = ctx.window.mabEncaisser();
+    p.$watch = () => {}; p.$root = {dataset:{mabCfg:'{}'}};
+    p.chercher = () => assert.fail('ne doit pas charger');
+    p.init(); p.destroy(); media.changer(true);
+    assert.equal(media.listeners.size, 0);
+});

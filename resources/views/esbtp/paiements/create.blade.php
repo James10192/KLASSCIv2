@@ -767,7 +767,7 @@
                             <input type="hidden" name="etudiant_id" value="{{ $etudiant->id }}">
                         </div>
                     @else
-                        <div x-data="caisseInscriptionPicker()" x-init="charger()">
+                        <div x-data="caisseInscriptionPicker()">
                             <div class="pc-recherche-type">
                                 <button type="button" :class="{ 'is-active': !rechercheAnciens }" @click="changerPortee(false)">
                                     Inscriptions de cette année
@@ -1072,8 +1072,13 @@ $(function() {
         }
     });
     
-    // Si un étudiant est déjà sélectionné (pré-rempli), charger ses données
+    // Le DOM bureau existe aussi dans le shell mobile. Différer uniquement
+    // le premier chargement prérempli, sans réinitialiser un versement au resize.
     @if($etudiant)
+    const mediaCaisse = @json($mabShell) ? window.matchMedia('(max-width: 991.98px)') : null;
+    function initialiserBureau() {
+        if (mediaCaisse?.matches) return;
+        mediaCaisse?.removeEventListener('change', initialiserBureau);
         currentStudent = '{{ $etudiant->id }}';
         debugLog('Étudiant pré-sélectionné:', currentStudent);
         
@@ -1089,8 +1094,14 @@ $(function() {
             // Étudiant sélectionné mais pas d'inscription, charger normalement
             loadStudentData(currentStudent);
         @endif
+    }
+    if (mediaCaisse?.matches) {
+        mediaCaisse.addEventListener('change', initialiserBureau);
+    } else {
+        initialiserBureau();
+    }
     @endif
-    
+
     // Fonction pour charger les données de l'étudiant
     function loadStudentData(etudiantId) {
         debugLog('=== loadStudentData appelée avec ID:', etudiantId);
