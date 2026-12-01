@@ -713,7 +713,8 @@ class ESBTPReinscriptionController extends Controller
                 ? $etudiants->count()
                 : (is_array($etudiants) ? count($etudiants) : 0);
 
-            $etudiants = $this->applyFiltersToEtudiants($etudiants, $request);
+            $soldesLus = [];
+            $etudiants = $this->applyFiltersToEtudiants($etudiants, $request, $soldesLus);
 
             Log::info('Reinscription loadCategory after filters', [
                 'timestamp' => now()->toIso8601String(),
@@ -731,7 +732,7 @@ class ESBTPReinscriptionController extends Controller
             // Calculer les soldes pour les étudiants de cette page
             $etudiantsAvecSoldes = $etudiantsPagines;
             app(\App\Services\Reinscription\SoldesDeLaListe::class)
-                ->appliquer($etudiantsAvecSoldes, $this->anneeAReSolder()?->id);
+                ->appliquer($etudiantsAvecSoldes, $this->anneeAReSolder()?->id, $soldesLus);
             
             $voirFinances = auth()->user()->can('finances.etudiants.voir');
 
@@ -1025,7 +1026,7 @@ class ESBTPReinscriptionController extends Controller
     /**
      * Appliquer les filtres sur une collection d'étudiants
      */
-    private function applyFiltersToEtudiants($etudiants, Request $request)
+    private function applyFiltersToEtudiants($etudiants, Request $request, array &$soldesLus)
     {
         if (!$etudiants instanceof Collection) {
             $etudiants = collect($etudiants);
@@ -1106,6 +1107,13 @@ class ESBTPReinscriptionController extends Controller
         
         // Trier par situation financiere revele qui doit : meme porte que les montants.
         if ($request->filled('statut_paiement') && $request->user()->can('finances.etudiants.voir')) {
+            // Le filtre porte sur toute la sélection, pas uniquement la page.
+            // Réutiliser les montants calculés ici lors du rendu de la page.
+            $aCalculer = $etudiants->filter(fn ($item) => is_array($item)
+                && isset($item['etudiant']) && ! isset($item['etudiant']->solde_restant));
+            $soldesLus = app(\App\Services\Reinscription\SoldesDeLaListe::class)
+                ->appliquer($aCalculer, $this->anneeAReSolder()?->id);
+
             $etudiants = $etudiants->filter(function($item) use ($request) {
                 $etudiant = is_array($item) && isset($item['etudiant']) ? $item['etudiant'] : $item;
                 

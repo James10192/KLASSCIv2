@@ -7,12 +7,17 @@ use Illuminate\Support\Collection;
 /** Lecture de l'éligibilité sur les objets déjà sélectionnés pour la liste. */
 final class SoldesDeLaListe
 {
-    public function appliquer(Collection $lignes, ?int $anneeId): void
+    /**
+     * @param array<int, true> $dejaLus objets calculés dans cette même requête
+     * @return array<int, true>
+     */
+    public function appliquer(Collection $lignes, ?int $anneeId, array $dejaLus = []): array
     {
         $etudiants = $lignes->map(fn ($ligne) => is_array($ligne) ? ($ligne['etudiant'] ?? null) : null)
-            ->filter()->values();
+            ->filter(fn ($etudiant) => is_object($etudiant) && ! isset($dejaLus[spl_object_id($etudiant)]))
+            ->values();
         if ($etudiants->isEmpty()) {
-            return;
+            return $dejaLus;
         }
 
         // Garder la sélection historique latest() de l'inscription : aucune
@@ -34,6 +39,9 @@ final class SoldesDeLaListe
             $etudiant->montant_paye = $montants['paye'];
             $etudiant->solde_restant = $montants['du'] - $montants['paye'];
             $etudiant->peut_reinscrire = $id !== null && $etudiant->solde_restant <= $tolerance;
+            $dejaLus[spl_object_id($etudiant)] = true;
         }
+
+        return $dejaLus;
     }
 }

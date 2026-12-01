@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Réinscriptions : grouper les soldes du filtre financier autorisé et réutiliser les montants au rendu de la page.
 - Réinscriptions : grouper les agrégats financiers des lignes paginées, sans modifier l'éligibilité ni les droits.
 - Navbar : ne charger que les compteurs du raccourci des évaluations à noter, sans hydratation des lignes inutilisées.
 - Tableau de bord LMD : regrouper les lectures de cohortes par lots de classes, tout en conservant les projections live isolées.

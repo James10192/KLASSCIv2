@@ -267,6 +267,33 @@ class SituationFinanciereEtudiantTest extends TestCase
         $this->assertFalse($etudiant->peut_reinscrire);
     }
 
+    public function test_soldes_calcules_pour_le_filtre_ne_sont_pas_relus_pour_la_page(): void
+    {
+        $etudiant = $this->ancien->etudiant;
+        $service = app(\App\Services\Reinscription\SoldesDeLaListe::class);
+        $lignes = collect([['etudiant' => $etudiant]]);
+        $annee = $this->ancien->annee_universitaire_id;
+        $lus = $service->appliquer($lignes, $annee);
+        $attendu = $etudiant->solde_restant;
+        $this->assertSame(150000.0, $attendu);
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $this->assertSame($lus, $service->appliquer($lignes, $annee, $lus));
+            $this->assertSame($attendu, $etudiant->solde_restant);
+            $this->assertSame([], $db->getQueryLog());
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+
+        // Un nouvel objet (ou une nouvelle requête) n'est pas un cache financier.
+        $nouveau = $etudiant->fresh();
+        $service->appliquer(collect([['etudiant' => $nouveau]]), $annee, $lus);
+        $this->assertSame($attendu, $nouveau->solde_restant);
+    }
+
     private function paiementReliquat(int $montant): ESBTPPaiement
     {
         return ESBTPPaiement::create([
