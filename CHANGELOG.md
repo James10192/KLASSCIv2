@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Preview des réinscriptions : réutiliser les suggestions de classes calculées pour le même couple classe et décision.
 - Réinscriptions : le filtre financier utilise les soldes réels, jamais les zéros provisoires de l'analyse académique.
 - Preview des réinscriptions groupées : précharger les étudiants et le contrôle des inscriptions de l'année cible.
 - Réinscriptions : grouper les soldes du filtre financier autorisé et réutiliser les montants au rendu de la page.

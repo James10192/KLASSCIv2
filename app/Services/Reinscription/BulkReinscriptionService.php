@@ -160,6 +160,9 @@ class BulkReinscriptionService
                 ->distinct()->pluck('etudiant_id')->flip()
             : collect();
 
+        // Données de suggestion identiques pour le couple classe/décision.
+        // Mémo local au preview ; une exécution ultérieure relit les classes.
+        $suggestions = [];
         foreach ($etudiantIds as $id) {
             $etudiant = $etudiants->get($id);
 
@@ -224,14 +227,21 @@ class BulkReinscriptionService
 
             // Suggestions de classes cibles selon la décision (1-3 options typiquement)
             try {
-                $row['suggested_classes'] = $this->classes
-                    ->pour($inscription->classe, $row['decision'] ?? 'redoublement')
-                    ->map(fn ($c) => [
-                        'id' => $c->id,
-                        'name' => $c->name,
-                        'filiere' => $c->filiere?->name ?? '—',
-                        'niveau' => $c->niveau?->name ?? '—',
-                    ])->values()->all();
+                $decision = $row['decision'] ?? 'redoublement';
+                $classe = $inscription->classe;
+                $cle = $classe?->id . ':' . $decision;
+                // Ne mémoriser que les calculs réussis, pas les exceptions.
+                if (! array_key_exists($cle, $suggestions)) {
+                    $suggestions[$cle] = $this->classes
+                        ->pour($classe, $decision)
+                        ->map(fn ($c) => [
+                            'id' => $c->id,
+                            'name' => $c->name,
+                            'filiere' => $c->filiere?->name ?? '—',
+                            'niveau' => $c->niveau?->name ?? '—',
+                        ])->values()->all();
+                }
+                $row['suggested_classes'] = $suggestions[$cle];
                 $row['target_classe_id'] = $row['suggested_classes'][0]['id'] ?? null;
             } catch (\Throwable $e) {
                 $row['suggested_classes'] = [];

@@ -366,6 +366,43 @@ class SituationFinanciereEtudiantTest extends TestCase
         ]))->assertOk()->assertJsonPath('total', 1);
     }
 
+    public function test_preview_reutilise_les_suggestions_par_classe_et_decision_sans_cache_persistant(): void
+    {
+        ESBTPAnneeUniversitaire::query()->update(['is_current' => false]);
+        ESBTPAnneeUniversitaire::whereKey($this->ancien->annee_universitaire_id)
+            ->update(['end_date' => '2025-07-31', 'start_date' => '2024-09-01']);
+        ESBTPAnneeUniversitaire::whereKey($this->nouveau->annee_universitaire_id)
+            ->update(['is_current' => true, 'start_date' => '2025-09-01', 'end_date' => '2026-07-31']);
+        $classe = $this->ancien->classe;
+        $ids = [];
+        for ($i = 0; $i < 3; $i++) {
+            $inscription = ESBTPInscription::factory()->create([
+                'annee_universitaire_id' => $this->ancien->annee_universitaire_id,
+                'classe_id' => $classe->id, 'status' => 'active',
+                'workflow_step' => 'etudiant_cree',
+            ]);
+            $ids[] = $inscription->etudiant_id;
+        }
+        $analyse = \Mockery::mock(\App\Services\ReeinscriptionService::class);
+        $analyse->shouldReceive('analyserSituationEtudiantParInscription')->times(6)
+            ->andReturnUsing(fn ($inscription) => ['decision' => $inscription->etudiant_id == $ids[2]
+                ? 'redoublement' : 'passage', 'moyenne_generale' => 14, 'matieres_echouees' => []]);
+        $analyse->shouldReceive('calculerSoldeInscription')->times(6)->andReturn(0.0);
+        $classes = \Mockery::mock(\App\Services\Reinscription\ClassesDeReinscription::class);
+        $classes->shouldReceive('pour')->with(\Mockery::on(fn ($c) => $c->id === $classe->id), 'passage')
+            ->twice()->andReturn(collect([$classe]));
+        $classes->shouldReceive('pour')->with(\Mockery::on(fn ($c) => $c->id === $classe->id), 'redoublement')
+            ->twice()->andReturn(collect());
+        $service = new \App\Services\Reinscription\BulkReinscriptionService($analyse, $classes);
+        for ($i = 0; $i < 2; $i++) {
+            $rows = $service->preview($ids)['rows'];
+            $this->assertSame($ids, array_column($rows, 'etudiant_id'));
+            $this->assertSame([$classe->id, $classe->id, null], array_column($rows, 'target_classe_id'));
+            $this->assertSame($rows[0]['suggested_classes'], $rows[1]['suggested_classes']);
+            $this->assertSame([], $rows[2]['suggested_classes']);
+        }
+    }
+
     private function paiementReliquat(int $montant): ESBTPPaiement
     {
         return ESBTPPaiement::create([
