@@ -254,6 +254,40 @@ class ESBTPFraisConfiguration extends Model
         return static::getEffectiveForScope($categoryId, $scope);
     }
 
+    /**
+     * Lecture groupée équivalente à getApplicableForScope pour les catégories
+     * demandées. En cas de doublon legacy au même niveau de priorité, conserver
+     * le lecteur unitaire (son first() n'a pas d'ordre contractuel).
+     */
+    public static function getApplicableForCategories(iterable $categoryIds, array $scope): \Illuminate\Support\Collection
+    {
+        $ids = collect($categoryIds)->filter()->unique()->values()->all();
+        if ($ids === []) {
+            return collect();
+        }
+
+        $anneeId = $scope['annee_universitaire_id'] ?? null;
+        $groupes = static::queryForScope($scope)->active()->valid()
+            ->whereIn('frais_category_id', $ids)
+            ->where(function ($query) use ($anneeId) {
+                $query->whereNull('annee_universitaire_id');
+                if ($anneeId) {
+                    $query->orWhere('annee_universitaire_id', $anneeId);
+                }
+            })->get()->groupBy('frais_category_id');
+
+        return $groupes->map(function ($candidats, $categoryId) use ($anneeId, $scope) {
+            $annuels = $anneeId ? $candidats->where('annee_universitaire_id', $anneeId) : collect();
+            $retenus = $annuels->isNotEmpty()
+                ? $annuels
+                : $candidats->whereNull('annee_universitaire_id');
+
+            return $retenus->count() > 1
+                ? static::getApplicableForScope($categoryId, $scope)
+                : $retenus->first();
+        });
+    }
+
     public static function getConfigurationsForScope(array $scope, ?int $anneeId = null, string $mode = 'effective', bool $withRelations = false)
     {
         $buildQuery = function () use ($scope, $withRelations) {

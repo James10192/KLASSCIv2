@@ -323,6 +323,56 @@ class MontantsNetsParFraisTest extends TestCase
         $this->assertCount(2, $lot);
     }
 
+    public function test_configurations_en_lot_parite_annuelle_globale_et_perimetres(): void
+    {
+        $a = $this->frais('Annuel');
+        $b = $this->frais('Global');
+        $c = $this->frais('Sans configuration');
+        $d = $this->frais('Non demandée');
+        $base = [
+            'filiere_id' => 4101, 'niveau_id' => 4102,
+            'systeme_academique' => 'BTS', 'amount' => 1000,
+            'is_active' => true, 'effective_date' => now()->subDay()->toDateString(),
+            'payment_deadline_days' => 30, 'created_by' => 1,
+        ];
+        $creer = fn ($cat, $params = []) => \App\Models\ESBTPFraisConfiguration::create(
+            array_replace($base, ['frais_category_id' => $cat->id], $params)
+        );
+        $creer($a);
+        $annuel = $creer($a, ['annee_universitaire_id' => 4103, 'amount' => 2000, 'audience' => 'nouveaux']);
+        $global = $creer($b);
+        $creer($b, ['annee_universitaire_id' => 4103, 'effective_date' => now()->addDay()->toDateString()]);
+        $creer($c, ['annee_universitaire_id' => 4104]);
+        $creer($c, ['filiere_id' => 4999]);
+        $creer($d);
+        $lmd = $creer($a, ['systeme_academique' => 'LMD', 'parcours_id' => 4105, 'annee_universitaire_id' => 4103]);
+        $scope = ['systeme' => 'BTS', 'filiere_id' => 4101, 'niveau_id' => 4102, 'annee_universitaire_id' => 4103];
+        $ids = [$a->id, $b->id, $c->id, $a->id];
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $lot = \App\Models\ESBTPFraisConfiguration::getApplicableForCategories($ids, $scope);
+            $this->assertCount(1, DB::getQueryLog());
+            $this->assertTrue($annuel->is($lot->get($a->id)));
+            $this->assertTrue($global->is($lot->get($b->id)));
+            $this->assertNull($lot->get($c->id));
+            $this->assertFalse($lot->has($d->id));
+            foreach ([$a, $b, $c] as $categorie) {
+                $unitaire = \App\Models\ESBTPFraisConfiguration::getApplicableForScope($categorie->id, $scope);
+                $this->assertSame($unitaire?->id, $lot->get($categorie->id)?->id);
+            }
+            $scopeLmd = ['systeme' => 'LMD', 'parcours_id' => 4105, 'niveau_id' => 4102, 'annee_universitaire_id' => 4103];
+            $this->assertTrue($lmd->is(\App\Models\ESBTPFraisConfiguration::getApplicableForCategories($ids, $scopeLmd)->get($a->id)));
+            DB::flushQueryLog();
+            $this->assertTrue(\App\Models\ESBTPFraisConfiguration::getApplicableForCategories([], $scope)->isEmpty());
+            $this->assertCount(0, DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+    }
+
     public function test_un_lot_vide_ne_declenche_aucune_requete(): void
     {
         $this->assertSame([], $this->regle->netParInscriptionEtFrais([]));

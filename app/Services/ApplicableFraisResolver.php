@@ -68,6 +68,24 @@ class ApplicableFraisResolver
         );
     }
 
+    /**
+     * Filtre d'audience en lot, pour un seul contexte d'inscription.
+     * Ne résout pas les montants, qui restent ceux des souscriptions/barèmes.
+     */
+    public function categoriesApplicablesPourInscription(Collection $categories, ESBTPInscription $inscription): Collection
+    {
+        if ($categories->isEmpty()) {
+            return $categories;
+        }
+
+        $scope = $this->scopeResolver->resolveForInscription($inscription);
+        $configurations = ESBTPFraisConfiguration::getApplicableForCategories($categories->pluck('id'), $scope);
+
+        return $categories->filter(fn (ESBTPFraisCategory $category) => $this->categoryAppliesToStudent(
+            $category, $inscription->statut_etablissement, $configurations->get($category->id)
+        ));
+    }
+
     public function resolveMandatoryFeesForInscription(ESBTPInscription $inscription, ?string $affectationStatus = null): Collection
     {
         $scope = $this->scopeResolver->resolveForInscription($inscription);

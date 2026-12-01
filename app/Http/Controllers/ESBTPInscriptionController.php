@@ -790,6 +790,12 @@ class ESBTPInscriptionController extends Controller
         $feeCategoriesWithRules = [];
         $inKind = app(InKindDepositService::class);
         $fraisResolver = app(\App\Services\ApplicableFraisResolver::class);
+        $categoriesSansSouscription = $mandatoryCategories->reject(
+            fn ($category) => in_array($category->id, $subscribedCategoryIds)
+        );
+        $categoriesApplicables = $fraisResolver->categoriesApplicablesPourInscription(
+            $categoriesSansSouscription, $inscription
+        )->keyBy('id');
 
         // Ce que chaque frais a REELLEMENT encaisse.
         //
@@ -808,22 +814,20 @@ class ESBTPInscriptionController extends Controller
 
         // Traiter les frais obligatoires (utiliser les souscriptions individuelles)
         foreach ($mandatoryCategories as $category) {
-            $rule = $category->getApplicableRule(
-                $inscription->filiere_id,
-                $inscription->niveau_id,
-                $inscription->annee_universitaire_id,
-            );
-
             $subscription = $subscriptions
                 ->where("frais_category_id", $category->id)
                 ->first();
 
-            if (! $subscription && ! $fraisResolver->categoryAppliesToInscription(
-                $category,
-                $inscription,
-            )) {
+            if (! $subscription && ! $categoriesApplicables->has($category->id)) {
                 continue;
             }
+
+            // Le tarif historique n'est utile qu'en l'absence de souscription.
+            $rule = $subscription ? null : $category->getApplicableRule(
+                $inscription->filiere_id,
+                $inscription->niveau_id,
+                $inscription->annee_universitaire_id,
+            );
 
             $totalPaye = (float) ($payeParCategorie[$category->id] ?? 0);
 
@@ -843,7 +847,6 @@ class ESBTPInscriptionController extends Controller
 
             $feeCategoriesWithRules[] = [
                 "category" => $category,
-                "rule" => $rule,
                 "montant_attendu" => $montantAttendu,
                 "total_paye" => $totalPaye,
                 "solde" => $solde,
@@ -872,12 +875,6 @@ class ESBTPInscriptionController extends Controller
                 ->first();
 
             if ($subscription) {
-                $rule = $category->getApplicableRule(
-                    $inscription->filiere_id,
-                    $inscription->niveau_id,
-                    $inscription->annee_universitaire_id,
-                );
-
                 $totalPaye = (float) ($payeParCategorie[$category->id] ?? 0);
                 $montantAttendu = $subscription->chargedAmount();
                 $solde = $montantAttendu - $totalPaye;
@@ -885,7 +882,6 @@ class ESBTPInscriptionController extends Controller
 
                 $feeCategoriesWithRules[] = [
                     "category" => $category,
-                    "rule" => $rule,
                     "montant_attendu" => $montantAttendu,
                     "total_paye" => $totalPaye,
                     "solde" => $solde,
