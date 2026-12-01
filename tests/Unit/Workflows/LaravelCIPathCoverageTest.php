@@ -18,6 +18,11 @@ class LaravelCIPathCoverageTest extends TestCase
         foreach ([
             'tests/Feature/Paiements/PerimetreAnneeDettePaiementsTest.php',
             'tests/Feature/Performance/FicheEtudiantRequetesTest.php',
+            'tests/Feature/Etudiants/FicheEtudiantFinancesMasqueesTest.php',
+            'tests/Feature/Finances/SituationFinanciereEtudiantTest.php',
+            'tests/Feature/Paiements/ReliquatCaisseAjaxTest.php',
+            'tests/Feature/Paiements/EtatRecuPaiementTest.php',
+            'tests/Feature/Performance/SeriesMensuellesDashboardTest.php',
             'tests/Feature/Bts/PreflightBulletinVideTest.php',
             'tests/Feature/LMD/LiveResultsPreflightFlowTest.php',
             'tests/Feature/RendezVous/RechercheRdvTest.php',

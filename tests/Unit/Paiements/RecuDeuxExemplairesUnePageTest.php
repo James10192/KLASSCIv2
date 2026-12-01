@@ -98,6 +98,30 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
         $this->assertStringNotContainsString($attendu, view('esbtp.paiements.recu', $data)->render());
     }
 
+    public function test_le_service_document_utilise_une_seule_lecture_et_conserve_le_pdf_a4(): void
+    {
+        $data = $this->donneesRecuChargé();
+        $etat = $this->mock(\App\Services\Paiements\EtatRecuPaiement::class);
+        $etat->shouldReceive('construire')->once()->with($data['paiement'])->andReturn([
+            'lignes' => $data['fraisLignes'],
+            'ventilation' => collect(),
+            'reste' => $data['resteAPayer'],
+            'totalDu' => 465000.0,
+            'totalVerse' => $data['totalVerse'],
+            'versementsAvant' => $data['versementsAvant'],
+            'versementsApres' => $data['versementsApres'],
+            'affectationLabel' => $data['affectationLabel'],
+        ]);
+        Cache::put('setting_receipt_show_logo', '0', 600);
+        $document = app(\App\Services\Paiements\DocumentRecuPaiement::class);
+        $this->assertSame($data['settings'], $document->parametresEntete());
+        $pdf = $document->construire($data['paiement']);
+        $dompdf = $pdf->getDomPDF();
+        $dompdf->render();
+        $this->assertSame(1, $dompdf->getCanvas()->get_page_count());
+        $this->assertStringStartsWith('%PDF-', $pdf->output());
+    }
+
     public function test_le_gabarit_interdit_un_saut_de_page_entre_exemplaires(): void
     {
         $css = file_get_contents(resource_path('views/esbtp/paiements/recu.blade.php'));

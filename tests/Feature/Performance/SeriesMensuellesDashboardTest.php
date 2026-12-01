@@ -22,12 +22,12 @@ class SeriesMensuellesDashboardTest extends TestCase
             $autre = ESBTPAnneeUniversitaire::factory()->create();
             $vide = ESBTPAnneeUniversitaire::factory()->create();
 
-            $ancienne = $this->inscrire($annee->id, '2025-10-01 00:00:00', null);
+            $this->inscrire($annee->id, '2025-10-01 00:00:00', null);
             $attente = $this->inscrire($annee->id, '2026-01-01 00:00:00', '2026-02-01');
             $mixte = $this->inscrire($annee->id, '2026-02-28 23:59:59', '2026-03-01');
             $rejet = $this->inscrire($annee->id, '2026-12-31 23:59:59', null);
             $supprimee = $this->inscrire($annee->id, '2026-12-01 00:00:00', '2026-12-02');
-            $supprimee->delete();
+            DB::table('esbtp_inscriptions')->where('id', $supprimee->id)->update(['deleted_at' => now()]);
             $this->inscrire($autre->id, '2026-12-01 00:00:00', '2026-12-02');
 
             ESBTPPaiement::factory()->pour($attente)->enAttente()->create();
