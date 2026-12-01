@@ -325,6 +325,47 @@ class SituationFinanciereEtudiantTest extends TestCase
             && str_contains($q, 'esbtp_inscriptions') && str_contains($q, 'etudiant_id')));
     }
 
+    public function test_filtre_financier_ignore_le_zero_provisoire_de_l_analyse_academique(): void
+    {
+        ESBTPAnneeUniversitaire::query()->update(['is_current' => false]);
+        ESBTPAnneeUniversitaire::whereKey($this->ancien->annee_universitaire_id)
+            ->update(['end_date' => '2025-07-31', 'start_date' => '2024-09-01']);
+        ESBTPAnneeUniversitaire::whereKey($this->nouveau->annee_universitaire_id)
+            ->update(['is_current' => true, 'start_date' => '2025-09-01', 'end_date' => '2026-07-31']);
+        $this->withoutMiddleware([
+            \App\Http\Middleware\CheckInstalled::class,
+            \App\Http\Middleware\EnsureInstalled::class,
+            \App\Http\Middleware\PaywallMiddleware::class,
+        ]);
+        $this->caissier->assignRole(\Spatie\Permission\Models\Role::findOrCreate('superAdmin', 'web'));
+        $this->caissier->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('finances.etudiants.voir', 'web'));
+        $this->actingAs($this->caissier->fresh());
+
+        // Le service académique initialise les attributs financiers à zéro.
+        // Simuler uniquement sa sortie ; le filtre utilise les vraies dettes.
+        $this->mock(\App\Services\ReeinscriptionService::class, function ($mock) {
+            $mock->shouldReceive('getEtudiantsParDecision')->twice()->andReturnUsing(function () {
+                $etudiant = $this->ancien->etudiant()->firstOrFail();
+                $etudiant->solde_restant = 0;
+                $etudiant->montant_attendu = 0;
+                $etudiant->montant_paye = 0;
+                $etudiant->peut_reinscrire = true;
+
+                return ['passages' => [[
+                    'etudiant' => $etudiant, 'inscription' => $this->ancien,
+                    'classe' => $this->ancien->classe, 'decision' => 'passage',
+                    'moyenne_generale' => 14, 'matieres_echouees' => [],
+                ]]];
+            });
+        });
+        $this->getJson(route('esbtp.reinscription.load-category', [
+            'category' => 'passages', 'statut_paiement' => 'solde',
+        ]))->assertOk()->assertJsonPath('total', 0);
+        $this->getJson(route('esbtp.reinscription.load-category', [
+            'category' => 'passages', 'statut_paiement' => 'impaye',
+        ]))->assertOk()->assertJsonPath('total', 1);
+    }
+
     private function paiementReliquat(int $montant): ESBTPPaiement
     {
         return ESBTPPaiement::create([

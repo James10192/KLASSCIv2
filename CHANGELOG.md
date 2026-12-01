@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Réinscriptions : le filtre financier utilise les soldes réels, jamais les zéros provisoires de l'analyse académique.
 - Preview des réinscriptions groupées : précharger les étudiants et le contrôle des inscriptions de l'année cible.
 - Réinscriptions : grouper les soldes du filtre financier autorisé et réutiliser les montants au rendu de la page.
 - Réinscriptions : grouper les agrégats financiers des lignes paginées, sans modifier l'éligibilité ni les droits.

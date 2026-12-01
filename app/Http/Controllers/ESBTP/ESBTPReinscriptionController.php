@@ -1109,10 +1109,11 @@ class ESBTPReinscriptionController extends Controller
         if ($request->filled('statut_paiement') && $request->user()->can('finances.etudiants.voir')) {
             // Le filtre porte sur toute la sélection, pas uniquement la page.
             // Réutiliser les montants calculés ici lors du rendu de la page.
-            $aCalculer = $etudiants->filter(fn ($item) => is_array($item)
-                && isset($item['etudiant']) && ! isset($item['etudiant']->solde_restant));
+            // L'analyse académique initialise solde_restant à zéro ; ce
+            // n'est pas une preuve de paiement. Recalculer toutes les lignes
+            // avant le filtre, puis conserver ces valeurs pour la pagination.
             $soldesLus = app(\App\Services\Reinscription\SoldesDeLaListe::class)
-                ->appliquer($aCalculer, $this->anneeAReSolder()?->id);
+                ->appliquer($etudiants, $this->anneeAReSolder()?->id);
 
             $etudiants = $etudiants->filter(function($item) use ($request) {
                 $etudiant = is_array($item) && isset($item['etudiant']) ? $item['etudiant'] : $item;
