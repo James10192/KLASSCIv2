@@ -71,7 +71,8 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
     {
         $service = app(\App\Services\Paiements\LogoRecu::class);
         $chemin = 'images/LOGO-KLASSCI-PNG.png';
-        $attendu = 'data:image/png;base64,'.base64_encode(file_get_contents(public_path($chemin)));
+        $attendu = $service->preparer($chemin, true, false)['entete'];
+        $this->assertNotNull($attendu);
 
         $logos = $service->preparer($chemin, true, true);
         $this->assertSame(['entete' => $attendu, 'filigrane' => $attendu], $logos);
@@ -98,6 +99,60 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
         Cache::put('setting_school_logo', $chemin, 600);
         $data['settings']['logo_watermark_base64'] = null;
         $this->assertStringNotContainsString($attendu, view('esbtp.paiements.recu', $data)->render());
+    }
+
+    public function test_logo_png_volumineux_reduit_sans_perdre_transparence_ni_proportions(): void
+    {
+        if (! function_exists('imagecreatetruecolor')) {
+            $this->markTestSkipped('GD indisponible');
+        }
+
+        $chemin = 'logo-recu-test-'.bin2hex(random_bytes(8)).'.png';
+        $path = storage_path('app/public/'.$chemin);
+        $source = imagecreatetruecolor(1600, 1000);
+        imagealphablending($source, false);
+        imagesavealpha($source, true);
+        imagefill($source, 0, 0, imagecolorallocatealpha($source, 0, 0, 0, 127));
+        imagefilledrectangle($source, 300, 200, 1200, 800, imagecolorallocate($source, 4, 83, 203));
+        try {
+            imagepng($source, $path, 0);
+            $original = file_get_contents($path);
+            $this->assertGreaterThan(256 * 1024, strlen($original));
+            $service = app(\App\Services\Paiements\LogoRecu::class);
+            $logos = $service->preparer($chemin, true, true);
+            $this->assertSame($logos['entete'], $logos['filigrane']);
+            $this->assertStringStartsWith('data:image/png;base64,', $logos['entete']);
+            $binaire = base64_decode(substr($logos['entete'], strlen('data:image/png;base64,')), true);
+            $this->assertLessThan(strlen($original) / 4, strlen($binaire));
+            $this->assertSame($original, file_get_contents($path));
+            $image = imagecreatefromstring($binaire);
+            $this->assertSame(1040, imagesx($image));
+            $this->assertSame(650, imagesy($image));
+            $this->assertSame(127, imagecolorsforindex($image, imagecolorat($image, 0, 0))['alpha']);
+            $this->assertSame(0, imagecolorsforindex($image, imagecolorat($image, 520, 325))['alpha']);
+            imagedestroy($image);
+
+            $data = $this->donneesRecuChargé();
+            $data['settings']['show_logo'] = true;
+            $data['settings']['logo_base64'] = $logos['entete'];
+            $data['settings']['logo_watermark_base64'] = $logos['filigrane'];
+            $renderer = app(\App\Services\Paiements\ReceiptPdf::class);
+            $pdf = $renderer->forPayment($data, \App\Support\ReceiptPrintSettings::defaults());
+            $this->assertSame(1, $renderer->pages($pdf));
+            $this->assertStringStartsWith('%PDF-', $pdf->output());
+
+            // Un petit logo doit rester strictement identique.
+            $petit = imagecreatetruecolor(32, 32);
+            imagepng($petit, $path);
+            imagedestroy($petit);
+            $this->assertSame('data:image/png;base64,'.base64_encode(file_get_contents($path)),
+                $service->preparer($chemin, true, true)['entete']);
+        } finally {
+            imagedestroy($source);
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
     }
 
     public function test_le_service_document_utilise_une_seule_lecture_et_conserve_le_pdf_a4(): void
