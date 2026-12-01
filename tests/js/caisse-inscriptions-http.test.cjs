@@ -5,10 +5,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const blade = fs.readFileSync(path.resolve(__dirname, '../../resources/views/esbtp/paiements/create.blade.php'), 'utf8');
-const start = blade.indexOf('window.caisseInscriptionPicker =');
-const end = blade.indexOf('$(function() {', start);
-assert.ok(start >= 0 && end > start);
-const source = blade.slice(start, end).replace("@json(route('esbtp.api.caisse.inscriptions'))", "'/caisse'");
+assert.ok(blade.includes("@include('esbtp.paiements.partials._caisse-inscription-picker')"));
+const source = fs.readFileSync(path.resolve(__dirname, '../../resources/views/esbtp/paiements/partials/_caisse-inscription-picker.blade.php'), 'utf8')
+    .replace("@json(route('esbtp.api.caisse.inscriptions'))", "'/caisse'");
 function env() {
     const appels = [], erreurs = [];
     const ctx = {window: {}, URLSearchParams, AbortController, setTimeout, clearTimeout,

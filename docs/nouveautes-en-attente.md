@@ -19,3 +19,4 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 - 2026-11-30 · #1844 · Actualisations de la navbar regroupées et historique des rendez-vous robuste aux filtres invalides ; captures et annonce après recette presentation.
 - 2026-12-01 · Recherche caisse · Saisie et filtres plus stables en cas de surcharge, recherche par fragments et anciennes dettes conservée, erreur explicite et nouvelle tentative ; captures et annonce après recette presentation.
+- 2026-12-01 · Recherche caisse #1854 · Extraction du sélecteur dans un composant dédié ; même recherche, mêmes filtres et même parcours de paiement ; capture et annonce avec le correctif de surcharge.
