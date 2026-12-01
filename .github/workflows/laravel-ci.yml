@@ -221,6 +221,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: node --test tests/js/navbar-http.test.cjs
 
+      - name: Actualisation CSRF des écrans d'authentification
+        run: node --test tests/js/auth-csrf-refresh.test.cjs
+
       - name: Recherche HTTP caisse sérialisée
         if: github.event_name == 'pull_request'
         run: node --test tests/js/caisse-inscriptions-http.test.cjs

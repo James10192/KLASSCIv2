@@ -24,7 +24,9 @@ class RoutesSimplesTest extends TestCase
 
     public function test_le_jeton_csrf_est_rendu_en_json(): void
     {
-        $this->get('/csrf-token-refresh')->assertOk()->assertJsonStructure(['token']);
+        $response = $this->get('/csrf-token-refresh')->assertOk()->assertJsonStructure(['token']);
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', $response->headers->get('Cache-Control'));
     }
 
     public function test_les_anciennes_adresses_de_paiement_redirigent(): void

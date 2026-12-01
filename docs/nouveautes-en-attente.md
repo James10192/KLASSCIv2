@@ -26,3 +26,5 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 - 2026-12-01 · Reçus PDF #1836 · Typographie en points et adaptation à une page A4, recette impression et annonce à effectuer.
 
 - 2026-12-01 · #1836 · Paramètres d'impression du reçu A4 : aperçu fictif, polices et espacements configurables, adaptation au contenu, navigation clavier et sauvegarde protégée ; captures et annonce publique après recette presentation.
+
+- 2026-12-01 · Authentification · Actualisation CSRF seulement sur onglet visible ou soumission explicite, sans requêtes inutiles en arrière-plan ; recette connexion et récupération de mot de passe avant annonce.

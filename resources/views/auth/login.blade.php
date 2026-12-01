@@ -786,21 +786,8 @@
     </div>
 </div>
 
+<script src="{{ asset('js/auth-csrf-refresh.js') }}?v={{ filemtime(public_path('js/auth-csrf-refresh.js')) }}" data-url="{{ route('csrf.refresh') }}"></script>
 <script>
-    // CSRF token refresh every 30 minutes
-    setInterval(function() {
-        fetch('/csrf-token-refresh', { headers: { 'Accept': 'application/json' } })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                if (data.token) {
-                    document.querySelectorAll('input[name="_token"]').forEach(function(f) { f.value = data.token; });
-                    var meta = document.querySelector('meta[name="csrf-token"]');
-                    if (meta) meta.setAttribute('content', data.token);
-                }
-            })
-            .catch(function() {});
-    }, 30 * 60 * 1000);
-
     // Toggle password visibility
     (function() {
         var toggle = document.getElementById('togglePassword');

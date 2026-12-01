@@ -29,7 +29,7 @@ class RoutesSimplesController extends Controller
     /** GET /csrf-token-refresh — garde vivants les formulaires de connexion laissés ouverts. */
     public function jetonCsrf(): JsonResponse
     {
-        return response()->json(['token' => csrf_token()]);
+        return response()->json(['token' => csrf_token()], 200, ['Cache-Control' => 'no-store, private']);
     }
 
     /** GET /roles */
