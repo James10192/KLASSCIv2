@@ -287,6 +287,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: php artisan test tests/Feature/Performance/IndicateursEvaluationsTest.php --stop-on-failure
 
+      - name: Compteurs des rappels de publication et de notation
+        run: php artisan test tests/Feature/Performance/RaccourcisEvaluationsTest.php --stop-on-failure
+
       - name: Compteurs emplois du temps du coordinateur
         if: github.event_name == 'pull_request'
         run: php artisan test tests/Feature/Performance/IndicateursEmploiTempsTest.php --stop-on-failure

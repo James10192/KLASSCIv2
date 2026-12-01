@@ -36,18 +36,19 @@ class EvaluationGradingShortcutService
             $baseQuery->where('enseignant_id', $user->id);
         }
 
-        $total = (clone $baseQuery)->count();
+        // La relation Eloquent conserve les scopes de notes archivées/supprimées.
+        $evaluations = (clone $baseQuery)->select('id')->withExists('notes')->toBase();
+        $ligne = $baseQuery->getModel()->getConnection()->query()
+            ->fromSub($evaluations, 'evaluations')
+            ->selectRaw('COUNT(*) AS total, COUNT(CASE WHEN notes_exists = 0 THEN 1 END) AS sans_notes')
+            ->first();
+        $total = (int) $ligne->total;
         if ($total === 0) {
             return ['show' => false];
         }
 
-        $missingNotes = (clone $baseQuery)
-            ->whereDoesntHave('notes')
-            ->count();
-
-        $notesUnpublished = (clone $baseQuery)
-            ->whereHas('notes')
-            ->count();
+        $missingNotes = (int) $ligne->sans_notes;
+        $notesUnpublished = $total - $missingNotes;
 
         $items = (clone $baseQuery)
             ->with(['classe', 'matiere'])
