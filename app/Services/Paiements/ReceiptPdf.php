@@ -10,16 +10,20 @@ use Illuminate\Support\Facades\Log;
 
 final class ReceiptPdf
 {
-    public function render(array $data, array $print): PDF
+    public function render(array $data, array $print, ?ReceiptSheetLayout $layout = null, array $espaces = []): PDF
     {
-        $pdf = PdfFacade::loadView('esbtp.paiements.recu', array_replace($data, ['receiptPrint' => $print]))
+        $pdf = PdfFacade::loadView('esbtp.paiements.recu', array_replace($data, ['receiptPrint' => $print, 'receiptEspaces' => $espaces]))
             ->setPaper('a4', 'portrait')
             ->setOptions([
                 'dpi' => 150, 'defaultFont' => 'DejaVu Sans',
                 'isRemoteEnabled' => false, 'isHtml5ParserEnabled' => true,
                 'isPhpEnabled' => false, 'isFontSubsettingEnabled' => true,
             ]);
+        if ($layout !== null) {
+            $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => [$layout, 'observer']]]);
+        }
         $pdf->render();
+        $pdf->getDomPDF()->setCallbacks([]);
 
         return $pdf;
     }
@@ -52,17 +56,36 @@ final class ReceiptPdf
                 continue;
             }
             $precedent = $profil;
-            $pdf = $this->render($data, $profil);
-            if ($this->pages($pdf) === 1) {
+            $pdf = $this->renduEquilibre($data, $profil);
+            if ($pdf !== null) {
                 if ($niveau > 0) {
                     Log::notice('Reçu A4 : profil adaptatif utilisé.', ['niveau' => $niveau]);
                 }
                 return ['pdf' => $pdf, 'adaptation' => $niveau];
             }
-            unset($pdf);
         }
 
-        Log::warning('Reçu A4 : contenu incompatible avec deux exemplaires lisibles.');
+        Log::warning('Reçu A4 : contenu incompatible avec deux demi-pages lisibles.');
         abort(422, 'Ce reçu dépasse la capacité d’une feuille A4 avec deux exemplaires lisibles. Contactez le service technique.');
+    }
+    /** Mesure le flux naturel, puis répartit la réserve dans les deux signatures. */
+    private function renduEquilibre(array $data, array $profil): ?PDF
+    {
+        $layout = new ReceiptSheetLayout;
+        $pdf = $this->render($data, $profil, $layout);
+        $canvas = $pdf->getDomPDF()->getCanvas();
+        if ($layout->conforme($canvas, $profil)) {
+            return $pdf;
+        }
+        $espaces = $layout->espaces($canvas, $profil);
+        unset($canvas, $pdf);
+        if ($espaces === null) {
+            return null;
+        }
+
+        $layout = new ReceiptSheetLayout;
+        $pdf = $this->render($data, $profil, $layout, $espaces);
+
+        return $layout->conforme($pdf->getDomPDF()->getCanvas(), $profil) ? $pdf : null;
     }
 }

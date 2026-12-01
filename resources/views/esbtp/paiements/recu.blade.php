@@ -30,7 +30,10 @@
         .meta td, .fees td, .vers td { word-wrap: break-word; }
         .document-watermark { position: absolute; top: 25%; left: {{ (100 - $print['watermark_size']) / 2 }}%; width: {{ $print['watermark_size'] }}%; opacity: {{ $print['watermark_opacity'] / 100 }}; z-index: 0; text-align: center; }
         .document-watermark img { max-width: 100%; max-height: 55mm; }
-        .cut-cell { margin: 0.7mm 0; padding: {{ max(0.35, ($print['cut_height'] - 3) / 2) }}mm 0; line-height: 1.1; text-align: center; font-size: {{ $print['font_cut'] }}pt; color: #64748b; border-top: 0.5pt dashed #94a3b8; border-bottom: 0.5pt dashed #94a3b8; }
+        .cut-cell { padding: {{ max(3, $print['cut_height'] / 2) }}mm 0; line-height: 1.1; text-align: center; font-size: {{ $print['font_cut'] }}pt; color: #64748b; }
+        .cut-cell table { table-layout: fixed; }
+        .cut-cell td { padding: 0; vertical-align: middle; }
+        .cut-rule { height: 0; border-top: 0.5pt dashed #94a3b8; }
         .header-section, .copy-bar, .meta, .amount-section, .fees, .reste, .vers, .encaissed, .signs { margin-bottom: {{ $print['gap'] }}mm; }
         .header-section img { max-height: {{ $print['logo_height'] }}mm; max-width: {{ $print['logo_width'] }}mm; }
         .header-section td, .meta td, .fees td, .vers td, .amount-section td, .reste td, .encaissed td { padding: {{ $print['padding'] }}mm 1.2mm; vertical-align: middle; }
@@ -74,6 +77,8 @@
         .encaissed-val { font-size: {{ $print['font_cashier'] }}pt; color: {{ $primary }}; font-weight: bold; }
         .signs td { width: 50%; text-align: center; vertical-align: top; padding: 0 4mm; }
         .sign-title { font-size: {{ $print['font_signature_title'] }}pt; font-weight: bold; color: {{ $primary }}; margin-bottom: {{ $print['signature_space'] }}mm; }
+        #receipt-copy-0 .sign-title { padding-bottom: {{ (float) ($receiptEspaces[0] ?? 0) }}pt; }
+        #receipt-copy-1 .sign-title { padding-bottom: {{ (float) ($receiptEspaces[1] ?? 0) }}pt; }
         .sign-line { border-top: 0.7pt solid {{ $primary }}; font-size: {{ $print['font_signature'] }}pt; }
         .footer-section { border-top: 0.5pt solid {{ $primary }}; text-align: center; }
         .footer-warning { font-size: {{ $print['font_notice'] }}pt; color: #475569; }
@@ -113,7 +118,7 @@
         $recuVentilation = $recuVentilation ?? $paiement->ventilation();
     @endphp
     @foreach ($copies as $copyTag)
-        <div class="copy-wrap">
+        <div class="copy-wrap" id="receipt-copy-{{ $loop->index }}">
             @if($print['watermark_opacity'] > 0 && $logoBase64Wm)
                 <div class="document-watermark"><img src="{{ $logoBase64Wm }}" alt=""></div>
             @endif
@@ -135,7 +140,13 @@
             ])
         </div>
         @if (! $loop->last)
-            <div class="cut-cell">✂ Couper ici — exemplaire élève (haut) · exemplaire caisse (bas)</div>
+            <div class="cut-cell" id="receipt-cut">
+                <table><tr>
+                    <td width="36%"><div class="cut-rule"></div></td>
+                    <td width="28%">✂ Couper ici</td>
+                    <td width="36%"><div class="cut-rule"></div></td>
+                </tr></table>
+            </div>
         @endif
     @endforeach
 </body>

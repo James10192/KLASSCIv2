@@ -158,6 +158,22 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
         $this->assertSame(20, $print['signature_space']);
     }
 
+    public function test_la_feuille_est_repartie_autour_de_la_decoupe_centrale(): void
+    {
+        $data = $this->donneesRecuChargé();
+        $renderer = app(\App\Services\Paiements\ReceiptPdf::class);
+        $print = \App\Support\ReceiptPrintSettings::defaults();
+        $layout = new \App\Services\Paiements\ReceiptSheetLayout;
+        $naturel = $renderer->render($data, $print, $layout);
+        $espaces = $layout->espaces($naturel->getDomPDF()->getCanvas(), $print);
+        $this->assertNotNull($espaces, 'Le cas chargé doit tenir naturellement dans les deux demi-pages.');
+        $this->assertGreaterThan(0, array_sum($espaces));
+        $layoutFinal = new \App\Services\Paiements\ReceiptSheetLayout;
+        $pdf = $renderer->render($data, $print, $layoutFinal, $espaces);
+        $this->assertTrue($layoutFinal->conforme($pdf->getDomPDF()->getCanvas(), $print));
+        $this->assertSame(1, $renderer->pages($pdf));
+    }
+
     public function test_recette_visuelle_polices_normales_et_grandes(): void
     {
         $data = $this->donneesRecuChargé();

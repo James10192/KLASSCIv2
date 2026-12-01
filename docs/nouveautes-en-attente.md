@@ -36,3 +36,5 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 - 2026-12-01 · Reçus PDF · Contraste titre et logo, tailles par défaut relevées et filigrane limité à sa copie ; revue de PDF normal/grand et impression à réaliser.
 
 - 2026-12-01 · Reçus PDF · Aperçu et impression partagent le moteur adaptatif ; niveau d'ajustement affiché, préférences conservées, recette avant annonce.
+
+- 2026-12-01 · Reçus PDF #1836 · Deux demi-pages A4 remplies jusqu'aux marges, bande centrale de découpe >=8 mm et adaptation contrôlée par la géométrie réelle ; recette impression avant annonce.
