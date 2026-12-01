@@ -1852,8 +1852,8 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
         // ESBTP Settings Routes (require manage_system)
         Route::middleware(['permission:system.manage'])->group(function () {
             Route::get('/settings', [App\Http\Controllers\ESBTP\ESBTPSettingsController::class, 'index'])->name('esbtp.settings.index');
-            Route::put('/settings', [App\Http\Controllers\ESBTP\ESBTPSettingsController::class, 'update'])->name('esbtp.settings.update');
-            Route::post('/settings', [App\Http\Controllers\ESBTP\ESBTPSettingsController::class, 'store'])->name('esbtp.settings.store');
+            Route::put('/settings', [App\Http\Controllers\ESBTP\ESBTPSettingsController::class, 'update'])->middleware(\App\Http\Middleware\ProtectReceiptPrintSettings::class)->name('esbtp.settings.update');
+            Route::post('/settings', [App\Http\Controllers\ESBTP\ESBTPSettingsController::class, 'store'])->middleware(\App\Http\Middleware\ProtectReceiptPrintSettings::class)->name('esbtp.settings.store');
             Route::delete('/settings/{id}', [App\Http\Controllers\ESBTP\ESBTPSettingsController::class, 'destroy'])->name('esbtp.settings.destroy');
 
             // ESBTP Settings Backup Routes
@@ -1894,6 +1894,10 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
         Route::match(['POST', 'PUT'], '/settings/pdf-preview', [App\Http\Controllers\ESBTP\ESBTPSettingsController::class, 'pdfPreview'])
             ->middleware(['permission:settings.pdf.manage', 'throttle:30,1'])
             ->name('esbtp.settings.pdf-preview');
+        Route::post('/settings/receipt-preview', [App\Http\Controllers\ESBTP\ReceiptPrintController::class, 'preview'])
+            ->middleware(['permission:settings.pdf.manage', 'throttle:15,1'])->name('esbtp.settings.receipt-preview');
+        Route::post('/settings/receipt-print', [App\Http\Controllers\ESBTP\ReceiptPrintController::class, 'save'])
+            ->middleware(['permission:settings.pdf.manage', 'throttle:15,1'])->name('esbtp.settings.receipt-print');
 
         // ESBTP Parents Search (pour modal de sÃ©lection dans edit Ã©tudiant)
         Route::get('/parents/search', [ESBTPEtudiantController::class, 'searchParents'])->name('esbtp.parents.search');
@@ -2716,8 +2720,8 @@ Route::prefix('esbtp/admin/attendance')->name('esbtp.admin.attendance.')->middle
 Route::middleware(['auth', 'permission:system.manage'])->group(function () {
     // ESBTP Settings Routes
     Route::get('/esbtp/settings', [App\Http\Controllers\ESBTP\ESBTPSettingsController::class, 'index'])->name('esbtp.settings.index');
-    Route::put('/esbtp/settings', [App\Http\Controllers\ESBTP\ESBTPSettingsController::class, 'update'])->name('esbtp.settings.update');
-    Route::post('/esbtp/settings', [App\Http\Controllers\ESBTP\ESBTPSettingsController::class, 'store'])->name('esbtp.settings.store');
+    Route::put('/esbtp/settings', [App\Http\Controllers\ESBTP\ESBTPSettingsController::class, 'update'])->middleware(\App\Http\Middleware\ProtectReceiptPrintSettings::class)->name('esbtp.settings.update');
+    Route::post('/esbtp/settings', [App\Http\Controllers\ESBTP\ESBTPSettingsController::class, 'store'])->middleware(\App\Http\Middleware\ProtectReceiptPrintSettings::class)->name('esbtp.settings.store');
     Route::delete('/esbtp/settings/{id}', [App\Http\Controllers\ESBTP\ESBTPSettingsController::class, 'destroy'])->name('esbtp.settings.destroy');
 
     // ESBTP Settings Backup Routes

@@ -31,11 +31,18 @@ final class LogoRecu
 
     private function encoder(string $path): ?string
     {
-        if (! is_file($path) || ! is_readable($path)) {
+        if (! is_file($path)) {
             return null;
         }
 
+        if (! is_readable($path)) {
+            \Illuminate\Support\Facades\Log::warning('Reçu : fichier logo illisible.');
+            return null;
+        }
         $data = file_get_contents($path);
+        if ($data === false) {
+            \Illuminate\Support\Facades\Log::warning('Reçu : lecture du logo impossible.');
+        }
 
         return $data === false ? null : 'data:image/'.pathinfo($path, PATHINFO_EXTENSION).';base64,'.base64_encode($data);
     }

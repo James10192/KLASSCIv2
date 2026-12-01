@@ -23,7 +23,7 @@ final class DocumentRecuPaiement
         return $settings;
     }
 
-    public function construire(ESBTPPaiement $paiement): PDF
+    public function parametresDocument(): array
     {
         $settings = $this->parametres();
         $logos = $this->logo->preparer(SettingsHelper::get('school_logo'), $settings['show_logo'], true);
@@ -31,6 +31,12 @@ final class DocumentRecuPaiement
             $settings['logo_base64'] = $logos['entete'];
         }
         $settings['logo_watermark_base64'] = $logos['filigrane'];
+        return $settings;
+    }
+
+    public function construire(ESBTPPaiement $paiement): PDF
+    {
+        $settings = $this->parametresDocument();
         $etat = $this->etat->construire($paiement);
 
         return $this->pdf->forPayment([
