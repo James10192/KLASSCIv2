@@ -646,6 +646,9 @@ jobs:
       - name: Bulletins BTS - CLI diagnostic cohorte canonique
         run: php vendor/bin/phpunit tests/Feature/API/CLI/BulletinClassementDiagnosticTest.php --no-coverage
 
+      - name: Résultats BTS - grille AJAX et comptage des notes
+        run: php vendor/bin/phpunit tests/Feature/Resultat/ResultatsListePremiumTest.php --filter test_performance_ --no-coverage
+
   annonces-mailpulse:
     name: Annonces MailPulse - ciblage et anti-doublons
     runs-on: ubuntu-latest

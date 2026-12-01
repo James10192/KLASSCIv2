@@ -222,8 +222,6 @@ class ESBTPResultatController extends Controller
         $search = $request->get('search');
 
         $annees_universitaires = ESBTPAnneeUniversitaire::orderBy('annee_debut', 'desc')->get();
-        $filieres = ESBTPFiliere::where('is_active', true)->orderBy('name')->get();
-        $niveaux = ESBTPNiveauEtude::where('is_active', true)->orderBy('name')->get();
 
         // Récupérer l'année courante (is_current = true) pour les inscriptions
         $currentAnnee = $annees_universitaires->firstWhere('is_current', true);
@@ -233,7 +231,7 @@ class ESBTPResultatController extends Controller
             $annee_universitaire_id = $currentAnnee->id;
         }
 
-        $classesQuery = ESBTPClasse::with(['filiere', 'niveau', 'anneeUniversitaire'])
+        $classesQuery = ESBTPClasse::with(['filiere', 'niveau'])
             ->where(fn($q) => $q->whereNull('systeme_academique')->orWhere('systeme_academique', '!=', 'LMD'))
             ->withCount(['inscriptions as actifs_count' => function ($query) use ($annee_universitaire_id) {
                 $query->where('status', 'active')
@@ -289,6 +287,10 @@ class ESBTPResultatController extends Controller
                 'selectedAnnee' => $selectedAnnee,
             ]);
         }
+
+        // Les listes des filtres ne sont consommées que par la page complète.
+        $filieres = ESBTPFiliere::where('is_active', true)->orderBy('name')->get();
+        $niveaux = ESBTPNiveauEtude::where('is_active', true)->orderBy('name')->get();
 
         return view('esbtp.resultats.classes', [
             'classes' => $classes,
@@ -434,6 +436,10 @@ class ESBTPResultatController extends Controller
             $notesByStudentMatiere[$etudiantId][$matiereId]['coeffSum'] += $evaluationCoefficient;
         }
 
+        // Compter une fois toutes les notes chargées, y compris celles
+        // écartées du calcul de moyenne (le compteur historique les inclut).
+        $notesCountByStudent = collect($notes)->countBy('etudiant_id');
+
         // Calculate averages for each student and matière
         $resultats = [];
 
@@ -478,14 +484,14 @@ class ESBTPResultatController extends Controller
                 'etudiant' => $student,
                 'moyenne' => $moyenne,
                 'total_coefficients' => $totalCoefficients,
-                'notes_count' => $notes->where('etudiant_id', $student->id)->count(),
+                'notes_count' => $notesCountByStudent->get($student->id, 0),
                 'has_average' => $totalCoefficients > 0,
             ];
         }
 
         // Calcul de l'assiduité si le setting est activé
         $afficherNoteAssiduite = \App\Helpers\SettingsHelper::drapeau('bulletin_show_attendance_note', true);
-        $anneeObj = ESBTPAnneeUniversitaire::find($annee_universitaire_id);
+        $anneeObj = $annees_universitaires->firstWhere('id', $annee_universitaire_id);
 
         if ($afficherNoteAssiduite && $anneeObj) {
             foreach ($resultats as &$r) {
@@ -560,8 +566,8 @@ class ESBTPResultatController extends Controller
         // Define annee_id for view consistency
         $annee_id = $annee_universitaire_id;
 
-        // Récupérer l'objet année universitaire pour la vue
-        $anneeUniversitaire = ESBTPAnneeUniversitaire::find($annee_universitaire_id);
+        // Réutiliser l'année déjà lue pour l'assiduité et les filtres.
+        $anneeUniversitaire = $anneeObj;
 
         // Utiliser le bon nom de variable pour compatibilité avec la vue
         $anneesUniversitaires = $annees_universitaires;

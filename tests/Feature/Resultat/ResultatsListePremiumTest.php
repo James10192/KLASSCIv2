@@ -4,6 +4,7 @@ namespace Tests\Feature\Resultat;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Feature\Bts\Concerns\MonteUneClasseBts;
@@ -143,6 +144,58 @@ class ResultatsListePremiumTest extends TestCase
         $attendus = [(string) $premier->id, (string) $second->id];
         sort($attendus);
         $this->assertSame($attendus, $ids);
+    }
+
+    public function test_performance_grille_ajax_ne_relit_pas_les_options_des_filtres(): void
+    {
+        $this->monterLaClasse();
+        $this->classe->update(['is_active' => true, 'systeme_academique' => 'BTS']);
+        $this->etudiantInscrit();
+        $this->actingAs($this->unSuperAdmin());
+
+        $url = route('esbtp.resultats.classes', [
+            'annee_universitaire_id' => $this->annee->id,
+            'filiere_id' => $this->filiere->id,
+            'niveau_id' => $this->niveau->id,
+        ]);
+        $page = $this->get($url)->assertOk();
+        $page->assertViewHasAll(['filieres', 'niveaux', 'classes']);
+        $this->assertFalse($page->viewData('classes')->first()->relationLoaded('anneeUniversitaire'));
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $ajax = $this->getJson($url, ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+            $sql = collect(DB::getQueryLog())->pluck('query')->map(fn ($q) => strtolower($q));
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        $ajax->assertJsonPath('kpis.totalClasses', 1)
+            ->assertJsonPath('kpis.totalEtudiants', 1)
+            ->assertJsonPath('selectedAnnee.id', $this->annee->id);
+        $this->assertStringContainsString(e($this->classe->name), $ajax->json('html'));
+        $this->assertFalse($sql->contains(fn ($q) => (str_contains($q, 'esbtp_filieres')
+            || str_contains($q, 'esbtp_niveau_etudes')) && str_contains($q, 'is_active') && str_contains($q, 'order by')));
+    }
+
+    public function test_performance_compte_les_notes_par_etudiant_sans_changer_les_resultats(): void
+    {
+        $this->monterLaClasse();
+        $premier = $this->etudiantInscrit();
+        $sansNote = $this->etudiantInscrit();
+        $matiere = $this->matiereConfiguree();
+        $this->noter($premier, $this->evaluationDe($matiere), 12);
+        $this->noter($premier, $this->evaluationDe($matiere), 16);
+
+        $reponse = $this->actingAs($this->unSuperAdmin())
+            ->get(route('esbtp.resultats.classe', [$this->classe->id,
+                'annee_universitaire_id' => $this->annee->id, 'semestre' => '1']))->assertOk();
+        $lignes = collect($reponse->viewData('resultats'))->keyBy(fn ($r) => $r['etudiant']->id);
+        $this->assertSame(2, $lignes[$premier->id]['notes_count']);
+        $this->assertSame(0, $lignes[$sansNote->id]['notes_count']);
+        $this->assertSame($this->annee->id, $reponse->viewData('anneeUniversitaire')->id);
     }
 
     private function premierIdRendu(string $html): string
