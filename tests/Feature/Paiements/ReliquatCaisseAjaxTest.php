@@ -102,6 +102,41 @@ class ReliquatCaisseAjaxTest extends TestCase
             ->assertJsonPath('montant_restant', 0);
     }
 
+    public function test_montant_restant_reutilise_les_agregats_de_paiement_et_les_allocations(): void
+    {
+        $this->actingAs($this->caissier(['paiements.create', 'finances.etudiants.voir', 'inscriptions.view']));
+        $cat = ESBTPFraisCategory::factory()->create();
+        $autre = ESBTPFraisCategory::factory()->create();
+        ESBTPFraisSubscription::factory()->create([
+            'inscription_id' => $this->inscription->id, 'frais_category_id' => $cat->id,
+            'amount' => 100000, 'is_active' => true,
+        ]);
+        $p = ESBTPPaiement::factory()->pour($this->inscription)->surCategorie($autre->id)->enAttente()->montant(40000)->create();
+        \App\Models\ESBTPPaiementAllocation::create(['paiement_id' => $p->id, 'frais_category_id' => $cat->id, 'montant' => 25000]);
+        \App\Models\ESBTPPaiementAllocation::create(['paiement_id' => $p->id, 'frais_category_id' => $autre->id, 'montant' => 15000]);
+        ESBTPPaiement::factory()->pour($this->inscription)->surCategorie($cat->id)->montant(10000)->create();
+        ESBTPPaiement::factory()->pour($this->inscription)->surCategorie($cat->id)->reliquat()->montant(8000)->create();
+
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $response = $this->getJson(route('esbtp.inscriptions.frais.montant-restant', [$this->inscription->id, $cat->id]));
+            $queries = $db->getQueryLog();
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+        $response->assertOk()->assertJsonPath('montant_total', 100000)
+            ->assertJsonPath('montant_paye', 35000)->assertJsonPath('montant_restant', 65000);
+        $agregats = array_filter($queries, static function (array $q): bool {
+            $sql = strtolower($q['query']);
+            return str_contains($sql, 'esbtp_paiement_allocations')
+                && str_contains($sql, 'sum(') && str_contains($sql, 'group by');
+        });
+        $this->assertCount(4, $agregats);
+    }
+
     public function test_un_ancien_workflow_d_inscription_ne_peut_pas_etre_reactive_par_un_paiement(): void
     {
         $source = $this->reliquat->inscriptionSource;

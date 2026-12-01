@@ -1191,14 +1191,11 @@ class ESBTPInscriptionPaiementController extends Controller
 
         // Calculer le total déjà payé (validé + en_attente)
         // Exclure les paiements rejetés et soft deleted
-        $totalPaye = \App\Models\ESBTPPaiement::netPaidForInscription(
-            (int) $inscription->id,
-            (int) $category,
-            true,
-        );
+        $etat = app(\App\Services\Frais\EtatFraisAvantVersement::class)->pour((int) $inscription->id);
+        $totalPaye = (float) ($etat['paye'][(int) $category] ?? 0);
 
-        // Calculer le montant restant
-        $plafonds = app(\App\Services\Frais\RepartitionDuVersement::class)->resteConnuParFrais((int) $inscription->id);
+        // Même lecture des paiements pour le plafond et le montant affiché.
+        $plafonds = $etat['reste'];
         $montantRestant = $plafonds[(int) $subscription->frais_category_id] ?? ($subscription->chargedAmount() - $totalPaye);
 
         // Sécurité : si le montant restant est négatif (corruption de données), le forcer à 0
