@@ -96,7 +96,11 @@ class ChargementDesResultatsTest extends TestCase
             $this->markTestSkipped('Reference capturee.');
         }
 
-        $attendu = json_decode((string) file_get_contents(self::REFERENCE), true);
+        // Comparaison temporaire sur le code de base, sans réécrire la
+        // référence historique versionnée. Voir diagnostic CI de #1923.
+        $referenceBase = getenv('REFERENCE_RESULTATS_BASE');
+        $attendu = json_decode((string) file_get_contents($referenceBase ?: self::REFERENCE), true);
+        $ecarts = [];
         $this->assertNotEmpty($attendu, 'Reference absente.');
         foreach ($attendu as $cas => $valeur) {
             // Depuis le chantier, les KPI ne sont calcules qu'en page 1 : les pages
@@ -117,11 +121,49 @@ class ChargementDesResultatsTest extends TestCase
             if (is_array($rendu['kpis'])) {
                 $etats = $rendu['kpis']['etats'] ?? 'absent';
                 unset($rendu['kpis']['etats']);
+                // La référence de base, contrairement à celle d'octobre,
+                // contient déjà les états ajoutés lors de la refonte.
+                if ($referenceBase && isset($valeur['kpis']['etats'])) {
+                    $this->assertSame($valeur['kpis']['etats'], $etats, "Etats differents pour {$cas}.");
+                    unset($valeur['kpis']['etats']);
+                }
                 $this->assertSame(app(\App\Domain\Bulletins\EtatDesResultats::class)->completer($rendu['kpis'])['etats'], $etats, "Etats faux pour {$cas}.");
             }
-            $this->assertSame($valeur, $rendu, "Reponse differente pour {$cas}.");
+            if (getenv('DIAGNOSTIC_REFERENCE_RESULTATS') && $valeur !== $rendu) {
+                $diff = [];
+                foreach ($valeur as $cle => $v) {
+                    if ($v === ($rendu[$cle] ?? null)) {
+                        continue;
+                    }
+                    if ($cle === 'lignes') {
+                        foreach ($v as $index => $ligne) {
+                            $autre = $rendu[$cle][$index] ?? [];
+                            if ($ligne !== $autre) {
+                                $champs = array_unique(array_merge(array_keys($ligne), array_keys($autre)));
+                                foreach ($champs as $champ) {
+                                    if (($ligne[$champ] ?? null) !== ($autre[$champ] ?? null)) {
+                                        $diff['lignes'][$index][$champ] = [$ligne[$champ] ?? null, $autre[$champ] ?? null];
+                                    }
+                                }
+                            }
+                        }
+                        if (count($v) !== count($rendu[$cle])) {
+                            $diff['nombre_lignes'] = [count($v), count($rendu[$cle])];
+                        }
+                    } else {
+                        $diff[$cle] = [$v, $rendu[$cle] ?? null];
+                    }
+                }
+                $ecarts[$cas] = $diff;
+            } else {
+                $this->assertSame($valeur, $rendu, "Reponse differente pour {$cas}.");
+            }
         }
         $this->assertSame(array_keys($attendu), array_keys($obtenu));
+        if ($ecarts !== []) {
+            fwrite(STDERR, "\nECARTS_REFERENCE_RESULTATS ".json_encode($ecarts, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n");
+        }
+        $this->assertSame([], $ecarts, 'Ecarts de reference non resolus.');
     }
 
     /**

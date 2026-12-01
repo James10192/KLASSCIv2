@@ -426,8 +426,29 @@ jobs:
         run: php artisan test tests/Feature/Performance/RafraichissementInscriptionCompteursTest.php --stop-on-failure
       - name: Fiches BTS et assiduité groupée
         run: php artisan test tests/Feature/Performance/FicheEtudiantRequetesTest.php --stop-on-failure
-      - name: Résultats BTS — parité des réponses historiques et budgets SQL
-        run: php artisan test tests/Feature/Performance/ChargementDesResultatsTest.php --stop-on-failure
+      # Diagnostic temporaire #1923 : comparer exactement la même fixture et
+      # le même environnement, avec l'unique fichier métier avant/après.
+      - name: Résultats BTS — preuve de parité avec presentation avant optimisation
+        env:
+          BASE_RESULTATS: 8c8d268024431e50110f86988247ad5fd775ca50
+        run: |
+          set -eu
+          source=app/Domain/Bulletins/MoyennesDeLaListe.php
+          fixture=tests/Feature/Performance/fixtures/load-etudiants-reference.json
+          testfile=tests/Feature/Performance/ChargementDesResultatsTest.php
+          tmp=$(mktemp -d)
+          cp "$source" "$tmp/source.php"
+          cp "$fixture" "$tmp/historique.json"
+          trap 'cp "$tmp/source.php" "$source"; cp "$tmp/historique.json" "$fixture"; rm -rf "$tmp"' EXIT
+          git fetch --no-tags --depth=1 origin "$BASE_RESULTATS"
+          git show "$BASE_RESULTATS:$source" > "$source"
+          CAPTURER_REFERENCE_RESULTATS=1 php artisan test "$testfile" --filter=test_la_reponse_est_celle_d_avant_le_chantier
+          cp "$fixture" "$tmp/base.json"
+          cp "$tmp/source.php" "$source"
+          cp "$tmp/historique.json" "$fixture"
+          REFERENCE_RESULTATS_BASE="$tmp/base.json" php artisan test "$testfile" --stop-on-failure
+      - name: Résultats BTS — référence historique (diagnostic des écarts)
+        run: DIAGNOSTIC_REFERENCE_RESULTATS=1 php artisan test tests/Feature/Performance/ChargementDesResultatsTest.php --filter=test_la_reponse_est_celle_d_avant_le_chantier
       - name: Fiche BTS — lectures réutilisées et périmètre semestriel
         run: php artisan test tests/Feature/Bts/StudentAcademicTroncCommunTest.php --stop-on-failure
       - name: Fiche LMD — mutualisation des bulletins et périmètre annuel
