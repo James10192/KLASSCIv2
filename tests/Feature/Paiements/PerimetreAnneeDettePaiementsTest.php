@@ -243,8 +243,8 @@ class PerimetreAnneeDettePaiementsTest extends TestCase
         $this->withoutMiddleware();
         $i = $this->inscriptionCourante;
         $i->update(['status' => 'active']);
-        $i->etudiant->update(['nom' => 'Kouadio', 'prenoms' => 'Ange Marcel', 'matricule' => 'PERF-012345']);
-        $i->etudiant->user->update(['name' => 'CompteZeta', 'email' => 'caisse.parite@example.test']);
+        $compte = User::factory()->create(['name' => 'CompteZeta', 'email' => 'caisse.parite@example.test']);
+        $i->etudiant->update(['nom' => 'Kouadio', 'prenoms' => 'Ange Marcel', 'matricule' => 'PERF-012345', 'user_id' => $compte->id]);
         $attendu = [
             'id' => $i->id,
             'etudiant_id' => $i->etudiant_id,
