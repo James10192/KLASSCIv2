@@ -285,6 +285,44 @@ class MontantsNetsParFraisTest extends TestCase
         $this->assertArrayNotHasKey(4245, $lot);
     }
 
+    public function test_attentes_fiche_inscription_en_une_lecture_et_parite_historique(): void
+    {
+        $scolarite = $this->frais('Scolarité');
+        $tenue = $this->frais('Tenue');
+        $id = $this->inscriptionId;
+        $this->versement(25000, $scolarite->id, statut: 'en_attente');
+        $this->versement(10000, $tenue->id, statut: 'en_attente');
+        $this->versement(70000, $scolarite->id);
+        $this->versement(5000, $scolarite->id, nature: 'avoir', statut: 'en_attente');
+        $reliquat = $this->versement(90000, $scolarite->id, statut: 'en_attente');
+        DB::table('esbtp_paiements')->where('id', $reliquat)->update(['type_paiement' => 'reliquat']);
+        $supprime = $this->versement(50000, $scolarite->id, statut: 'en_attente');
+        DB::table('esbtp_paiements')->where('id', $supprime)->update(['deleted_at' => now()]);
+        $this->versement(1234, null, statut: 'en_attente');
+        $this->inscriptionId = 4243;
+        $this->versement(999999, $scolarite->id, statut: 'en_attente');
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $lot = app(\App\Services\Frais\AttentesFicheInscription::class)->pour($id);
+            $this->assertCount(1, DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        foreach ([$scolarite->id, $tenue->id] as $frais) {
+            $ancien = ESBTPPaiement::pendingEncaissementsFrom(ESBTPPaiement::query()
+                ->where('inscription_id', $id)->where('frais_category_id', $frais)
+                ->where('status', 'en_attente')->horsReliquat()->get());
+            $this->assertSame($ancien, $lot[$frais]);
+        }
+        $this->assertSame(25000.0, $lot[$scolarite->id]);
+        $this->assertSame(10000.0, $lot[$tenue->id]);
+        $this->assertCount(2, $lot);
+    }
+
     public function test_un_lot_vide_ne_declenche_aucune_requete(): void
     {
         $this->assertSame([], $this->regle->netParInscriptionEtFrais([]));

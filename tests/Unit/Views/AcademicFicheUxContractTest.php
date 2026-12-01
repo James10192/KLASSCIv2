@@ -31,6 +31,16 @@ class AcademicFicheUxContractTest extends TestCase
         $this->assertStringContainsString("@can('notes.view')", $inscription);
     }
 
+    public function test_inscription_pending_reads_are_shared_and_transfer_payload_is_minimal(): void
+    {
+        $view = $this->view('esbtp/inscriptions/show.blade.php');
+        $this->assertStringNotContainsString('$inscription->paiements()', $view);
+        $this->assertSame(2, substr_count($view, '$attentesParCategorie[$item'));
+        $this->assertStringContainsString('$fraisTransfert = ($canViewFinancials ?? false)', $view);
+        $this->assertStringContainsString('let availableFees = @json($fraisTransfert);', $view);
+        $this->assertStringNotContainsString('let availableFees = @json(collect($feeCategoriesWithRules)', $view);
+    }
+
     public function test_notes_are_lazy_loaded_and_reuse_existing_ajax_actions(): void
     {
         $module = $this->view('esbtp/partials/fiche-notes-module.blade.php');

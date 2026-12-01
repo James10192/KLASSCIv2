@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Fiche inscription : mutualiser les montants en attente desktop/mobile, supprimer les lectures de paiements inutilisées et limiter les données du sélecteur de transfert aux profils financiers.
 - Fiche étudiant LMD : réutiliser les bulletins du cumul de crédits pour les cartes annuelles et ne charger les UE/ECUE détaillés que pour l'année courante.
 - Fiche étudiant : agréger les montants nets par frais de toutes les inscriptions affichées en un lot, sans modifier les montants ni les droits.
 - Fiche étudiant : réutiliser les lectures de bulletins et résultats BTS pendant le rendu, éviter les contrôles d'existence inutiles sur les inscriptions déjà autorisées à générer.

@@ -2236,15 +2236,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                                 <td>
                                                     @php
                                                         // Paiements en attente pour cette catégorie (exclure les paiements de reliquats)
-                                                        $paiementsEnAttente = $inscription->paiements()
-                                                            ->where('frais_category_id', $item['category']->id)
-                                                            ->where('status', 'en_attente')
-                                                            ->where(function($query) {
-                                                                $query->where('type_paiement', '!=', 'reliquat')
-                                                                      ->orWhereNull('type_paiement');
-                                                            })
-                                                            ->get();
-                                                        $montantEnAttente = \App\Models\ESBTPPaiement::pendingEncaissementsFrom($paiementsEnAttente);
+                                                        $montantEnAttente = (float) ($attentesParCategorie[$item['category']->id] ?? 0);
                                                     @endphp
 
                                                     @if($item['total_paye'] > 0)
@@ -2472,15 +2464,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                         <!-- Stats financières -->
                                         <div class="financial-stats">
                                             @php
-                                                $paiementsEnAttente = $inscription->paiements()
-                                                    ->where('frais_category_id', $item['category']->id)
-                                                    ->where('status', 'en_attente')
-                                                    ->where(function($query) {
-                                                        $query->where('type_paiement', '!=', 'reliquat')
-                                                              ->orWhereNull('type_paiement');
-                                                    })
-                                                    ->get();
-                                                $montantEnAttente = \App\Models\ESBTPPaiement::pendingEncaissementsFrom($paiementsEnAttente);
+                                                $montantEnAttente = (float) ($attentesParCategorie[$item['category']->id] ?? 0);
                                             @endphp
 
                                             <!-- Montant Attendu -->
@@ -4027,7 +4011,19 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
 
     // Variables globales pour la gestion multi-destinations
     let destinationCounter = 0;
-    let availableFees = @json(collect($feeCategoriesWithRules)->filter(function($item) { return $item['is_configured'] && $item['solde'] != 0; })->values());
+    @php
+        // Ne sérialiser que ce que le sélecteur de transfert consomme, et
+        // jamais de montants pour un profil sans droit financier.
+        $fraisTransfert = ($canViewFinancials ?? false)
+            ? collect($feeCategoriesWithRules)
+                ->filter(fn ($item) => $item['is_configured'] && $item['solde'] != 0)
+                ->map(fn ($item) => [
+                    'category' => ['id' => $item['category']->id, 'name' => $item['category']->name],
+                    'solde' => $item['solde'],
+                ])->values()
+            : collect();
+    @endphp
+    let availableFees = @json($fraisTransfert);
     
     // Fonction pour préparer le modal de transfert de trop-perçu - Améliorée
     // Variables globales pour stocker les données de transfert

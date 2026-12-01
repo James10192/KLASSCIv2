@@ -742,6 +742,10 @@ class ESBTPInscriptionController extends Controller
     public function show(ESBTPInscription $inscription)
     {
         $this->authorize('view', $inscription);
+        $canViewFinancials = auth()->user()->can('viewFinancials', $inscription);
+        $attentesParCategorie = $canViewFinancials
+            ? app(\App\Services\Frais\AttentesFicheInscription::class)->pour((int) $inscription->id)
+            : [];
 
         // Charger toutes les relations nécessaires.
         // classe.parcours.mention.domaine pour le tree LMD premium dans la zone
@@ -821,18 +825,6 @@ class ESBTPInscriptionController extends Controller
                 continue;
             }
 
-            // Calculer les paiements pour cette catégorie (exclure les paiements de reliquats)
-            $paiements = $inscription
-                ->paiements()
-                ->where("frais_category_id", $category->id)
-                ->where("status", "validé")
-                ->where(function ($query) {
-                    $query
-                        ->where("type_paiement", "!=", "reliquat")
-                        ->orWhereNull("type_paiement");
-                })
-                ->get();
-
             $totalPaye = (float) ($payeParCategorie[$category->id] ?? 0);
 
             if ($subscription) {
@@ -855,7 +847,6 @@ class ESBTPInscriptionController extends Controller
                 "montant_attendu" => $montantAttendu,
                 "total_paye" => $totalPaye,
                 "solde" => $solde,
-                "paiements" => $paiements,
                 "is_configured" => $isConfigured,
                 "is_mandatory" => true,
                 "is_subscribed" => $isSubscribed,
@@ -887,18 +878,6 @@ class ESBTPInscriptionController extends Controller
                     $inscription->annee_universitaire_id,
                 );
 
-                // Calculer les paiements pour cette catégorie (exclure les paiements de reliquats)
-                $paiements = $inscription
-                    ->paiements()
-                    ->where("frais_category_id", $category->id)
-                    ->where("status", "validé")
-                    ->where(function ($query) {
-                        $query
-                            ->where("type_paiement", "!=", "reliquat")
-                            ->orWhereNull("type_paiement");
-                    })
-                    ->get();
-
                 $totalPaye = (float) ($payeParCategorie[$category->id] ?? 0);
                 $montantAttendu = $subscription->chargedAmount();
                 $solde = $montantAttendu - $totalPaye;
@@ -910,7 +889,6 @@ class ESBTPInscriptionController extends Controller
                     "montant_attendu" => $montantAttendu,
                     "total_paye" => $totalPaye,
                     "solde" => $solde,
-                    "paiements" => $paiements,
                     "is_configured" => true,
                     "is_mandatory" => false,
                     "is_subscribed" => true,
@@ -1053,7 +1031,6 @@ class ESBTPInscriptionController extends Controller
                 ]);
         }
 
-        $canViewFinancials = auth()->user()->can('viewFinancials', $inscription);
         $situationFinanciereEtudiant = $canViewFinancials
             ? app(\App\Services\Finances\SituationFinanciereEtudiant::class)
                 ->pour((int) $inscription->etudiant_id, (int) $inscription->id)
@@ -1098,6 +1075,7 @@ class ESBTPInscriptionController extends Controller
                 "reinscriptionData",
                 "classesDisponibles",
                 "canViewFinancials",
+                "attentesParCategorie",
                 "situationFinanciereEtudiant",
                 "anneeCourante",
                 "otherInscriptions",
