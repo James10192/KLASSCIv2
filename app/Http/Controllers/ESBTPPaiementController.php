@@ -418,18 +418,22 @@ class ESBTPPaiementController extends Controller
 
         // Si un étudiant est spécifié, récupérer ses informations
         if ($etudiantId) {
-            $etudiant = ESBTPEtudiant::with(['user', 'inscriptions.anneeUniversitaire', 'inscriptions.filiere', 'inscriptions.niveauEtude'])
-                ->findOrFail($etudiantId);
+            $etudiant = ESBTPEtudiant::with('user')->findOrFail($etudiantId);
 
-            // Si aucune inscription n'est spécifiée, prendre la plus récente
-            if (!$inscriptionId && $etudiant->inscriptions->count() > 0) {
-                $inscription = $etudiant->inscriptions->sortByDesc('created_at')->first();
+            // Une inscription explicite ne nécessite aucune lecture de l'historique.
+            // Sans présélection, conserver le choix historique par date de création.
+            if (!$inscriptionId) {
+                $inscription = $etudiant->inscriptions()->get()->sortByDesc('created_at')->first();
+                if ($inscription) {
+                    $inscription->setRelation('etudiant', $etudiant);
+                    $inscription->loadMissing(['anneeUniversitaire', 'filiere', 'niveauEtude', 'classe']);
+                }
             }
         }
 
         // Si une inscription est spécifiée, la récupérer
         if ($inscriptionId) {
-            $inscription = ESBTPInscription::with(['etudiant.user', 'anneeUniversitaire', 'filiere', 'niveauEtude'])
+            $inscription = ESBTPInscription::with(['etudiant.user', 'anneeUniversitaire', 'filiere', 'niveauEtude', 'classe'])
                 ->findOrFail($inscriptionId);
 
             // Si aucun étudiant n'est spécifié, prendre celui de l'inscription

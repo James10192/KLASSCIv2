@@ -137,6 +137,32 @@ class EncaisserMobileTest extends TestCase
             ->assertSee('&quot;inscription&quot;:{&quot;id&quot;:'.$this->inscription->id, false);
     }
 
+    public function test_la_preselection_explicite_ne_charge_pas_l_historique_des_inscriptions(): void
+    {
+        $reponse = $this->get(route('esbtp.paiements.create', [
+            'etudiant_id' => $this->inscription->etudiant_id,
+            'inscription_id' => $this->inscription->id,
+        ]))->assertOk();
+
+        $this->assertFalse($reponse->viewData('etudiant')->relationLoaded('inscriptions'));
+        $this->assertSame($this->inscription->id, $reponse->viewData('inscription')->id);
+        $this->assertTrue($reponse->viewData('inscription')->relationLoaded('classe'));
+        $reponse->assertSee('&quot;inscription&quot;:{&quot;id&quot;:'.$this->inscription->id, false);
+    }
+
+    public function test_la_preselection_par_etudiant_conserve_le_choix_de_l_inscription(): void
+    {
+        $reponse = $this->get(route('esbtp.paiements.create', [
+            'etudiant_id' => $this->inscription->etudiant_id,
+        ]))->assertOk();
+
+        $inscription = $reponse->viewData('inscription');
+        $this->assertSame($this->inscription->id, $inscription->id);
+        $this->assertSame($reponse->viewData('etudiant'), $inscription->etudiant);
+        $this->assertFalse($reponse->viewData('etudiant')->relationLoaded('inscriptions'));
+        $reponse->assertSee('&quot;inscription&quot;:{&quot;id&quot;:'.$this->inscription->id, false);
+    }
+
     public function test_sans_le_droit_especes_seuls_les_modes_mobiles_sont_proposes(): void
     {
         $mobile = User::factory()->create();
