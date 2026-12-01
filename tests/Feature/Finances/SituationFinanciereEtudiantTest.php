@@ -202,6 +202,34 @@ class SituationFinanciereEtudiantTest extends TestCase
         }
     }
 
+    public function test_garde_de_caisse_lit_le_meme_solde_sans_hydrater_la_fiche_financiere(): void
+    {
+        $this->report->update(['montant_reliquat' => 100000]);
+        ESBTPPaiement::factory()->pour($this->ancien)->montant(12000)->create(['type_paiement' => null]);
+        ESBTPPaiement::factory()->pour($this->ancien)->enAttente()->montant(9000)->create();
+
+        $service = app(SituationFinanciereEtudiant::class);
+        $situation = $this->situation();
+        $attendu = $situation['annees']->firstWhere('inscription_id', $this->ancien->id)['non_reporte'];
+        $this->assertSame(38000.0, $attendu);
+
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $obtenu = $service->nonReportePourInscription($this->ancien->etudiant_id, $this->ancien->id);
+            $sql = collect($db->getQueryLog())->pluck('query')->map(fn ($q) => strtolower($q));
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+        $this->assertSame($attendu, $obtenu);
+        $this->assertFalse($sql->contains(fn ($q) => str_contains($q, 'esbtp_annee_universitaires')
+            || str_contains($q, 'esbtp_classes') || str_contains($q, 'esbtp_frais_categories')));
+        $this->assertSame($situation['courant'], $service->nonReportePourInscription($this->nouveau->etudiant_id, $this->nouveau->id));
+        $this->assertSame(0.0, $service->nonReportePourInscription($this->ancien->etudiant_id, 0));
+    }
+
     private function paiementReliquat(int $montant): ESBTPPaiement
     {
         return ESBTPPaiement::create([

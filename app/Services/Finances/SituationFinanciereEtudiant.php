@@ -18,9 +18,7 @@ final class SituationFinanciereEtudiant
 {
     public function pour(int $etudiantId, ?int $inscriptionCouranteId = null): array
     {
-        $inscriptions = ESBTPInscription::query()
-            ->where('etudiant_id', $etudiantId)
-            ->where('status', '!=', 'annulée')
+        $inscriptions = $this->inscriptionsDuDossier($etudiantId)
             ->with(['anneeUniversitaire', 'classe'])
             ->get()
             ->sortBy(fn ($ins) => $ins->anneeUniversitaire?->start_date?->timestamp ?? 0)
@@ -55,7 +53,7 @@ final class SituationFinanciereEtudiant
         // Une créance d'origine ne doit figurer QU'UNE fois dans les totaux.
         // Les éventuels doublons historiques sont exposés au contrôle, pas effacés.
         $doublons = $reliquats->groupBy('frais_subscription_id')->filter(fn ($g) => $g->count() > 1);
-        $uniques = $reliquats->groupBy('frais_subscription_id')->map(fn ($g) => $g->last())->values();
+        $uniques = $this->reportsUniques($reliquats);
         $reportParSource = $uniques->groupBy('inscription_source_id')
             ->map(fn ($g) => (float) $g->sum('montant_reliquat'));
 
@@ -64,7 +62,7 @@ final class SituationFinanciereEtudiant
             $du = (float) ($frais->get($ins->id, collect()))->sum(fn ($s) => $s->chargedAmount());
             $paye = $payes[$ins->id] ?? 0.0;
             $reporte = (float) ($reportParSource->get($ins->id) ?? 0);
-            $nonReporte = max(0.0, round($du - $paye - $reporte, 2));
+            $nonReporte = $this->nonReporte($du, $paye, $reporte);
 
             return [
                 'inscription_id' => (int) $ins->id,
@@ -106,6 +104,47 @@ final class SituationFinanciereEtudiant
             'anomalies' => $doublons->count(), // créances d'origine reportées plusieurs fois
             'inscription_courante_id' => (int) $actuelle->id,
         ];
+    }
+
+    /**
+     * Garde d'encaissement : seul le solde direct de l'inscription est requis,
+     * pas les libellés ni les lignes des autres années de la fiche financière.
+     * Conserver le périmètre de tout le dossier pour dédupliquer les reports
+     * historiques, y compris ceux dont la source a été mal enregistrée.
+     */
+    public function nonReportePourInscription(int $etudiantId, int $inscriptionId): float
+    {
+        $ids = $this->inscriptionsDuDossier($etudiantId)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        if (! in_array($inscriptionId, $ids, true)) {
+            return 0.0;
+        }
+
+        $du = (float) ESBTPFraisSubscription::query()
+            ->where('inscription_id', $inscriptionId)->charged()->get()
+            ->sum(fn ($s) => $s->chargedAmount());
+        $reliquats = ESBTPReliquatDetail::query()->whereIn('inscription_source_id', $ids)
+            ->orderBy('id')->get(['id', 'frais_subscription_id', 'inscription_source_id', 'montant_reliquat']);
+        $reporte = (float) $this->reportsUniques($reliquats)
+            ->where('inscription_source_id', $inscriptionId)->sum('montant_reliquat');
+        $paye = $this->paiementsNetsParInscription([$inscriptionId])[$inscriptionId];
+
+        return $this->nonReporte($du, $paye, $reporte);
+    }
+
+    private function inscriptionsDuDossier(int $etudiantId): \Illuminate\Database\Eloquent\Builder
+    {
+        return ESBTPInscription::query()->where('etudiant_id', $etudiantId)->where('status', '!=', 'annulée');
+    }
+
+    /** Les lignes sont lues par id croissant : le dernier report fait foi. */
+    private function reportsUniques(\Illuminate\Support\Collection $reliquats): \Illuminate\Support\Collection
+    {
+        return $reliquats->groupBy('frais_subscription_id')->map(fn ($g) => $g->last())->values();
+    }
+
+    private function nonReporte(float $du, float $paye, float $reporte): float
+    {
+        return max(0.0, round($du - $paye - $reporte, 2));
     }
 
     /**

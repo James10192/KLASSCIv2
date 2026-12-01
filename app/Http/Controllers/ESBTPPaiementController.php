@@ -586,10 +586,8 @@ class ESBTPPaiementController extends Controller
         $sourceAvecReport = \App\Models\ESBTPReliquatDetail::query()
             ->where('inscription_source_id', $inscription->id)->exists();
         if ($sourceAvecReport) {
-            $situation = app(\App\Services\Finances\SituationFinanciereEtudiant::class)
-                ->pour((int) $inscription->etudiant_id, (int) $inscription->id);
-            $ligneOrigine = $situation['annees']->firstWhere('inscription_id', $inscription->id);
-            $resteDirect = (float) ($ligneOrigine['non_reporte'] ?? 0);
+            $resteDirect = app(\App\Services\Finances\SituationFinanciereEtudiant::class)
+                ->nonReportePourInscription((int) $inscription->etudiant_id, (int) $inscription->id);
 
             if ((float) $validated['montant'] > $resteDirect + 0.005) {
                 $motif = $resteDirect < 1
