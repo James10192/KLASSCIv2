@@ -34,32 +34,8 @@ class EtatRecuPaiement
         // en attente : le caissier imprime souvent avant la validation.
         $payeParCategorie = ESBTPPaiement::netPaidByCategory($inscriptionId, true);
 
-        // La categorie propre est ajoutee en plus de la ventilation : le recu
-        // met en avant tout ce que ce versement touche, y compris le frais que
-        // le caissier avait designe s'il ne figure dans aucune allocation.
         $ventilation = $paiement->ventilation();
-        $categoriesDeCeVersement = $ventilation
-            ->pluck('frais_id')
-            ->push($paiement->frais_category_id)
-            ->filter()
-            ->map(fn ($id) => (int) $id)
-            ->unique()
-            ->values();
-
-        $lignes = $subscriptions->map(function ($sub) use ($payeParCategorie, $categoriesDeCeVersement) {
-            $due = $sub->chargedAmount();
-            $paye = (float) ($payeParCategorie[$sub->frais_category_id] ?? 0);
-            $inKind = (bool) $sub->satisfied_in_kind;
-
-            return [
-                'name' => $sub->fraisCategory->name ?? 'N/A',
-                'restant' => max(0.0, $due - $paye),
-                'in_kind' => $inKind,
-                'non_configure' => $sub->montantNonDefini(),
-                'checked' => $sub->estSolde($paye),
-                'current' => $categoriesDeCeVersement->contains((int) $sub->frais_category_id),
-            ];
-        })->values();
+        $lignes = $this->lignesDeFrais($paiement, $subscriptions, $payeParCategorie, $ventilation);
 
         // Le reste du recu est le SOLDE GLOBAL : ce que les frais reclament,
         // moins TOUT ce qui a ete encaisse sur l'inscription.
@@ -109,6 +85,35 @@ class EtatRecuPaiement
             'versementsApres' => $classes['apres'],
             'affectationLabel' => $paiement->inscription?->affectationStatusLabel() ?? '—',
         ];
+    }
+
+    private function lignesDeFrais(ESBTPPaiement $paiement, Collection $subscriptions, Collection $payeParCategorie, Collection $ventilation): Collection
+    {
+        // La categorie propre est ajoutee en plus de la ventilation : le recu
+        // met en avant tout ce que ce versement touche, y compris le frais que
+        // le caissier avait designe s'il ne figure dans aucune allocation.
+        $categoriesDeCeVersement = $ventilation
+            ->pluck('frais_id')
+            ->push($paiement->frais_category_id)
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+
+        return $subscriptions->map(function ($sub) use ($payeParCategorie, $categoriesDeCeVersement) {
+            $due = $sub->chargedAmount();
+            $paye = (float) ($payeParCategorie[$sub->frais_category_id] ?? 0);
+            $inKind = (bool) $sub->satisfied_in_kind;
+
+            return [
+                'name' => $sub->fraisCategory->name ?? 'N/A',
+                'restant' => max(0.0, $due - $paye),
+                'in_kind' => $inKind,
+                'non_configure' => $sub->montantNonDefini(),
+                'checked' => $sub->estSolde($paye),
+                'current' => $categoriesDeCeVersement->contains((int) $sub->frais_category_id),
+            ];
+        })->values();
     }
 
     public static function soldeGlobal(float $du, float $verse, float $reliquats = 0.0): float

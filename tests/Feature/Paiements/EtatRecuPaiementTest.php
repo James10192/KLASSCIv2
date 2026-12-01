@@ -17,12 +17,18 @@ class EtatRecuPaiementTest extends TestCase
 
     public function test_le_statut_d_affectation_apparait_sur_le_recu(): void
     {
-        $inscription = $this->creerInscription(['affectation_status' => 'non_affecté']);
-        $paiement = ESBTPPaiement::factory()->pour($inscription)->create();
+        foreach (['M' => 'Non affecté', 'F' => 'Non affectée'] as $sexe => $libelle) {
+            $etudiant = \App\Models\ESBTPEtudiant::factory()->create(['sexe' => $sexe]);
+            $inscription = $this->creerInscription([
+                'affectation_status' => 'non_affecté',
+                'etudiant_id' => $etudiant->id,
+            ]);
+            $paiement = ESBTPPaiement::factory()->pour($inscription)->create();
 
-        $etat = app(EtatRecuPaiement::class)->construire($paiement->fresh(['inscription', 'allocations']));
+            $etat = app(EtatRecuPaiement::class)->construire($paiement->fresh(['inscription', 'allocations']));
 
-        $this->assertSame('Non affecté', $etat['affectationLabel']);
+            $this->assertSame($libelle, $etat['affectationLabel']);
+        }
     }
 
     public function test_un_frais_depose_en_nature_est_coche_et_signale(): void
