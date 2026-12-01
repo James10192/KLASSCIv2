@@ -475,10 +475,18 @@ class ESBTPPaiementController extends Controller
         $niveauId = $request->integer('niveau_id') ?: null;
         $anciennes = $request->boolean('anciennes');
 
-        $annee = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        $annee = ESBTPAnneeUniversitaire::where('is_current', true)->first(['id']);
 
         $query = ESBTPInscription::query()
-            ->with(['etudiant.user', 'filiere:id,name', 'niveauEtude:id,name', 'classe:id,name', 'anneeUniversitaire:id,name'])
+            ->select(['id', 'etudiant_id', 'filiere_id', 'niveau_id', 'classe_id', 'annee_universitaire_id'])
+            ->with([
+                'etudiant:id,user_id,nom,prenoms,matricule',
+                'etudiant.user:id,name',
+                'filiere:id,name',
+                'niveauEtude:id,name',
+                'classe' => fn ($q) => $q->without(['filiere', 'niveau', 'annee'])->select('id', 'name'),
+                'anneeUniversitaire:id,name',
+            ])
             // Une année achevée peut porter des frais impayés : l'état
             // « terminée » ne doit pas effacer sa dette de la recherche.
             // En revanche, une inscription annulée ne doit pas être encaissée.

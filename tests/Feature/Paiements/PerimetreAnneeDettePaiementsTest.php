@@ -238,6 +238,36 @@ class PerimetreAnneeDettePaiementsTest extends TestCase
         $this->assertSame(2, $comptes->baseFilteredQuery($req('arrieres'))->whereIn('esbtp_paiements.id', $ids)->count());
     }
 
+    public function test_recherche_caisse_conserve_fragments_mots_matricule_email_et_filtres(): void
+    {
+        $this->withoutMiddleware();
+        $i = $this->inscriptionCourante;
+        $i->update(['status' => 'active']);
+        $i->etudiant->update(['nom' => 'Kouadio', 'prenoms' => 'Ange Marcel', 'matricule' => 'PERF-012345']);
+        $i->etudiant->user->update(['name' => 'CompteZeta', 'email' => 'caisse.parite@example.test']);
+        $attendu = [
+            'id' => $i->id,
+            'etudiant_id' => $i->etudiant_id,
+            'matricule' => 'PERF-012345',
+            'nom' => 'Kouadio Ange Marcel',
+            'filiere' => $i->filiere->name ?? '—',
+            'niveau' => $i->niveauEtude->name ?? '—',
+            'classe' => $i->classe->name ?? '—',
+            'annee' => $i->anneeUniversitaire->name ?? '—',
+        ];
+        foreach (['uadi', 'Marcel Kouadio', '012345', 'parite@example', 'pteZet'] as $q) {
+            $this->getJson(route('esbtp.api.caisse.inscriptions', ['q' => $q]))
+                ->assertOk()->assertExactJson(['results' => [$attendu]]);
+        }
+        $this->getJson(route('esbtp.api.caisse.inscriptions', [
+            'q' => 'Kouadio Marcel', 'filiere_id' => $i->filiere_id, 'niveau_id' => $i->niveau_id,
+        ]))->assertOk()->assertExactJson(['results' => [$attendu]]);
+        $this->getJson(route('esbtp.api.caisse.inscriptions', ['q' => 'Kouadio introuvable-xyz']))
+            ->assertOk()->assertExactJson(['results' => []]);
+        $this->getJson(route('esbtp.api.caisse.inscriptions', ['q' => 'PERF-012345', 'anciennes' => 1]))
+            ->assertOk()->assertExactJson(['results' => []]);
+    }
+
     public function test_rechercher_une_ancienne_inscription_sans_reinscription_courante(): void
     {
         $this->withoutMiddleware();

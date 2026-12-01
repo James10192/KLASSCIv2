@@ -10,6 +10,11 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ---
 
+## Décembre 2026
+
+### Stabilisation (1 décembre)
+- Caisse : recherche AJAX sérialisée, derniers filtres prioritaires et erreur distincte d'une liste vide ; projection SQL des colonnes utiles sans changement des critères de recherche ni du périmètre des dettes.
+
 ## Novembre 2026
 
 ### Stabilisation et sécurité (30 novembre)

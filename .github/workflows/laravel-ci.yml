@@ -221,6 +221,10 @@ jobs:
         if: github.event_name == 'pull_request'
         run: node --test tests/js/navbar-http.test.cjs
 
+      - name: Recherche HTTP caisse sérialisée
+        if: github.event_name == 'pull_request'
+        run: node --test tests/js/caisse-inscriptions-http.test.cjs
+
       - name: Phrase du suivi des notes
         if: github.event_name == 'pull_request'
         run: node --test tests/js/couverture-phrase.test.cjs

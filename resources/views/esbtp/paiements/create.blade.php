@@ -753,7 +753,7 @@
                     <span class="pc-step-num">1</span>
                     <div>
                         <h2>Étudiant</h2>
-                        <p>Recherchez par nom, prénom ou matricule.</p>
+                        <p>Recherchez par nom, prénom, matricule ou e-mail.</p>
                     </div>
                 </header>
 
@@ -782,7 +782,7 @@
                             <div class="pc-toolbar">
                                 <label class="pc-search">
                                     <i class="fas fa-search"></i>
-                                    <input type="search" x-model="q" @input.debounce.250ms="charger()" placeholder="Nom, prénom ou matricule" autocomplete="off">
+                                    <input type="search" x-model="q" @input="planifier($event.target.value)" placeholder="Nom, prénom, matricule ou e-mail" autocomplete="off">
                                 </label>
                                 <div class="pc-filter pc-filter--premium">
                                     <x-au-select
@@ -805,7 +805,7 @@
                             </div>
                             <div class="pc-insc-list">
                                 <template x-for="row in rows" :key="row.id">
-                                    <button type="button" class="pc-insc-row" :class="{ 'is-on': selectedId === row.id }" @click="choisir(row); $dispatch('caisse-inscription-changed', {inscriptionId: row.id})">
+                                    <button type="button" class="pc-insc-row" :disabled="chargement || !!erreur" :class="{ 'is-on': selectedId === row.id }" @click="choisir(row); $dispatch('caisse-inscription-changed', {inscriptionId: row.id})">
                                         <span class="pc-avatar" x-text="initiales(row.nom)"></span>
                                         <span class="pc-insc-txt">
                                             <span class="pc-insc-nom" x-text="row.nom"></span>
@@ -815,13 +815,17 @@
                                         <i class="fas fa-check-circle pc-insc-check" aria-hidden="true"></i>
                                     </button>
                                 </template>
-                                <div class="pc-insc-empty" x-show="rows.length === 0 && !chargement" x-cloak>
+                                <div class="pc-insc-empty" x-show="rows.length === 0 && !chargement && !erreur" x-cloak>
                                     <span>Aucun dossier pour ces filtres et cette année.</span>
                                     <button x-show="!rechercheAnciens" x-cloak type="button" class="pc-search-older" @click="changerPortee(true)">
                                         <i class="fas fa-history" aria-hidden="true"></i> Rechercher dans les inscriptions antérieures
                                     </button>
                                 </div>
                                 <div class="pc-insc-empty" x-show="chargement" x-cloak aria-live="polite">Recherche en cours…</div>
+                                <div class="pc-insc-empty" x-show="erreur && !chargement" x-cloak role="alert">
+                                    <span x-text="erreur"></span>
+                                    <button type="button" class="pc-search-older" @click="charger()">Réessayer la recherche</button>
+                                </div>
                             </div>
                             <input type="hidden" name="etudiant_id" id="etudiant_id" x-model="etudiantId" required>
                         </div>
@@ -1030,13 +1034,20 @@
 <script>
 window.caisseInscriptionPicker = function () {
     const url = @json(route('esbtp.api.caisse.inscriptions'));
+    // Une seule lecture en vol. Annuler fetch ne garantit pas l'arrêt du SQL
+    // déjà lancé sur LWS : attendre la réponse et ne garder que le dernier filtre.
+    let enCours = false;
+    let attente = false;
+    let timer = null;
+    let detruit = false;
+    let controleur = null;
     return {
         q: '',
         filiereId: '',
         niveauId: '',
         rechercheAnciens: false,
         chargement: false,
-        sequenceChargement: 0,
+        erreur: '',
         rows: [],
         selectedId: null,
         etudiantId: '',
@@ -1059,29 +1070,89 @@ window.caisseInscriptionPicker = function () {
             if (input) { input.value = ''; $(input).trigger('change'); }
             this.charger();
         },
-        async charger() {
-            const sequence = ++this.sequenceChargement;
-            this.chargement = true;
+        cleRecherche() {
             const params = new URLSearchParams();
             if (this.q.trim()) params.set('q', this.q.trim());
             if (this.filiereId) params.set('filiere_id', this.filiereId);
             if (this.niveauId) params.set('niveau_id', this.niveauId);
             if (this.rechercheAnciens) params.set('anciennes', '1');
+            return params.toString();
+        },
+        planifier(valeur) {
+            this.q = valeur;
+            this.rows = [];
+            this.erreur = '';
+            this.chargement = true;
+            clearTimeout(timer);
+            attente = false;
+            timer = setTimeout(() => {
+                timer = null;
+                this.charger();
+            }, 350);
+        },
+        destroy() {
+            detruit = true;
+            clearTimeout(timer);
+            attente = false;
+            // Annulation seulement à la destruction du composant.
+            controleur?.abort();
+        },
+        async charger() {
+            if (detruit) return;
+            clearTimeout(timer);
+            timer = null;
+            this.erreur = '';
+            this.chargement = true;
+            this.rows = [];
+            if (enCours) {
+                attente = true;
+                return;
+            }
+            enCours = true;
             try {
-                const response = await fetch(url + '?' + params.toString(), {
-                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-                });
-                if (!response.ok) throw new Error('HTTP ' + response.status);
-                const payload = await response.json();
-                if (sequence === this.sequenceChargement) this.rows = payload.results || [];
+                do {
+                    attente = false;
+                    const cle = this.cleRecherche();
+                    controleur = new AbortController();
+                    const response = await fetch(url + '?' + cle, {
+                        credentials: 'same-origin',
+                        signal: controleur.signal,
+                        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+                    if (!response.ok) {
+                        const error = new Error('HTTP ' + response.status);
+                        error.status = response.status;
+                        throw error;
+                    }
+                    const payload = await response.json();
+                    if (!Array.isArray(payload.results)) throw new Error('Réponse invalide');
+                    if (detruit) return;
+                    if (cle === this.cleRecherche()) {
+                        // Même filtre redemandé : la réponse en cours suffit.
+                        clearTimeout(timer);
+                        timer = null;
+                        attente = false;
+                        this.rows = payload.results;
+                    }
+                } while (attente && !detruit);
             } catch (error) {
-                if (sequence === this.sequenceChargement) this.rows = [];
+                if (detruit) return;
+                clearTimeout(timer);
+                timer = null;
+                attente = false; // Ne pas amplifier un 429 par une relance automatique.
+                this.rows = [];
+                this.erreur = error.status === 429
+                    ? 'Serveur temporairement surchargé. Réessayez dans quelques instants.'
+                    : 'Recherche indisponible. Réessayez sans modifier votre paiement.';
                 debugWarn('Liste inscriptions indisponible', error);
             } finally {
-                if (sequence === this.sequenceChargement) this.chargement = false;
+                enCours = false;
+                controleur = null;
+                if (!detruit) this.chargement = timer !== null;
             }
         },
         choisir(row) {
+            if (this.chargement || this.erreur || !this.rows.some(item => item.id === row.id)) return;
             this.selectedId = row.id;
             // Cette inscription précise doit être conservée par le chargeur,
             // sans rebasculer automatiquement sur la nouvelle année.
