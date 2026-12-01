@@ -13,6 +13,23 @@ use Illuminate\Support\Facades\Log;
 
 class StudentInscriptionRepairService
 {
+    /** Catalogue du sélecteur de réparation, seulement pour un lecteur du panneau. */
+    public function classesPourPanneau(\Illuminate\Support\Collection $anneesEnDouble, \App\Models\User $lecteur): \Illuminate\Support\Collection
+    {
+        if ($anneesEnDouble->isEmpty() || ! ($lecteur->can('students.view') || $lecteur->can('inscriptions.view'))) {
+            return collect();
+        }
+
+        return ESBTPClasse::with(['filiere', 'niveauEtude'])
+            ->where('is_active', true)
+            ->where(function ($query) {
+                $query->whereNull('systeme_academique')
+                    ->orWhere('systeme_academique', '!=', 'LMD');
+            })
+            ->orderBy('name')
+            ->get(['id', 'name', 'filiere_id', 'niveau_etude_id', 'systeme_academique', 'places_totales', 'places_occupees']);
+    }
+
     public function diagnose(ESBTPEtudiant $etudiant, ?int $anneeId = null, ?int $targetClasseId = null): array
     {
         $annee = $this->resolveAnnee($anneeId);

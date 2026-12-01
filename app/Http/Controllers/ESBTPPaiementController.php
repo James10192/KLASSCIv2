@@ -14,7 +14,6 @@ use App\Support\ListeInfinie;
 use App\Http\Requests\Paiement\StorePaiementRequest;
 use App\Http\Requests\Paiement\UpdatePaiementRequest;
 use App\Services\Frais\RepartitionDuVersement;
-use App\Services\Paiements\EtatRecuPaiement;
 use App\Services\PaymentFilterService;
 use App\Services\MobileMoneyPaymentGuard;
 use App\Services\PaymentStatsService;
@@ -22,7 +21,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use App\Services\FuzzyNameMatcher;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -1053,71 +1051,16 @@ class ESBTPPaiementController extends Controller
 
         $this->authorize('view', $paiement);
 
-        $settings = $this->getReceiptSettings(true);
-        $fraisEtat = app(EtatRecuPaiement::class)->construire($paiement);
-        $recuVentilation = $fraisEtat['ventilation'];
-        $fraisLignes = $fraisEtat['lignes'];
-        $resteAPayer = $fraisEtat['reste'];
-        $totalVerse = $fraisEtat['totalVerse'];
-        $versementsAvant = $fraisEtat['versementsAvant'];
-        $versementsApres = $fraisEtat['versementsApres'];
-        $affectationLabel = $fraisEtat['affectationLabel'];
-
-        $pdf = PDF::loadView('esbtp.paiements.recu', compact(
-            'paiement',
-            'settings',
-            'fraisLignes',
-            'recuVentilation',
-            'resteAPayer',
-            'totalVerse',
-            'versementsAvant',
-            'versementsApres',
-            'affectationLabel'
-        ))
-            ->setPaper('a4', 'portrait')
-            ->setOptions([
-                'dpi' => 150,
-                'defaultFont' => 'DejaVu Sans',
-                'isRemoteEnabled' => false,
-                'isHtml5ParserEnabled' => true,
-                'isPhpEnabled' => false,
-                'isFontSubsettingEnabled' => true,
-            ]);
-
-        // Définir le nom du fichier
+        $pdf = app(\App\Services\Paiements\DocumentRecuPaiement::class)->construire($paiement);
         $filename = 'Recu_' . $paiement->numero_recu . '.pdf';
 
         return $this->respondWithPdf($pdf, $filename, $request);
     }
 
-    /**
-     * Récupère les paramètres pour les reçus depuis les settings.
-     */
-    public function getReceiptSettings(bool $avecFiligrane = false)
+    /** Paramètres de l'en-tête, utilisés aussi par l'aperçu de réglages. */
+    public function getReceiptSettings()
     {
-        $settings = [
-            'school_name' => \App\Helpers\SettingsHelper::get('school_name', config('app.name', 'KLASSCI')),
-            'school_address' => \App\Helpers\SettingsHelper::get('school_address', ''),
-            'school_phone' => \App\Helpers\SettingsHelper::get('school_phone', ''),
-            'school_email' => \App\Helpers\SettingsHelper::get('school_email', ''),
-            'show_logo' => \App\Helpers\SettingsHelper::drapeau('receipt_show_logo', true),
-        ];
-
-        if ($settings['show_logo'] || $avecFiligrane) {
-            $logos = app(\App\Services\Paiements\LogoRecu::class)->preparer(
-                \App\Helpers\SettingsHelper::get('school_logo'),
-                $settings['show_logo'],
-                $avecFiligrane,
-            );
-            if ($settings['show_logo']) {
-                $settings['logo_base64'] = $logos['entete'];
-            }
-            if ($avecFiligrane) {
-                $settings['logo_watermark_base64'] = $logos['filigrane'];
-            }
-        }
-
-        return $settings;
+        return app(\App\Services\Paiements\DocumentRecuPaiement::class)->parametresEntete();
     }
 
     /**
