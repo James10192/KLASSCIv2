@@ -51,6 +51,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  performance:
+    name: Performance proactive
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Tests isolés du garde
+        run: sh bin/test-garde-performance.sh
+      - name: Contrat de performance des commits et de la PR
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -eu
+          if [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            BASE=$(git merge-base origin/presentation "$HEAD_SHA")
+          fi
+          if [ "$EVENT" = pull_request ]; then
+            sh bin/garde-performance.sh range "$BASE..$HEAD_SHA" --pr
+          else
+            sh bin/garde-performance.sh range "$BASE..$HEAD_SHA"
+          fi
+
   # Une branche d'etablissement ne recoit, en regime normal, qu'une avance rapide
   # de `presentation` — un commit DEJA teste. Le rejouer six fois, une par ecole,
   # n'apprend rien et consomme six fois les minutes. Ce garde-fou coute quelques

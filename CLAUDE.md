@@ -12,6 +12,10 @@
 
 ---
 
+## Performance proactive — obligatoire
+
+Charger la [rule performance-proactive](.claude/rules/performance-proactive.md) et le [skill](.claude/skills/performance-proactive/SKILL.md) avant chaque modification exécutable. Auditer les dépendances liées même hors diff ; corriger ce qui est sûr et tester, documenter les dettes non bloquantes en issue. Trailer `Performance:` au commit, `Performance-review:` dans la PR et revue thermo finale. Le garde Git/CI contrôle le contrat, pas la réalité des mesures. Le hook Claude rappelle la règle avant les opérations Git/PR.
+
 ## Hooks et versionnage — À FAIRE EN PREMIER
 
 ```sh

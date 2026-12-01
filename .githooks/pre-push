@@ -43,6 +43,10 @@ while read -r _ sha_local ref_distante sha_distant; do
         plage="$sha_distant..$sha_local"
     fi
 
+    if [ -f bin/garde-performance.sh ] && ! sh bin/garde-performance.sh range "$plage"; then
+        echec=1
+    fi
+
     commits=$(git rev-list "$plage" 2>/dev/null) || continue
 
     for sha in $commits; do

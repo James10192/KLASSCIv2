@@ -36,7 +36,7 @@ export const CompletudeIdle = async ({ directory, client }) => {
 
 ${left.count} case(s) non cochée(s). Tu n'as pas le droit de rendre la main.
 Soit tu les fais, soit tu les déplaces dans « Non fait, et pourquoi ».
-Interdit : « veux-tu que je continue », supprimer une vue mobile, sauter la recherche internet.
+Interdit : « veux-tu que je continue », supprimer une vue mobile, sauter la recherche internet. Pour tout code, appliquer performance-proactive (dépendances liées, preuves, trailers) avant de clore.
 
 ${left.lines.join("\n")}
 `)

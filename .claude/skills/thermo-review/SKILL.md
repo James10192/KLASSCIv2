@@ -64,6 +64,10 @@ Sur ce dépôt, le coup de judo prend presque toujours l'une de ces formes :
 **Une complexité qu'on garde alors qu'un coup de judo visible la supprimerait est
 un bloquant présumé**, pas une remarque.
 
+## Axe transversal — performance proactive
+
+Pour toute modification exécutable, charger le skill `performance-proactive` et vérifier les dépendances/consommateurs directs, pas seulement les lignes changées. Un défaut lié, sûr et testable doit être corrigé dans le lot ; une dette non bloquante risquée doit avoir une issue. Relire budgets SQL/réseau/mémoire, parité, droits, tests réellement exécutés et `Performance-review:` sur le SHA courant. Régression non corrigée ou déclaration sans preuve suffisante : BLOCK. Ne pas confondre gain structurel et mesure LWS.
+
 ## Quand elle est obligatoire
 
 Avant **toute fusion et tout déploiement** qui touche du code — c'est le commandement 0

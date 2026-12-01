@@ -20,6 +20,10 @@ Cette rule s'active dès qu'une PR sur KLASSCI touche **au moins un** de ces pat
 
 Coût : ~4h de plan + agents + ultrathink pour réparer ce qui aurait été 1h de tests avant merge.
 
+## Performance proactive — contrôle transverse
+
+Toute modification exécutable, y compris contrôleur, JS, CLI et config, relève de [performance-proactive.md](performance-proactive.md), même hors des patterns ci-dessus. Avant fusion et déploiement : contrôler la déclaration `Performance-review:`, le SHA, les résultats de CI, les dépendances liées, les preuves de budget/parité et les dettes tracées. Un BLOCK ne se contourne pas ; aucune baisse CPU LWS ne se déduit d'un simple test SQL.
+
 ## Les 7 commandements pre-merge
 
 ### 0. Revue thermo-nucléaire — obligatoire avant merge ET déploiement

@@ -59,6 +59,7 @@ Si la demande est assez large pour des **agents parallèles**, une architecture 
 - [ ] Rules `.claude/rules/` et mémoire projet
 - [ ] Agent `critique-transversale`
 - [ ] `/thermo-review` — ou : exempté, parce que …
+- [ ] `/performance-proactive` — dépendances liées, corrections, preuves/issue, trailer et revue PR ; ou sans objet (pas de code exécutable).
 - [ ] Preuve d'écran (`/klassci-test-e2e`, capture réelle) — ou : sans objet, parce que …
 ```
 

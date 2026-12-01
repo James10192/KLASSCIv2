@@ -110,6 +110,13 @@ if [ -x bin/garde-nouveautes.sh ] && ! git rev-parse -q --verify MERGE_HEAD > /d
     fi
 fi
 
+# Contrat de performance : mêmes critères que GitHub Actions.
+if [ -f bin/garde-performance.sh ]; then
+    if ! git diff --cached --no-renames --name-only | sh bin/garde-performance.sh message "$msg_file"; then
+        refuser "analyse de performance manquante"
+    fi
+fi
+
 if [ "$echec" -ne 0 ]; then
     echo "  (Ces regles sont rejouees sur la PR : les contourner ici ne les evite pas.)"
     echo ""
