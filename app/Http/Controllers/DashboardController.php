@@ -303,77 +303,7 @@ class DashboardController extends Controller
             ];
         });
 
-        // Données mensuelles pour les graphiques (filtré par année en cours)
-        $data['monthlyStats'] = [];
-        for ($i = 11; $i >= 0; $i--) {
-            $date = now()->subMonths($i);
-            if ($anneeEnCours) {
-                // Courbe verte: inscriptions VALIDÉES dans le mois (date_validation)
-                $studentsCount = ESBTPInscription::where('annee_universitaire_id', $anneeEnCours->id)
-                    ->where('workflow_step', 'etudiant_cree')
-                    ->whereNotNull('date_validation')
-                    ->whereYear('date_validation', $date->year)
-                    ->whereMonth('date_validation', $date->month)
-                    ->count();
-                // Courbe bleue: toutes les inscriptions CRÉÉES dans le mois (created_at)
-                $inscriptionsCount = ESBTPInscription::where('annee_universitaire_id', $anneeEnCours->id)
-                    ->whereYear('created_at', $date->year)
-                    ->whereMonth('created_at', $date->month)
-                    ->count();
-                // Courbe orange: STOCK d'inscriptions en attente de paiement à la fin du mois
-                // = Toutes les inscriptions créées AVANT fin du mois qui n'ont toujours pas de paiement validé
-                $endOfMonth = (clone $date)->endOfMonth();
-                $pendingPaymentsCount = ESBTPInscription::where('annee_universitaire_id', $anneeEnCours->id)
-                    ->where('created_at', '<=', $endOfMonth)  // Créées avant ou pendant ce mois
-                    ->where(function($query) {
-                        // Cas 1: Aucun paiement existe
-                        $query->whereDoesntHave('paiements')
-                            // Cas 2: A des paiements mais tous en attente (aucun validé)
-                            ->orWhereHas('paiements', function($q) {
-                                $q->where('status', 'en_attente');
-                            }, '>', 0)
-                            ->whereDoesntHave('paiements', function($q) {
-                                $q->whereIn('status', ['validé', 'validated', 'payé', 'paid']);
-                            });
-                    })
-                    ->count();
-            } else {
-                // Sans année en cours: courbe verte = inscriptions VALIDÉES (date_validation)
-                $studentsCount = ESBTPInscription::where('workflow_step', 'etudiant_cree')
-                    ->whereNotNull('date_validation')
-                    ->whereYear('date_validation', $date->year)
-                    ->whereMonth('date_validation', $date->month)
-                    ->count();
-                // Courbe bleue: toutes les inscriptions CRÉÉES
-                $inscriptionsCount = ESBTPInscription::whereYear('created_at', $date->year)
-                    ->whereMonth('created_at', $date->month)
-                    ->count();
-                // Courbe orange: STOCK d'inscriptions en attente de paiement à la fin du mois
-                // = Toutes les inscriptions créées AVANT fin du mois qui n'ont toujours pas de paiement validé
-                $endOfMonth = (clone $date)->endOfMonth();
-                $pendingPaymentsCount = ESBTPInscription::where('created_at', '<=', $endOfMonth)
-                    ->where(function($query) {
-                        // Cas 1: Aucun paiement existe
-                        $query->whereDoesntHave('paiements')
-                            // Cas 2: A des paiements mais tous en attente (aucun validé)
-                            ->orWhereHas('paiements', function($q) {
-                                $q->where('status', 'en_attente');
-                            }, '>', 0)
-                            ->whereDoesntHave('paiements', function($q) {
-                                $q->whereIn('status', ['validé', 'validated', 'payé', 'paid']);
-                            });
-                    })
-                    ->count();
-            }
-
-            $data['monthlyStats'][] = [
-                'month' => $date->format('M'),
-                'year' => $date->format('Y'),
-                'students' => $studentsCount,
-                'inscriptions' => $inscriptionsCount,
-                'pending_payments' => $pendingPaymentsCount,
-            ];
-        }
+        $data['monthlyStats'] = app(\App\Services\Dashboard\SeriesMensuellesInscriptions::class)->pour($anneeEnCours?->id);
 
         // Le graphique de la vue est alimenté par monthlyStats seul. La série
         // inscriptionsByMonth et les statistiques d'assiduité du jour, elles, ne sont
@@ -1478,77 +1408,7 @@ class DashboardController extends Controller
             ];
         });
 
-        // Données mensuelles pour les graphiques (filtré par année en cours)
-        $monthlyStats = [];
-        for ($i = 11; $i >= 0; $i--) {
-            $date = now()->subMonths($i);
-            if ($anneeEnCours) {
-                // Courbe verte: inscriptions VALIDÉES dans le mois (date_validation)
-                $studentsCount = ESBTPInscription::where('annee_universitaire_id', $anneeEnCours->id)
-                    ->where('workflow_step', 'etudiant_cree')
-                    ->whereNotNull('date_validation')
-                    ->whereYear('date_validation', $date->year)
-                    ->whereMonth('date_validation', $date->month)
-                    ->count();
-                // Courbe bleue: toutes les inscriptions CRÉÉES dans le mois (created_at)
-                $inscriptionsCount = ESBTPInscription::where('annee_universitaire_id', $anneeEnCours->id)
-                    ->whereYear('created_at', $date->year)
-                    ->whereMonth('created_at', $date->month)
-                    ->count();
-                // Courbe orange: STOCK d'inscriptions en attente de paiement à la fin du mois
-                // = Toutes les inscriptions créées AVANT fin du mois qui n'ont toujours pas de paiement validé
-                $endOfMonth = (clone $date)->endOfMonth();
-                $pendingPaymentsCount = ESBTPInscription::where('annee_universitaire_id', $anneeEnCours->id)
-                    ->where('created_at', '<=', $endOfMonth)  // Créées avant ou pendant ce mois
-                    ->where(function($query) {
-                        // Cas 1: Aucun paiement existe
-                        $query->whereDoesntHave('paiements')
-                            // Cas 2: A des paiements mais tous en attente (aucun validé)
-                            ->orWhereHas('paiements', function($q) {
-                                $q->where('status', 'en_attente');
-                            }, '>', 0)
-                            ->whereDoesntHave('paiements', function($q) {
-                                $q->whereIn('status', ['validé', 'validated', 'payé', 'paid']);
-                            });
-                    })
-                    ->count();
-            } else {
-                // Sans année en cours: courbe verte = inscriptions VALIDÉES (date_validation)
-                $studentsCount = ESBTPInscription::where('workflow_step', 'etudiant_cree')
-                    ->whereNotNull('date_validation')
-                    ->whereYear('date_validation', $date->year)
-                    ->whereMonth('date_validation', $date->month)
-                    ->count();
-                // Courbe bleue: toutes les inscriptions CRÉÉES
-                $inscriptionsCount = ESBTPInscription::whereYear('created_at', $date->year)
-                    ->whereMonth('created_at', $date->month)
-                    ->count();
-                // Courbe orange: STOCK d'inscriptions en attente de paiement à la fin du mois
-                // = Toutes les inscriptions créées AVANT fin du mois qui n'ont toujours pas de paiement validé
-                $endOfMonth = (clone $date)->endOfMonth();
-                $pendingPaymentsCount = ESBTPInscription::where('created_at', '<=', $endOfMonth)
-                    ->where(function($query) {
-                        // Cas 1: Aucun paiement existe
-                        $query->whereDoesntHave('paiements')
-                            // Cas 2: A des paiements mais tous en attente (aucun validé)
-                            ->orWhereHas('paiements', function($q) {
-                                $q->where('status', 'en_attente');
-                            }, '>', 0)
-                            ->whereDoesntHave('paiements', function($q) {
-                                $q->whereIn('status', ['validé', 'validated', 'payé', 'paid']);
-                            });
-                    })
-                    ->count();
-            }
-
-            $monthlyStats[] = [
-                'month' => $date->format('M'),
-                'year' => $date->format('Y'),
-                'students' => $studentsCount,
-                'inscriptions' => $inscriptionsCount,
-                'pending_payments' => $pendingPaymentsCount,
-            ];
-        }
+        $monthlyStats = app(\App\Services\Dashboard\SeriesMensuellesInscriptions::class)->pour($anneeEnCours?->id);
 
         // Inscriptions par mois pour le graphique (filtré par année en cours)
         if ($anneeEnCours) {

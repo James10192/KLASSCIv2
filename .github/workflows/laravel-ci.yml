@@ -379,6 +379,8 @@ jobs:
         run: php artisan test tests/Feature/Performance/RafraichissementInscriptionCompteursTest.php --stop-on-failure
       - name: Fiches BTS et assiduité groupée
         run: php artisan test tests/Feature/Performance/FicheEtudiantRequetesTest.php --stop-on-failure
+      - name: Séries mensuelles du dashboard et budget SQL
+        run: php artisan test tests/Feature/Performance/SeriesMensuellesDashboardTest.php --stop-on-failure
       - name: Précontrôle BTS
         run: php artisan test tests/Feature/Bts/PreflightBulletinVideTest.php --stop-on-failure
       - name: Précontrôle LMD
