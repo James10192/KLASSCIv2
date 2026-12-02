@@ -57,6 +57,37 @@ class BtsTcBulletinConsistencyRegenerationTest extends TestCase
         self::assertSame(0.0, (float) $snapshot['difference_value']);
     }
 
+    public function test_recalcul_sans_diagnostic_conserve_le_bulletin_et_ne_reconstruit_pas_le_snapshot(): void
+    {
+        $this->monterLaClasse();
+        $etudiant = $this->etudiantInscrit();
+        Setting::updateOrCreate(['key' => 'bulletin_show_attendance_note'], $this->setting('0'));
+        $matiere = $this->matiereAvecType('general', 1);
+        $this->noter($etudiant, $this->evaluationDe($matiere), 14);
+        $bulletin = $this->seedConfiguredBulletin(
+            $etudiant->id, $this->classe->id, $this->annee->id, 'semestre1', [$matiere->id], []
+        );
+
+        $service = $this->getMockBuilder(BulletinConsistencyService::class)
+            ->setConstructorArgs([
+                app(\App\Services\BulletinService::class),
+                app(\App\Services\ESBTP\BtsCurrentResultSnapshotService::class),
+            ])
+            ->onlyMethods(['getSnapshot'])
+            ->getMock();
+        $service->expects($this->never())->method('getSnapshot');
+
+        $service->recalculerBulletinOfficiel($etudiant->id, $this->classe->id, $this->annee->id, 'semestre1');
+        $snapshot = app(BulletinConsistencyService::class)->getSnapshot(
+            $etudiant->id, $this->classe->id, $this->annee->id, 'semestre1'
+        );
+        self::assertSame($bulletin->id, $snapshot['official_bulletin_id']);
+        self::assertSame('aligned', $snapshot['status']);
+        self::assertFalse($snapshot['has_divergence']);
+        self::assertSame(14.0, (float) $snapshot['official_moyenne_generale']);
+        self::assertSame(1, ESBTPBulletin::where('etudiant_id', $etudiant->id)->count());
+    }
+
     public function test_un_bulletin_publie_ne_peut_pas_etre_regenere(): void
     {
         $this->monterLaClasse();

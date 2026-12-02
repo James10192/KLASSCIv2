@@ -101,6 +101,17 @@ class BulletinConsistencyService
 
     public function regenerateOfficialBulletin(int $etudiantId, int $classeId, int $anneeUniversitaireId, string $periode): array
     {
+        $this->recalculerBulletinOfficiel($etudiantId, $classeId, $anneeUniversitaireId, $periode);
+
+        return $this->getSnapshot($etudiantId, $classeId, $anneeUniversitaireId, $periode);
+    }
+
+    /**
+     * Même écriture officielle et mêmes verrous, sans construire le diagnostic
+     * de comparaison lorsque l'appelant ne le restitue pas à l'utilisateur.
+     */
+    public function recalculerBulletinOfficiel(int $etudiantId, int $classeId, int $anneeUniversitaireId, string $periode): void
+    {
         $normalizedPeriode = $this->bulletinService->normalizePeriode($periode);
         DB::transaction(function () use ($etudiantId, $classeId, $anneeUniversitaireId, $normalizedPeriode): void {
             $aliases = $this->bulletinService->periodeAliases($normalizedPeriode);
@@ -134,8 +145,6 @@ class BulletinConsistencyService
                 $normalizedPeriode
             );
         });
-
-        return $this->getSnapshot($etudiantId, $classeId, $anneeUniversitaireId, $normalizedPeriode);
     }
 
     private function isProtected(ESBTPBulletin $bulletin): bool
