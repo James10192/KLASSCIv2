@@ -101,15 +101,21 @@ class PdfParLots
 
         // Un gros document passe par un fichier temporaire : le relire d'un
         // bloc en memoire annulerait le benefice du decoupage, on le diffuse.
-        if ($inline) {
-            return response()->file($chemin, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'inline; filename="'.$filename.'"',
-                'X-Robots-Tag' => 'noindex, nofollow',
-            ])->deleteFileAfterSend(true);
-        }
+        try {
+            if ($inline) {
+                return response()->file($chemin, [
+                    'Content-Type' => 'application/pdf',
+                    'Content-Disposition' => 'inline; filename="'.$filename.'"',
+                    'X-Robots-Tag' => 'noindex, nofollow',
+                ])->deleteFileAfterSend(true);
+            }
 
-        return response()->download($chemin, \App\Support\NomDeFichier::sur($filename))->deleteFileAfterSend(true);
+            return response()->download($chemin, \App\Support\NomDeFichier::sur($filename))->deleteFileAfterSend(true);
+        } catch (\Throwable $e) {
+            // La réponse n'a pas pris en charge le fichier final.
+            @unlink($chemin);
+            throw $e;
+        }
     }
 
     /**
@@ -125,50 +131,63 @@ class PdfParLots
         string $orientation
     ): string {
         $dossier = storage_path('app/temp');
-        if (! is_dir($dossier)) {
-            mkdir($dossier, 0755, true);
+        if (! is_dir($dossier) && ! @mkdir($dossier, 0755, true) && ! is_dir($dossier)) {
+            throw new \RuntimeException('Impossible de préparer le dossier temporaire PDF.');
         }
 
         $lots = $lignes->chunk(self::LIGNES_PAR_LOT)->values();
         $dernier = $lots->count() - 1;
         $fichiers = [];
 
-        foreach ($lots as $index => $lot) {
-            $pdf = Pdf::loadView($vue, $donnees + [
-                $cleLignes => $lot,
-                'isFirstChunk' => $index === 0,
-                'isLastChunk' => $index === $dernier,
-                'rowOffset' => $index * self::LIGNES_PAR_LOT,
-            ])->setPaper('a4', $orientation);
+        $final = null;
 
-            $chemin = $dossier.'/lot_'.uniqid('', true).'_'.$index.'.pdf';
-            file_put_contents($chemin, $pdf->output());
-            $fichiers[] = $chemin;
+        try {
+            foreach ($lots as $index => $lot) {
+                $pdf = Pdf::loadView($vue, $donnees + [
+                    $cleLignes => $lot,
+                    'isFirstChunk' => $index === 0,
+                    'isLastChunk' => $index === $dernier,
+                    'rowOffset' => $index * self::LIGNES_PAR_LOT,
+                ])->setPaper('a4', $orientation);
 
-            // Rendre la memoire entre deux lots : sans ca, decouper ne servirait
-            // a rien, tous les lots s'accumuleraient.
-            unset($pdf);
-        }
+                $chemin = $dossier.'/lot_'.uniqid('', true).'_'.$index.'.pdf';
+                // Enregistrer le chemin AVANT l'écriture, même en cas de fichier partiel.
+                $fichiers[] = $chemin;
+                $contenu = $pdf->output();
+                if (file_put_contents($chemin, $contenu) !== strlen($contenu)) {
+                    throw new \RuntimeException('Impossible d’écrire un lot PDF complet.');
+                }
 
-        $fusion = new Fpdi();
-        foreach ($fichiers as $fichier) {
-            $pages = $fusion->setSourceFile($fichier);
-            for ($page = 1; $page <= $pages; $page++) {
-                $modele = $fusion->importPage($page);
-                $taille = $fusion->getTemplateSize($modele);
-                $fusion->AddPage($taille['orientation'], [$taille['width'], $taille['height']]);
-                $fusion->useTemplate($modele);
+                unset($pdf, $contenu);
+            }
+
+            $fusion = new Fpdi();
+            foreach ($fichiers as $fichier) {
+                $pages = $fusion->setSourceFile($fichier);
+                for ($page = 1; $page <= $pages; $page++) {
+                    $modele = $fusion->importPage($page);
+                    $taille = $fusion->getTemplateSize($modele);
+                    $fusion->AddPage($taille['orientation'], [$taille['width'], $taille['height']]);
+                    $fusion->useTemplate($modele);
+                }
+            }
+
+            $final = $dossier.'/fusion_'.uniqid('', true).'.pdf';
+            $fusion->Output('F', $final);
+
+            return $final;
+        } catch (\Throwable $e) {
+            if ($final !== null) {
+                @unlink($final);
+            }
+            throw $e;
+        } finally {
+            // Libérer les lecteurs FPDI avant de supprimer leurs sources, y
+            // compris si le rendu d'un lot ou l'import d'une page a échoué.
+            unset($fusion, $pdf, $contenu);
+            foreach ($fichiers as $fichier) {
+                @unlink($fichier);
             }
         }
-
-        $final = $dossier.'/fusion_'.uniqid('', true).'.pdf';
-        $fusion->Output('F', $final);
-        unset($fusion);
-
-        foreach ($fichiers as $fichier) {
-            @unlink($fichier);
-        }
-
-        return $final;
     }
 }
