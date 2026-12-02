@@ -134,6 +134,62 @@ class PoidsListeEtudiantsTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_dashboard_reinscriptions_ne_charge_pas_les_eligibles_avant_ouverture(): void
+    {
+        $this->semer();
+        auth()->user()->givePermissionTo(Permission::findOrCreate('inscriptions.create', 'web'));
+        $this->mock(\App\Services\Reinscription\BulkReinscriptionService::class, function ($mock) {
+            $mock->shouldNotReceive('listEligibleStudents');
+        });
+
+        $html = $this->get(route('esbtp.reinscription.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('id="bulkReinscriptionAllModal"', $html);
+        $this->assertMatchesRegularExpression('/__brmSharedFactory\(\s*"bulkReinscriptionAllModal",\s*\[\],/', $html);
+        $this->assertStringContainsString(json_encode(route('esbtp.reinscription.bulk-eligibles')), $html);
+    }
+
+    public function test_dashboard_eligibles_garde_les_droits_et_la_meme_selection(): void
+    {
+        $eligibles = $this->semer();
+        $this->getJson(route('esbtp.reinscription.bulk-eligibles'))->assertForbidden();
+
+        $user = User::factory()->create();
+        $user->givePermissionTo(['admin.access', Permission::findOrCreate('inscriptions.create', 'web')]);
+        $this->actingAs($user);
+        $lignes = $this->getJson(route('esbtp.reinscription.bulk-eligibles'))
+            ->assertOk()
+            ->assertJsonStructure(['students' => [['id', 'matricule', 'nom_complet', 'classe', 'telephone', 'email', 'fiche_complete']]])
+            ->json('students');
+        $this->assertEqualsCanonicalizing($eligibles->pluck('id')->all(), array_column($lignes, 'id'));
+
+        $sansPorte = User::factory()->create();
+        $sansPorte->givePermissionTo('inscriptions.create');
+        $this->actingAs($sansPorte)->getJson(route('esbtp.reinscription.bulk-eligibles'))->assertForbidden();
+    }
+
+    public function test_execution_groupee_exige_la_permission_du_bouton(): void
+    {
+        $permission = Permission::findOrCreate('inscriptions.create', 'web');
+        $etudiant = ESBTPEtudiant::factory()->create();
+        $classe = ESBTPClasse::factory()->create();
+        $items = [['etudiant_id' => $etudiant->id, 'classe_id' => $classe->id, 'decision' => 'passage']];
+        $url = route('esbtp.reinscription.api.bulk-execute');
+
+        // L'autorisation est vérifiée côté serveur avant tout appel d'écriture.
+        $this->mock(\App\Services\Reinscription\BulkReinscriptionService::class, function ($mock) use ($items) {
+            $mock->shouldReceive('executeBulk')->once()->with($items)->andReturn([
+                'success' => true, 'success_count' => 1, 'error_count' => 0,
+            ]);
+        });
+        $this->postJson($url, ['items' => $items])->assertForbidden();
+
+        $autorise = User::factory()->create();
+        $autorise->givePermissionTo(['admin.access', $permission]);
+        $this->actingAs($autorise);
+        $this->postJson($url, ['items' => []])->assertUnprocessable();
+        $this->postJson($url, ['items' => $items])->assertOk()->assertJsonPath('success_count', 1);
+    }
+
     public function test_shell_mobile_actif_la_grille_de_cartes_n_est_pas_rendue(): void
     {
         $this->semer();

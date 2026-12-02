@@ -48,11 +48,7 @@ class ESBTPReinscriptionController extends Controller
             // OPTIMISATION: Ne charger que les statistiques au départ
             $statistiques = $this->reinscriptionService->getStatistiquesReinscription($anneeAcademique);
 
-            // Charge la liste des étudiants éligibles pour le modal Réinscription groupée
-            $bulkEligibleStudents = app(\App\Services\Reinscription\BulkReinscriptionService::class)
-                ->listEligibleStudents();
-
-            return view('esbtp.reinscription.index', compact('statistiques', 'anneeAcademique', 'filieres', 'niveaux', 'bulkEligibleStudents'))
+            return view('esbtp.reinscription.index', compact('statistiques', 'anneeAcademique', 'filieres', 'niveaux'))
                 ->withErrors(collect());
         } catch (\Exception $e) {
             // En cas d'erreur, retourner des statistiques vides
@@ -66,8 +62,7 @@ class ESBTPReinscriptionController extends Controller
                 'errors' => 0
             ];
             
-            $bulkEligibleStudents = collect();
-            return view('esbtp.reinscription.index', compact('statistiques', 'anneeAcademique', 'filieres', 'niveaux', 'bulkEligibleStudents'))
+            return view('esbtp.reinscription.index', compact('statistiques', 'anneeAcademique', 'filieres', 'niveaux'))
                 ->withErrors(['error' => 'Erreur lors de l\'analyse: ' . $e->getMessage()]);
         }
     }
