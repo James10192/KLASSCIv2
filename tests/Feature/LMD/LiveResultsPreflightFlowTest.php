@@ -152,6 +152,58 @@ class LiveResultsPreflightFlowTest extends TestCase
         $this->assertSame([], iterator_to_array($service->projectionsStatistiquesParClasse([], 10)));
     }
 
+    public function test_statistiques_lisent_les_notes_finales_sans_hydrater_les_details_de_bulletin(): void
+    {
+        $now = now();
+        DB::table('esbtp_lmd_bulletins')->insert([
+            ['id' => 90, 'etudiant_id' => 100, 'classe_id' => 40, 'annee_universitaire_id' => 10, 'semestre' => 1],
+            ['id' => 91, 'etudiant_id' => 101, 'classe_id' => 40, 'annee_universitaire_id' => 10, 'semestre' => 1],
+            ['id' => 92, 'etudiant_id' => 100, 'classe_id' => 40, 'annee_universitaire_id' => 11, 'semestre' => 1],
+        ]);
+        DB::table('esbtp_lmd_resultats_ues')->insert([
+            ['id' => 93, 'bulletin_id' => 90, 'unite_enseignement_id' => 50, 'deleted_at' => null],
+            ['id' => 94, 'bulletin_id' => 91, 'unite_enseignement_id' => 50, 'deleted_at' => null],
+            ['id' => 95, 'bulletin_id' => 90, 'unite_enseignement_id' => 50, 'deleted_at' => $now],
+            ['id' => 96, 'bulletin_id' => 92, 'unite_enseignement_id' => 50, 'deleted_at' => null],
+        ]);
+        DB::table('esbtp_lmd_resultats_ecues')->insert([
+            ['id' => 97, 'bulletin_id' => 90, 'resultat_ue_id' => 93, 'matiere_id' => 60, 'note_finale' => 0, 'deleted_at' => null],
+            ['id' => 98, 'bulletin_id' => 91, 'resultat_ue_id' => 94, 'matiere_id' => 60, 'note_finale' => null, 'deleted_at' => null],
+            ['id' => 99, 'bulletin_id' => 90, 'resultat_ue_id' => 95, 'matiere_id' => 60, 'note_finale' => 19, 'deleted_at' => null],
+            ['id' => 100, 'bulletin_id' => 90, 'resultat_ue_id' => 93, 'matiere_id' => 60, 'note_finale' => 18, 'deleted_at' => $now],
+            ['id' => 101, 'bulletin_id' => 92, 'resultat_ue_id' => 96, 'matiere_id' => 60, 'note_finale' => 17, 'deleted_at' => null],
+        ]);
+
+        $service = app(LmdBulletinProjectionService::class);
+        $executer = function (bool $statistiques) use ($service): array {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            try {
+                $resultats = $service->calculerProjectionsClasse(40, 10, 1, pourStatistiques: $statistiques);
+
+                return [$resultats, collect(DB::getQueryLog())->pluck('query')];
+            } finally {
+                DB::disableQueryLog();
+                DB::flushQueryLog();
+            }
+        };
+        [$complets, $sqlComplet] = $executer(false);
+        [$statistiques, $sqlStat] = $executer(true);
+        $champs = array_flip(['moyenne_generale', 'credits_totaux', 'credits_capitalises', 'status', 'has_bulletin']);
+        $this->assertEqualsCanonicalizing($complets->map(fn ($ligne) => array_intersect_key($ligne, $champs))->all(), $statistiques->all());
+        $this->assertSame(0.0, $statistiques[0]['moyenne_generale']);
+        $this->assertNull($statistiques[1]['moyenne_generale']);
+        $this->assertSame([true, true], $statistiques->pluck('has_bulletin')->all());
+
+        foreach (['esbtp_unites_enseignement', 'esbtp_matieres'] as $table) {
+            $lecture = fn ($q) => preg_match('/from \x60'.preg_quote($table, '/').'\x60/i', $q);
+            $this->assertSame($sqlComplet->filter($lecture)->count() - 1, $sqlStat->filter($lecture)->count(), $table);
+        }
+        // La note finale est relue, sans cache des bulletins.
+        DB::table('esbtp_lmd_resultats_ecues')->where('id', 97)->update(['note_finale' => 15]);
+        $this->assertSame(15.0, $service->calculerProjectionsClasse(40, 10, 1, pourStatistiques: true)[0]['moyenne_generale']);
+    }
+
     public function test_generation_cohort_is_scoped_to_active_created_students_in_selected_year(): void
     {
         $ids = app(LMDBulletinService::class)
@@ -496,6 +548,7 @@ class LiveResultsPreflightFlowTest extends TestCase
             $table->unsignedBigInteger('bulletin_id')->nullable();
             $table->unsignedBigInteger('resultat_ue_id')->nullable();
             $table->unsignedBigInteger('matiere_id')->nullable();
+            $table->decimal('note_finale', 5, 2)->nullable();
             $table->timestamps();
             $table->softDeletes();
         });

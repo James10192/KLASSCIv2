@@ -134,7 +134,7 @@ class LmdBulletinProjectionService
             }
         }
         $students = ESBTPEtudiant::whereIn('id', $studentIds)->get()->keyBy('id');
-        $bulletins = $this->bulletinsQuery($classeId, $anneeUniversitaireId, $semestre)
+        $bulletins = $this->bulletinsQuery($classeId, $anneeUniversitaireId, $semestre, $pourStatistiques)
             ->whereIn('etudiant_id', $studentIds)
             ->get()
             ->keyBy('etudiant_id');
@@ -280,13 +280,19 @@ class LmdBulletinProjectionService
     private function bulletinsQuery(
         int $classeId,
         int $anneeUniversitaireId,
-        int $semestre
+        int $semestre,
+        bool $pourStatistiques = false
     ): Builder {
         return ESBTPLMDBulletin::query()
             ->where('classe_id', $classeId)
             ->where('annee_universitaire_id', $anneeUniversitaireId)
             ->where('semestre', $semestre)
-            ->with(['resultatsUEs.uniteEnseignement', 'resultatsUEs.resultatsECUEs.matiere']);
+            // Les statistiques ne consomment que la présence du bulletin et
+            // les notes finales. Garder les deux relations ordonnées et leurs
+            // scopes de suppression, sans hydrater les fiches UE/matière.
+            ->with($pourStatistiques
+                ? ['resultatsUEs.resultatsECUEs']
+                : ['resultatsUEs.uniteEnseignement', 'resultatsUEs.resultatsECUEs.matiere']);
     }
 
     private function calculerProjectionUE(
