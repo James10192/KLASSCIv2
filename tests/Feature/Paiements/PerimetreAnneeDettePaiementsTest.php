@@ -80,6 +80,81 @@ class PerimetreAnneeDettePaiementsTest extends TestCase
         $service->lirePourExport($filters, $user, 1);
     }
 
+    public function test_export_kpi_garde_les_statistiques_et_ne_charge_pas_la_liste(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $factory = ESBTPPaiement::factory()->pour($this->inscriptionCourante);
+        $factory->create(['created_by' => $owner->id, 'montant' => 15000, 'status' => 'validé']);
+        $factory->create(['created_by' => $owner->id, 'montant' => 5000, 'status' => 'en_attente']);
+        $factory->create(['created_by' => $other->id, 'montant' => 90000, 'status' => 'validé']);
+        $user = $this->createPartialMock(User::class, ['can']);
+        $user->id = $owner->id;
+        $user->method('can')->willReturnCallback(fn ($ability) => $ability === 'paiements.view_own');
+        $service = app(PaymentFilterService::class);
+        $matcher = app(\App\Services\FuzzyNameMatcher::class);
+        $keys = ['total', 'valides', 'en_attente', 'rejetes', 'montant_total',
+            'montant_valide', 'montant_en_attente', 'montant_rejete', 'montant_credit_avoir', 'recovery_rate'];
+        foreach (['', $this->inscriptionCourante->etudiant->matricule, 'introuvable-xyz'] as $search) {
+            $req = Request::create('/esbtp/paiements', 'GET', ['portee' => 'annee', 'search' => $search]);
+            $req->setUserResolver(fn () => $user);
+            $db = \Illuminate\Support\Facades\DB::connection();
+            $db->flushQueryLog();
+            $db->enableQueryLog();
+            try {
+                $avant = $service->preparePaiementListing($req, $matcher, [], microtime(true), 'test');
+                $nbAvant = count($db->getQueryLog());
+                $db->flushQueryLog();
+                $apres = $service->statistiquesPourExport($req);
+                $nbApres = count($db->getQueryLog());
+            } finally {
+                $db->disableQueryLog();
+                $db->flushQueryLog();
+            }
+            $this->assertSame(array_intersect_key($avant['stats'], array_flip($keys)), $apres);
+            $this->assertLessThan($nbAvant, $nbApres);
+            $this->assertArrayNotHasKey('academic_total', $apres);
+            if ($search === '') {
+                $this->assertSame(2, $apres['total']);
+                $this->assertEquals(20000, $apres['montant_total']);
+            }
+        }
+    }
+
+    public function test_point_de_controle_reunit_count_et_max_sans_changer_le_perimetre(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $factory = ESBTPPaiement::factory()->pour($this->inscriptionCourante);
+        $factory->create(['created_by' => $owner->id]);
+        $factory->create(['created_by' => $other->id]);
+        $deleted = $factory->create(['created_by' => $owner->id]);
+        \Illuminate\Support\Facades\DB::table('esbtp_paiements')->where('id', $deleted->id)->update(['deleted_at' => now()]);
+        $user = $this->createPartialMock(User::class, ['can']);
+        $user->id = $owner->id;
+        $user->method('can')->willReturnCallback(fn ($ability) => $ability === 'paiements.view_own');
+        $service = app(PaymentFilterService::class);
+        foreach ([[], ['date_debut' => '2099-01-01']] as $filters) {
+            $req = Request::create('/esbtp/paiements/check-updates', 'GET', $filters);
+            $req->setUserResolver(fn () => $user);
+            $query = $service->baseFilteredQuery($req)->reorder();
+            $attendu = [
+                'count' => (clone $query)->count(),
+                'last_updated_at' => optional(\Carbon\Carbon::make((clone $query)->max('updated_at')))->toIso8601String(),
+            ];
+            $db = \Illuminate\Support\Facades\DB::connection();
+            $db->flushQueryLog();
+            $db->enableQueryLog();
+            try {
+                $this->assertSame($attendu, $service->pointDeControle($req));
+                $this->assertCount(1, $db->getQueryLog());
+            } finally {
+                $db->disableQueryLog();
+                $db->flushQueryLog();
+            }
+        }
+    }
+
     public function test_compteurs_paiements_groupes_preservent_les_filtres_et_suppressions_logiques(): void
     {
         $ids = [];

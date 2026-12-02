@@ -2260,7 +2260,7 @@ class ESBTPPaiementController extends Controller
     {
         try {
             // Récupérer les données filtrées pour les stats
-            $data = $this->filterService->preparePaiementListing($request, $matcher, [], microtime(true), 'ESBTPPaiementController@exportExcel');
+            $stats = $this->filterService->statistiquesPourExport($request);
 
             // Récupérer TOUS les paiements filtrés (sans pagination)
             $paiements = $this->filterService->getAllFilteredPaiements($request, $matcher);
@@ -2276,7 +2276,7 @@ class ESBTPPaiementController extends Controller
             ];
 
             // Créer l'export
-            $export = new \App\Exports\PaiementsExport($paiements, $data['stats'], $filters);
+            $export = new \App\Exports\PaiementsExport($paiements, $stats, $filters);
 
             // Générer le nom du fichier
             $filename = 'paiements_' . now()->format('Y-m-d_His') . '.xlsx';
@@ -2363,7 +2363,7 @@ class ESBTPPaiementController extends Controller
     {
         try {
             // Récupérer les données filtrées pour les stats
-            $data = $this->filterService->preparePaiementListing($request, $matcher, [], microtime(true), 'ESBTPPaiementController@exportCsv');
+            $stats = $this->filterService->statistiquesPourExport($request);
 
             // Récupérer TOUS les paiements filtrés (sans pagination)
             $paiements = $this->filterService->getAllFilteredPaiements($request, $matcher);
@@ -2379,7 +2379,7 @@ class ESBTPPaiementController extends Controller
             ];
 
             // Créer l'export
-            $export = new \App\Exports\PaiementsExport($paiements, $data['stats'], $filters);
+            $export = new \App\Exports\PaiementsExport($paiements, $stats, $filters);
 
             // Générer le nom du fichier
             $filename = 'paiements_' . now()->format('Y-m-d_His') . '.csv';
@@ -2464,7 +2464,7 @@ class ESBTPPaiementController extends Controller
      */
     private function buildExportPdf(Request $request, FuzzyNameMatcher $matcher): array
     {
-        $data = $this->filterService->preparePaiementListing($request, $matcher, [], microtime(true), 'ESBTPPaiementController@buildExportPdf');
+        $stats = $this->filterService->statistiquesPourExport($request);
         $paiements = $this->filterService->getAllFilteredPaiements($request, $matcher);
 
         // Compter AVANT de rendre. DomPDF garde tout le document en memoire
@@ -2536,7 +2536,7 @@ class ESBTPPaiementController extends Controller
         ]);
 
         $donnees = [
-            'stats' => $data['stats'],
+            'stats' => $stats,
             'filters' => $filters,
             'settings' => $settings,
             'etablissement' => $etablissement,
