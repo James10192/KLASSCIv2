@@ -334,6 +334,7 @@ jobs:
           php artisan test tests/Unit/Services/ExportRendererCacheBinaireTest.php --stop-on-failure
           php artisan test tests/Unit/Exports/CompositionExportEnseignantsTest.php --stop-on-failure
           php artisan test tests/Unit/Exports/PaiementDetailleExportTest.php --stop-on-failure
+          php artisan test tests/Feature/Exports/PdfParLotsFichiersTest.php --stop-on-failure
 
       - name: Diagnostic performance local et traces existantes
         if: github.event_name == 'pull_request'
