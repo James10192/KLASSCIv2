@@ -2457,33 +2457,16 @@ class ESBTPPaiementController extends Controller
     }
 
     /**
-     * Construit l'objet DomPDF pour l'export paiements (download + preview
-     * partagent la même logique). Retourne [Pdf, filename].
+     * Prépare les lignes et les données PDF (téléchargement et aperçu).
      *
-     * @return array{0: \Barryvdh\DomPDF\PDF, 1: string}
+     * @return array{0: \Illuminate\Database\Eloquent\Collection, 1: array, 2: string}
      */
     private function buildExportPdf(Request $request, FuzzyNameMatcher $matcher): array
     {
+        // Refuser les sélections trop larges avant les relations, les KPI et
+        // le rendu. Le PDF conserve son plafond historique de temps de réponse.
+        $paiements = $this->filterService->getAllFilteredPaiements($request, $matcher, self::PDF_PAIEMENTS_MAX_LIGNES);
         $stats = $this->filterService->statistiquesPourExport($request);
-        $paiements = $this->filterService->getAllFilteredPaiements($request, $matcher);
-
-        // Compter AVANT de rendre. DomPDF garde tout le document en memoire
-        // et meurt d'epuisement au-dela de quelques centaines de lignes — une
-        // mort qu'aucun catch ne rattrape et qu'aucun journal n'enregistre.
-        //
-        // Refuser des 500 lignes rendait pourtant l'export inutilisable : la
-        // vue par defaut, c'est toute l'annee, soit plus de 5 000 versements
-        // sur une grosse instance. On rend donc par lots au-dela du seuil,
-        // comme le suivi par categorie le fait deja. Le plafond qui subsiste
-        // ne protege plus la memoire mais le temps de reponse.
-        $total = $paiements->count();
-        if ($total > self::PDF_PAIEMENTS_MAX_LIGNES) {
-            throw new ExportPdfTropVolumineuxException(sprintf(
-                'Trop de paiements pour un PDF (%d, maximum %d). Affinez les filtres (frais, statut, dates, recherche), ou exportez en Excel qui n\'a pas cette limite.',
-                $total,
-                self::PDF_PAIEMENTS_MAX_LIGNES
-            ));
-        }
 
         // Eager load createdBy si on va afficher la colonne (évite N+1)
         $paiements->loadMissing('createdBy:id,name');

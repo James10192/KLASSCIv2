@@ -80,6 +80,60 @@ class PerimetreAnneeDettePaiementsTest extends TestCase
         $service->lirePourExport($filters, $user, 1);
     }
 
+    public function test_export_pdf_simple_borne_la_lecture_et_ne_charge_pas_les_relations_si_refuse(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $factory = ESBTPPaiement::factory()->pour($this->inscriptionCourante);
+        $first = $factory->create(['created_by' => $owner->id, 'montant' => 15000, 'status' => 'validé']);
+        $second = $factory->create(['created_by' => $owner->id, 'montant' => 5000, 'status' => 'validé']);
+        $factory->create(['created_by' => $other->id, 'status' => 'validé']);
+        $factory->create(['created_by' => $owner->id, 'status' => 'en_attente']);
+        $deleted = $factory->create(['created_by' => $owner->id, 'status' => 'validé']);
+        \Illuminate\Support\Facades\DB::table('esbtp_paiements')->where('id', $deleted->id)->update(['deleted_at' => now()]);
+
+        $user = $this->createPartialMock(User::class, ['can']);
+        $user->id = $owner->id;
+        $user->method('can')->willReturnCallback(fn ($ability) => $ability === 'paiements.view_own');
+        $req = Request::create('/esbtp/paiements/export/pdf', 'GET', [
+            'status' => 'validé', 'search' => $this->inscriptionCourante->etudiant->matricule,
+        ]);
+        $req->setUserResolver(fn () => $user);
+        $service = app(PaymentFilterService::class);
+        $matcher = app(\App\Services\FuzzyNameMatcher::class);
+        $historique = $service->getAllFilteredPaiements($req, $matcher);
+        $borne = $service->getAllFilteredPaiements($req, $matcher, 2);
+
+        $this->assertSame([$second->id, $first->id], $borne->modelKeys());
+        $this->assertSame($historique->toArray(), $borne->toArray());
+        $this->assertSame(ESBTPPaiement::netCashFrom($historique), ESBTPPaiement::netCashFrom($borne));
+
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            try {
+                $service->getAllFilteredPaiements($req, $matcher, 1);
+                $this->fail('Le plafond PDF devait refuser la sélection.');
+            } catch (\App\Exceptions\ExportPdfTropVolumineuxException $e) {
+                $this->assertStringContainsString('(2, maximum 1)', $e->getMessage());
+            }
+
+            $requetes = $db->getQueryLog();
+            // Une lecture bornée de deux lignes et le comptage du message.
+            // Aucune relation hydratée sur le chemin rejeté.
+            $this->assertCount(2, $requetes);
+            $this->assertStringContainsString('limit 2', strtolower($requetes[0]['query']));
+            $this->assertStringContainsString('count(', strtolower($requetes[1]['query']));
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+
+        $req->query->set('search', 'introuvable-xyz');
+        $this->assertTrue($service->getAllFilteredPaiements($req, $matcher, 2)->isEmpty());
+    }
+
     public function test_export_kpi_garde_les_statistiques_et_ne_charge_pas_la_liste(): void
     {
         $owner = User::factory()->create();

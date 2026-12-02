@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ModePaiement;
+use App\Exceptions\ExportPdfTropVolumineuxException;
 use App\Models\ESBTPPaiement;
 use App\Models\ESBTPAnneeUniversitaire;
 use App\Services\Frais\MontantsParFrais;
@@ -731,9 +732,9 @@ class PaymentFilterService
     }
 
     /**
-     * Récupère TOUS les paiements filtrés (sans pagination) pour les exports
+     * Récupère les paiements filtrés sans pagination. Le PDF seul est borné.
      */
-    public function getAllFilteredPaiements(Request $request, FuzzyNameMatcher $matcher)
+    public function getAllFilteredPaiements(Request $request, FuzzyNameMatcher $matcher, ?int $maximumPdf = null)
     {
         $search = trim((string) $request->input('search'));
 
@@ -768,7 +769,28 @@ class PaymentFilterService
             });
         }
 
-        // Récupérer TOUS les résultats (pas de pagination)
-        return $query->get();
+        if ($maximumPdf === null) {
+            return $query->get();
+        }
+
+        // Ne pas hydrater les relations d'un PDF qui sera refusé. La borne
+        // s'applique à la lecture elle-même, pas à un précomptage susceptible
+        // de devenir obsolète pendant un encaissement concurrent.
+        $relations = $query->getEagerLoads();
+        $paiements = (clone $query)->setEagerLoads([])->limit($maximumPdf + 1)->get();
+
+        if ($paiements->count() > $maximumPdf) {
+            // Garder le nombre exact du message historique quand la sélection
+            // est stable ; en concurrence, ne pas annoncer moins que le lot lu.
+            $total = max($paiements->count(), $query->reorder()->count());
+
+            throw new ExportPdfTropVolumineuxException(sprintf(
+                'Trop de paiements pour un PDF (%d, maximum %d). Affinez les filtres (frais, statut, dates, recherche), ou exportez en Excel qui n\'a pas cette limite.',
+                $total,
+                $maximumPdf
+            ));
+        }
+
+        return $paiements->load($relations);
     }
 }
