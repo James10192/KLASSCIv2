@@ -132,6 +132,10 @@ jobs:
         if: github.event_name == 'pull_request'
         run: php artisan test tests/Feature/Security/EvaluationPdfRouteAccessTest.php --stop-on-failure
 
+      - name: Protection CSRF des API de session ESBTP
+        if: github.event_name == 'pull_request'
+        run: php artisan test tests/Feature/Security/SecurityAudit202605Test.php --filter='test_les_routes_esbtp_api|test_les_mutations_esbtp_api' --stop-on-failure
+
       - name: Test auth étudiant-parent (routes et compatibilité)
         if: github.event_name == 'pull_request'
         run: php artisan test tests/Feature/Auth/SharedStudentAccountRoutesTest.php --stop-on-failure

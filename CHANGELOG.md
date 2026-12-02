@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Stabilisation (1 décembre)
+- Sécurité : retirer l'exemption CSRF générique des API de session ESBTP ; lectures GET et permissions inchangées.
 - Résultats LMD : éviter les chargements des fiches UE et matière des bulletins dans le calcul statistique, sans modifier les notes finales.
 - Réinscriptions groupées : imposer côté serveur le droit de création déjà exigé par les boutons, avant toute exécution.
 - Réinscriptions : grouper les analyses du filtre des étudiants éligibles en conservant la sélection et l'ordre.
