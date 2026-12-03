@@ -99,7 +99,7 @@
         || $mPeutAnnulerMien || $mPeutAvoir || $mPeutSupprimer;
 
     $mModes = \App\Http\Controllers\Comptabilite\ModeReglementController::MODES;
-    $mModeActuel = (string) $paiement->mode_paiement;
+    $mModeActuel = (string) \App\Enums\ModePaiement::libelleDocument($paiement->mode_paiement);
     $mModeLabel = $mModes[$mModeActuel] ?? ($mModeActuel !== '' ? ucfirst(str_replace('_', ' ', $mModeActuel)) : '—');
 
     $mFlash = session('success') ?: (request()->boolean('ok') ? 'Paiement enregistré — reçu N° ' . $mNumero : null);

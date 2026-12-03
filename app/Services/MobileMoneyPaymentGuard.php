@@ -8,7 +8,7 @@ use App\Models\User;
 class MobileMoneyPaymentGuard
 {
     /** Les permissions qui ouvrent l'écran d'encaissement, pour au moins un mode. */
-    public const PERMISSIONS_ENCAISSEMENT = ['paiements.create', 'paiements.create.non_cash', 'paiements.create.mobile_money'];
+    public const PERMISSIONS_ENCAISSEMENT = ['paiements.create', 'paiements.create.non_cash', 'paiements.create.mobile_money', 'paiements.create.prise_en_charge'];
 
     public function canCreate(User $user): bool
     {
@@ -35,11 +35,24 @@ class MobileMoneyPaymentGuard
             ));
         }
 
-        if ($user->can('paiements.create.mobile_money')) {
-            return $this->mobileMoneyModes();
+        $modes = $user->can('paiements.create.mobile_money') ? $this->mobileMoneyModes() : [];
+
+        if ($user->can('paiements.create.prise_en_charge')) {
+            $modes = array_merge($modes, array_values(array_map(
+                fn (ModePaiement $mode) => $mode->value,
+                array_filter(ModePaiement::cases(), fn (ModePaiement $mode) => $mode->estPriseEnCharge()),
+            )));
         }
 
-        return [];
+        return $modes;
+    }
+
+    /** Options canoniques pour les composants premium (pas de fourre-tout legacy). */
+    public function selectOptions(User $user): array
+    {
+        $modes = array_diff($this->allowedModes($user), [ModePaiement::AUTRE->value]);
+
+        return array_intersect_key(ModePaiement::selectOptions(), array_flip($modes));
     }
 
     public function allowsMode(User $user, ?string $mode): bool

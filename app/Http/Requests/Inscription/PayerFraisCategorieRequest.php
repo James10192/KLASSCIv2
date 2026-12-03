@@ -16,7 +16,7 @@ class PayerFraisCategorieRequest extends FormRequest
         return [
             'frais_category_id' => 'required|exists:esbtp_frais_categories,id',
             'montant' => 'required|numeric|min:0',
-            'mode_paiement' => 'required|in:especes,cheque,virement,mobile_money',
+            'mode_paiement' => ['required', \Illuminate\Validation\Rule::in(\App\Enums\ModePaiement::values())],
             'reference_paiement' => 'nullable|string|max:100',
             'date_paiement' => 'required|date',
             'commentaire' => 'nullable|string|max:500',

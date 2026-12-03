@@ -177,14 +177,14 @@ class PaymentStatsService
     public function preparerPaiements(array $inscriptionIds): array
     {
         if ($inscriptionIds === []) {
-            return ['paye' => [], 'versements' => collect()];
+            return ['paye' => [], 'versements' => collect(), 'prises_en_charge' => []];
         }
 
         $versements = ESBTPPaiement::query()
             ->whereIn('inscription_id', $inscriptionIds)
             ->where('status', 'validé')
             ->horsReliquat()
-            ->with('allocations.fraisCategory:id,name,category_type')
+            ->with(['allocations.fraisCategory:id,name,category_type', 'fraisCategory:id,name,category_type', 'categorie'])
             ->get();
 
         // Un versement reparti se montre sous CHACUN des frais qu'il a
@@ -205,6 +205,7 @@ class PaymentStatsService
             // apparaitre un etudiant rembourse comme ayant paye plus qu'il n'a
             // verse, et le ferait basculer de « en retard » a « a jour ».
             'paye' => app(MontantsParFrais::class)->netParInscriptionEtFrais($inscriptionIds),
+            'prises_en_charge' => app(MontantsParFrais::class)->prisesEnChargeParInscriptionEtFrais($versements),
             'versements' => collect($parFrais)->map(fn (array $lot) => collect($lot)),
         ];
     }

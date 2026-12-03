@@ -1239,13 +1239,9 @@ tr[data-inscription-id] > td { transition: background .15s ease; }
                     <div class="row mb-3">
                         <div class="col-md-6">
                             <label class="form-label fw-bold">Mode de paiement <span class="text-danger">*</span></label>
-                            <select name="mode_paiement" class="form-select" id="creer_mode" required>
-                                <option value="">Sélectionnez un mode</option>
-                                <option value="especes">Espèces</option>
-                                <option value="cheque">Chèque</option>
-                                <option value="virement">Virement bancaire</option>
-                                <option value="mobile_money">Mobile Money</option>
-                            </select>
+                            <x-au-select id="creer_mode" name="mode_paiement" class="w-100"
+                                    :options="app(\App\Services\MobileMoneyPaymentGuard::class)->selectOptions(auth()->user())"
+                                    placeholder="Sélectionner un mode" icon="fa-wallet" required searchable />
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-bold">Référence</label>

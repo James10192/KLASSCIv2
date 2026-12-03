@@ -117,6 +117,93 @@ class MontantsParFrais
     }
 
     /**
+     * Lecture dédiée aux documents qui n'ont pas déjà chargé les versements.
+     * Projette uniquement les collectivités et leurs avoirs, en trois lectures
+     * au maximum pour le lot, sans hydrater les autres paiements.
+     */
+    public static function totalCollectivites(array $parFrais, int $categoryId = 0): array
+    {
+        $totaux = ['mairie' => 0.0, 'conseil_regional' => 0.0];
+        foreach ($parFrais as $fraisId => $modes) {
+            if ($categoryId > 0 && (int) $fraisId !== $categoryId) {
+                continue;
+            }
+            foreach ($totaux as $mode => $montant) {
+                $totaux[$mode] += (float) ($modes[$mode] ?? 0);
+            }
+        }
+
+        return $totaux;
+    }
+
+    public function prisesEnChargePour(array $inscriptionIds): array
+    {
+        if ($inscriptionIds === []) {
+            return [];
+        }
+        $perimetre = ESBTPPaiement::query()->whereIn('inscription_id', $inscriptionIds)
+            ->where('status', 'validé')->horsReliquat();
+        $modes = (clone $perimetre)->distinct()->pluck('mode_paiement')
+            ->filter(fn ($mode) => \App\Enums\ModePaiement::fromLegacy($mode)?->estPriseEnCharge())
+            ->values()->all();
+        if ($modes === []) {
+            return [];
+        }
+        $parents = (clone $perimetre)->encaissements()->whereIn('mode_paiement', $modes)
+            ->select('id');
+        $versements = $perimetre->where(function ($q) use ($modes, $parents) {
+            $q->whereIn('mode_paiement', $modes)
+                ->orWhereIn('parent_paiement_id', $parents);
+        })->with('allocations:id,paiement_id,frais_category_id,montant')
+            ->get(['id', 'inscription_id', 'frais_category_id', 'mode_paiement', 'montant', 'nature', 'status', 'type_paiement', 'parent_paiement_id']);
+
+        return $this->prisesEnChargeParInscriptionEtFrais($versements);
+    }
+
+    /**
+     * Sous-total net par collectivité, sur les versements validés déjà chargés
+     * (hors reliquats). Les avoirs crédit portent le mode « avoir » : leur
+     * organisme est celui du versement parent, pas le mode de remboursement.
+     * Aucune relation lazy : les allocations doivent être préchargées.
+     *
+     * @return array<int, array<int, array<string, float>>>
+     */
+    public function prisesEnChargeParInscriptionEtFrais(Collection $versements): array
+    {
+        $parents = $versements->keyBy('id');
+        $totaux = [];
+        foreach ($versements as $versement) {
+            if ($versement->status !== 'validé' || $versement->type_paiement === 'reliquat') {
+                continue;
+            }
+            $avoir = $versement->isAvoir();
+            if (! $avoir && $versement->nature !== null && $versement->nature !== 'encaissement') {
+                continue;
+            }
+            $parent = $avoir ? $parents->get($versement->parent_paiement_id) : null;
+            $mode = \App\Enums\ModePaiement::fromLegacy($parent?->mode_paiement ?? $versement->mode_paiement);
+            if (! $mode?->estPriseEnCharge()) {
+                continue;
+            }
+
+            $allocations = $versement->allocations;
+            $parts = $allocations->isNotEmpty() ? $allocations : collect([$versement]);
+            foreach ($parts as $part) {
+                if (! $part->frais_category_id) {
+                    continue;
+                }
+                $inscription = (int) $versement->inscription_id;
+                $frais = (int) $part->frais_category_id;
+                $totaux[$inscription][$frais][$mode->value] =
+                    ($totaux[$inscription][$frais][$mode->value] ?? 0.0)
+                    + ($avoir ? -1 : 1) * (float) $part->montant;
+            }
+        }
+
+        return $totaux;
+    }
+
+    /**
      * Ce qu'UN versement a porte sur CE frais.
      *
      * Le montant du versement n'est pas ce que le frais a recu des lors qu'il a

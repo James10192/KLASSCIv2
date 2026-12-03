@@ -57,7 +57,8 @@ final class SituationFinanciereEtudiant
             ->map(fn ($g) => (float) $g->sum('montant_reliquat'));
 
         $payes = MontantsNetsParInscription::pour($ids);
-        $annees = $inscriptions->map(function ($ins) use ($frais, $reportParSource, $actuelle, $payes) {
+        $prisesEnCharge = app(\App\Services\Frais\MontantsParFrais::class)->prisesEnChargePour($ids);
+        $annees = $inscriptions->map(function ($ins) use ($frais, $reportParSource, $actuelle, $payes, $prisesEnCharge) {
             $du = (float) ($frais->get($ins->id, collect()))->sum(fn ($s) => $s->chargedAmount());
             $paye = $payes[$ins->id] ?? 0.0;
             $reporte = (float) ($reportParSource->get($ins->id) ?? 0);
@@ -70,6 +71,7 @@ final class SituationFinanciereEtudiant
                 'courante' => (int) $ins->id === (int) $actuelle->id,
                 'du' => $du,
                 'paye' => $paye,
+                'prises_en_charge' => \App\Services\Frais\MontantsParFrais::totalCollectivites($prisesEnCharge[$ins->id] ?? []),
                 'reporte' => $reporte,
                 'non_reporte' => $nonReporte,
             ];
