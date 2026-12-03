@@ -2420,7 +2420,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                                         </td>
                                                         <td>
                                                             <div class="btn-group">
-                                                                @canany(['paiements.create', 'paiements.create.non_cash', 'paiements.create.mobile_money'])
+                                                                @canany(\App\Services\MobileMoneyPaymentGuard::PERMISSIONS_ENCAISSEMENT)
                                                                     <button class="btn btn-sm btn-success"
                                                                             onclick="window.dispatchEvent(new CustomEvent('reliquat-caisse-ouvrir', { detail: { reliquatId: {{ $reliquat->id }} } }))"
                                                                             title="Payer ce reliquat">
@@ -2720,7 +2720,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
 
                                                     <!-- Actions reliquat -->
                                                     <div class="financial-actions">
-                                                        @canany(['paiements.create', 'paiements.create.non_cash', 'paiements.create.mobile_money'])
+                                                        @canany(\App\Services\MobileMoneyPaymentGuard::PERMISSIONS_ENCAISSEMENT)
                                                             <button class="btn btn-sm btn-success" onclick="window.dispatchEvent(new CustomEvent('reliquat-caisse-ouvrir', { detail: { reliquatId: {{ $reliquat->id }} } }))" title="Payer ce reliquat">
                                                                 <i class="fas fa-credit-card me-1"></i>Payer reliquat
                                                             </button>

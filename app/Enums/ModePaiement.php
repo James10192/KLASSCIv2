@@ -73,6 +73,11 @@ enum ModePaiement: string
         };
     }
 
+    public function estPriseEnCharge(): bool
+    {
+        return $this === self::MAIRIE || $this === self::CONSEIL_REGIONAL;
+    }
+
     public function isDrawer(): bool
     {
         return $this === self::ESPECES;

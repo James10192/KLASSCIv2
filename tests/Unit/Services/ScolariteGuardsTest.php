@@ -43,6 +43,7 @@ class ScolariteGuardsTest extends TestCase
         $user->shouldReceive('can')->with('paiements.create')->andReturn(false);
         $user->shouldReceive('can')->with('paiements.create.non_cash')->andReturn(false);
         $user->shouldReceive('can')->with('paiements.create.mobile_money')->andReturn(true);
+        $user->shouldReceive('can')->with('paiements.create.prise_en_charge')->andReturn(false);
 
         $guard = new MobileMoneyPaymentGuard();
 
@@ -85,6 +86,35 @@ class ScolariteGuardsTest extends TestCase
         $this->assertFalse($guard->allowsMode($user, 'Mairie'));
         $this->assertFalse($guard->allowsMode($user, 'Conseil régional'));
         $this->assertFalse($guard->allowsMode($user, ModePaiement::ESPECES->value));
+    }
+
+    public function test_agent_prise_en_charge_ne_peut_encaisser_que_les_collectivites(): void
+    {
+        $user = Mockery::mock(User::class);
+        foreach (['paiements.create', 'paiements.create.non_cash', 'paiements.create.mobile_money'] as $permission) {
+            $user->shouldReceive('can')->with($permission)->andReturn(false);
+        }
+        $user->shouldReceive('can')->with('paiements.create.prise_en_charge')->andReturn(true);
+        $guard = new MobileMoneyPaymentGuard();
+        $this->assertSame(['mairie', 'conseil_regional'], $guard->allowedModes($user));
+        $this->assertTrue($guard->canCreate($user));
+        $this->assertTrue($guard->allowsMode($user, 'Conseil régional'));
+        $this->assertFalse($guard->allowsMode($user, 'Espèces'));
+        $this->assertFalse($guard->allowsMode($user, 'Wave'));
+        $this->assertFalse($guard->allowsMode($user, 'Chèque'));
+    }
+
+    public function test_les_permissions_limitees_se_cumulent(): void
+    {
+        $user = Mockery::mock(User::class);
+        $user->shouldReceive('can')->with('paiements.create')->andReturn(false);
+        $user->shouldReceive('can')->with('paiements.create.non_cash')->andReturn(false);
+        $user->shouldReceive('can')->with('paiements.create.mobile_money')->andReturn(true);
+        $user->shouldReceive('can')->with('paiements.create.prise_en_charge')->andReturn(true);
+        $guard = new MobileMoneyPaymentGuard();
+        $this->assertTrue($guard->allowsMode($user, 'Wave'));
+        $this->assertTrue($guard->allowsMode($user, 'Mairie'));
+        $this->assertFalse($guard->allowsMode($user, 'Espèces'));
     }
 
     public function test_print_stays_open_when_approval_setting_is_off(): void

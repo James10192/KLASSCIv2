@@ -38,7 +38,10 @@ class MobileMoneyPaymentGuard
         $modes = $user->can('paiements.create.mobile_money') ? $this->mobileMoneyModes() : [];
 
         if ($user->can('paiements.create.prise_en_charge')) {
-            $modes = array_merge($modes, [ModePaiement::MAIRIE->value, ModePaiement::CONSEIL_REGIONAL->value]);
+            $modes = array_merge($modes, array_values(array_map(
+                fn (ModePaiement $mode) => $mode->value,
+                array_filter(ModePaiement::cases(), fn (ModePaiement $mode) => $mode->estPriseEnCharge()),
+            )));
         }
 
         return $modes;

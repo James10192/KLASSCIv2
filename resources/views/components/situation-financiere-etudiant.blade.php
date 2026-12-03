@@ -22,7 +22,7 @@
     @if($situation['inscription_courante_id'])
     <div class="sfe-actions">
         <x-reliquat-caisse-modal :inscription-id="$situation['inscription_courante_id']" />
-        @canany(['paiements.create', 'paiements.create.non_cash', 'paiements.create.mobile_money'])
+        @canany(\App\Services\MobileMoneyPaymentGuard::PERMISSIONS_ENCAISSEMENT)
             <a class="sfe-pay-current" href="{{ route('esbtp.paiements.create', ['inscription_id' => $situation['inscription_courante_id']]) }}">
                 <i class="fas fa-credit-card"></i> Régler les frais de l'année
             </a>
