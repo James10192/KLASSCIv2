@@ -82,9 +82,12 @@ jobs:
       # verrouille coutait deux minutes et ajoutait un mode de panne — un
       # paquet momentanement indisponible faisait echouer l'etape avant
       # qu'elle ait audite quoi que ce soit.
+      - name: Tester le garde des rapports Composer
+        run: bash bin/test-garde-audit-composer.sh bin/garde-audit-composer.sh
+
       - name: Audit des dépendances
         run: |
-          set -uo pipefail
+          set -euo pipefail
 
           # Bloque sur haute, critique — ET sur les avis SANS gravite renseignee.
           # Un avis non evalue n'est pas un avis benin : c'est un avis qu'on n'a
@@ -103,17 +106,12 @@ jobs:
           composer audit --locked --abandoned=report --format=json > tout.json 2> err_tout.txt || true
           composer audit --locked --no-dev --abandoned=ignore --format=json > prod.json 2> err_prod.txt || true
 
-          # Un audit qui n'a pas pu joindre l'API ne doit JAMAIS s'annoncer
-          # vert : un controle non concluant presente comme reussi vaut moins
-          # que pas de controle du tout. Il sort en avertissement, et le
-          # proprietaire du depot voit passer l'execution planifiee.
-          for f in tout.json prod.json; do
-            if ! jq -e . "$f" > /dev/null 2>&1; then
-              echo "::warning::Audit non concluant : l'API des avis de sécurité n'a pas répondu en JSON exploitable."
-              sed -n '1,20p' err_tout.txt err_prod.txt || true
-              exit 0
-            fi
-          done
+          # Un audit non concluant bloque ; un JSON d'erreur valide ne suffit pas.
+          if ! bash bin/garde-audit-composer.sh tout.json prod.json; then
+            echo "::error::Audit Composer non concluant : rapport absent ou invalide."
+            sed -n '1,20p' err_tout.txt err_prod.txt || true
+            exit 1
+          fi
 
           bloquants=$(jq "[.advisories[][]? | select($gravite)] | length" prod.json)
           total=$(jq '[.advisories[][]?] | length' tout.json)
@@ -161,8 +159,11 @@ jobs:
         with:
           node-version: '20'
 
-      - name: npm audit
+      - name: Rapport npm complet (informatif)
         run: npm audit --audit-level=moderate || true
+
+      - name: Audit npm production bloquant
+        run: npm audit --omit=dev --audit-level=high
 
   # Laravel security checks
   laravel-security:
