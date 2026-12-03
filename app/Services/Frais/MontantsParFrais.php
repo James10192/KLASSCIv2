@@ -121,6 +121,21 @@ class MontantsParFrais
      * Projette uniquement les collectivités et leurs avoirs, en trois lectures
      * au maximum pour le lot, sans hydrater les autres paiements.
      */
+    public static function totalCollectivites(array $parFrais, int $categoryId = 0): array
+    {
+        $totaux = ['mairie' => 0.0, 'conseil_regional' => 0.0];
+        foreach ($parFrais as $fraisId => $modes) {
+            if ($categoryId > 0 && (int) $fraisId !== $categoryId) {
+                continue;
+            }
+            foreach ($totaux as $mode => $montant) {
+                $totaux[$mode] += (float) ($modes[$mode] ?? 0);
+            }
+        }
+
+        return $totaux;
+    }
+
     public function prisesEnChargePour(array $inscriptionIds): array
     {
         if ($inscriptionIds === []) {

@@ -25,7 +25,7 @@
                 <th>Étudiant</th>
                 <th>Situation</th>
                 <th class="sfc-num">Attendu</th>
-                <th class="sfc-num">Réglé</th>
+                <th class="sfc-num">Réglé</th><th class="sfc-num">Mairie (net)</th><th class="sfc-num">Conseil régional (net)</th>
                 <th class="sfc-num">Reste</th>
                 <th class="sfc-num">Échu</th>
                 @if($sfcFiche || $sfcInscription || $sfcPaiements)<th><span class="sfc-sr-only">Actions</span></th>@endif
@@ -46,6 +46,7 @@
                     </td>
                     <td class="sfc-num">{{ $sfcMontant($e['attendu']) }}</td>
                     <td class="sfc-num">{{ $sfcMontant($e['regle']) }}</td>
+                    <td class="sfc-num">{{ $sfcMontant($e['mairie'] ?? 0) }}</td><td class="sfc-num">{{ $sfcMontant($e['conseil_regional'] ?? 0) }}</td>
                     <td class="sfc-num">{{ $sfcMontant($e['restant']) }}</td>
                     <td class="sfc-num {{ $e['echu'] > 0 ? 'sfc-due' : 'sfc-zero' }}">{{ $sfcMontant($e['echu']) }}</td>
                     @if($sfcFiche || $sfcInscription || $sfcPaiements)
@@ -65,7 +66,7 @@
                     @endif
                 </tr>
             @empty
-                <tr><td colspan="{{ ($sfcFiche || $sfcInscription || $sfcPaiements) ? 7 : 6 }}" class="sfc-empty"><i class="fas fa-user-slash"></i>Aucune inscription dans cette classe pour l’année choisie.</td></tr>
+                <tr><td colspan="{{ ($sfcFiche || $sfcInscription || $sfcPaiements) ? 9 : 8 }}" class="sfc-empty"><i class="fas fa-user-slash"></i>Aucune inscription dans cette classe pour l’année choisie.</td></tr>
             @endforelse
             </tbody>
         </table>

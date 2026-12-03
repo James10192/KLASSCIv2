@@ -45,7 +45,7 @@ final class SituationClassesService
         // Le détail par étudiant n'est demandé que pour une classe : pas de cache.
         $calcul = $avecEtudiants
             ? $this->calculer($filters, true)
-            : Cache::remember('suivi_classes:'.sha1(json_encode($cle)), self::CACHE_SECONDES,
+            : Cache::remember('suivi_classes:v2:'.sha1(json_encode($cle)), self::CACHE_SECONDES,
                 fn () => $this->calculer($filters, false));
 
         $liste = self::trier($calcul['liste'], (string) ($filters['tri'] ?? self::TRI_DEFAUT));
@@ -134,6 +134,8 @@ final class SituationClassesService
                 'effectif' => 0,
                 'attendu' => 0.0,
                 'regle' => 0.0,
+                'mairie' => 0.0,
+                'conseil_regional' => 0.0,
                 'encaisse' => 0.0,
                 'ajustements' => 0.0,
                 'restant' => 0.0,
@@ -159,6 +161,7 @@ final class SituationClassesService
                     // Source canonique des allocations et des avoirs, hors reliquats.
                     // Une seule agrégation par lot évite une requête par étudiant.
                     $parFrais = $this->montantsParFrais->netParInscriptionEtFrais($ids);
+                    $prisesEnCharge = $this->montantsParFrais->prisesEnChargePour($ids);
                     $nets = ESBTPPaiement::query()
                         ->whereIn('inscription_id', $ids)
                         ->valides()
@@ -178,6 +181,7 @@ final class SituationClassesService
                             $parFrais[(int) $inscription->id] ?? [],
                             (float) ($nets[(int) $inscription->id] ?? 0),
                         );
+                        $montants += MontantsParFrais::totalCollectivites($prisesEnCharge[(int) $inscription->id] ?? [], $categoryId);
                         $row = &$rows[$id];
 
                         $studentId = (int) $inscription->etudiant_id;
@@ -186,7 +190,7 @@ final class SituationClassesService
                             $row['effectif']++;
                         }
 
-                        foreach (['attendu', 'regle', 'restant', 'echu'] as $field) {
+                        foreach (['attendu', 'regle', 'restant', 'echu', 'mairie', 'conseil_regional'] as $field) {
                             $row[$field] += $montants[$field];
                         }
                         if ($categoryId === 0) {
@@ -208,7 +212,7 @@ final class SituationClassesService
         }
 
         foreach ($rows as &$row) {
-            foreach (['attendu', 'regle', 'encaisse', 'ajustements', 'restant', 'echu'] as $field) {
+            foreach (['attendu', 'regle', 'encaisse', 'ajustements', 'restant', 'echu', 'mairie', 'conseil_regional'] as $field) {
                 $row[$field] = round($row[$field], 2);
             }
             $row['taux'] = $row['attendu'] > 0
@@ -221,10 +225,11 @@ final class SituationClassesService
             'classes' => count($rows), 'effectif' => 0,
             'attendu' => 0.0, 'regle' => 0.0, 'encaisse' => 0.0,
             'ajustements' => 0.0, 'restant' => 0.0, 'echu' => 0.0, 'taux' => null,
+            'mairie' => 0.0, 'conseil_regional' => 0.0,
         ];
         foreach ($rows as $row) {
             $totaux['effectif'] += $row['effectif'];
-            foreach (['attendu', 'regle', 'encaisse', 'ajustements', 'restant', 'echu'] as $k) {
+            foreach (['attendu', 'regle', 'encaisse', 'ajustements', 'restant', 'echu', 'mairie', 'conseil_regional'] as $k) {
                 $totaux[$k] += $row[$k];
             }
         }
