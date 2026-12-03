@@ -30,12 +30,27 @@ final class ManagedInscriptionQueueController extends Controller
             $etape = ManagedInscriptionSequence::ETAPE_TOUS;
         }
 
-        return view('esbtp.admissions.workflow.index', [
-            'candidatures' => $this->sequence->dossiers($etape, $request->query('q')),
-            'recherche' => (string) $request->query('q', ''),
+        $filtres = $request->validate(['q' => ['nullable', 'string', 'max:150']]);
+        $recherche = $filtres['q'] ?? '';
+        $candidatures = $this->sequence->dossiers($etape, $recherche);
+        $data = [
+            'candidatures' => $candidatures,
+            'recherche' => $recherche,
             'etape' => $etape,
             'etapes' => $etapes,
-        ]);
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'html' => view('esbtp.admissions.workflow.partials.queue-rows', $data)->render(),
+                'next_page_url' => $candidatures->nextPageUrl(),
+                'total' => $candidatures->total(),
+                'etape' => $etape,
+                'q' => $recherche,
+            ]);
+        }
+
+        return view('esbtp.admissions.workflow.index', $data);
     }
 
     /** L'agent arrive sur ce qu'il peut traiter, sans réglage. */

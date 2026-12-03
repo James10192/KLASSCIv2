@@ -366,6 +366,34 @@ class ManagedInscriptionEndToEndTest extends TestCase
     }
 
     /** @test */
+    public function la_file_ajax_conserve_les_filtres_et_ne_rend_que_la_page_demandee(): void
+    {
+        $agent = User::factory()->create(['must_change_password' => false, 'password_changed_at' => now()]);
+        foreach (['admin.access', 'paiements.create', 'paiements.validate'] as $nom) {
+            $agent->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate($nom, 'web'));
+        }
+        $premier = $this->candidature(rdv: false);
+        for ($i = 0; $i < 30; $i++) {
+            $this->candidature(rdv: false);
+        }
+        $this->actingAs($agent);
+        $url = route('esbtp.admissions.workflow.index', ['etape' => 'caisse', 'q' => 'KOUASSI']);
+        $this->get($url)->assertOk()->assertSee('miw-results', false);
+        $page = $this->getJson($url)->assertOk()
+            ->assertJsonPath('total', 31)->assertJsonPath('etape', 'caisse')->assertJsonPath('q', 'KOUASSI');
+        $this->assertSame(30, substr_count($page->json('html'), 'data-dossier-id='));
+        $this->assertStringNotContainsString('miw-head', $page->json('html'));
+        $next = $page->json('next_page_url');
+        $this->assertNotNull($next);
+        $this->assertStringContainsString('q=KOUASSI', $next);
+        $suite = $this->getJson($next)->assertOk()->assertJsonPath('next_page_url', null);
+        $this->assertSame(1, substr_count($suite->json('html'), 'data-dossier-id='));
+        $this->assertStringNotContainsString('data-dossier-id="'.$premier->id.'"', $suite->json('html'));
+        $this->getJson(route('esbtp.admissions.workflow.index', ['q' => 'inexistant-123']))
+            ->assertOk()->assertJsonPath('total', 0)->assertJsonPath('next_page_url', null);
+    }
+
+    /** @test */
     public function la_caisse_n_affecte_pas_de_classe_et_ne_finalise_pas(): void
     {
         foreach (['paiements.create', 'paiements.validate', 'inscriptions.create', 'admin.access', 'inscriptions.validate'] as $nom) {
