@@ -165,56 +165,9 @@ jobs:
       - name: Audit npm production bloquant
         run: npm audit --omit=dev --audit-level=high
 
-  # Diagnostic temporaire #1941 : produire un lock via le solveur npm réel,
-  # sans secret, sans push automatique ni installation de scripts tiers.
-  npm-resolution:
-    name: Résolution npm isolée (#1941)
-    if: github.event_name == 'pull_request' && github.head_ref == 'security/audits-non-concluants-bloquants'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Résoudre et contrôler les dépendances sans scripts
-        run: |
-          set -euo pipefail
-          node --version
-          npm --version
-          # La résolution automatique précédente n'a changé aucun paquet.
-          # Le tag officiel 25.19.0 requiert ws ^8.23.0 et chromium-bidi 157.0.8090-0.
-          # Version exacte pour borner le changement ; aucun override, aucun --force.
-          export npm_config_fetch_retries=1
-          export npm_config_fetch_timeout=30000
-          npm view puppeteer-core@25.19.0 version dependencies engines --json
-          npm view chromium-bidi@157.0.8090-0 version dependencies engines --json
-          npm install puppeteer-core@25.19.0 --save-exact --package-lock-only --ignore-scripts --engine-strict --no-audit
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
-          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
-          const packages = lock.packages;
-          if (packages['node_modules/puppeteer-core'].version !== '25.19.0') throw Error('Puppeteer non mis à jour');
-          for (const [path, pkg] of Object.entries(packages)) {
-            if (/(^|\/)node_modules\/(ws|zod|chromium-bidi|puppeteer-core)$/.test(path)) console.log(path, pkg.version);
-          }
-          NODE
-          git diff --stat -- package.json package-lock.json
-          echo 'KLASSCI_NPM_LOCK_BEGIN'
-          base64 -w0 package-lock.json
-          echo
-          echo 'KLASSCI_NPM_LOCK_END'
-          echo 'KLASSCI_NPM_MANIFEST_BEGIN'
-          base64 -w0 package.json
-          echo
-          echo 'KLASSCI_NPM_MANIFEST_END'
-          npm ci --ignore-scripts --engine-strict
-          npm ls --all
-          npm audit --omit=dev --audit-level=high
+      - name: Installer le lock npm avec moteurs compatibles
+        run: npm ci --ignore-scripts --engine-strict
+
       - name: Rendu PDF synthétique avec Chrome local
         run: |
           set -euo pipefail
