@@ -17,6 +17,16 @@
         'Carte bancaire' => 'Carte bancaire',
     ];
 
+    // Compléter les valeurs historiques avec le catalogue du guichet.
+    foreach (\App\Enums\ModePaiement::optionsDeGuichet() as $label => $canonical) {
+        $modeOptions[$label] ??= $label;
+    }
+    // Conserver la valeur historique sélectionnée, même si elle est canonique.
+    $storedMode = (string) ($paiement->mode_paiement ?? '');
+    if ($storedMode !== '' && ! isset($modeOptions[$storedMode])) {
+        $modeOptions[$storedMode] = \App\Enums\ModePaiement::fromLegacy($storedMode)?->label() ?? $storedMode;
+    }
+
     $trancheOptions = [
         'Première tranche' => 'Première tranche',
         'Deuxième tranche' => 'Deuxième tranche',

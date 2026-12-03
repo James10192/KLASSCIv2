@@ -40,6 +40,8 @@ class ModesDeReglementTest extends TestCase
         'Moov Money',
         'Wave',
         'Carte bancaire',
+        'Mairie',
+        'Conseil régional',
     ];
 
     public function test_les_modes_correspondent_a_ceux_de_la_saisie(): void

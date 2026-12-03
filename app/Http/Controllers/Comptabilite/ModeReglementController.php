@@ -52,6 +52,8 @@ class ModeReglementController extends Controller
         'Moov Money' => 'Moov Money',
         'Wave' => 'Wave',
         'Carte bancaire' => 'Carte bancaire',
+        'Mairie' => 'Mairie',
+        'Conseil régional' => 'Conseil régional',
     ];
 
     public function __invoke(Request $request, ESBTPPaiement $paiement)
