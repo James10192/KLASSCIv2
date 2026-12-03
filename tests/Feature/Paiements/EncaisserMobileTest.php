@@ -52,6 +52,7 @@ class EncaisserMobileTest extends TestCase
         Permission::findOrCreate('paiements.create', 'web');
         Permission::findOrCreate('paiements.create.mobile_money', 'web');
         Permission::findOrCreate('paiements.create.non_cash', 'web');
+        Permission::findOrCreate('paiements.create.prise_en_charge', 'web');
         Permission::findOrCreate('paiements.validate', 'web');
         // Le profil mobile « caissier » se deduit de cette permission.
         Permission::findOrCreate('module.caisse.access', 'web');
@@ -182,6 +183,20 @@ class EncaisserMobileTest extends TestCase
      * dans son menu, y trouve tous les modes sauf les espèces, et les espèces
      * lui restent refusées à l'enregistrement.
      */
+    public function test_agent_prise_en_charge_voit_les_deux_modes_et_ne_peut_pas_poster_des_especes(): void
+    {
+        $agent = User::factory()->create();
+        $agent->givePermissionTo(['admin.access', 'module.caisse.access', 'paiements.create.prise_en_charge']);
+        $this->actingAs($agent)->get(route('esbtp.paiements.create'))
+            ->assertOk()
+            ->assertSee('data-canon="mairie"', false)
+            ->assertSee('data-canon="conseil_regional"', false)
+            ->assertDontSee('data-canon="especes"', false)
+            ->assertDontSee('data-canon="wave"', false);
+        $this->postJson(route('esbtp.paiements.store'), $this->versement(10000))->assertForbidden();
+        $this->assertSame(0, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
+    }
+
     public function test_le_droit_hors_especes_ouvre_l_ecran_sans_les_especes(): void
     {
         $comptable = User::factory()->create();

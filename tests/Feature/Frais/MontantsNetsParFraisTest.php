@@ -77,7 +77,8 @@ class MontantsNetsParFraisTest extends TestCase
         ?int $fraisId,
         string $nature = 'encaissement',
         string $statut = 'validé',
-        string $kindAvoir = 'refund'
+        string $kindAvoir = 'refund',
+        string $mode = 'especes'
     ): int {
         return DB::table('esbtp_paiements')->insertGetId([
             'inscription_id' => $this->inscriptionId,
@@ -86,7 +87,7 @@ class MontantsNetsParFraisTest extends TestCase
             // inscription et par frais — mais la table les exige.
             'etudiant_id' => $this->etudiantId,
             'annee_universitaire_id' => 1,
-            'mode_paiement' => 'especes',
+            'mode_paiement' => $mode,
             'numero_recu' => 'TEST-'.$this->recu++,
             'montant' => $montant,
             'status' => $statut,
@@ -104,6 +105,21 @@ class MontantsNetsParFraisTest extends TestCase
         $net = $this->regle->netParInscriptionEtFrais([$this->inscriptionId]);
 
         return (float) ($net[$this->inscriptionId][$frais->id] ?? 0);
+    }
+
+    public function test_les_prises_en_charge_validees_reduisent_le_solde_sans_doublon(): void
+    {
+        $scolarite = $this->frais('Scolarité');
+        $tenue = $this->frais('Tenue');
+        $this->versement(150000, $scolarite->id);
+        $id = $this->versement(200000, $scolarite->id, mode: 'mairie');
+        ESBTPPaiementAllocation::create(['paiement_id' => $id, 'frais_category_id' => $scolarite->id, 'montant' => 170000]);
+        ESBTPPaiementAllocation::create(['paiement_id' => $id, 'frais_category_id' => $tenue->id, 'montant' => 30000]);
+        $this->versement(20000, $tenue->id, mode: 'conseil_regional');
+        $this->versement(50000, $scolarite->id, statut: 'en_attente', mode: 'conseil_regional');
+        $this->assertSame(320000.0, $this->netSur($scolarite));
+        $this->assertSame(50000.0, $this->netSur($tenue));
+        $this->assertSame(370000.0, $this->caisseNette());
     }
 
     public function test_un_encaissement_simple_compte_en_entier(): void

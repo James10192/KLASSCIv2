@@ -210,7 +210,7 @@ class ESBTPPaiementController extends Controller
                     : (($inscription?->anneeUniversitaire && ! $inscription->anneeUniversitaire->is_current)
                         ? 'Ancienne dette · '.$inscription->anneeUniversitaire->name
                         : null),
-                'mode' => (string) $p->mode_paiement,
+                'mode' => (string) \App\Enums\ModePaiement::libelleDocument($p->mode_paiement),
                 'quand' => $quand,
                 'montant' => (float) ($fraisFiltre ? $p->partPourCategorie($fraisFiltre) : $p->montant),
                 'montant_total' => (float) $p->montant,
