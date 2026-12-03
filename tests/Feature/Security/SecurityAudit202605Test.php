@@ -141,22 +141,53 @@ class SecurityAudit202605Test extends TestCase
         );
     }
 
-    public function test_csrf_exemption_documented(): void
+    public function test_les_routes_esbtp_api_existantes_restent_en_lecture(): void
     {
-        // Phase B reporté en issue #410 : CSRF exempt esbtp/api/* doit être nettoyé.
-        // Ce test documente que l'exemption existe ENCORE — il PASSE actuellement et
-        // devra ÉCHOUER après le fix du #410 (TDD inversé : test as documentation).
-        $middleware = new \App\Http\Middleware\VerifyCsrfToken($this->app);
-        $reflection = new \ReflectionClass($middleware);
-        $prop = $reflection->getProperty('except');
-        $prop->setAccessible(true);
-        $except = $prop->getValue($middleware);
+        $routes = collect(\Route::getRoutes())->filter(fn ($r) => str_starts_with($r->uri(), 'esbtp/api/'));
+        $this->assertNotEmpty($routes);
+        foreach ($routes as $route) {
+            $this->assertSame([], array_values(array_diff($route->methods(), ['GET', 'HEAD'])), $route->uri());
+            $this->assertContains('web', $route->gatherMiddleware(), $route->uri());
+            $this->assertContains('auth', $route->gatherMiddleware(), $route->uri());
+        }
+    }
 
-        // Pour l'instant : esbtp/api/* est exclu (issue #410).
-        $this->assertContains(
-            'esbtp/api/*',
-            $except,
-            'esbtp/api/* CSRF exempt — à fixer (issue #410)'
-        );
+    public function test_les_mutations_esbtp_api_exigent_un_jeton_csrf(): void
+    {
+        // Laravel désactive normalement ce middleware pendant les tests.
+        // Exécuter le vrai handle avec ce seul raccourci neutralisé.
+        $middleware = new class($this->app, $this->app->make('encrypter')) extends \App\Http\Middleware\VerifyCsrfToken {
+            protected function runningUnitTests()
+            {
+                return false;
+            }
+        };
+        $session = $this->app->make('session')->driver();
+        $session->put('_token', 'jeton-session-test');
+        $creer = function (string $method, ?string $token = null) use ($session) {
+            $request = \Illuminate\Http\Request::create('/esbtp/api/exemple', $method);
+            $request->setLaravelSession($session);
+            if ($token !== null) {
+                $request->headers->set('X-CSRF-TOKEN', $token);
+            }
+
+            return $request;
+        };
+        $suite = fn () => response('ok');
+
+        foreach (['GET', 'HEAD', 'OPTIONS'] as $method) {
+            $this->assertSame(200, $middleware->handle($creer($method), $suite)->getStatusCode());
+        }
+        foreach (['POST', 'PUT', 'PATCH', 'DELETE'] as $method) {
+            foreach ([null, 'jeton-invalide'] as $token) {
+                try {
+                    $middleware->handle($creer($method, $token), $suite);
+                    $this->fail($method.' a accepté un jeton absent ou invalide.');
+                } catch (\Illuminate\Session\TokenMismatchException $e) {
+                    $this->assertInstanceOf(\Illuminate\Session\TokenMismatchException::class, $e);
+                }
+            }
+            $this->assertSame(200, $middleware->handle($creer($method, 'jeton-session-test'), $suite)->getStatusCode());
+        }
     }
 }

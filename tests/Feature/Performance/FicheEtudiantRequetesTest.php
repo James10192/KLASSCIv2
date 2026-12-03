@@ -148,6 +148,42 @@ class FicheEtudiantRequetesTest extends TestCase
             }
         }
 
+        // Annuel : deux saisies semestrielles, séances lues une seule fois.
+        // Même budget pour 2 et 8 élèves du même couple de classes.
+        $annuels = [];
+        foreach ([array_slice($ids, 0, 2), $ids] as $lot) {
+            $requetes = $this->requetesParTable(function () use ($service, $lot, $classe, &$annuels) {
+                $annuels = $service()->calculerTotauxAnnuelsPourCohorte($lot, $classe->id, '2025-09-01', '2026-07-31', $this->annee->id);
+            });
+            $this->assertSame(2, $requetes['esbtp_attendance_manual_hours'] ?? 0);
+            $this->assertSame(1, $requetes['esbtp_attendances'] ?? 0);
+        }
+        $this->assertSame(3.0, $annuels[$ids[0]]['non_justifiees']); // global S1
+        $this->assertSame(3.0, $annuels[$ids[1]]['non_justifiees']); // manuel matière
+        $this->assertSame(3.0, $annuels[$ids[2]]['non_justifiees']); // global S2
+        $this->assertSame(0.0, $annuels[$ids[3]]['total']); // présence, soft delete
+        foreach ($ids as $id) {
+            $unitaire = $service()->calculerDetailAbsences($id, $classe->id, '2025-09-01', '2026-07-31', $this->annee->id, 'annuel');
+            $this->assertSame(array_intersect_key($unitaire, array_flip(['justifiees', 'non_justifiees', 'total', 'has_global'])), $annuels[$id]);
+        }
+        $this->assertSame([], $service()->calculerTotauxAnnuelsPourCohorte([], $classe->id, null, null, $this->annee->id));
+
+        // Le repli historique sans filtre de classe transmet 0 : les séances
+        // restent toutes classes, les saisies manuelles restent scopées à 0.
+        $toutesClasses = [];
+        $requetes = $this->requetesParTable(function () use ($service, $ids, &$toutesClasses) {
+            $toutesClasses = $service()->calculerTotauxAbsencesPourCohorte($ids, 0, '2025-09-01', '2026-07-31', $this->annee->id, 'semestre1');
+        });
+        $this->assertSame(1, $requetes['esbtp_attendance_manual_hours'] ?? 0);
+        $this->assertSame(1, $requetes['esbtp_attendances'] ?? 0);
+        $this->assertSame(1.5, $toutesClasses[$ids[0]]['non_justifiees']);
+        foreach ($ids as $id) {
+            $unitaire = $service()->calculerDetailAbsences($id, 0, '2025-09-01', '2026-07-31', $this->annee->id, 'semestre1');
+            foreach (['justifiees', 'non_justifiees', 'total', 'has_global'] as $cle) {
+                $this->assertSame($unitaire[$cle], $toutesClasses[$id][$cle]);
+            }
+        }
+
         \App\Helpers\SettingsHelper::setOrCreate('bulletin_show_attendance_note', '1', 'bulletin', 'boolean');
         \Illuminate\Support\Facades\Cache::forget('setting_bulletin_show_attendance_note');
         $snapshots = [];

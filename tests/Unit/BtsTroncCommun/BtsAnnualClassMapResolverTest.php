@@ -415,6 +415,61 @@ class BtsAnnualClassMapResolverTest extends TestCase
      *
      * @return array{0: ESBTPInscription, 1: ESBTPClasse, 2: ESBTPClasse}
      */
+    /** @test */
+    public function le_repli_par_notes_est_groupe_et_reste_propre_a_chaque_etudiant(): void
+    {
+        [$premier, $tcClasse, $specClasse] = $this->makeSansPhase();
+        $anneeId = $premier->annee_universitaire_id;
+        $ids = [$premier->etudiant_id];
+        for ($i = 1; $i < 8; $i++) {
+            $ids[] = ESBTPInscription::factory()->create([
+                'etudiant_id' => ESBTPEtudiant::factory()->create()->id,
+                'filiere_id' => $premier->filiere_id,
+                'niveau_id' => $premier->niveau_id,
+                'classe_id' => $specClasse->id,
+                'annee_universitaire_id' => $anneeId,
+            ])->etudiant_id;
+        }
+        // Votes opposés, égalité, évaluation annulée et étudiant sans note.
+        $this->semerNotes($ids[0], $tcClasse->id, $anneeId, 'semestre1', 2);
+        $this->semerNotes($ids[0], $specClasse->id, $anneeId, 'semestre1', 3, 'cancelled');
+        $this->semerNotes($ids[1], $specClasse->id, $anneeId, 'semestre1', 2);
+        $this->semerNotes($ids[2], $tcClasse->id, $anneeId, 'semestre1', 1);
+        $this->semerNotes($ids[2], $specClasse->id, $anneeId, 'semestre1', 1);
+        $this->semerNotes($ids[3], $tcClasse->id, $anneeId, 'semestre1', 1);
+        $this->semerNotes($ids[3], $specClasse->id, $anneeId, 'semestre2', 1);
+
+        $nouveau = fn () => new BtsAnnualClassMapResolver(
+            new BtsPhaseResolver(), new \App\Domain\BtsTroncCommun\ClasseOuvertureResolver()
+        );
+        $unitaire = $nouveau();
+        $attendus = [];
+        foreach ($ids as $id) {
+            $attendus[$id] = $unitaire->resolve($id, $specClasse->id, $anneeId);
+        }
+        $this->assertSame($tcClasse->id, $attendus[$ids[0]]['semestre1_classe_id']);
+        foreach ([$ids[1], $ids[2], $ids[4]] as $id) {
+            $this->assertSame($specClasse->id, $attendus[$id]['semestre1_classe_id']);
+        }
+
+        foreach ([array_slice($ids, 0, 2), $ids] as $lot) {
+            $groupe = $nouveau();
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            try {
+                $groupe->prechargerPourCohorte($lot, $specClasse->id, $anneeId);
+                foreach ($lot as $id) {
+                    $this->assertSame($attendus[$id], $groupe->resolve($id, $specClasse->id, $anneeId));
+                }
+                $lectures = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'esbtp_notes'))->count();
+                $this->assertSame(1, $lectures, 'Un vote SQL pour le lot, y compris les dossiers sans note.');
+            } finally {
+                DB::disableQueryLog();
+                DB::flushQueryLog();
+            }
+        }
+    }
+
     private function makeSansPhase(): array
     {
         [$annee, $niveau, $tcFiliere] = $this->makeAcademicContext();

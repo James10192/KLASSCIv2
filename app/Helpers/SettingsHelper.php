@@ -329,6 +329,14 @@ class SettingsHelper
             'margin_bottom' => self::entierPose('pdf_margin_bottom', 20),
             'margin_left' => self::entierPose('pdf_margin_left', 15),
             'margin_right' => self::entierPose('pdf_margin_right', 15),
+            ...self::getPdfColors(),
+        ];
+    }
+
+    /** Couleurs et contrastes des documents, sans lire les réglages d'impression. */
+    public static function getPdfColors(): array
+    {
+        return [
             'primary_color' => self::get('pdf_primary_color', '#0453cb'),
             'secondary_color' => self::get('pdf_secondary_color', '#64748b'),
             'accent_color' => $accent = self::get('pdf_accent_color', '#f59e0b'),

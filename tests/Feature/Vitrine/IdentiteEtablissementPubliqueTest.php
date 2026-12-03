@@ -2,11 +2,13 @@
 
 namespace Tests\Feature\Vitrine;
 
+use App\Helpers\SettingsHelper;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -172,6 +174,58 @@ class IdentiteEtablissementPubliqueTest extends TestCase
                 "{$chemin} doit annoncer sa duree de cache.",
             );
         }
+    }
+
+    public function test_identite_publique_ne_lit_pas_les_reglages_impression_et_preserve_les_couleurs(): void
+    {
+        $this->reglages([
+            'pdf_logo_size' => '72',
+            'pdf_signature_height' => '90',
+            'pdf_font_size' => '15',
+            'pdf_margin_top' => '25',
+            'pdf_margin_bottom' => '26',
+            'pdf_margin_left' => '17',
+            'pdf_margin_right' => '18',
+            'pdf_secondary_color' => '#123456',
+            'pdf_accent_color' => '#abcdef',
+            'pdf_text_color' => '#123abc',
+            'pdf_header_text_color' => '#ffffff',
+        ]);
+
+        $impression = [
+            'pdf_logo_size', 'pdf_signature_height', 'pdf_font_size',
+            'pdf_margin_top', 'pdf_margin_bottom', 'pdf_margin_left', 'pdf_margin_right',
+            'pdf_footer_text', 'pdf_footer_custom_text', 'pdf_signature_director',
+            'pdf_signature_secretary', 'pdf_watermark', 'pdf_watermark_opacity',
+        ];
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $reponse = $this->getJson('/api/public/etablissement')->assertOk();
+            $lectures = collect(DB::getQueryLog())
+                ->filter(fn (array $requete) => str_contains(strtolower($requete['query']), 'settings'))
+                ->flatMap(fn (array $requete) => $requete['bindings'])
+                ->all();
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        self::assertSame([], array_values(array_intersect($impression, $lectures)));
+        $pdf = SettingsHelper::getPdfSettings();
+        foreach ([
+            'couleur_principale' => 'primary_color',
+            'couleur_secondaire' => 'secondary_color',
+            'couleur_accent' => 'accent_color',
+            'couleur_texte' => 'text_color',
+            'bandeau_fond' => 'header_bg_color',
+            'bandeau_texte' => 'header_text_color',
+        ] as $publique => $canonique) {
+            $reponse->assertJsonPath('identite_visuelle.'.$publique, strtolower($pdf[$canonique]));
+        }
+        self::assertSame(72, $pdf['logo_size']);
+        self::assertSame(25, $pdf['margin_top']);
     }
 
     private function deposerLogo(string $nom): void

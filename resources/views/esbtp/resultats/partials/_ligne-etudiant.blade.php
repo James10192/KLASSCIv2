@@ -16,6 +16,7 @@
     $moyenne = $aMoyenne ? $moyennes[$etudiant->id] : null;
     $coeffMissingHere = !empty($coefficientsMissingMap[$etudiant->id] ?? false);
     $rang = $rangs[$etudiant->id] ?? null;
+    $effectifRang = $effectifsRang[$etudiant->id] ?? null;
 
     $_bulPeriode = $detail_periode ?? 'semestre1';
     $_bulPeriodeLabel = $_bulPeriode === 'annuel' ? 'Annuel' : ($_bulPeriode === 'semestre1' ? 'Semestre 1' : 'Semestre 2');
@@ -90,7 +91,7 @@
             <div class="rsl-rang">
                 <i class="fas {{ $rang == 1 ? 'fa-trophy' : ($rang <= 3 ? 'fa-medal' : 'fa-hashtag') }} {{ $rang <= 3 ? 'rsl-rang-icon--podium' : 'rsl-rang-icon' }}"></i>
                 <span class="fw-bold">{{ $rang }}<sup>{{ $rang == 1 ? 'er' : 'ème' }}</sup></span>
-                <small>/ {{ count($rangs) }}</small>
+                @if($effectifRang !== null)<small>/ {{ $effectifRang }}</small>@endif
             </div>
         @else
             <span class="rsl-badge rsl-badge--muted">N/A</span>

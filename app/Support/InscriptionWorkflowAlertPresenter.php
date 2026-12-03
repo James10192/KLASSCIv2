@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPInscription;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Collection;
 
 class InscriptionWorkflowAlertPresenter
 {
@@ -23,6 +24,34 @@ class InscriptionWorkflowAlertPresenter
             'validation_url' => $showBanner && $inscription ? route('esbtp.inscriptions.valider', $inscription->id) : null,
             'inscription_id' => $inscription?->id,
         ];
+    }
+
+    public static function forStudents(Collection $etudiants, ?int $anneeUniversitaireId, ?int $classeId = null): array
+    {
+        if ($etudiants->isEmpty() || ! $anneeUniversitaireId) {
+            return [];
+        }
+
+        $inscriptions = ESBTPInscription::query()
+            ->whereIn('etudiant_id', $etudiants->pluck('id'))
+            ->where('annee_universitaire_id', $anneeUniversitaireId)
+            ->when($classeId, fn ($query) => $query->where('classe_id', $classeId))
+            ->orderByDesc('date_inscription')
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy('etudiant_id');
+
+        $anneeUniversitaire = ESBTPAnneeUniversitaire::find($anneeUniversitaireId);
+        $alerts = [];
+
+        foreach ($etudiants as $etudiant) {
+            $alerts[$etudiant->id] = self::fromInscription(
+                $inscriptions->get($etudiant->id)?->first(),
+                $anneeUniversitaire
+            );
+        }
+
+        return $alerts;
     }
 
     public static function shouldShowBanner(?ESBTPInscription $inscription): bool

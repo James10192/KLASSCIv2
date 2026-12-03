@@ -12,8 +12,9 @@ class VerifyCsrfToken extends Middleware
      * @var array<int, string>
      */
     protected $except = [
-        // Ne pas vérifier le CSRF token pour les routes d'API
+        // API techniques historiques : périmètre distinct à auditer.
+        // Les routes ESBTP de session web suivent la protection normale,
+        // même si leur URI contient « api ». GET/HEAD restent inchangés.
         'api/*',
-        'esbtp/api/*',
     ];
 }

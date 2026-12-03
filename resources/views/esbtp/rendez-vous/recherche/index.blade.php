@@ -146,7 +146,7 @@
     let numero = 0;
     let minuterie = null;
     let requete = null;
-    let urlEnCours = null;
+    let attente = null;
     const statut = document.querySelector('[data-rdr-status]');
     const champ = form.querySelector('input[name="q"]');
 
@@ -162,33 +162,49 @@
         return form.action + (q ? '?' + q : '');
     }
 
-    function annuler() {
+    function occupation(actif) {
+        zone.classList.toggle('is-chargement', actif);
+        if (actif) zone.setAttribute('aria-busy', 'true');
+        else zone.removeAttribute('aria-busy');
+    }
+
+    function invalider() {
         clearTimeout(minuterie);
         minuterie = null;
         ++numero;
-        requete?.abort();
-        requete = null;
-        urlEnCours = null;
-        zone.classList.remove('is-chargement');
-        zone.removeAttribute('aria-busy');
+        attente = null;
+        occupation(false);
     }
 
-    async function rafraichir(url, empiler = true) {
-        if (requete && urlEnCours === url) return;
-        annuler();
-        const n = numero;
-        const controleur = new AbortController();
-        requete = controleur;
-        urlEnCours = url;
+    function rafraichir(url, empiler = true) {
+        clearTimeout(minuterie);
+        minuterie = null;
+        if (requete?.url === url && requete.n === numero && !attente) return;
+        if (attente?.url === url && attente.empiler === empiler) return;
+        attente = { url, empiler, n: ++numero };
         message();
-        zone.classList.add('is-chargement');
-        zone.setAttribute('aria-busy', 'true');
+        occupation(true);
+        void traiter();
+    }
+
+    async function traiter() {
+        if (requete || !attente) return;
+        const demande = attente;
+        attente = null;
+        requete = demande;
+        const { url, empiler, n } = demande;
         try {
             const res = await fetch(url, {
                 headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Klassci-Rdv-Results': '1' },
-                credentials: 'same-origin',
-                signal: controleur.signal
+                credentials: 'same-origin'
             });
+            // Même si les filtres ont changé, une surcharge interdit toute
+            // relance implicite. La prochaine action explicite reste possible.
+            if (res.status === 429 || res.status === 503) {
+                invalider();
+                message('Serveur temporairement surchargé. Les résultats précédents sont conservés. Réessayez avec le bouton Rechercher.');
+                return;
+            }
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const html = await res.text();
             if (n !== numero) return;
@@ -198,17 +214,12 @@
             zone.innerHTML = neuf.innerHTML;
             if (empiler && window.location.href !== url) window.history.pushState({}, '', url);
         } catch (e) {
-            if (n !== numero || e.name === 'AbortError') return;
-            // Ne jamais redemander automatiquement une page qui vient d'échouer
-            // (notamment 429/503) : cela aggrave la saturation du serveur.
+            if (n !== numero) return;
             message('Recherche indisponible. Les résultats précédents sont conservés. Réessayez avec le bouton Rechercher.');
         } finally {
-            if (n === numero) {
-                requete = null;
-                urlEnCours = null;
-                zone.classList.remove('is-chargement');
-                zone.removeAttribute('aria-busy');
-            }
+            requete = null;
+            if (attente) void traiter();
+            else occupation(false);
         }
     }
 
@@ -226,7 +237,7 @@
         rafraichir(adresse());
     });
     champ.addEventListener('input', (ev) => {
-        annuler();
+        invalider();
         message();
         if (ev.isComposing) return;
         const texte = champ.value.trim();
@@ -244,7 +255,7 @@
     // « Precedent » : le formulaire reprend les filtres de l'adresse avant de
     // relire la liste, sinon il afficherait d'autres filtres que les resultats.
     window.addEventListener('popstate', () => {
-        annuler();
+        invalider();
         const params = new URLSearchParams(window.location.search);
         champ.value = params.get('q') || '';
         ['quand', 'type', 'statut'].forEach((nom) => {

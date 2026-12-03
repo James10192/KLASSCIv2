@@ -5,6 +5,7 @@ namespace App\Domain\BtsTroncCommun;
 use App\Models\ESBTPEvaluation;
 use App\Models\ESBTPInscription;
 use App\Models\ESBTPNote;
+use Illuminate\Support\Collection;
 
 /**
  * Résolveur stateless du class-map annuel BTS (Tronc Commun → Spécialité).
@@ -83,9 +84,22 @@ class BtsAnnualClassMapResolver
             ->get()
             ->groupBy('etudiant_id');
 
-        foreach ($inscriptions as $etudiantId => $lignes) {
-            $this->resolveCache[$etudiantId.':'.$requestedClasseId.':'.$anneeUniversitaireId]
-                = $this->carte($lignes->first(), $requestedClasseId, $anneeUniversitaireId);
+        // Ne lire les notes que pour les dossiers qui activent réellement
+        // le repli. Les parcours explicites et les filières racines restent
+        // indépendants de ce vote.
+        $elues = $inscriptions->map(fn ($lignes) => $lignes->first());
+        foreach ($elues->chunk(50) as $lot) {
+            $idsRepli = $lot->filter(fn (ESBTPInscription $inscription) => $this->doitLireLesNotes(
+                $inscription,
+                $this->btsPhaseResolver->resolveSemesterPhase($inscription, 1),
+                $this->btsPhaseResolver->resolveSemesterPhase($inscription, 2)
+            ))->keys()->all();
+            $votes = $this->lignesNotes($idsRepli, $anneeUniversitaireId)->groupBy('etudiant_id');
+
+            foreach ($lot as $etudiantId => $inscription) {
+                $this->resolveCache[$etudiantId.':'.$requestedClasseId.':'.$anneeUniversitaireId]
+                    = $this->carte($inscription, $requestedClasseId, $anneeUniversitaireId, $votes->get($etudiantId, collect()));
+            }
         }
     }
 
@@ -159,7 +173,7 @@ class BtsAnnualClassMapResolver
     /**
      * @return array{inscription_id: int|null, source_model: string, semestre1_classe_id: int, semestre2_classe_id: int}
      */
-    private function carte(ESBTPInscription $inscription, int $requestedClasseId, int $anneeUniversitaireId): array
+    private function carte(ESBTPInscription $inscription, int $requestedClasseId, int $anneeUniversitaireId, ?Collection $votes = null): array
     {
         $etudiantId = (int) $inscription->etudiant_id;
 
@@ -181,7 +195,7 @@ class BtsAnnualClassMapResolver
         // donc que sur une inscription en filiere fille, la seule ou « le
         // parcours existe mais n a pas ete saisi » a un sens.
         $parNotes = $this->doitLireLesNotes($inscription, $semestre1Phase, $semestre2Phase)
-            ? $this->classesPortantLesNotes($etudiantId, $anneeUniversitaireId, $requestedClasseId, (int) $inscription->classe_id)
+            ? $this->classesPortantLesNotes($etudiantId, $anneeUniversitaireId, $requestedClasseId, (int) $inscription->classe_id, $votes)
             : [1 => null, 2 => null];
 
         return [
@@ -236,22 +250,39 @@ class BtsAnnualClassMapResolver
         int $anneeUniversitaireId,
         int $classeDemandee,
         int $classeInscription,
+        ?Collection $votes = null,
     ): array {
-        $lignes = ESBTPNote::query()
+        $lignes = $votes ?? $this->lignesNotes([$etudiantId], $anneeUniversitaireId);
+
+        return $this->elireClassesParNotes($lignes, $classeDemandee, $classeInscription);
+    }
+
+    /** Même vote SQL pour un dossier ou un lot, jamais entre étudiants. */
+    private function lignesNotes(array $etudiantIds, int $anneeUniversitaireId): Collection
+    {
+        if ($etudiantIds === []) {
+            return collect();
+        }
+
+        return ESBTPNote::query()
             ->join('esbtp_evaluations', 'esbtp_evaluations.id', '=', 'esbtp_notes.evaluation_id')
-            ->where('esbtp_notes.etudiant_id', $etudiantId)
+            ->whereIn('esbtp_notes.etudiant_id', $etudiantIds)
             ->whereNull('esbtp_notes.deleted_at')
             ->whereNull('esbtp_evaluations.deleted_at')
             ->where('esbtp_evaluations.annee_universitaire_id', $anneeUniversitaireId)
             ->where('esbtp_evaluations.status', '!=', 'cancelled')
             ->whereNotNull('esbtp_evaluations.classe_id')
-            ->selectRaw('esbtp_evaluations.classe_id as classe_id, esbtp_evaluations.periode as periode, COUNT(*) as total')
-            ->groupBy('esbtp_evaluations.classe_id', 'esbtp_evaluations.periode')
+            ->selectRaw('esbtp_notes.etudiant_id as etudiant_id, esbtp_evaluations.classe_id as classe_id, esbtp_evaluations.periode as periode, COUNT(*) as total')
+            ->groupBy('esbtp_notes.etudiant_id', 'esbtp_evaluations.classe_id', 'esbtp_evaluations.periode')
             ->orderByDesc('total')
             ->orderBy('esbtp_evaluations.classe_id')
             ->toBase()
             ->get();
+    }
 
+    /** @return array{1: int|null, 2: int|null} */
+    private function elireClassesParNotes(Collection $lignes, int $classeDemandee, int $classeInscription): array
+    {
         $porteuse = function (int $semestre) use ($lignes, $classeDemandee, $classeInscription): ?int {
             // La connaissance des valeurs de la colonne vit sur le modele qui la porte.
             $alias = ESBTPEvaluation::aliasDePeriode('semestre'.$semestre);

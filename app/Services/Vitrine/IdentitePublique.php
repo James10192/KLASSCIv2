@@ -64,7 +64,7 @@ class IdentitePublique
     public function decrire(): array
     {
         $ecole = SettingsHelper::getSchoolInfo();
-        $pdf = SettingsHelper::getPdfSettings();
+        $pdf = SettingsHelper::getPdfColors();
         $logo = SettingsHelper::resolveLogoPath();
 
         return [
@@ -91,7 +91,7 @@ class IdentitePublique
                 // fond du bandeau : on ne la recalcule pas côté site, sans quoi
                 // le document imprimé et la page web pourraient diverger.
                 'bandeau_texte' => $this->couleur($pdf['header_text_color'] ?? null),
-                'entete' => $this->entete($pdf['header_text'] ?? null),
+                'entete' => $this->entete(SettingsHelper::get('pdf_header_text', '')),
             ],
         ];
     }
