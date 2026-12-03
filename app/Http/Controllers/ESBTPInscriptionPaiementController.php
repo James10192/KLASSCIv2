@@ -848,6 +848,8 @@ class ESBTPInscriptionPaiementController extends Controller
                     "montant" => $request->amount,
                     "mode_paiement" => $request->mode_paiement,
                     "reference_paiement" => $request->reference_paiement,
+                    "numero_recu" => ESBTPPaiement::genererNumeroRecu(),
+                    "motif" => $category->name,
                     "date_paiement" => now(),
                     "status" => $autoValider ? "validé" : "en_attente",
                     "date_validation" => $autoValider ? now() : null,

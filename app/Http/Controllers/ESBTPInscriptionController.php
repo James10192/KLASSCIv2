@@ -2533,6 +2533,7 @@ class ESBTPInscriptionController extends Controller
                 ->get()
                 ->keyBy('id');
 
+            $categoriesApplicables = $resolveurAudience->categoriesApplicablesPourInscription($categoriesConnues, $inscription);
             $fraisData = $request->input('frais', []);
             $totalSouscrit = 0;
             $fraisEcartes = [];
@@ -2545,10 +2546,7 @@ class ESBTPInscriptionController extends Controller
                 if (! $categorie) {
                     continue;
                 }
-                if (! $resolveurAudience->categoryAppliesToInscription(
-                    $categorie,
-                    $inscription
-                )) {
+                if (! $categoriesApplicables->has((int) $categoryId)) {
                     $fraisEcartes[] = $categorie->name;
                     continue;
                 }
