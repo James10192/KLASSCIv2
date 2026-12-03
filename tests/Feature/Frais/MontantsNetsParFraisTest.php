@@ -78,7 +78,8 @@ class MontantsNetsParFraisTest extends TestCase
         string $nature = 'encaissement',
         string $statut = 'validé',
         string $kindAvoir = 'refund',
-        string $mode = 'especes'
+        string $mode = 'especes',
+        ?int $parent = null
     ): int {
         return DB::table('esbtp_paiements')->insertGetId([
             'inscription_id' => $this->inscriptionId,
@@ -93,6 +94,7 @@ class MontantsNetsParFraisTest extends TestCase
             'status' => $statut,
             'nature' => $nature,
             'avoir_kind' => $nature === 'avoir' ? $kindAvoir : null,
+            'parent_paiement_id' => $parent,
             'frais_category_id' => $fraisId,
             'date_paiement' => now()->toDateString(),
             'created_at' => now(),
@@ -120,6 +122,27 @@ class MontantsNetsParFraisTest extends TestCase
         $this->assertSame(320000.0, $this->netSur($scolarite));
         $this->assertSame(50000.0, $this->netSur($tenue));
         $this->assertSame(370000.0, $this->caisseNette());
+    }
+
+    public function test_ventilation_collectivites_deduit_les_avoirs_credit_et_ignore_attente(): void
+    {
+        $scolarite = $this->frais('Scolarité');
+        $tenue = $this->frais('Tenue');
+        $parent = $this->versement(200000, $scolarite->id, mode: 'mairie');
+        ESBTPPaiementAllocation::create(['paiement_id' => $parent, 'frais_category_id' => $scolarite->id, 'montant' => 170000]);
+        ESBTPPaiementAllocation::create(['paiement_id' => $parent, 'frais_category_id' => $tenue->id, 'montant' => 30000]);
+        $this->versement(20000, $scolarite->id, nature: 'avoir', kindAvoir: 'credit', mode: 'avoir', parent: $parent);
+        $this->versement(50000, $tenue->id, mode: 'conseil_regional');
+        $this->versement(90000, $tenue->id, statut: 'en_attente', mode: 'mairie');
+        $this->versement(10000, $tenue->id);
+        $versements = ESBTPPaiement::query()->where('inscription_id', $this->inscriptionId)->with('allocations')->get();
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $totaux = $this->regle->prisesEnChargeParInscriptionEtFrais($versements);
+        $this->assertCount(0, DB::getQueryLog());
+        DB::disableQueryLog();
+        $this->assertSame(['mairie' => 150000.0], $totaux[$this->inscriptionId][$scolarite->id]);
+        $this->assertSame(['mairie' => 30000.0, 'conseil_regional' => 50000.0], $totaux[$this->inscriptionId][$tenue->id]);
     }
 
     public function test_un_encaissement_simple_compte_en_entier(): void

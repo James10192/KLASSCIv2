@@ -123,6 +123,49 @@ class MontantsParFrais
      * ete reparti : afficher 255 000 F sur une ligne filtree « Tenue » ferait
      * croire que la tenue a encaisse 255 000 F.
      */
+    /**
+     * Sous-total net par collectivité, sur les versements validés déjà chargés
+     * (hors reliquats). Les avoirs crédit portent le mode « avoir » : leur
+     * organisme est celui du versement parent, pas le mode de remboursement.
+     * Aucune relation lazy : les allocations doivent être préchargées.
+     *
+     * @return array<int, array<int, array<string, float>>>
+     */
+    public function prisesEnChargeParInscriptionEtFrais(Collection $versements): array
+    {
+        $parents = $versements->keyBy('id');
+        $totaux = [];
+        foreach ($versements as $versement) {
+            if ($versement->status !== 'validé' || $versement->type_paiement === 'reliquat') {
+                continue;
+            }
+            $avoir = $versement->isAvoir();
+            if (! $avoir && $versement->nature !== null && $versement->nature !== 'encaissement') {
+                continue;
+            }
+            $parent = $avoir ? $parents->get($versement->parent_paiement_id) : null;
+            $mode = \App\Enums\ModePaiement::fromLegacy($parent?->mode_paiement ?? $versement->mode_paiement);
+            if (! $mode?->estPriseEnCharge()) {
+                continue;
+            }
+
+            $allocations = $versement->allocations;
+            $parts = $allocations->isNotEmpty() ? $allocations : collect([$versement]);
+            foreach ($parts as $part) {
+                if (! $part->frais_category_id) {
+                    continue;
+                }
+                $inscription = (int) $versement->inscription_id;
+                $frais = (int) $part->frais_category_id;
+                $totaux[$inscription][$frais][$mode->value] =
+                    ($totaux[$inscription][$frais][$mode->value] ?? 0.0)
+                    + ($avoir ? -1 : 1) * (float) $part->montant;
+            }
+        }
+
+        return $totaux;
+    }
+
     public function part(ESBTPPaiement $paiement, int $categoryId): float
     {
         $lignes = $this->ventilation($paiement);
