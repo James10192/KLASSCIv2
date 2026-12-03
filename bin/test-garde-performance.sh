@@ -1,5 +1,6 @@
 #!/bin/sh
 # Test isolé, aucun accès DB/réseau. Utilise le garde depuis le dépôt courant.
+# Témoin temporaire #1904 : changement de commentaire uniquement, jamais à fusionner.
 set -eu
 guard="$(cd "$(dirname "$0")/.." && pwd)/bin/garde-performance.sh"
 tmp=$(mktemp -d)
