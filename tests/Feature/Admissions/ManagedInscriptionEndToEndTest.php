@@ -337,6 +337,34 @@ class ManagedInscriptionEndToEndTest extends TestCase
     }
 
     /** @test */
+    public function admission_collectivites_exige_la_derogation_et_refuse_les_autres_modes(): void
+    {
+        foreach (['admin.access', 'paiements.create.prise_en_charge', 'paiements.validate', 'paiements.validate.self_override'] as $nom) {
+            \Spatie\Permission\Models\Permission::findOrCreate($nom, 'web');
+        }
+        $agent = User::factory()->create(['must_change_password' => false, 'password_changed_at' => now()]);
+        $agent->givePermissionTo(['admin.access', 'paiements.create.prise_en_charge', 'paiements.validate']);
+        $candidature = $this->candidature();
+        $url = route('esbtp.admissions.workflow.pay', $candidature);
+        $payload = array_replace($this->paiement(50000), ['mode_paiement' => 'mairie']);
+        $this->actingAs($agent)->post($url, $payload)->assertForbidden();
+        $this->assertSame(0, ESBTPPaiement::where('candidature_id', $candidature->id)->count());
+
+        $agent->givePermissionTo('paiements.validate.self_override');
+        $this->actingAs($agent->fresh());
+        $this->get(route('esbtp.admissions.workflow.show', $candidature))
+            ->assertOk()->assertSee('Prise en charge – Mairie')->assertSee('Prise en charge – Conseil régional');
+        $this->post($url, array_replace($payload, ['mode_paiement' => 'wave']))->assertForbidden();
+        $this->post($url, $payload)->assertRedirect(route('esbtp.admissions.workflow.show', $candidature));
+        $this->assertDatabaseHas('esbtp_paiements', [
+            'candidature_id' => $candidature->id, 'mode_paiement' => 'mairie',
+            'status' => 'validé', 'validateur_id' => $agent->id,
+        ]);
+        $this->post($url, $payload)->assertRedirect();
+        $this->assertSame(1, ESBTPPaiement::where('candidature_id', $candidature->id)->count());
+    }
+
+    /** @test */
     public function la_caisse_n_affecte_pas_de_classe_et_ne_finalise_pas(): void
     {
         foreach (['paiements.create', 'paiements.validate', 'inscriptions.create', 'admin.access', 'inscriptions.validate'] as $nom) {

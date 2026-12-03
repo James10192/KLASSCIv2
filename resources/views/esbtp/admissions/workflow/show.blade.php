@@ -48,7 +48,7 @@
 @section('content')
 @php
     $user = auth()->user();
-    $canCash = $user?->can('paiements.create') && $user?->can('paiements.validate');
+    $canCash = $paymentModes !== [];
     $canPieces = $user?->can('pieces_dossier.suivre');
     $canDecide = $user?->can('inscriptions.validate');
     $finalisee = (bool) $workflow->final_inscription_id;
@@ -58,7 +58,7 @@
     $canPieces = $canPieces && $piecesOuvertes;
     $piecesSatisfaites = $pieces->where('satisfaite', true)->count();
     $fraisOptions = $fraisEncaissables->mapWithKeys(fn ($f) => [$f['category_id'] => $f['name'].' — '.number_format($f['amount'], 0, ',', ' ').' FCFA'])->all();
-    $modeOptions = collect($paymentModes)->mapWithKeys(fn ($meta, $key) => [$key => $meta['label'] ?? $key])->all();
+    $modeOptions = $paymentModes;
     $classOptions = $eligibleClasses->mapWithKeys(fn ($c) => [$c->id => $c->name.($c->places_restantes !== null ? ' · '.$c->places_restantes.' place(s)' : '')])->all();
 @endphp
 <div class="mwf">
@@ -89,6 +89,7 @@
                 <div class="mwf-kv"><span>Reçu</span><strong>{{ $workflow->paiement?->numero_recu ?: '—' }}</strong></div>
                 <div class="mwf-kv"><span>Frais</span><strong>{{ $workflow->paiement?->fraisCategory?->name ?: '—' }}</strong></div>
                 <div class="mwf-kv"><span>Montant</span><strong>{{ number_format((float) ($workflow->paiement?->montant ?? 0), 0, ',', ' ') }} FCFA</strong></div>
+                <div class="mwf-kv"><span>Mode</span><strong>{{ \App\Enums\ModePaiement::libelleDocument($workflow->paiement?->mode_paiement) ?: '—' }}</strong></div>
                 <div class="mwf-kv"><span>Date</span><strong>{{ optional($workflow->paid_at)->format('d/m/Y H:i') }}</strong></div>
                 @if($workflow->paiement && $workflow->paiement->inscription_id)
                     <div class="mt-2"><a class="mwf-btn soft" href="{{ route('esbtp.paiements.show', $workflow->paiement) }}"><i class="fas fa-receipt" aria-hidden="true"></i> Voir le paiement et le reçu</a></div>
@@ -110,7 +111,7 @@
                         </div>
                         <div class="mwf-field">
                             <label>Mode de paiement</label>
-                            <x-au-select name="mode_paiement" :value="old('mode_paiement')" :options="$modeOptions" placeholder="Choisir" />
+                            <x-au-select name="mode_paiement" :value="old('mode_paiement')" :options="$modeOptions" placeholder="Choisir" searchable required />
                         </div>
                         <div class="mwf-field mwf-full">
                             <label for="mwf-ref">N° de transaction (Mobile Money, virement)</label>

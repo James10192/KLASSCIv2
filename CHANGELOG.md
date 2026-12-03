@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Prises en charge (3 décembre)
+- Admission configurable : sélecteur des modes autorisés, prise en charge avec droit explicite d'auto-validation, garde serveur avant écriture et mode visible sur le dossier payé.
 - Reliquats : ventilation des règlements validés Mairie et Conseil régional nets des avoirs, sur la dette d'origine (dialogue caisse, fiche financière et PDF).
 - Souscription optionnelle : génération du numéro de reçu et du motif, tests des droits exclusifs et validation différée ; préinscription : contrôle groupé des audiences des frais.
 - Situation financière des classes (desktop/mobile, détail, PDF et Excel) et historique étudiant : ventilation nette des collectivités, hors reliquats.

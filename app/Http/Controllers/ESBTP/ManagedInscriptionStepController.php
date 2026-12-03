@@ -34,18 +34,19 @@ final class ManagedInscriptionStepController extends Controller
     public function pay(Request $request, ESBTPCandidature $candidature)
     {
         $this->guardManagedWorkflow();
-        $workflow = $this->managed->ensure($candidature);
-        $this->sequence->assertPaymentAllowed($workflow);
-
-        $allowedModes = array_keys(config('payment_modes.labels', []));
+        $allowedModes = app(\App\Services\MobileMoneyPaymentGuard::class)->managedAdmissionOptions($request->user());
+        abort_unless(isset($allowedModes[$request->input('mode_paiement') ?? '']), 403);
         $data = $request->validate([
             'frais_category_id' => ['required', 'integer'],
             'montant' => ['required', 'numeric', 'min:1'],
-            'mode_paiement' => ['required', 'string', Rule::in($allowedModes)],
+            'mode_paiement' => ['required', 'string', Rule::in(array_keys($allowedModes))],
             'reference_paiement' => ['nullable', 'string', 'max:120'],
             'numero_transaction' => ['nullable', 'string', 'max:120'],
         ]);
 
+        app(\App\Services\Caisse\CashSessionService::class)->assertEspecesAutorisees($request->user(), $data['mode_paiement']);
+        $workflow = $this->managed->ensure($candidature);
+        $this->sequence->assertPaymentAllowed($workflow);
         $workflow = $this->managed->recordPayment($candidature, $data, (int) Auth::id());
 
         if ($this->settings->accountActivationStep() === InscriptionWorkflowSettings::ACTIVATION_AFTER_PAYMENT) {

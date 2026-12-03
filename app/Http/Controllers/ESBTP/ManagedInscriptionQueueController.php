@@ -44,7 +44,7 @@ final class ManagedInscriptionQueueController extends Controller
         $user = $request->user();
 
         return match (true) {
-            $user->can('paiements.create') && $user->can('paiements.validate') && ! $user->can('pieces_dossier.suivre') => ManagedInscriptionSequence::ETAPE_CAISSE,
+            app(\App\Services\MobileMoneyPaymentGuard::class)->managedAdmissionOptions($user) !== [] && ! $user->can('pieces_dossier.suivre') => ManagedInscriptionSequence::ETAPE_CAISSE,
             $user->can('pieces_dossier.suivre') && ! $user->can('inscriptions.validate') => ManagedInscriptionSequence::ETAPE_PIECES,
             default => ManagedInscriptionSequence::ETAPE_TOUS,
         };

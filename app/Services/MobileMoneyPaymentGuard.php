@@ -55,6 +55,28 @@ class MobileMoneyPaymentGuard
         return array_intersect_key(ModePaiement::selectOptions(), array_flip($modes));
     }
 
+    /**
+     * Le parcours admission géré valide et avance immédiatement le dossier.
+     * Conserver le contrat historique des caissiers complets, mais ne jamais
+     * étendre cette auto-validation aux nouveaux droits sans dérogation.
+     */
+    public function managedAdmissionOptions(User $user): array
+    {
+        if (! $user->can('paiements.validate')) {
+            return [];
+        }
+
+        $options = $this->selectOptions($user);
+        if ($user->can('paiements.validate.self_override')) {
+            return $options;
+        }
+        if (! $user->can('paiements.create')) {
+            return [];
+        }
+
+        return array_filter($options, fn ($mode) => ! ModePaiement::fromLegacy($mode)?->estPriseEnCharge(), ARRAY_FILTER_USE_KEY);
+    }
+
     public function allowsMode(User $user, ?string $mode): bool
     {
         $canonical = ModePaiement::fromLegacy($mode)?->value;
