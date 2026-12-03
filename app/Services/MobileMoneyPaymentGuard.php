@@ -8,7 +8,7 @@ use App\Models\User;
 class MobileMoneyPaymentGuard
 {
     /** Les permissions qui ouvrent l'écran d'encaissement, pour au moins un mode. */
-    public const PERMISSIONS_ENCAISSEMENT = ['paiements.create', 'paiements.create.non_cash', 'paiements.create.mobile_money'];
+    public const PERMISSIONS_ENCAISSEMENT = ['paiements.create', 'paiements.create.non_cash', 'paiements.create.mobile_money', 'paiements.create.prise_en_charge'];
 
     public function canCreate(User $user): bool
     {
@@ -35,11 +35,13 @@ class MobileMoneyPaymentGuard
             ));
         }
 
-        if ($user->can('paiements.create.mobile_money')) {
-            return $this->mobileMoneyModes();
+        $modes = $user->can('paiements.create.mobile_money') ? $this->mobileMoneyModes() : [];
+
+        if ($user->can('paiements.create.prise_en_charge')) {
+            $modes = array_merge($modes, [ModePaiement::MAIRIE->value, ModePaiement::CONSEIL_REGIONAL->value]);
         }
 
-        return [];
+        return $modes;
     }
 
     public function allowsMode(User $user, ?string $mode): bool
