@@ -1000,7 +1000,7 @@ $html = view('pdf.emploi-temps-export', $data)->render();
 **Configuration** :
 ```env
 BROWSERLESS_ENABLED=true
-BROWSERLESS_API_KEY=2TLMQwRTHrQAQJb5b91c28c67e37e8aabdbbee6d08bd10e7d
+BROWSERLESS_API_KEY=<SECRET_A_CONFIGURER_HORS_GIT>
 BROWSERLESS_ENDPOINT=https://production-sfo.browserless.io
 ```
 
