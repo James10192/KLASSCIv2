@@ -3248,10 +3248,10 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                    style="width:18px; height:18px; margin-top:.15rem;">
                             <label class="form-check-label fw-semibold" for="subscription_create_and_pay" style="margin-left:.4rem; color:#2d3748;">
                                 <i class="fas fa-bolt me-1" style="color:#0d6efd;"></i>
-                                Effectuer et valider le paiement immédiatement
+                                Enregistrer un paiement avec la souscription
                             </label>
                             <div class="text-muted" style="margin-left:1.75rem; font-size:.8rem; margin-top:.2rem;">
-                                Crée un paiement du montant ci-dessus et le marque comme validé sur cette souscription.
+                                Le paiement suit les droits de validation de la caisse.
                             </div>
                         </div>
                         <div id="subscription_payment_fields" class="row g-3 mt-2" style="display:none;">
@@ -3259,14 +3259,9 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                 <label for="subscription_mode_paiement" class="form-label fw-semibold" style="color:#2d3748; font-size:.85rem;">
                                     <i class="fas fa-credit-card me-1" style="color:#0d6efd;"></i>Mode de paiement <span class="text-danger">*</span>
                                 </label>
-                                <select class="form-select" name="mode_paiement" id="subscription_mode_paiement"
-                                        style="border: 2px solid #dee2e6; border-radius: 8px;">
-                                    <option value="">Sélectionnez</option>
-                                    <option value="especes">Espèces</option>
-                                    <option value="cheque">Chèque</option>
-                                    <option value="virement">Virement</option>
-                                    <option value="mobile_money">Mobile Money</option>
-                                </select>
+                                <x-au-select id="subscription_mode_paiement" name="mode_paiement" class="w-100"
+                                    :options="app(\App\Services\MobileMoneyPaymentGuard::class)->selectOptions(auth()->user())"
+                                    placeholder="Sélectionner un mode" icon="fa-wallet" searchable />
                             </div>
                             <div class="col-md-6">
                                 <label for="subscription_reference" class="form-label fw-semibold" style="color:#2d3748; font-size:.85rem;">
@@ -4931,6 +4926,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                 } else {
                     subModeSelect.removeAttribute('required');
                     subModeSelect.value = '';
+                    subModeSelect.dispatchEvent(new Event('change', { bubbles: true }));
                 }
             });
         }

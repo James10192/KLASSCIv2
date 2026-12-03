@@ -2440,6 +2440,14 @@ class ESBTPInscriptionController extends Controller
     {
         abort_unless(app(\App\Services\TenantScolariteSettings::class)->cashierPreEnrollmentEnabled(), 403);
 
+        $mode = $request->input('mode_paiement');
+        $avecPaiement = ! empty($request->input('paiement_categories', []));
+        if ($avecPaiement) {
+            abort_unless(app(\App\Services\MobileMoneyPaymentGuard::class)->allowsMode($request->user(), $mode), 403);
+            app(\App\Services\Caisse\CashSessionService::class)->assertEspecesAutorisees($request->user(), $mode);
+        }
+        $autoValider = $avecPaiement && $request->user()->can('paiements.validate.self_override');
+
         try {
             DB::beginTransaction();
 
@@ -2528,12 +2536,16 @@ class ESBTPInscriptionController extends Controller
             $fraisData = $request->input('frais', []);
             $totalSouscrit = 0;
             $fraisEcartes = [];
+            $fraisSouscrits = [];
             foreach ($fraisData as $categoryId => $fraisInfo) {
                 $amount = floatval($fraisInfo['amount'] ?? 0);
                 if ($amount <= 0) continue;
 
                 $categorie = $categoriesConnues->get((int) $categoryId);
-                if ($categorie && ! $resolveurAudience->categoryAppliesToInscription(
+                if (! $categorie) {
+                    continue;
+                }
+                if (! $resolveurAudience->categoryAppliesToInscription(
                     $categorie,
                     $inscription
                 )) {
@@ -2555,6 +2567,7 @@ class ESBTPInscriptionController extends Controller
                 ]);
 
                 $totalSouscrit += $amount;
+                $fraisSouscrits[(int) $categoryId] = $amount;
             }
 
             // 4. Créer les paiements par catégorie cochée (montant partiel possible)
@@ -2563,15 +2576,15 @@ class ESBTPInscriptionController extends Controller
             $totalPaye = 0;
             $firstPaiement = null;
 
-            foreach ($paiementCategories as $categoryId) {
+            foreach (array_unique($paiementCategories) as $categoryId) {
                 // Utiliser le montant partiel saisi, sinon le montant total de la catégorie
-                $maxAmount = floatval($fraisData[$categoryId]['amount'] ?? 0);
+                $maxAmount = (float) ($fraisSouscrits[(int) $categoryId] ?? 0);
                 $amount = isset($paiementMontants[$categoryId]) ? floatval($paiementMontants[$categoryId]) : $maxAmount;
                 $amount = min($amount, $maxAmount); // Ne pas dépasser le montant dû
                 if ($amount <= 0) continue;
 
                 // Récupérer le nom de la catégorie pour le motif
-                $categoryName = \App\Models\ESBTPFraisCategory::find($categoryId)?->name ?? 'Paiement';
+                $categoryName = $categoriesConnues->get((int) $categoryId)?->name ?? 'Paiement';
 
                 $paiement = ESBTPPaiement::create([
                     'inscription_id' => $inscription->id,
@@ -2581,17 +2594,18 @@ class ESBTPInscriptionController extends Controller
                     'motif' => $categoryName,
                     'numero_recu' => 'REC-' . strtoupper(Str::random(8)),
                     'date_paiement' => now(),
-                    'mode_paiement' => $request->mode_paiement ?? 'especes',
+                    'mode_paiement' => $mode,
                     'reference_paiement' => $request->reference_paiement,
                     'type_paiement' => 'inscription',
-                    'status' => 'validé',
+                    'status' => $autoValider ? 'validé' : 'en_attente',
                     'annee_universitaire_id' => $anneeCourante->id,
-                    'validateur_id' => Auth::id(),
+                    'validateur_id' => $autoValider ? Auth::id() : null,
+                    'date_validation' => $autoValider ? now() : null,
                     'created_by' => Auth::id(),
                 ]);
 
                 $totalPaye += $amount;
-                if (!$firstPaiement) $firstPaiement = $paiement;
+                if ($autoValider && !$firstPaiement) $firstPaiement = $paiement;
             }
 
             if ($firstPaiement) {
@@ -2609,7 +2623,7 @@ class ESBTPInscriptionController extends Controller
                 $message .= " Frais souscrits : " . number_format($totalSouscrit, 0, ',', ' ') . " FCFA.";
             }
             if ($totalPaye > 0) {
-                $message .= " Paiement encaissé : " . number_format($totalPaye, 0, ',', ' ') . " FCFA.";
+                $message .= ($autoValider ? ' Paiement validé : ' : ' Paiement en attente de validation : ') . number_format($totalPaye, 0, ',', ' ') . ' FCFA.';
             }
 
             $reponse = redirect()
