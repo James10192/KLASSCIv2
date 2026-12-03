@@ -107,24 +107,24 @@ class ESBTPPaiementSuiviController extends Controller
         // Pré-charger tous les paiements validés
         // Allocation-aware : un versement reparti compte pour chacun des frais
         // qu'il a couverts, et seulement a hauteur de sa part.
-        ['paye' => $payeParFrais, 'versements' => $paiements] = $this->statsService->preparerPaiements($inscriptionIds);
+        ['paye' => $payeParFrais, 'versements' => $paiements, 'prises_en_charge' => $prisesEnCharge] = $this->statsService->preparerPaiements($inscriptionIds);
 
         // Si une catégorie spécifique est sélectionnée, analyser en détail
         $detailsCategorie = null;
         if ($categoryId) {
             $category = \App\Models\ESBTPFraisCategory::find($categoryId);
             if ($category) {
-                $detailsCategorie = $this->analyserCategorieDetailleOptimisee($category, $inscriptions, $configurations, $subscriptions, $paiements, $payeParFrais);
+                $detailsCategorie = $this->analyserCategorieDetailleOptimisee($category, $inscriptions, $configurations, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
             }
         }
 
         // Statistiques globales par catégorie - version optimisée
-        $statistiquesCategories = $this->calculerStatistiquesCategoriesOptimisees($inscriptions, $categories, $configurations, $subscriptions, $paiements, $payeParFrais);
+        $statistiquesCategories = $this->calculerStatistiquesCategoriesOptimisees($inscriptions, $categories, $configurations, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
 
         // Vue d'ensemble des étudiants par statut de paiement - version optimisée
         // Si un filtre par catégorie est appliqué, les KPIs doivent refléter seulement cette catégorie
         $categoriesForKPI = $categoryId ? $categories->where('id', $categoryId) : $categories;
-        $vueEnsemble = $this->calculerVueEnsembleOptimisee($inscriptions, $categoriesForKPI, $configurations, $subscriptions, $paiements, $payeParFrais);
+        $vueEnsemble = $this->calculerVueEnsembleOptimisee($inscriptions, $categoriesForKPI, $configurations, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
 
         return view('esbtp.paiements.suivi-categories', compact(
             'inscriptions',
@@ -215,24 +215,24 @@ class ESBTPPaiementSuiviController extends Controller
         // Pré-charger tous les paiements validés
         // Allocation-aware : un versement reparti compte pour chacun des frais
         // qu'il a couverts, et seulement a hauteur de sa part.
-        ['paye' => $payeParFrais, 'versements' => $paiements] = $this->statsService->preparerPaiements($inscriptionIds);
+        ['paye' => $payeParFrais, 'versements' => $paiements, 'prises_en_charge' => $prisesEnCharge] = $this->statsService->preparerPaiements($inscriptionIds);
 
         // Si une catégorie spécifique est sélectionnée, analyser en détail
         $detailsCategorie = null;
         if ($categoryId) {
             $category = $categories->firstWhere('id', $categoryId);
             if ($category) {
-                $detailsCategorie = $this->analyserCategorieDetailleOptimisee($category, $inscriptions, $configurations, $subscriptions, $paiements, $payeParFrais);
+                $detailsCategorie = $this->analyserCategorieDetailleOptimisee($category, $inscriptions, $configurations, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
             }
         }
 
         // Statistiques globales par catégorie - version optimisée
-        $statistiquesCategories = $this->calculerStatistiquesCategoriesOptimisees($inscriptions, $categories, $configurations, $subscriptions, $paiements, $payeParFrais);
+        $statistiquesCategories = $this->calculerStatistiquesCategoriesOptimisees($inscriptions, $categories, $configurations, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
 
         // Vue d'ensemble des étudiants par statut de paiement - version optimisée
         // Si un filtre par catégorie est appliqué, les KPIs doivent refléter seulement cette catégorie
         $categoriesForKPI = $categoryId ? $categories->where('id', $categoryId) : $categories;
-        $vueEnsemble = $this->calculerVueEnsembleOptimisee($inscriptions, $categoriesForKPI, $configurations, $subscriptions, $paiements, $payeParFrais);
+        $vueEnsemble = $this->calculerVueEnsembleOptimisee($inscriptions, $categoriesForKPI, $configurations, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
 
         // Retourner JSON avec les partiels rendus
         return response()->json([
@@ -268,6 +268,7 @@ class ESBTPPaiementSuiviController extends Controller
                 'montant_total_attendu' => 0,
                 'montant_total_recu' => 0,
                 'taux_recouvrement' => 0,
+                'prises_en_charge' => [],
             ];
 
             foreach ($inscriptions as $inscription) {
@@ -310,7 +311,7 @@ class ESBTPPaiementSuiviController extends Controller
     /**
      * Version optimisée : utilise les données pré-chargées au lieu de requêtes N+1
      */
-    private function calculerStatistiquesCategoriesOptimisees($inscriptions, $categories, $configurations, $subscriptions, $paiements, array $payeParFrais = [])
+    private function calculerStatistiquesCategoriesOptimisees($inscriptions, $categories, $configurations, $subscriptions, $paiements, array $payeParFrais = [], array $prisesEnCharge = [])
     {
         $statistiques = [];
 
@@ -325,6 +326,7 @@ class ESBTPPaiementSuiviController extends Controller
                 'montant_total_attendu' => 0,
                 'montant_total_recu' => 0,
                 'taux_recouvrement' => 0,
+                'prises_en_charge' => [],
             ];
 
             foreach ($inscriptions as $inscription) {
@@ -340,6 +342,9 @@ class ESBTPPaiementSuiviController extends Controller
             // sur ce frais que sa part.
             $montantPaye = (float) ($payeParFrais[$inscription->id][$category->id] ?? 0);
                     $stats['montant_total_recu'] += $montantPaye;
+                    foreach ($prisesEnCharge[$inscription->id][$category->id] ?? [] as $mode => $montant) {
+                        $stats['prises_en_charge'][$mode] = ($stats['prises_en_charge'][$mode] ?? 0.0) + $montant;
+                    }
 
                     if ($montantPaye >= $montantAttendu) {
                         $stats['etudiants_a_jour']++;
@@ -364,13 +369,14 @@ class ESBTPPaiementSuiviController extends Controller
     /**
      * Vue d'ensemble optimisée : KPIs globaux depuis données pré-chargées
      */
-    private function calculerVueEnsembleOptimisee($inscriptions, $categories, $configurations, $subscriptions, $paiements, array $payeParFrais = [])
+    private function calculerVueEnsembleOptimisee($inscriptions, $categories, $configurations, $subscriptions, $paiements, array $payeParFrais = [], array $prisesEnCharge = [])
     {
         $enRegle = 0;
         $enRetard = 0;
         $nonPayes = 0;
         $montantTotalAttendu = 0;
         $montantTotalRecu = 0;
+        $totalPrisesEnCharge = [];
 
         foreach ($inscriptions as $inscription) {
             $totalDu = 0;
@@ -382,6 +388,9 @@ class ESBTPPaiementSuiviController extends Controller
                 if ($montantAttendu > 0) {
                     $totalDu += $montantAttendu;
                     $totalPaye += (float) ($payeParFrais[$inscription->id][$category->id] ?? 0);
+                    foreach ($prisesEnCharge[$inscription->id][$category->id] ?? [] as $mode => $montant) {
+                        $totalPrisesEnCharge[$mode] = ($totalPrisesEnCharge[$mode] ?? 0.0) + $montant;
+                    }
                 }
             }
 
@@ -403,6 +412,7 @@ class ESBTPPaiementSuiviController extends Controller
             'etudiants_non_payes' => $nonPayes,
             'montant_total_attendu' => $montantTotalAttendu,
             'montant_total_recu' => $montantTotalRecu,
+            'prises_en_charge' => $totalPrisesEnCharge,
             'taux_recouvrement_global' => $montantTotalAttendu > 0
                 ? round(($montantTotalRecu / $montantTotalAttendu) * 100, 1)
                 : 0,
@@ -412,13 +422,14 @@ class ESBTPPaiementSuiviController extends Controller
     /**
      * Analyse détaillée d'une catégorie optimisée : listes d'étudiants par statut
      */
-    private function analyserCategorieDetailleOptimisee($category, $inscriptions, $configurations, $subscriptions, $paiements, array $payeParFrais = [])
+    private function analyserCategorieDetailleOptimisee($category, $inscriptions, $configurations, $subscriptions, $paiements, array $payeParFrais = [], array $prisesEnCharge = [])
     {
         $aJour = collect();
         $enRetard = collect();
         $nonPayes = collect();
         $montantTotalAttendu = 0;
         $montantTotalRecu = 0;
+        $totalPrisesEnCharge = [];
 
         foreach ($inscriptions as $inscription) {
             $montantAttendu = FeeCalculationService::getMontantAttendu($category, $inscription, $configurations, $subscriptions);
@@ -432,6 +443,9 @@ class ESBTPPaiementSuiviController extends Controller
             $montantPaye = (float) ($payeParFrais[$inscription->id][$category->id] ?? 0);
             $montantTotalAttendu += $montantAttendu;
             $montantTotalRecu += $montantPaye;
+            foreach ($prisesEnCharge[$inscription->id][$category->id] ?? [] as $mode => $montant) {
+                $totalPrisesEnCharge[$mode] = ($totalPrisesEnCharge[$mode] ?? 0.0) + $montant;
+            }
 
             $row = (object) [
                 'inscription' => $inscription,
@@ -456,6 +470,7 @@ class ESBTPPaiementSuiviController extends Controller
             'etudiants_non_payes' => $nonPayes,
             'montant_total_attendu' => $montantTotalAttendu,
             'montant_total_recu' => $montantTotalRecu,
+            'prises_en_charge' => $totalPrisesEnCharge,
         ];
     }
 

@@ -58,6 +58,12 @@
             <td class="ef-label">Reste à recouvrer</td>
             <td class="ef-num" colspan="3"><strong>{{ $money($totaux['reste']) }} FCFA</strong></td>
         </tr>
+        <tr>
+            <td class="ef-label" colspan="2">Dont mairie (validé)</td>
+            <td class="ef-num" colspan="2"><strong>{{ $money($totaux['mairie'] ?? 0) }} FCFA</strong></td>
+            <td class="ef-label" colspan="2">Dont conseil régional (validé)</td>
+            <td class="ef-num" colspan="2"><strong>{{ $money($totaux['conseil_regional'] ?? 0) }} FCFA</strong></td>
+        </tr>
     </table>
 
     <div class="ef-note">
@@ -66,7 +72,7 @@
         imputé à chacun d'eux selon sa ventilation. Tout avoir validé est déduit du frais qu'il
         annule, qu'il ait été remboursé en caisse ou conservé en crédit sur le compte de l'étudiant —
         ce second cas explique qu'un frais paraisse ici moins couvert que sur la liste des paiements,
-        qui totalise les mouvements de caisse.
+        qui totalise les mouvements de caisse. Les sous-totaux mairie et conseil régional sont nets des avoirs et limités aux versements validés hors reliquats ; ils sont déjà inclus dans le total payé. Le tiret sur une ligne de reliquat signifie que cette ventilation n'est pas disponible.
     </div>
     @endif
 
@@ -94,7 +100,16 @@
                         <td>{{ $ligne['classe'] }}<span style="display:block;font-size:7pt;color:#64748b;">{{ $ligne['annee'] ?? '—' }}</span></td>
                         <td>{{ $ligne['frais'] }}</td>
                         <td class="ef-num">{{ $ligne['statut'] === 'Montant non défini' ? '—' : $money($ligne['du']) }}</td>
-                        <td class="ef-num">{{ $money($ligne['paye']) }}</td>
+                        <td class="ef-num">
+                            {{ $money($ligne['paye']) }}
+                            @if(($ligne['prises_en_charge'] ?? null) === null)
+                                <span style="display:block;font-size:7pt;color:#64748b;">Collectivités : —</span>
+                            @else
+                                @foreach($ligne['prises_en_charge'] as $mode => $montant)
+                                    <span style="display:block;font-size:7pt;color:#475569;white-space:normal;">{{ \App\Enums\ModePaiement::libelleDocument($mode) }} : {{ $money($montant) }}</span>
+                                @endforeach
+                            @endif
+                        </td>
                         <td class="ef-num">{{ $ligne['statut'] === 'Montant non défini' ? '—' : $money($ligne['reste']) }}</td>
                         <td>
                             <span class="ef-chip {{ $classeChip[$ligne['statut']] ?? 'ef-inconnu' }}">{{ $ligne['statut'] }}</span>

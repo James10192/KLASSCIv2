@@ -52,6 +52,7 @@ class EncaisserMobileTest extends TestCase
         Permission::findOrCreate('paiements.create', 'web');
         Permission::findOrCreate('paiements.create.mobile_money', 'web');
         Permission::findOrCreate('paiements.create.non_cash', 'web');
+        Permission::findOrCreate('paiements.create.prise_en_charge', 'web');
         Permission::findOrCreate('paiements.validate', 'web');
         // Le profil mobile « caissier » se deduit de cette permission.
         Permission::findOrCreate('module.caisse.access', 'web');
@@ -182,6 +183,70 @@ class EncaisserMobileTest extends TestCase
      * dans son menu, y trouve tous les modes sauf les espèces, et les espèces
      * lui restent refusées à l'enregistrement.
      */
+    public function test_agent_prise_en_charge_voit_les_deux_modes_et_ne_peut_pas_poster_des_especes(): void
+    {
+        $agent = User::factory()->create();
+        $agent->givePermissionTo(['admin.access', 'module.caisse.access', 'paiements.create.prise_en_charge']);
+        $this->actingAs($agent)->get(route('esbtp.paiements.create'))
+            ->assertOk()
+            ->assertSee('data-canon="mairie"', false)
+            ->assertSee('data-canon="conseil_regional"', false)
+            ->assertDontSee('data-canon="especes"', false)
+            ->assertDontSee('data-canon="wave"', false);
+        $this->postJson(route('esbtp.paiements.store'), $this->versement(10000))->assertForbidden();
+        $this->assertSame(0, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
+    }
+
+    public function test_agent_collectivites_enregistre_les_deux_modes_sans_auto_validation(): void
+    {
+        $agent = User::factory()->create();
+        $agent->givePermissionTo(['admin.access', 'module.caisse.access', 'paiements.create.prise_en_charge']);
+        $this->actingAs($agent);
+
+        foreach (['mairie' => 10000, 'conseil_regional' => 20000] as $mode => $montant) {
+            $payload = array_replace($this->versement($montant), ['mode_paiement' => $mode, 'reference_paiement' => 'PEC-'.$mode]);
+            $this->postJson(route('esbtp.paiements.store'), $payload)
+                ->assertOk()->assertJsonPath('success', true);
+            $paiement = ESBTPPaiement::where('inscription_id', $this->inscription->id)
+                ->where('montant', $montant)->firstOrFail();
+            $this->assertSame($mode, \App\Enums\ModePaiement::fromLegacy($paiement->mode_paiement)?->value);
+            $this->assertSame('en_attente', $paiement->status);
+            $this->assertNull($paiement->validateur_id);
+        }
+        $this->postJson(route('esbtp.paiements.store'), array_replace($this->versement(30000), ['mode_paiement' => 'wave']))
+            ->assertForbidden();
+        $this->assertSame(2, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
+    }
+
+    public function test_souscription_optionnelle_controle_le_mode_avant_toute_ecriture(): void
+    {
+        Permission::findOrCreate('inscriptions.edit', 'web');
+        $agent = User::factory()->create();
+        $agent->givePermissionTo(['admin.access', 'inscriptions.edit', 'paiements.create.prise_en_charge']);
+        $this->actingAs($agent);
+        $frais = ESBTPFraisCategory::factory()->optionnelle()->create();
+        $url = route('esbtp.inscriptions.subscribe-optional-fee', $this->inscription);
+        $payload = ['frais_category_id' => $frais->id, 'amount' => 25000, 'create_and_pay' => 1];
+        $this->postJson($url, $payload + ['mode_paiement' => 'wave'])->assertForbidden();
+        $this->assertDatabaseMissing('esbtp_frais_subscriptions', [
+            'inscription_id' => $this->inscription->id, 'frais_category_id' => $frais->id,
+        ]);
+        $this->assertDatabaseMissing('esbtp_paiements', [
+            'inscription_id' => $this->inscription->id, 'frais_category_id' => $frais->id,
+        ]);
+        $this->postJson($url, $payload)->assertUnprocessable()->assertJsonValidationErrors('mode_paiement');
+
+        $this->post($url, $payload + ['mode_paiement' => 'conseil_regional'])
+            ->assertRedirect(route('esbtp.inscriptions.show', $this->inscription));
+        $this->assertDatabaseHas('esbtp_frais_subscriptions', [
+            'inscription_id' => $this->inscription->id, 'frais_category_id' => $frais->id,
+        ]);
+        $this->assertDatabaseHas('esbtp_paiements', [
+            'inscription_id' => $this->inscription->id, 'frais_category_id' => $frais->id,
+            'mode_paiement' => 'conseil_regional', 'status' => 'en_attente', 'validateur_id' => null,
+        ]);
+    }
+
     public function test_le_droit_hors_especes_ouvre_l_ecran_sans_les_especes(): void
     {
         $comptable = User::factory()->create();

@@ -22,7 +22,7 @@
     @if($situation['inscription_courante_id'])
     <div class="sfe-actions">
         <x-reliquat-caisse-modal :inscription-id="$situation['inscription_courante_id']" />
-        @canany(['paiements.create', 'paiements.create.non_cash', 'paiements.create.mobile_money'])
+        @canany(\App\Services\MobileMoneyPaymentGuard::PERMISSIONS_ENCAISSEMENT)
             <a class="sfe-pay-current" href="{{ route('esbtp.paiements.create', ['inscription_id' => $situation['inscription_courante_id']]) }}">
                 <i class="fas fa-credit-card"></i> Régler les frais de l'année
             </a>
@@ -48,7 +48,11 @@
                 <tr>
                     <td><strong>{{ $ligne['annee'] }}</strong><small>{{ $ligne['classe'] }}</small>@if($ligne['courante']) <span class="sfe-chip">Référence</span>@endif</td>
                     <td>{{ $fcfaSfe($ligne['du']) }}</td>
-                    <td>{{ $fcfaSfe($ligne['paye']) }}</td>
+                    <td>{{ $fcfaSfe($ligne['paye']) }}
+                        @foreach(($ligne['prises_en_charge'] ?? []) as $mode => $montant)
+                            @if($montant != 0)<small>{{ \App\Enums\ModePaiement::libelleDocument($mode) }} : {{ $fcfaSfe($montant) }}</small>@endif
+                        @endforeach
+                    </td>
                     <td>{{ $fcfaSfe($ligne['reporte']) }}</td>
                     <td><strong>{{ $fcfaSfe($ligne['non_reporte']) }}</strong></td>
                 </tr>
@@ -78,7 +82,7 @@
             </table>
         </div>
     @endif
-    <p class="sfe-note"><i class="fas fa-info-circle"></i> Les versements en attente ne soldent pas une dette. Les éventuels avoirs validés sont pris en compte dans le net des paiements de l'inscription. Un solde négatif de l'année d'origine n'efface pas automatiquement un reliquat : rapprochez-le en comptabilité.</p>
+    <p class="sfe-note"><i class="fas fa-info-circle"></i> Les versements en attente ne soldent pas une dette. Les montants par collectivité sont nets, validés et ventilés par frais, hors reliquats. Les éventuels avoirs validés sont pris en compte dans le net des paiements de l'inscription. Un solde négatif de l'année d'origine n'efface pas automatiquement un reliquat : rapprochez-le en comptabilité.</p>
 </section>
 @once
 @push('styles')

@@ -102,7 +102,7 @@ class PaiementsExport implements FromCollection, WithHeadings, WithMapping, With
             $inscription && $inscription->niveauEtude ? $inscription->niveauEtude->name : 'N/A',
             $libelleFrais,
             $montantLigne,
-            $paiement->mode_paiement ?? 'N/A',
+            \App\Enums\ModePaiement::libelleDocument($paiement->mode_paiement) ?? 'N/A',
             $this->getStatutLabel($paiement->status),
             $paiement->numero_recu ?? 'N/A',
             $paiement->validatedBy ? $paiement->validatedBy->name : 'N/A',

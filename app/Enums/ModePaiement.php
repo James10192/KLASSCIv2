@@ -47,6 +47,10 @@ enum ModePaiement: string
      */
     case CELTIIS_CASH = 'celtiis_cash';
 
+    // Versements effectivement reçus d'une collectivité, pas une promesse.
+    case MAIRIE = 'mairie';
+    case CONSEIL_REGIONAL = 'conseil_regional';
+
     case AUTRE = 'autre';
 
     public function label(): string
@@ -63,8 +67,23 @@ enum ModePaiement: string
             self::MOOV_MONEY => 'Moov Money',
             self::DJAMO => 'Djamo',
             self::CELTIIS_CASH => 'Celtiis Cash',
+            self::MAIRIE => 'Prise en charge – Mairie',
+            self::CONSEIL_REGIONAL => 'Prise en charge – Conseil régional',
             self::AUTRE => 'Autre',
         };
+    }
+
+    /** Affichage des prises en charge dans les documents, sans réécrire les valeurs historiques. */
+    public static function libelleDocument(?string $raw): ?string
+    {
+        $mode = self::fromLegacy($raw);
+
+        return $mode?->estPriseEnCharge() ? $mode->label() : $raw;
+    }
+
+    public function estPriseEnCharge(): bool
+    {
+        return $this === self::MAIRIE || $this === self::CONSEIL_REGIONAL;
     }
 
     public function isDrawer(): bool
@@ -132,6 +151,7 @@ enum ModePaiement: string
             self::CHEQUE => 'fa-money-check',
             self::VIREMENT => 'fa-university',
             self::CARTE => 'fa-credit-card',
+            self::MAIRIE, self::CONSEIL_REGIONAL => 'fa-university',
             self::AUTRE => 'fa-question-circle',
             default => 'fa-mobile-screen',
         };
@@ -168,11 +188,13 @@ enum ModePaiement: string
         if (!$raw) {
             return null;
         }
-        $normalized = strtolower(trim($raw));
+        $normalized = mb_strtolower(trim($raw), 'UTF-8');
         $normalized = str_replace(['é', 'è', 'ê'], 'e', $normalized);
 
         return match (true) {
             in_array($normalized, ['especes', 'esp', 'cash', 'liquide'], true) => self::ESPECES,
+            in_array($normalized, ['mairie', 'prise_en_charge_mairie', 'prise en charge mairie', 'prise en charge – mairie', 'prise en charge - mairie'], true) => self::MAIRIE,
+            in_array($normalized, ['conseil_regional', 'conseil regional', 'prise_en_charge_conseil_regional', 'prise en charge conseil regional', 'prise en charge – conseil regional', 'prise en charge - conseil regional'], true) => self::CONSEIL_REGIONAL,
             str_contains($normalized, 'wave') => self::WAVE,
             str_contains($normalized, 'orange') => self::ORANGE_MONEY,
             str_contains($normalized, 'mtn') || str_contains($normalized, 'momo') => self::MTN_MONEY,

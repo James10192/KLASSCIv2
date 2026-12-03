@@ -37,6 +37,7 @@ class EtatFinancierParFrais
 
         $ids = $inscriptions->pluck('id')->all();
         $paye = $this->payeParInscriptionEtFrais($ids);
+        $prisesEnCharge = app(MontantsParFrais::class)->prisesEnChargePour($ids);
         $parInscription = $inscriptions->keyBy('id');
 
         $souscriptions = ESBTPFraisSubscription::query()
@@ -59,7 +60,7 @@ class EtatFinancierParFrais
         $souscriptionsParId = $souscriptions->keyBy('id');
 
         $lignesSources = $souscriptions
-            ->map(function (ESBTPFraisSubscription $souscription) use ($paye, $parInscription, $reports) {
+            ->map(function (ESBTPFraisSubscription $souscription) use ($paye, $parInscription, $reports, $prisesEnCharge) {
                 $inscription = $parInscription->get($souscription->inscription_id);
                 $frais = $souscription->fraisCategory;
 
@@ -87,6 +88,7 @@ class EtatFinancierParFrais
                     'ordre_frais' => $frais->sort_order ?? 9999,
                     'du' => $du,
                     'paye' => $montantPaye,
+                    'prises_en_charge' => $prisesEnCharge[$inscription->id][$frais->id] ?? [],
                     'reste' => max(0.0, $du - $montantPaye),
                     'statut' => $statut,
                 ];
@@ -118,6 +120,8 @@ class EtatFinancierParFrais
                 'ordre_frais' => $frais->sort_order ?? 9999,
                 'du' => $du,
                 'paye' => $paye,
+                // Le détail des versements de reliquat suit un autre circuit.
+                'prises_en_charge' => null,
                 'reste' => $reste,
                 'statut' => $reste <= 0 ? 'Soldé' : ($paye > 0 ? 'Partiel' : 'Aucun paiement'),
             ];

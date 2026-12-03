@@ -46,7 +46,7 @@ final class SituationClassesExport implements FromCollection, WithHeadings, With
             [$this->school['name'] ?? 'Établissement'],
             ['ÉTAT FINANCIER PAR CLASSE'],
             [$filtre ?: 'Toutes les classes — année courante'],
-            ['Classe', 'Filière / mention', 'Niveau', 'Inscrits', 'Attendu', 'Règlements imputés', 'Encaissements nets', 'Écart imputation / caisse', 'Reste à payer', 'Échu impayé', 'Recouvré (%)'],
+            ['Classe', 'Filière / mention', 'Niveau', 'Inscrits', 'Attendu', 'Règlements imputés', 'Encaissements nets', 'Écart imputation / caisse', 'Reste à payer', 'Échu impayé', 'Recouvré (%)', 'Mairie (net ventilé)', 'Conseil régional (net ventilé)'],
         ];
     }
 
@@ -66,6 +66,8 @@ final class SituationClassesExport implements FromCollection, WithHeadings, With
             (float) $row['restant'],
             (float) $row['echu'],
             $row['taux'] === null ? null : (float) $row['taux'],
+            (float) ($row['mairie'] ?? 0),
+            (float) ($row['conseil_regional'] ?? 0),
         ];
     }
 
@@ -80,6 +82,8 @@ final class SituationClassesExport implements FromCollection, WithHeadings, With
             'I' => '#,##0.00',
             'J' => '#,##0.00',
             'K' => '0.0"%"',
+            'L' => '#,##0.00',
+            'M' => '#,##0.00',
         ];
     }
 
@@ -94,34 +98,34 @@ final class SituationClassesExport implements FromCollection, WithHeadings, With
                     $primary = '0453CB';
                 }
                 $foreground = ltrim(SettingsHelper::contrastingText('#'.$primary, '#ffffff'), '#');
-                $sheet->mergeCells('A1:J1');
-                $sheet->mergeCells('A2:J2');
-                $sheet->mergeCells('A3:J3');
+                $sheet->mergeCells('A1:L1');
+                $sheet->mergeCells('A2:L2');
+                $sheet->mergeCells('A3:L3');
                 $sheet->getRowDimension(1)->setRowHeight(40);
                 $sheet->getRowDimension(2)->setRowHeight(27);
                 $sheet->getRowDimension(3)->setRowHeight(25);
                 $sheet->getRowDimension(4)->setRowHeight(35);
                 foreach ([1, 2, 4] as $row) {
-                    $sheet->getStyle("A{$row}:K{$row}")->applyFromArray([
+                    $sheet->getStyle("A{$row}:M{$row}")->applyFromArray([
                         'fill' => ['fillType' => Fill::FILL_SOLID, 'color' => ['rgb' => $primary]],
                         'font' => ['bold' => true, 'color' => ['rgb' => $foreground], 'size' => $row === 2 ? 15 : 11],
                         'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
                     ]);
                 }
-                $sheet->getStyle('A3:K3')->getFont()->getColor()->setRGB('475569');
-                $sheet->getStyle('A4:K4')->getAlignment()->setWrapText(true);
-                $sheet->getStyle("D5:K{$last}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                $sheet->getStyle('A3:M3')->getFont()->getColor()->setRGB('475569');
+                $sheet->getStyle('A4:M4')->getAlignment()->setWrapText(true);
+                $sheet->getStyle("D5:M{$last}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
                 if ($last >= 5) {
-                    $sheet->getStyle("A5:K{$last}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_HAIR);
-                    $sheet->getStyle("A{$last}:K{$last}")->applyFromArray([
+                    $sheet->getStyle("A5:M{$last}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_HAIR);
+                    $sheet->getStyle("A{$last}:M{$last}")->applyFromArray([
                         'font' => ['bold' => true, 'color' => ['rgb' => $primary]],
                         'fill' => ['fillType' => Fill::FILL_SOLID, 'color' => ['rgb' => 'EAF1FB']],
                     ]);
                 }
                 $sheet->freezePane('E5');
-                $sheet->setAutoFilter('A4:K'.max(4, $last - 1));
+                $sheet->setAutoFilter('A4:M'.max(4, $last - 1));
                 foreach (['A' => 29, 'B' => 30, 'C' => 22, 'D' => 12, 'E' => 20,
-                          'F' => 22, 'G' => 22, 'H' => 25, 'I' => 20, 'J' => 20, 'K' => 17] as $col => $width) {
+                          'F' => 22, 'G' => 22, 'H' => 25, 'I' => 20, 'J' => 20, 'K' => 17, 'L' => 23, 'M' => 27] as $col => $width) {
                     $sheet->getColumnDimension($col)->setWidth($width);
                     $sheet->getColumnDimension($col)->setAutoSize(false);
                 }
@@ -151,7 +155,7 @@ final class SituationClassesExport implements FromCollection, WithHeadings, With
             $drawing->setName('Logo établissement');
             $drawing->setPath($path);
             $drawing->setHeight(40);
-            $drawing->setCoordinates('K1');
+            $drawing->setCoordinates('M1');
 
             return [$drawing];
         }
