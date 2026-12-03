@@ -165,6 +165,67 @@ jobs:
       - name: Audit npm production bloquant
         run: npm audit --omit=dev --audit-level=high
 
+  # Diagnostic temporaire #1941 : produire un lock via le solveur npm réel,
+  # sans secret, sans push automatique ni installation de scripts tiers.
+  npm-resolution:
+    name: Résolution npm isolée (#1941)
+    if: github.event_name == 'pull_request' && github.head_ref == 'security/audits-non-concluants-bloquants'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Résoudre et contrôler les dépendances sans scripts
+        run: |
+          set -euo pipefail
+          node --version
+          npm --version
+          npm audit fix --dry-run --package-lock-only --ignore-scripts --json > /tmp/npm-plan.json || true
+          jq -c '{added,removed,changed,audit:.audit.metadata,vulnerabilities:.audit.vulnerabilities,error}' /tmp/npm-plan.json
+          npm audit fix --package-lock-only --ignore-scripts --no-force --engine-strict || true
+          git diff --stat -- package.json package-lock.json
+          echo 'KLASSCI_NPM_LOCK_BEGIN'
+          base64 -w0 package-lock.json
+          echo
+          echo 'KLASSCI_NPM_LOCK_END'
+          echo 'KLASSCI_NPM_MANIFEST_BEGIN'
+          base64 -w0 package.json
+          echo
+          echo 'KLASSCI_NPM_MANIFEST_END'
+          npm ci --ignore-scripts --engine-strict
+          npm ls --all
+          npm audit --omit=dev --audit-level=high
+      - name: Rendu PDF synthétique avec Chrome local
+        run: |
+          set -euo pipefail
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium)"
+          test -n "$CHROME_PATH"
+          node --input-type=module <<'NODE'
+          import puppeteer from 'puppeteer-core';
+          const browser = await puppeteer.launch({
+            executablePath: process.env.CHROME_PATH,
+            headless: true,
+            args: ['--no-sandbox'],
+          });
+          try {
+            const page = await browser.newPage();
+            await page.setContent('<html><body><h1>KLASSCI synthetic PDF</h1></body></html>');
+            const pdf = await page.pdf({format: 'A4'});
+            if (Buffer.from(pdf).subarray(0,5).toString() !== '%PDF-' || pdf.length < 1000) {
+              throw new Error('PDF invalide');
+            }
+            console.log('PDF synthétique valide :', pdf.length, 'octets');
+          } finally {
+            await browser.close();
+          }
+          NODE
+
   # Laravel security checks
   laravel-security:
     name: "Laravel Security Checks"
