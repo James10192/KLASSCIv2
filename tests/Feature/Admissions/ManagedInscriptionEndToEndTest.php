@@ -354,6 +354,7 @@ class ManagedInscriptionEndToEndTest extends TestCase
         $this->actingAs($agent->fresh());
         $this->get(route('esbtp.admissions.workflow.show', $candidature))
             ->assertOk()->assertSee('Prise en charge – Mairie')->assertSee('Prise en charge – Conseil régional');
+        $this->post($url, array_replace($payload, ['mode_paiement' => ['mairie']]))->assertForbidden();
         $this->post($url, array_replace($payload, ['mode_paiement' => 'wave']))->assertForbidden();
         $this->post($url, $payload)->assertRedirect(route('esbtp.admissions.workflow.show', $candidature));
         $this->assertDatabaseHas('esbtp_paiements', [

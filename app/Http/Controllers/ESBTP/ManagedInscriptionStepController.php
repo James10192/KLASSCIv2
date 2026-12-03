@@ -35,7 +35,8 @@ final class ManagedInscriptionStepController extends Controller
     {
         $this->guardManagedWorkflow();
         $allowedModes = app(\App\Services\MobileMoneyPaymentGuard::class)->managedAdmissionOptions($request->user());
-        abort_unless(isset($allowedModes[$request->input('mode_paiement') ?? '']), 403);
+        $mode = $request->input('mode_paiement');
+        abort_unless(is_string($mode) && isset($allowedModes[$mode]), 403);
         $data = $request->validate([
             'frais_category_id' => ['required', 'integer'],
             'montant' => ['required', 'numeric', 'min:1'],
@@ -44,7 +45,11 @@ final class ManagedInscriptionStepController extends Controller
             'numero_transaction' => ['nullable', 'string', 'max:120'],
         ]);
 
-        app(\App\Services\Caisse\CashSessionService::class)->assertEspecesAutorisees($request->user(), $data['mode_paiement']);
+        try {
+            app(\App\Services\Caisse\CashSessionService::class)->assertEspecesAutorisees($request->user(), $data['mode_paiement']);
+        } catch (\App\Exceptions\CaisseCloturee $e) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['mode_paiement' => $e->getMessage()]);
+        }
         $workflow = $this->managed->ensure($candidature);
         $this->sequence->assertPaymentAllowed($workflow);
         $workflow = $this->managed->recordPayment($candidature, $data, (int) Auth::id());
