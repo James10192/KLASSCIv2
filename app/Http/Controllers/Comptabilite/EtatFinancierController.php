@@ -141,6 +141,8 @@ class EtatFinancierController extends Controller
             'sans_paiement' => $lignes->where('statut', 'Aucun paiement')->count(),
             'du' => $lignes->sum('du'),
             'paye' => $lignes->sum('paye'),
+            'mairie' => $lignes->sum(fn ($ligne) => $ligne['prises_en_charge']['mairie'] ?? 0),
+            'conseil_regional' => $lignes->sum(fn ($ligne) => $ligne['prises_en_charge']['conseil_regional'] ?? 0),
             'reste' => $lignes->sum('reste'),
         ];
     }

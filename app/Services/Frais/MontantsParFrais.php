@@ -117,12 +117,34 @@ class MontantsParFrais
     }
 
     /**
-     * Ce qu'UN versement a porte sur CE frais.
-     *
-     * Le montant du versement n'est pas ce que le frais a recu des lors qu'il a
-     * ete reparti : afficher 255 000 F sur une ligne filtree « Tenue » ferait
-     * croire que la tenue a encaisse 255 000 F.
+     * Lecture dédiée aux documents qui n'ont pas déjà chargé les versements.
+     * Projette uniquement les collectivités et leurs avoirs, en trois lectures
+     * au maximum pour le lot, sans hydrater les autres paiements.
      */
+    public function prisesEnChargePour(array $inscriptionIds): array
+    {
+        if ($inscriptionIds === []) {
+            return [];
+        }
+        $perimetre = ESBTPPaiement::query()->whereIn('inscription_id', $inscriptionIds)
+            ->where('status', 'validé')->horsReliquat();
+        $modes = (clone $perimetre)->distinct()->pluck('mode_paiement')
+            ->filter(fn ($mode) => \App\Enums\ModePaiement::fromLegacy($mode)?->estPriseEnCharge())
+            ->values()->all();
+        if ($modes === []) {
+            return [];
+        }
+        $parents = (clone $perimetre)->encaissements()->whereIn('mode_paiement', $modes)
+            ->select('id');
+        $versements = $perimetre->where(function ($q) use ($modes, $parents) {
+            $q->whereIn('mode_paiement', $modes)
+                ->orWhereIn('parent_paiement_id', $parents);
+        })->with('allocations:id,paiement_id,frais_category_id,montant')
+            ->get(['id', 'inscription_id', 'frais_category_id', 'mode_paiement', 'montant', 'nature', 'status', 'type_paiement', 'parent_paiement_id']);
+
+        return $this->prisesEnChargeParInscriptionEtFrais($versements);
+    }
+
     /**
      * Sous-total net par collectivité, sur les versements validés déjà chargés
      * (hors reliquats). Les avoirs crédit portent le mode « avoir » : leur
@@ -166,6 +188,13 @@ class MontantsParFrais
         return $totaux;
     }
 
+    /**
+     * Ce qu'UN versement a porte sur CE frais.
+     *
+     * Le montant du versement n'est pas ce que le frais a recu des lors qu'il a
+     * ete reparti : afficher 255 000 F sur une ligne filtree « Tenue » ferait
+     * croire que la tenue a encaisse 255 000 F.
+     */
     public function part(ESBTPPaiement $paiement, int $categoryId): float
     {
         $lignes = $this->ventilation($paiement);

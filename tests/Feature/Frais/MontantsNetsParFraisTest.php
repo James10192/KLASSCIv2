@@ -143,6 +143,13 @@ class MontantsNetsParFraisTest extends TestCase
         DB::disableQueryLog();
         $this->assertSame(['mairie' => 150000.0], $totaux[$this->inscriptionId][$scolarite->id]);
         $this->assertSame(['mairie' => 30000.0, 'conseil_regional' => 50000.0], $totaux[$this->inscriptionId][$tenue->id]);
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $document = $this->regle->prisesEnChargePour([$this->inscriptionId]);
+        $this->assertLessThanOrEqual(3, count(DB::getQueryLog()));
+        DB::disableQueryLog();
+        $this->assertEquals($totaux, $document);
+        $this->assertSame([], $this->regle->prisesEnChargePour([]));
     }
 
     public function test_un_encaissement_simple_compte_en_entier(): void
