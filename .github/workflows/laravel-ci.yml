@@ -433,6 +433,8 @@ jobs:
           cp .env.example .env
           php artisan key:generate --force --no-interaction
           php artisan migrate --force --no-interaction
+      - name: Identité publique — confidentialité, couleurs et budget SQL
+        run: php artisan test tests/Feature/Vitrine/IdentiteEtablissementPubliqueTest.php --stop-on-failure
       - name: Caisse, export, droits API et plans EXPLAIN
         run: php artisan test tests/Feature/Paiements/PerimetreAnneeDettePaiementsTest.php --stop-on-failure
       - name: Rafraîchissement inscription et compteurs groupés
