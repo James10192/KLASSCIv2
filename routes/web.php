@@ -1597,7 +1597,7 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
             // auto_validate_inscription. Voir ESBTPInscriptionPaiementController::validerAvecPaiement.
             Route::post('/inscriptions/{inscription}/valider-avec-paiement', [ESBTPInscriptionPaiementController::class, 'validerAvecPaiement'])
                 ->name('inscriptions.valider-avec-paiement')
-                ->middleware('permission:paiements.create');
+                ->middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge');
 
             // â”€â”€ CANCEL (annulation)
             Route::middleware('permission:inscriptions.cancel')->group(function () {
@@ -1613,7 +1613,7 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
             // â”€â”€ PAYMENT-LINKED (paiement initiÃ© depuis fiche inscription)
             Route::post('/inscriptions/{inscription}/payer-frais', [ESBTPInscriptionPaiementController::class, 'payerFraisCategorie'])
                 ->name('inscriptions.payer-frais')
-                ->middleware('permission:paiements.create');
+                ->middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge');
             Route::post('/inscriptions/{inscription}/transfer-overpayment', [ESBTPInscriptionPaiementController::class, 'transferOverpayment'])
                 ->name('inscriptions.transfer-overpayment')
                 ->middleware('permission:paiements.edit');

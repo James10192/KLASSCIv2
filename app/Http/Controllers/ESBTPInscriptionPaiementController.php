@@ -96,7 +96,7 @@ class ESBTPInscriptionPaiementController extends Controller
      * Valider une inscription avec paiement associé.
      */
     public function validerAvecPaiement(
-        Request $request,
+        ValiderAvecPaiementRequest $request,
         ESBTPInscription $inscription,
     ) {
         // Ce flux valide une inscription académique : l'ancienne caisse ne
@@ -414,9 +414,11 @@ class ESBTPInscriptionPaiementController extends Controller
      * Effectuer un paiement pour une catégorie de frais spécifique.
      */
     public function payerFraisCategorie(
-        Request $request,
+        PayerFraisCategorieRequest $request,
         ESBTPInscription $inscription,
     ) {
+        abort_unless(app(\App\Services\MobileMoneyPaymentGuard::class)->allowsMode($request->user(), $request->input('mode_paiement')), 403);
+        app(\App\Services\Caisse\CashSessionService::class)->assertEspecesAutorisees($request->user(), $request->input('mode_paiement'), $request->input('date_paiement'));
         try {
             DB::beginTransaction();
 
