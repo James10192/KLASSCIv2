@@ -79,11 +79,11 @@ return [
             'icon' => 'fa-mobile-alt',
         ],
         'mairie' => [
-            'label' => 'Mairie',
+            'label' => 'Prise en charge – Mairie',
             'icon' => 'fa-university',
         ],
         'conseil_regional' => [
-            'label' => 'Conseil régional',
+            'label' => 'Prise en charge – Conseil régional',
             'icon' => 'fa-university',
         ],
         'autre' => [

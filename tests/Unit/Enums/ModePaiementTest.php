@@ -122,6 +122,14 @@ class ModePaiementTest extends TestCase
         $this->assertSame(ModePaiement::MAIRIE, ModePaiement::fromLegacy('prise en charge mairie'));
     }
 
+    public function test_les_documents_affichent_la_prise_en_charge_sans_exposer_les_codes(): void
+    {
+        $this->assertSame('Prise en charge – Mairie', ModePaiement::libelleDocument('mairie'));
+        $this->assertSame('Prise en charge – Conseil régional', ModePaiement::libelleDocument('conseil_regional'));
+        $this->assertSame('Espèces', ModePaiement::libelleDocument('Espèces'));
+        $this->assertNull(ModePaiement::libelleDocument(null));
+    }
+
     public function test_from_legacy_returns_null_for_unknown(): void
     {
         $this->assertNull(ModePaiement::fromLegacy(null));
