@@ -3020,14 +3020,9 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                             </label>
                             <div style="position: relative;">
                                 <i class="fas fa-wallet" style="position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: #0d6efd; z-index: 10;"></i>
-                                <select class="form-select" id="mode_paiement" name="mode_paiement" required
-                                        style="padding-left: 2.75rem; border: 2px solid #dee2e6; border-radius: 8px; font-weight: 500;">
-                                    <option value="">Sélectionnez un mode</option>
-                                    <option value="especes">Espèces</option>
-                                    <option value="cheque">Chèque</option>
-                                    <option value="virement">Virement</option>
-                                    <option value="mobile_money">Mobile Money</option>
-                                </select>
+                                <x-au-select id="mode_paiement" name="mode_paiement" class="w-100"
+                                    :options="app(\App\Services\MobileMoneyPaymentGuard::class)->selectOptions(auth()->user())"
+                                    placeholder="Sélectionner un mode" icon="fa-wallet" required searchable />
                             </div>
                         </div>
                         <div class="col-md-6">

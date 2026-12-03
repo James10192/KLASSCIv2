@@ -97,6 +97,7 @@ class ScolariteGuardsTest extends TestCase
         $user->shouldReceive('can')->with('paiements.create.prise_en_charge')->andReturn(true);
         $guard = new MobileMoneyPaymentGuard();
         $this->assertSame(['mairie', 'conseil_regional'], $guard->allowedModes($user));
+        $this->assertSame(['mairie', 'conseil_regional'], array_keys($guard->selectOptions($user)));
         $this->assertTrue($guard->canCreate($user));
         $this->assertTrue($guard->allowsMode($user, 'Conseil régional'));
         $this->assertFalse($guard->allowsMode($user, 'Espèces'));

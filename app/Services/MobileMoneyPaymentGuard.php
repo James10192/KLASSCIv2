@@ -47,6 +47,14 @@ class MobileMoneyPaymentGuard
         return $modes;
     }
 
+    /** Options canoniques pour les composants premium (pas de fourre-tout legacy). */
+    public function selectOptions(User $user): array
+    {
+        $modes = array_diff($this->allowedModes($user), [ModePaiement::AUTRE->value]);
+
+        return array_intersect_key(ModePaiement::selectOptions(), array_flip($modes));
+    }
+
     public function allowsMode(User $user, ?string $mode): bool
     {
         $canonical = ModePaiement::fromLegacy($mode)?->value;

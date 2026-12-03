@@ -1239,8 +1239,8 @@ tr[data-inscription-id] > td { transition: background .15s ease; }
                     <div class="row mb-3">
                         <div class="col-md-6">
                             <label class="form-label fw-bold">Mode de paiement <span class="text-danger">*</span></label>
-                            <x-au-select id="creer_mode" name="mode_paiement"
-                                    :options="array_intersect_key(\App\Enums\ModePaiement::selectOptions(), array_flip(app(\App\Services\MobileMoneyPaymentGuard::class)->allowedModes(auth()->user())))"
+                            <x-au-select id="creer_mode" name="mode_paiement" class="w-100"
+                                    :options="app(\App\Services\MobileMoneyPaymentGuard::class)->selectOptions(auth()->user())"
                                     placeholder="Sélectionner un mode" icon="fa-wallet" required searchable />
                         </div>
                         <div class="col-md-6">
