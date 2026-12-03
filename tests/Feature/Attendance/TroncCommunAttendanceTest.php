@@ -228,6 +228,35 @@ class TroncCommunAttendanceTest extends TestCase
 
         // Le total annuel doit inclure les 2h S1 (classe TC) + 3h S2 (spécialité).
         $this->assertSame(5.0, (float) $result['non_justifiees']);
+
+        // Un étudiant non orienté de la spécialité ne doit pas récupérer
+        // une séance de TC même si un ancien pointage existe sous cette classe.
+        $autre = ESBTPEtudiant::factory()->create();
+        ESBTPInscription::factory()->create([
+            'etudiant_id' => $autre->id, 'filiere_id' => $specialtyFiliere->id,
+            'niveau_id' => $niveau->id, 'classe_id' => $specialtyClasse->id,
+            'annee_universitaire_id' => $annee->id, 'status' => 'active',
+        ]);
+        ESBTPAttendance::create([
+            'seance_cours_id' => $seanceS1->id, 'etudiant_id' => $autre->id,
+            'classe_id' => $tcClasse->id, 'matiere_id' => $matiereS1->id,
+            'annee_universitaire_id' => $annee->id, 'date' => '2026-02-10',
+            'heure_debut' => '08:00:00', 'heure_fin' => '10:00:00',
+            'statut' => 'absent', 'call_type' => 'merged',
+        ]);
+
+        $service = app(\App\Services\ESBTP\ESBTPAbsenceService::class);
+        $groupe = $service->calculerTotauxAnnuelsPourCohorte(
+            [$student->id, $autre->id, $student->id], $specialtyClasse->id,
+            '2026-01-01', '2026-08-31', $annee->id
+        );
+        $this->assertCount(2, $groupe);
+        $this->assertSame(5.0, $groupe[$student->id]['non_justifiees']);
+        $this->assertSame(0.0, $groupe[$autre->id]['total']);
+        foreach ([$student, $autre] as $eleve) {
+            $unitaire = $service->calculerDetailAbsences($eleve->id, $specialtyClasse->id, '2026-01-01', '2026-08-31', $annee->id, 'annuel');
+            $this->assertSame(array_intersect_key($unitaire, array_flip(['justifiees', 'non_justifiees', 'total', 'has_global'])), $groupe[$eleve->id]);
+        }
     }
 
     private function makeSeance(

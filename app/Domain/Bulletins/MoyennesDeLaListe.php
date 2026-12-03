@@ -50,7 +50,7 @@ class MoyennesDeLaListe
     ) {}
 
     /**
-     * @return array{moyennes: array<int, float>, rangs: array<int, int>, statuts_annuels: array<int, array>, coefficients_manquants: array<int, bool>}
+     * @return array{moyennes: array<int, float>, rangs: array<int, int>, effectifs_rang: array<int, int>, statuts_annuels: array<int, array>, coefficients_manquants: array<int, bool>}
      */
     public function calculer(Collection $etudiants, $classeId, $anneeId, $semestre): array
     {
@@ -87,18 +87,23 @@ class MoyennesDeLaListe
             $statuts = $statutsResolus;
         }
 
+        // Le repli historique sans classement conserve son effectif local.
+        $effectifsRang = array_fill_keys(array_keys($rangs), count($rangs));
         if ($classement) {
+            $effectifsRang = [];
             // Rang canonique de la classe (cohorte active, workflow valide,
             // ex aequo geres). Les eleves hors cohorte restent sans rang.
             $rangs = [];
             foreach ($classement['rows']->whereNotNull('rang')->keyBy('etudiant_id') as $etudiantId => $ligne) {
                 $rangs[$etudiantId] = $ligne['rang'];
+                $effectifsRang[$etudiantId] = $classement['total'];
             }
         } elseif (! empty($moyennes) && $anneeId) {
             // SANS filtre de classe : ne jamais classer l'ensemble des BTS
             // de l'école les uns contre les autres. Chaque élève obtient
             // uniquement son rang dans la cohorte propriétaire de sa période.
             $rangs = [];
+            $effectifsRang = [];
             $groupes = [];
             foreach ($etudiants as $etudiant) {
                 $inscription = $inscriptions[$etudiant->id] ?? null;
@@ -116,6 +121,7 @@ class MoyennesDeLaListe
                 foreach ($cohorte['rows']->whereNotNull('rang') as $ligne) {
                     if (in_array((int) $ligne['etudiant_id'], $ids, true)) {
                         $rangs[(int) $ligne['etudiant_id']] = $ligne['rang'];
+                        $effectifsRang[(int) $ligne['etudiant_id']] = $cohorte['total'];
                     }
                 }
             }
@@ -124,6 +130,7 @@ class MoyennesDeLaListe
         return [
             'moyennes' => $moyennes,
             'rangs' => $rangs,
+            'effectifs_rang' => $effectifsRang,
             'statuts_annuels' => $statuts,
             'coefficients_manquants' => $coefficientsManquants,
         ];
@@ -308,12 +315,15 @@ class MoyennesDeLaListe
         $annee = $anneeId && SettingsHelper::drapeau('bulletin_show_attendance_note', true)
             ? ESBTPAnneeUniversitaire::find($anneeId)
             : null;
-        if ($annee) {
+        if ($annee && $moyennes !== []) {
+            // Le repli historique conserve sa portée : 0 signifie toutes les
+            // classes pour les séances, pas pour les saisies manuelles.
+            $absencesParEtudiant = $this->absenceService->calculerTotauxAbsencesPourCohorte(
+                array_keys($moyennes), (int) ($classeId ?? 0), $annee->date_debut ?? null,
+                $annee->date_fin ?? null, (int) $anneeId, 'semestre'.$semestre
+            );
             foreach ($moyennes as $etudiantId => &$moyenne) {
-                $absences = $this->absenceService->calculerDetailAbsences(
-                    $etudiantId, $classeId ?? 0, $annee->date_debut ?? null, $annee->date_fin ?? null,
-                    $anneeId, 'semestre'.$semestre
-                );
+                $absences = $absencesParEtudiant[$etudiantId];
                 $moyenne += $this->bulletinService->resolveAttendanceNote($absences['justifiees'] ?? 0, $absences['non_justifiees'] ?? 0);
             }
             unset($moyenne);

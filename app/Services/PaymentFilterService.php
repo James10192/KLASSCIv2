@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ModePaiement;
+use App\Exceptions\ExportPdfTropVolumineuxException;
 use App\Models\ESBTPPaiement;
 use App\Models\ESBTPAnneeUniversitaire;
 use App\Services\Frais\MontantsParFrais;
@@ -156,13 +157,7 @@ class PaymentFilterService
         $perPage = 15;
         $currentPage = LengthAwarePaginator::resolveCurrentPage();
 
-        $escapeLike = static function (string $value): string {
-            return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
-        };
-
-        $searchTokens = collect(preg_split('/[\s,]+/u', $search, -1, PREG_SPLIT_NO_EMPTY))
-            ->map(fn ($token) => trim($token))
-            ->filter();
+        [$applyQuickSearch, $applyFallbackQuickSearch] = $this->predicatsRechercheListe($search);
 
         Log::info("{$logPrefix} processing", array_merge($baseLogContext, [
             'has_search' => $search !== '',
@@ -173,65 +168,6 @@ class PaymentFilterService
                 'frais_category_id' => $request->input('frais_category_id'),
             ],
         ]));
-
-        $applyQuickSearch = function ($builder) use ($search, $searchTokens, $escapeLike) {
-            $escapedSearch = $escapeLike($search);
-            $likeSearch = "%{$escapedSearch}%";
-
-            $builder->where(function ($q) use ($likeSearch, $searchTokens, $escapeLike) {
-                $q->whereHas('etudiant', function ($etudiantQuery) use ($likeSearch, $searchTokens, $escapeLike) {
-                    $etudiantQuery->where('matricule', 'like', $likeSearch)
-                        ->orWhere('nom', 'like', $likeSearch)
-                        ->orWhere('prenoms', 'like', $likeSearch)
-                        ->orWhereHas('user', function ($userQuery) use ($likeSearch) {
-                            $userQuery->where('name', 'like', $likeSearch)
-                                ->orWhere('email', 'like', $likeSearch);
-                        })
-                        ->orWhereRaw("CONCAT_WS(' ', prenoms, nom) LIKE ?", [$likeSearch])
-                        ->orWhereRaw("CONCAT_WS(' ', nom, prenoms) LIKE ?", [$likeSearch]);
-
-                    if ($searchTokens->isNotEmpty()) {
-                        $etudiantQuery->orWhere(function ($subQuery) use ($searchTokens, $escapeLike) {
-                            foreach ($searchTokens as $token) {
-                                $escapedToken = $escapeLike($token);
-                                $likeToken = "%{$escapedToken}%";
-                                $subQuery->orWhere('nom', 'like', $likeToken)
-                                         ->orWhere('prenoms', 'like', $likeToken)
-                                         ->orWhere('matricule', 'like', $likeToken);
-                            }
-                        });
-                    }
-                })
-                ->orWhere('numero_recu', 'like', $likeSearch)
-                ->orWhere('reference_paiement', 'like', $likeSearch);
-
-                if ($searchTokens->isNotEmpty()) {
-                    $q->orWhere(function ($subQuery) use ($searchTokens, $escapeLike) {
-                        foreach ($searchTokens as $token) {
-                            $escapedToken = $escapeLike($token);
-                            $likeToken = "%{$escapedToken}%";
-                            $subQuery->orWhere('numero_recu', 'like', $likeToken)
-                                     ->orWhere('reference_paiement', 'like', $likeToken);
-                        }
-                    });
-                }
-            });
-        };
-
-        $applyFallbackQuickSearch = function ($builder) use ($search, $escapeLike) {
-            $escapedSearch = $escapeLike($search);
-            $likeSearch = "%{$escapedSearch}%";
-
-            $builder->where(function ($q) use ($likeSearch) {
-                $q->whereHas('etudiant', function ($etudiantQuery) use ($likeSearch) {
-                    $etudiantQuery->where('matricule', 'like', $likeSearch)
-                        ->orWhere('nom', 'like', $likeSearch)
-                        ->orWhere('prenoms', 'like', $likeSearch);
-                })
-                ->orWhere('numero_recu', 'like', $likeSearch)
-                ->orWhere('reference_paiement', 'like', $likeSearch);
-            });
-        };
 
         $scored = collect();
 
@@ -305,6 +241,133 @@ class PaymentFilterService
             ];
         }
 
+        $stats = $this->statistiquesFiltrees($baseQuery, $request, $search, $applyQuickSearch, $applyFallbackQuickSearch, $baseLogContext, $logPrefix, avecCategories: true);
+
+        $lastUpdatedAt = null;
+
+        if ($search !== '') {
+            $lastUpdatedAt = $scored->map(function ($paiement) {
+                return $paiement->updated_at ?? $paiement->created_at;
+            })->filter()->max();
+        } else {
+            $latestUpdated = (clone $baseQuery)->max('updated_at');
+            if ($latestUpdated) {
+                $lastUpdatedAt = Carbon::parse($latestUpdated);
+            } else {
+                $latestCreated = (clone $baseQuery)->max('created_at');
+                $lastUpdatedAt = $latestCreated ? Carbon::parse($latestCreated) : null;
+            }
+        }
+
+        if ($lastUpdatedAt && ! $lastUpdatedAt instanceof Carbon) {
+            $lastUpdatedAt = Carbon::parse($lastUpdatedAt);
+        }
+
+        return [
+            'paiements' => $paiements,
+            'stats' => $stats,
+            'last_updated_at' => $lastUpdatedAt,
+            'summary' => [
+                'total' => $paiements->total(),
+                'page' => $paiements->currentPage(),
+                'per_page' => $paiements->perPage(),
+            ],
+        ];
+    }
+
+    /**
+     * Les exports ont besoin des KPI, pas d'une page de 15 paiements,
+     * des candidats hydratés pour le classement flou, ni du timestamp
+     * de polling. Conserver strictement les prédicats historiques des KPI.
+     */
+    public function statistiquesPourExport(Request $request): array
+    {
+        $search = trim((string) $request->input('search'));
+        [$exact, $repli] = $this->predicatsRechercheListe($search);
+
+        return $this->statistiquesFiltrees(
+            $this->baseFilteredQuery($request), $request, $search, $exact, $repli,
+            [], 'PaymentFilterService@statistiquesPourExport', avecCategories: false
+        );
+    }
+
+    private function predicatsRechercheListe(string $search): array
+    {
+        $escapeLike = static function (string $value): string {
+            return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
+        };
+
+        $searchTokens = collect(preg_split('/[\s,]+/u', $search, -1, PREG_SPLIT_NO_EMPTY))
+            ->map(fn ($token) => trim($token))
+            ->filter();
+
+        $applyQuickSearch = function ($builder) use ($search, $searchTokens, $escapeLike) {
+            $escapedSearch = $escapeLike($search);
+            $likeSearch = "%{$escapedSearch}%";
+
+            $builder->where(function ($q) use ($likeSearch, $searchTokens, $escapeLike) {
+                $q->whereHas('etudiant', function ($etudiantQuery) use ($likeSearch, $searchTokens, $escapeLike) {
+                    $etudiantQuery->where('matricule', 'like', $likeSearch)
+                        ->orWhere('nom', 'like', $likeSearch)
+                        ->orWhere('prenoms', 'like', $likeSearch)
+                        ->orWhereHas('user', function ($userQuery) use ($likeSearch) {
+                            $userQuery->where('name', 'like', $likeSearch)
+                                ->orWhere('email', 'like', $likeSearch);
+                        })
+                        ->orWhereRaw("CONCAT_WS(' ', prenoms, nom) LIKE ?", [$likeSearch])
+                        ->orWhereRaw("CONCAT_WS(' ', nom, prenoms) LIKE ?", [$likeSearch]);
+
+                    if ($searchTokens->isNotEmpty()) {
+                        $etudiantQuery->orWhere(function ($subQuery) use ($searchTokens, $escapeLike) {
+                            foreach ($searchTokens as $token) {
+                                $escapedToken = $escapeLike($token);
+                                $likeToken = "%{$escapedToken}%";
+                                $subQuery->orWhere('nom', 'like', $likeToken)
+                                         ->orWhere('prenoms', 'like', $likeToken)
+                                         ->orWhere('matricule', 'like', $likeToken);
+                            }
+                        });
+                    }
+                })
+                ->orWhere('numero_recu', 'like', $likeSearch)
+                ->orWhere('reference_paiement', 'like', $likeSearch);
+
+                if ($searchTokens->isNotEmpty()) {
+                    $q->orWhere(function ($subQuery) use ($searchTokens, $escapeLike) {
+                        foreach ($searchTokens as $token) {
+                            $escapedToken = $escapeLike($token);
+                            $likeToken = "%{$escapedToken}%";
+                            $subQuery->orWhere('numero_recu', 'like', $likeToken)
+                                     ->orWhere('reference_paiement', 'like', $likeToken);
+                        }
+                    });
+                }
+            });
+        };
+
+        $applyFallbackQuickSearch = function ($builder) use ($search, $escapeLike) {
+            $escapedSearch = $escapeLike($search);
+            $likeSearch = "%{$escapedSearch}%";
+
+            $builder->where(function ($q) use ($likeSearch) {
+                $q->whereHas('etudiant', function ($etudiantQuery) use ($likeSearch) {
+                    $etudiantQuery->where('matricule', 'like', $likeSearch)
+                        ->orWhere('nom', 'like', $likeSearch)
+                        ->orWhere('prenoms', 'like', $likeSearch);
+                })
+                ->orWhere('numero_recu', 'like', $likeSearch)
+                ->orWhere('reference_paiement', 'like', $likeSearch);
+            });
+        };
+
+        return [$applyQuickSearch, $applyFallbackQuickSearch];
+    }
+
+    private function statistiquesFiltrees(
+        Builder $baseQuery, Request $request, string $search,
+        \Closure $applyQuickSearch, \Closure $applyFallbackQuickSearch,
+        array $baseLogContext, string $logPrefix, bool $avecCategories
+    ): array {
         $statsQueryBase = clone $baseQuery;
         if ($search !== '') {
             try {
@@ -369,40 +432,13 @@ class PaymentFilterService
             ? round(($montantValide / $montantTotal) * 100, 1)
             : 0;
 
-        // Calculer les stats par catégorie sur les paiements filtrés
-        $statsParCategorie = $this->calculateFilteredCategoryStats(clone $statsQueryBase);
-        $stats = array_merge($stats, $statsParCategorie);
-
-        $lastUpdatedAt = null;
-
-        if ($search !== '') {
-            $lastUpdatedAt = $scored->map(function ($paiement) {
-                return $paiement->updated_at ?? $paiement->created_at;
-            })->filter()->max();
-        } else {
-            $latestUpdated = (clone $baseQuery)->max('updated_at');
-            if ($latestUpdated) {
-                $lastUpdatedAt = Carbon::parse($latestUpdated);
-            } else {
-                $latestCreated = (clone $baseQuery)->max('created_at');
-                $lastUpdatedAt = $latestCreated ? Carbon::parse($latestCreated) : null;
-            }
+        if ($avecCategories) {
+            // Calculer les stats par catégorie sur les paiements filtrés
+            $statsParCategorie = $this->calculateFilteredCategoryStats(clone $statsQueryBase);
+            $stats = array_merge($stats, $statsParCategorie);
         }
 
-        if ($lastUpdatedAt && ! $lastUpdatedAt instanceof Carbon) {
-            $lastUpdatedAt = Carbon::parse($lastUpdatedAt);
-        }
-
-        return [
-            'paiements' => $paiements,
-            'stats' => $stats,
-            'last_updated_at' => $lastUpdatedAt,
-            'summary' => [
-                'total' => $paiements->total(),
-                'page' => $paiements->currentPage(),
-                'per_page' => $paiements->perPage(),
-            ],
-        ];
+        return $stats;
     }
 
     /**
@@ -551,10 +587,14 @@ class PaymentFilterService
     {
         $requete = $this->baseFilteredQuery($request)->reorder();
 
+        $empreinte = $requete->toBase()
+            ->selectRaw('COUNT(*) AS total, MAX(updated_at) AS derniere_modification')
+            ->first();
+
         return [
-            'count' => (clone $requete)->count(),
+            'count' => (int) $empreinte->total,
             'last_updated_at' => optional(
-                Carbon::make((clone $requete)->max('updated_at'))
+                Carbon::make($empreinte->derniere_modification)
             )->toIso8601String(),
         ];
     }
@@ -692,9 +732,9 @@ class PaymentFilterService
     }
 
     /**
-     * Récupère TOUS les paiements filtrés (sans pagination) pour les exports
+     * Récupère les paiements filtrés sans pagination. Le PDF seul est borné.
      */
-    public function getAllFilteredPaiements(Request $request, FuzzyNameMatcher $matcher)
+    public function getAllFilteredPaiements(Request $request, FuzzyNameMatcher $matcher, ?int $maximumPdf = null)
     {
         $search = trim((string) $request->input('search'));
 
@@ -729,7 +769,28 @@ class PaymentFilterService
             });
         }
 
-        // Récupérer TOUS les résultats (pas de pagination)
-        return $query->get();
+        if ($maximumPdf === null) {
+            return $query->get();
+        }
+
+        // Ne pas hydrater les relations d'un PDF qui sera refusé. La borne
+        // s'applique à la lecture elle-même, pas à un précomptage susceptible
+        // de devenir obsolète pendant un encaissement concurrent.
+        $relations = $query->getEagerLoads();
+        $paiements = (clone $query)->setEagerLoads([])->limit($maximumPdf + 1)->get();
+
+        if ($paiements->count() > $maximumPdf) {
+            // Garder le nombre exact du message historique quand la sélection
+            // est stable ; en concurrence, ne pas annoncer moins que le lot lu.
+            $total = max($paiements->count(), $query->reorder()->count());
+
+            throw new ExportPdfTropVolumineuxException(sprintf(
+                'Trop de paiements pour un PDF (%d, maximum %d). Affinez les filtres (frais, statut, dates, recherche), ou exportez en Excel qui n\'a pas cette limite.',
+                $total,
+                $maximumPdf
+            ));
+        }
+
+        return $paiements->load($relations);
     }
 }

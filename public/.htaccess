@@ -77,3 +77,14 @@
         Header set Cache-Control "public, max-age=604800" env=!ASSET_VERSIONNE
     </FilesMatch>
 </IfModule>
+
+# Compression des ressources statiques textuelles uniquement : pas de
+# DEFLATE global sur les pages de session, API, PDF ou images raster.
+# Apache gere la negociation et Vary: Accept-Encoding ; repli sans module.
+<IfModule mod_deflate.c>
+    <IfModule mod_filter.c>
+        <FilesMatch "\.(css|js|svg)$">
+            AddOutputFilterByType DEFLATE text/css text/javascript application/javascript application/x-javascript image/svg+xml
+        </FilesMatch>
+    </IfModule>
+</IfModule>

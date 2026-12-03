@@ -75,25 +75,32 @@ class BulkReinscriptionService
             return $base;
         }
 
-        return $base->filter(function ($etudiant) use ($decisionFilter, $anneePrecedente) {
-            $inscription = $etudiant->inscriptions->first();
-            if (!$inscription) {
-                return false;
+        // Conserver la première inscription déjà sélectionnée et l'ordre
+        // initial de la liste ; ne retenir que les IDs des décisions demandées.
+        $retenus = [];
+        foreach ($base->chunk(200) as $lot) {
+            $inscriptions = $lot->map(fn ($etudiant) => $etudiant->inscriptions->first())->filter()->values();
+            $analyses = $this->reeinscriptionService->analysesPourPreview(
+                $inscriptions, $anneePrecedente->name ?? (string) $anneePrecedente->id
+            );
+
+            foreach ($lot as $etudiant) {
+                $inscription = $etudiant->inscriptions->first();
+                $analyse = $inscription ? ($analyses[$inscription->id] ?? null) : null;
+                if ($analyse instanceof \Throwable) {
+                    Log::warning('BulkReinscription: analyse decision failed', [
+                        'etudiant_id' => $etudiant->id,
+                        'error' => $analyse->getMessage(),
+                    ]);
+                    continue;
+                }
+                if (($analyse['decision'] ?? null) === $decisionFilter) {
+                    $retenus[$etudiant->id] = true;
+                }
             }
-            try {
-                $analyse = $this->reeinscriptionService->analyserSituationEtudiantParInscription(
-                    $inscription,
-                    $anneePrecedente->name ?? (string) $anneePrecedente->id
-                );
-                return ($analyse['decision'] ?? null) === $decisionFilter;
-            } catch (\Throwable $e) {
-                Log::warning('BulkReinscription: analyse decision failed', [
-                    'etudiant_id' => $etudiant->id,
-                    'error' => $e->getMessage(),
-                ]);
-                return false;
-            }
-        })->values();
+        }
+
+        return $base->filter(fn ($etudiant) => isset($retenus[$etudiant->id]))->values();
     }
 
     /**
@@ -151,7 +158,7 @@ class BulkReinscriptionService
                     $q->where('annee_universitaire_id', $anneePrecedente->id)
                         ->where('status', 'active')
                         ->where('workflow_step', 'etudiant_cree')
-                        ->with(['classe.niveau', 'classe.filiere']);
+                        ->with(['classe.niveau', 'classe.filiere', 'etudiant', 'anneeUniversitaire']);
                 }
             }])->get()->keyBy('id');
         $dejaInscrits = $anneeCourante
@@ -159,6 +166,14 @@ class BulkReinscriptionService
                 ->where('annee_universitaire_id', $anneeCourante->id)
                 ->distinct()->pluck('etudiant_id')->flip()
             : collect();
+
+        // Seules les inscriptions effectivement analysées entrent dans le lot.
+        $aAnalyser = $etudiants->reject(fn ($e) => $dejaInscrits->has($e->id))
+            ->map(fn ($e) => $e->inscriptions->first())->filter()->values();
+        $analyses = $anneePrecedente && $aAnalyser->isNotEmpty()
+            ? $this->reeinscriptionService->analysesPourPreview($aAnalyser, $anneePrecedente->name ?? (string) $anneePrecedente->id)
+            : [];
+        $soldes = SoldeDeReinscription::soldesPourPreview($aAnalyser->pluck('id')->all());
 
         // Données de suggestion identiques pour le couple classe/décision.
         // Mémo local au preview ; une exécution ultérieure relit les classes.
@@ -209,10 +224,14 @@ class BulkReinscriptionService
             ];
 
             try {
-                $analyse = $this->reeinscriptionService->analyserSituationEtudiantParInscription(
-                    $inscription,
-                    $anneePrecedente->name ?? (string) $anneePrecedente->id
-                );
+                $analyse = array_key_exists($inscription->id, $analyses)
+                    ? $analyses[$inscription->id]
+                    : $this->reeinscriptionService->analyserSituationEtudiantParInscription(
+                        $inscription, $anneePrecedente->name ?? (string) $anneePrecedente->id
+                    );
+                if ($analyse instanceof \Throwable) {
+                    throw $analyse;
+                }
                 $row['moyenne'] = $analyse['moyenne_generale'] ?? null;
                 $row['decision'] = $analyse['decision'] ?? 'inconnu';
                 $row['matieres_echouees'] = collect($analyse['matieres_echouees'] ?? [])
@@ -255,7 +274,8 @@ class BulkReinscriptionService
                 ?: \App\Models\ESBTPInscription::DEFAULT_AFFECTATION_STATUS;
             $row['observations'] = null;
 
-            $row['solde_restant'] = (float) $this->reeinscriptionService->calculerSoldeInscription($inscription);
+            $row['solde_restant'] = $soldes[$inscription->id]
+                ?? (float) $this->reeinscriptionService->calculerSoldeInscription($inscription);
             // Le seuil de l'école et la même dérogation que la fiche et la garde
             // (`admin.access`), plus le seul rôle superAdmin.
             $row['peut_reinscrire'] = $row['solde_restant'] <= EligibiliteReinscription::tolerance()
