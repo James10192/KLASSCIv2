@@ -77,6 +77,7 @@ final class SituationFinanciereEtudiant
             ];
         })->values();
 
+        $prisesEnChargeReliquats = app(\App\Services\Frais\MontantsParFrais::class)->prisesEnChargeReliquats($uniques->pluck('id')->all());
         $lignesReliquats = $uniques->filter(fn ($r) => $r->statut !== 'totalement_regle' && $r->solde_restant > 0)
             ->map(fn ($r) => [
                 'reliquat_id' => (int) $r->id,
@@ -86,6 +87,7 @@ final class SituationFinanciereEtudiant
                 'frais' => $r->fraisSubscription?->fraisCategory?->name ?? 'Frais non précisé',
                 'initial' => (float) $r->montant_reliquat,
                 'regle' => (float) $r->montant_regle,
+                'prises_en_charge' => $prisesEnChargeReliquats[$r->id] ?? [],
                 'restant' => max(0.0, (float) $r->solde_restant),
             ])->values();
 
@@ -97,6 +99,7 @@ final class SituationFinanciereEtudiant
         return [
             'annees' => $annees,
             'reliquats' => $lignesReliquats,
+            'prises_en_charge_reliquats' => $prisesEnChargeReliquats,
             'courant' => round($courant, 2),
             'arrieres' => $arriérés,
             'arrieres_non_reportes' => round($arriérésDirects, 2),
@@ -151,7 +154,7 @@ final class SituationFinanciereEtudiant
     private function vide(): array
     {
         return [
-            'annees' => collect(), 'reliquats' => collect(), 'courant' => 0.0,
+            'annees' => collect(), 'reliquats' => collect(), 'prises_en_charge_reliquats' => [], 'courant' => 0.0,
             'arrieres' => 0.0, 'arrieres_non_reportes' => 0.0,
             'arrieres_reportes' => 0.0, 'total' => 0.0,
             'anomalies' => 0, 'inscription_courante_id' => null,

@@ -74,7 +74,11 @@
                     <td>{{ $r['annee_report'] }}</td>
                     <td>{{ $r['frais'] }}</td>
                     <td>{{ $fcfaSfe($r['initial']) }}</td>
-                    <td>{{ $fcfaSfe($r['regle']) }}</td>
+                    <td>{{ $fcfaSfe($r['regle']) }}
+                        @foreach(($r['prises_en_charge'] ?? []) as $mode => $montant)
+                            @if($montant != 0)<small>{{ \App\Enums\ModePaiement::libelleDocument($mode) }} : {{ $fcfaSfe($montant) }}</small>@endif
+                        @endforeach
+                    </td>
                     <td><strong>{{ $fcfaSfe($r['restant']) }}</strong></td>
                 </tr>
                 @endforeach
@@ -82,7 +86,7 @@
             </table>
         </div>
     @endif
-    <p class="sfe-note"><i class="fas fa-info-circle"></i> Les versements en attente ne soldent pas une dette. Les montants par collectivité sont nets, validés et ventilés par frais, hors reliquats. Les éventuels avoirs validés sont pris en compte dans le net des paiements de l'inscription. Un solde négatif de l'année d'origine n'efface pas automatiquement un reliquat : rapprochez-le en comptabilité.</p>
+    <p class="sfe-note"><i class="fas fa-info-circle"></i> Les versements en attente ne soldent pas une dette. Les montants par collectivité sont nets et validés ; les règlements de reliquats documentés sont présentés séparément sur leur dette d'origine. Les éventuels avoirs validés sont pris en compte dans le net des paiements de l'inscription. Un solde négatif de l'année d'origine n'efface pas automatiquement un reliquat : rapprochez-le en comptabilité.</p>
 </section>
 @once
 @push('styles')

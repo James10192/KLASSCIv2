@@ -58,6 +58,7 @@ class EtatFinancierParFrais
             ->map(fn ($group) => $group->last());
 
         $souscriptionsParId = $souscriptions->keyBy('id');
+        $prisesEnChargeReliquats = app(MontantsParFrais::class)->prisesEnChargeReliquats($reports->pluck('id')->all());
 
         $lignesSources = $souscriptions
             ->map(function (ESBTPFraisSubscription $souscription) use ($paye, $parInscription, $reports, $prisesEnCharge) {
@@ -98,7 +99,7 @@ class EtatFinancierParFrais
         // Les reliquats ne sont pas de nouveaux frais annuels. Leur ligne
         // retrace seulement où se trouve maintenant la créance d'origine.
         // Source (du diminué) + report (du transféré) = montant initial.
-        $lignesReports = $reports->map(function (ESBTPReliquatDetail $report) use ($parInscription, $souscriptionsParId) {
+        $lignesReports = $reports->map(function (ESBTPReliquatDetail $report) use ($parInscription, $souscriptionsParId, $prisesEnChargeReliquats) {
             $inscription = $parInscription->get($report->inscription_source_id);
             $frais = $souscriptionsParId->get($report->frais_subscription_id)?->fraisCategory;
             if (! $inscription || ! $frais) {
@@ -120,8 +121,8 @@ class EtatFinancierParFrais
                 'ordre_frais' => $frais->sort_order ?? 9999,
                 'du' => $du,
                 'paye' => $paye,
-                // Le détail des versements de reliquat suit un autre circuit.
-                'prises_en_charge' => null,
+                // Seuls les règlements documentés sont ventilés ; jamais le montant_regle historique supposé.
+                'prises_en_charge' => $prisesEnChargeReliquats[$report->id] ?? [],
                 'reste' => $reste,
                 'statut' => $reste <= 0 ? 'Soldé' : ($paye > 0 ? 'Partiel' : 'Aucun paiement'),
             ];

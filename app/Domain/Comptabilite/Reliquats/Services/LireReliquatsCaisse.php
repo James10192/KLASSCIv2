@@ -21,7 +21,9 @@ final class LireReliquatsCaisse
             ->encaissements()->selectRaw('reliquat_detail_id, SUM(montant) AS total')
             ->groupBy('reliquat_detail_id')->pluck('total', 'reliquat_detail_id');
 
-        $lignes = $reliquats->map(function ($r) use ($reserve, $doublons) {
+        $situation = app(SituationFinanciereEtudiant::class)->pour((int) $inscription->etudiant_id, (int) $inscription->id);
+        $prisesEnCharge = $situation['prises_en_charge_reliquats'] ?? [];
+        $lignes = $reliquats->map(function ($r) use ($reserve, $doublons, $prisesEnCharge) {
             $attente = (float) ($reserve[$r->id] ?? 0);
             $coherent = $r->inscriptionSource && $r->inscriptionDestination
                 && (int) $r->inscriptionSource->etudiant_id === (int) $r->inscriptionDestination->etudiant_id
@@ -35,14 +37,13 @@ final class LireReliquatsCaisse
                 'destination' => $r->inscriptionDestination?->anneeUniversitaire?->name ?? '—',
                 'initial' => (float) $r->montant_reliquat,
                 'regle' => (float) $r->montant_regle,
+                'prises_en_charge' => $prisesEnCharge[$r->id] ?? [],
                 'attente' => $attente,
                 'disponible' => $montantDisponible,
                 'anomalie' => $anomalie,
                 'payable' => !$anomalie && $montantDisponible >= 1,
             ];
         })->values();
-
-        $situation = app(SituationFinanciereEtudiant::class)->pour((int) $inscription->etudiant_id, (int) $inscription->id);
 
         // Une dette non reportée reste payable sur l'inscription qui l'a créée.
         // Ne JAMAIS créer une inscription de la nouvelle année à la caisse.

@@ -52,3 +52,4 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 - 2026-12-03 · #1945 · Prises en charge Mairie et Conseil régional : nouveaux moyens de paiement et droit dédié, sélecteurs premium, validation, suivi par frais et état financier PDF ; captures et annonce après recette presentation.
 - 2026-12-03 · #1945 · Situation financière des classes, détail étudiant, PDF et Excel : versements nets des collectivités distingués ; recette et annonce après presentation.
 - 2026-12-03 · #1945 · Souscription optionnelle avec prise en charge : numéro de reçu et motif du frais ; contrôles de droits et traitement groupé des audiences en préinscription.
+- 2026-12-03 · #1950 · Reliquats : montants nets par collectivité sur la dette d'origine dans le dialogue de caisse, la fiche étudiant et le PDF financier ; recette avant annonce.

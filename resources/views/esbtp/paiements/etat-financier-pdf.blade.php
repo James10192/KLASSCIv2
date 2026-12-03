@@ -72,7 +72,7 @@
         imputé à chacun d'eux selon sa ventilation. Tout avoir validé est déduit du frais qu'il
         annule, qu'il ait été remboursé en caisse ou conservé en crédit sur le compte de l'étudiant —
         ce second cas explique qu'un frais paraisse ici moins couvert que sur la liste des paiements,
-        qui totalise les mouvements de caisse. Les sous-totaux mairie et conseil régional sont nets des avoirs et limités aux versements validés hors reliquats ; ils sont déjà inclus dans le total payé. Le tiret sur une ligne de reliquat signifie que cette ventilation n'est pas disponible.
+        qui totalise les mouvements de caisse. Les sous-totaux mairie et conseil régional sont nets des avoirs, limités aux versements validés documentés (y compris les reliquats liés à leur dette d'origine) et déjà inclus dans le total payé. Un règlement historique sans versement rattaché ne peut être ventilé par organisme.
     </div>
     @endif
 

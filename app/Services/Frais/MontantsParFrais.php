@@ -136,6 +136,37 @@ class MontantsParFrais
         return $totaux;
     }
 
+    public function prisesEnChargeReliquats(array $reliquatIds): array
+    {
+        if ($reliquatIds === []) {
+            return [];
+        }
+
+        // L'avoir de crédit n'a ni le mode ni le reliquat_detail_id du parent.
+        // Le lien parent est la preuve d'imputation à la dette d'origine.
+        $parents = ESBTPPaiement::query()->whereIn('reliquat_detail_id', $reliquatIds)
+            ->where('type_paiement', 'reliquat')->valides()->encaissements()
+            ->get(['id', 'reliquat_detail_id', 'mode_paiement', 'montant'])
+            ->filter(fn ($p) => \App\Enums\ModePaiement::fromLegacy($p->mode_paiement)?->estPriseEnCharge());
+        if ($parents->isEmpty()) {
+            return [];
+        }
+
+        $avoirs = ESBTPPaiement::query()->whereIn('parent_paiement_id', $parents->pluck('id'))
+            ->valides()->avoires()
+            ->selectRaw('parent_paiement_id, SUM(montant) AS total')
+            ->groupBy('parent_paiement_id')->pluck('total', 'parent_paiement_id');
+        $totaux = [];
+        foreach ($parents as $parent) {
+            $mode = \App\Enums\ModePaiement::fromLegacy($parent->mode_paiement)->value;
+            $id = (int) $parent->reliquat_detail_id;
+            $net = round((float) $parent->montant - (float) ($avoirs[$parent->id] ?? 0), 2);
+            $totaux[$id][$mode] = round(($totaux[$id][$mode] ?? 0.0) + $net, 2);
+        }
+
+        return $totaux;
+    }
+
     public function prisesEnChargePour(array $inscriptionIds): array
     {
         if ($inscriptionIds === []) {

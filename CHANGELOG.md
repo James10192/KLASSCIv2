@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Prises en charge (3 décembre)
+- Reliquats : ventilation des règlements validés Mairie et Conseil régional nets des avoirs, sur la dette d'origine (dialogue caisse, fiche financière et PDF).
 - Souscription optionnelle : génération du numéro de reçu et du motif, tests des droits exclusifs et validation différée ; préinscription : contrôle groupé des audiences des frais.
 - Situation financière des classes (desktop/mobile, détail, PDF et Excel) et historique étudiant : ventilation nette des collectivités, hors reliquats.
 - Paiements : modes Mairie et Conseil régional, permission dédiée, sélecteurs premium, contrôle Maker-Checker, reçus, listes et exports ; ventilation nette par catégorie et dans l'état financier PDF (hors reliquats).
