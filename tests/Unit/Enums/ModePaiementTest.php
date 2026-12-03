@@ -28,7 +28,7 @@ class ModePaiementTest extends TestCase
         foreach ([
             'especes', 'mobile_money', 'virement', 'carte', 'cheque',
             'wave', 'orange_money', 'mtn_money', 'moov_money', 'djamo',
-            'celtiis_cash', 'autre',
+            'celtiis_cash', 'mairie', 'conseil_regional', 'autre',
         ] as $attendu) {
             $this->assertContains($attendu, $valeurs, "Le mode « {$attendu} » a disparu de l'enum.");
         }
@@ -109,6 +109,19 @@ class ModePaiementTest extends TestCase
         $this->assertSame(ModePaiement::MOOV_MONEY, ModePaiement::fromLegacy('Moov Africa Flooz'));
     }
 
+    public function test_les_versements_des_collectivites_sont_distincts_des_especes_et_du_mobile(): void
+    {
+        foreach ([ModePaiement::MAIRIE, ModePaiement::CONSEIL_REGIONAL] as $mode) {
+            $this->assertSame($mode, ModePaiement::fromLegacy($mode->value));
+            $this->assertSame($mode, ModePaiement::fromLegacy($mode->label()));
+            $this->assertFalse($mode->isDrawer());
+            $this->assertFalse($mode->estMobile());
+            $this->assertSame($mode->value, ModePaiement::optionsDeGuichet()[$mode->label()]);
+        }
+        $this->assertSame(ModePaiement::CONSEIL_REGIONAL, ModePaiement::fromLegacy('CONSEIL RÉGIONAL'));
+        $this->assertSame(ModePaiement::MAIRIE, ModePaiement::fromLegacy('prise en charge mairie'));
+    }
+
     public function test_from_legacy_returns_null_for_unknown(): void
     {
         $this->assertNull(ModePaiement::fromLegacy(null));
@@ -145,6 +158,8 @@ class ModePaiementTest extends TestCase
             ModePaiement::VIREMENT,
             ModePaiement::CARTE,
             ModePaiement::CHEQUE,
+            ModePaiement::MAIRIE,
+            ModePaiement::CONSEIL_REGIONAL,
             ModePaiement::AUTRE,
         ] as $mode) {
             $this->assertFalse($mode->estMobile(), "{$mode->value} ne doit pas être un mode mobile");
@@ -160,7 +175,7 @@ class ModePaiementTest extends TestCase
         $mobiles = array_filter(ModePaiement::cases(), fn (ModePaiement $m) => $m->estMobile());
 
         $this->assertCount(7, $mobiles, 'Un mode a changé de camp : est-ce voulu ?');
-        $this->assertCount(12, ModePaiement::cases());
+        $this->assertCount(14, ModePaiement::cases());
     }
 
     /**

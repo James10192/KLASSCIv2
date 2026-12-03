@@ -33,6 +33,8 @@ class ScolariteGuardsTest extends TestCase
         $this->assertCount(count(ModePaiement::cases()) - 1, $modes);
         $this->assertFalse($guard->allowsMode($user, 'Espèces'));
         $this->assertTrue($guard->allowsMode($user, 'cheque'));
+        $this->assertTrue($guard->allowsMode($user, 'Mairie'));
+        $this->assertTrue($guard->allowsMode($user, 'Conseil régional'));
     }
 
     public function test_comptable_is_limited_to_mobile_money_modes(): void
@@ -80,6 +82,8 @@ class ScolariteGuardsTest extends TestCase
         $this->assertTrue($guard->allowsMode($user, ModePaiement::WAVE->value));
         $this->assertTrue($guard->allowsMode($user, ModePaiement::DJAMO->value));
         $this->assertTrue($guard->allowsMode($user, ModePaiement::CELTIIS_CASH->value));
+        $this->assertFalse($guard->allowsMode($user, 'Mairie'));
+        $this->assertFalse($guard->allowsMode($user, 'Conseil régional'));
         $this->assertFalse($guard->allowsMode($user, ModePaiement::ESPECES->value));
     }
 
