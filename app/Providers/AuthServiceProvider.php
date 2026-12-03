@@ -40,6 +40,7 @@ class AuthServiceProvider extends ServiceProvider
         'paiements.create',
         'paiements.create.non_cash',
         'paiements.create.mobile_money',
+        'paiements.create.prise_en_charge',
         'paiements.validate',
         'comptabilite.access',
         'comptabilite.dashboard.view',

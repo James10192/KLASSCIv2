@@ -78,6 +78,14 @@ return [
             'label' => 'Celtiis Cash',
             'icon' => 'fa-mobile-alt',
         ],
+        'mairie' => [
+            'label' => 'Prise en charge – Mairie',
+            'icon' => 'fa-university',
+        ],
+        'conseil_regional' => [
+            'label' => 'Prise en charge – Conseil régional',
+            'icon' => 'fa-university',
+        ],
         'autre' => [
             'label' => 'Autre',
             'icon' => 'fa-question-circle',
@@ -139,6 +147,12 @@ return [
         'celtiis_cash' => 'celtiis_cash',
         'celtiis' => 'celtiis_cash',
         'celtiis_money' => 'celtiis_cash',
+
+        // Versements des collectivités
+        'mairie' => 'mairie',
+        'prise_en_charge_mairie' => 'mairie',
+        'conseil_regional' => 'conseil_regional',
+        'prise_en_charge_conseil_regional' => 'conseil_regional',
 
         // Catch-all
         'autre' => 'autre',

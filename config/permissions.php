@@ -1102,6 +1102,12 @@ return [
             'group' => 'Paiements',
             'icon' => 'fa-building-columns',
         ],
+        'paiements.create.prise_en_charge' => [
+            'label' => 'Enregistrer une prise en charge',
+            'description' => 'Autorise uniquement les règlements par la mairie ou le conseil régional. Ne donne aucun droit de validation ni de manipulation des espèces.',
+            'group' => 'Paiements',
+            'icon' => 'fa-landmark',
+        ],
         'paiements.create.mobile_money' => [
             'label' => 'Enregistrer un paiement mobile money',
             'description' => 'Autorise uniquement Wave, Orange Money, MTN, Moov et le mobile money generique. La caisse garde tous les modes via paiements.create.',

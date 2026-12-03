@@ -57,7 +57,8 @@ final class SituationFinanciereEtudiant
             ->map(fn ($g) => (float) $g->sum('montant_reliquat'));
 
         $payes = MontantsNetsParInscription::pour($ids);
-        $annees = $inscriptions->map(function ($ins) use ($frais, $reportParSource, $actuelle, $payes) {
+        $prisesEnCharge = app(\App\Services\Frais\MontantsParFrais::class)->prisesEnChargePour($ids);
+        $annees = $inscriptions->map(function ($ins) use ($frais, $reportParSource, $actuelle, $payes, $prisesEnCharge) {
             $du = (float) ($frais->get($ins->id, collect()))->sum(fn ($s) => $s->chargedAmount());
             $paye = $payes[$ins->id] ?? 0.0;
             $reporte = (float) ($reportParSource->get($ins->id) ?? 0);
@@ -70,11 +71,13 @@ final class SituationFinanciereEtudiant
                 'courante' => (int) $ins->id === (int) $actuelle->id,
                 'du' => $du,
                 'paye' => $paye,
+                'prises_en_charge' => \App\Services\Frais\MontantsParFrais::totalCollectivites($prisesEnCharge[$ins->id] ?? []),
                 'reporte' => $reporte,
                 'non_reporte' => $nonReporte,
             ];
         })->values();
 
+        $prisesEnChargeReliquats = app(\App\Services\Frais\MontantsParFrais::class)->prisesEnChargeReliquats($uniques->pluck('id')->all());
         $lignesReliquats = $uniques->filter(fn ($r) => $r->statut !== 'totalement_regle' && $r->solde_restant > 0)
             ->map(fn ($r) => [
                 'reliquat_id' => (int) $r->id,
@@ -84,6 +87,7 @@ final class SituationFinanciereEtudiant
                 'frais' => $r->fraisSubscription?->fraisCategory?->name ?? 'Frais non précisé',
                 'initial' => (float) $r->montant_reliquat,
                 'regle' => (float) $r->montant_regle,
+                'prises_en_charge' => $prisesEnChargeReliquats[$r->id] ?? [],
                 'restant' => max(0.0, (float) $r->solde_restant),
             ])->values();
 
@@ -95,6 +99,7 @@ final class SituationFinanciereEtudiant
         return [
             'annees' => $annees,
             'reliquats' => $lignesReliquats,
+            'prises_en_charge_reliquats' => $prisesEnChargeReliquats,
             'courant' => round($courant, 2),
             'arrieres' => $arriérés,
             'arrieres_non_reportes' => round($arriérésDirects, 2),
@@ -149,7 +154,7 @@ final class SituationFinanciereEtudiant
     private function vide(): array
     {
         return [
-            'annees' => collect(), 'reliquats' => collect(), 'courant' => 0.0,
+            'annees' => collect(), 'reliquats' => collect(), 'prises_en_charge_reliquats' => [], 'courant' => 0.0,
             'arrieres' => 0.0, 'arrieres_non_reportes' => 0.0,
             'arrieres_reportes' => 0.0, 'total' => 0.0,
             'anomalies' => 0, 'inscription_courante_id' => null,

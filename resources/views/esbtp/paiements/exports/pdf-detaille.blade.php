@@ -177,7 +177,7 @@
                     </td>
                     <td>{{ $classe?->name ?? '-' }}</td>
                     <td>{{ $p->inscription?->anneeUniversitaire?->name ?? '-' }}</td>
-                    <td>{{ $p->mode_paiement ?? '-' }}</td>
+                    <td>{{ \App\Enums\ModePaiement::libelleDocument($p->mode_paiement) ?? '-' }}</td>
                     <td class="pay-amount">{{ $formatMontant($p->montant) }} FCFA</td>
                     <td style="text-align:center;"><span class="{{ $statusClass }}">{{ $statusLabel }}</span></td>
                     @if($showCreator)

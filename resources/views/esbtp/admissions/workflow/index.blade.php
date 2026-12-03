@@ -16,14 +16,14 @@
 .miw-name{font-weight:600;color:#0f172a}
 .miw-muted{font-size:.82rem;color:#64748b;margin-top:2px}
 .miw-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 14px;border-radius:10px;background:#0453cb;color:#fff;text-decoration:none;font-weight:600;min-height:44px}
-.miw-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px}.miw-tab{padding:8px 12px;border-radius:999px;border:1px solid #dce3ed;color:#475569;text-decoration:none;font-size:.85rem;font-weight:600;min-height:40px;display:inline-flex;align-items:center}.miw-tab.actif{background:#0453cb;border-color:#0453cb;color:#fff}.miw-step{font-size:.82rem;color:#0453cb;font-weight:600}.miw-empty{text-align:center;padding:40px;color:#64748b}
+.miw-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px}.miw-tab{padding:8px 12px;border-radius:999px;border:1px solid #dce3ed;color:#475569;text-decoration:none;font-size:.85rem;font-weight:600;min-height:40px;display:inline-flex;align-items:center}.miw-tab.actif{background:#0453cb;border-color:#0453cb;color:#fff}.miw-step{font-size:.82rem;color:#0453cb;font-weight:600}.miw-empty{text-align:center;padding:40px;color:#64748b}.miw-more{margin:12px auto;border:0;cursor:pointer}.miw-more[hidden],#miw-pagination[hidden]{display:none!important}.miw-more:disabled{opacity:.6;cursor:wait}
 @media(max-width:800px){.miw{padding:14px}.miw-row{grid-template-columns:1fr;gap:6px}}
 </style>
 @endpush
 
 @section('content')
 @inject('presentateur', 'App\\Services\\Admissions\\ManagedWorkflowPresenter')
-<div class="miw">
+<div class="miw" id="miw-queue">
     <div class="miw-head">
         <h1>Dossiers d'inscription en cours</h1>
         <p>Candidatures acceptées en ligne. L'identité vient de la candidature : rien à ressaisir.</p>
@@ -42,40 +42,160 @@
     <form class="miw-search" method="GET" role="search">
         <input type="hidden" name="etape" value="{{ $etape }}">
         <label class="visually-hidden" for="miw-q">Rechercher un candidat</label>
-        <input id="miw-q" name="q" value="{{ $recherche }}" placeholder="Nom, téléphone ou référence">
+        <input id="miw-q" name="q" maxlength="150" value="{{ $recherche }}" placeholder="Nom, téléphone ou référence">
         <button type="submit"><i class="fas fa-search" aria-hidden="true"></i> Rechercher</button>
     </form>
 
-    <section class="miw-list" aria-label="Dossiers en attente">
-        @forelse($candidatures as $candidature)
-            <div class="miw-row">
-                <div>
-                    <div class="miw-name">{{ $candidature->nom }} {{ $candidature->prenoms }}</div>
-                    <div class="miw-muted">{{ $candidature->referencePubliqueAffichee() ?: 'Dossier #'.$candidature->id }} · {{ $candidature->telephone ?: 'sans téléphone' }}</div>
-                </div>
-                <div>
-                    <div>{{ $candidature->filiere?->name ?: 'Filière à confirmer' }}</div>
-                    <div class="miw-muted">{{ $candidature->niveau?->name ?: 'Niveau à confirmer' }} · {{ $candidature->anneeUniversitaire?->name ?: 'année ?' }}</div>
-                </div>
-                <div>
-                    <div class="miw-step">{{ $candidature->managedWorkflow ? $presentateur->prochaineEtape($candidature->managedWorkflow) : 'Premier passage au guichet.' }}</div>
-                    <div class="miw-muted">Acceptée le {{ optional($candidature->traite_at)->format('d/m/Y') ?: '—' }}</div>
-                </div>
-                <a class="miw-btn" href="{{ route('esbtp.admissions.workflow.show', $candidature) }}">
-                    <i class="fas fa-folder-open" aria-hidden="true"></i> Ouvrir
-                </a>
-            </div>
-        @empty
-            <div class="miw-empty">
-                <i class="fas fa-check-circle fa-2x mb-2" aria-hidden="true"></i>
-                <div><strong>{{ $recherche !== '' ? 'Aucun dossier ne correspond.' : 'Aucun dossier à cette étape.' }}</strong></div>
-                <div class="miw-muted">Dernier contrôle : {{ now()->format('H:i') }}</div>
-            </div>
-        @endforelse
+    <p id="miw-count" class="miw-muted mt-3" aria-live="polite">{{ $candidatures->total() }} dossier(s)</p>
+    <section class="miw-list" id="miw-results" aria-label="Dossiers en attente" aria-busy="false">
+        @include('esbtp.admissions.workflow.partials.queue-rows')
     </section>
 
-    @if($candidatures->hasPages())
-        <div class="mt-3">{{ $candidatures->links() }}</div>
-    @endif
+    <div id="miw-pagination" class="mt-3">{{ $candidatures->links() }}</div>
+    <p id="miw-status" class="miw-muted mt-3" role="status" aria-live="polite"></p>
+    <button type="button" id="miw-more" class="miw-btn miw-more" hidden data-next="{{ $candidatures->nextPageUrl() }}">Charger plus</button>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(() => {
+    const root = document.getElementById('miw-queue');
+    if (!root || !window.fetch || !window.AbortController) return;
+    const list = root.querySelector('#miw-results');
+    const form = root.querySelector('.miw-search');
+    const more = root.querySelector('#miw-more');
+    const status = root.querySelector('#miw-status');
+    const count = root.querySelector('#miw-count');
+    const tabs = root.querySelector('.miw-tabs');
+    const fallback = root.querySelector('#miw-pagination');
+    const field = form.elements.q;
+    const etape = form.elements.etape;
+    let next = more.dataset.next || null;
+    let controller = null;
+    let revision = 0;
+    let busy = false;
+    let auto = true;
+    let observer;
+    let activeUrl = new URL(window.location.href);
+    let committedQuery = field.value;
+    let retry = null;
+
+    function displayMore() {
+        more.hidden = !next;
+        more.disabled = busy;
+        if (observer) {
+            observer.disconnect();
+            if (auto && next && !busy) observer.observe(more);
+        }
+    }
+
+    function syncFilters(data) {
+        etape.value = data.etape;
+        field.value = data.q;
+        committedQuery = data.q;
+        tabs.querySelectorAll('a').forEach(link => {
+            const url = new URL(link.href);
+            url.searchParams.set('q', data.q);
+            link.href = url.href;
+            const active = url.searchParams.get('etape') === data.etape;
+            link.classList.toggle('actif', active);
+            if (active) link.setAttribute('aria-current', 'page');
+            else link.removeAttribute('aria-current');
+        });
+    }
+
+    async function load(url, append = false, push = true) {
+        if (append && (busy || !next || field.value !== committedQuery)) return;
+        if (controller) controller.abort();
+        const current = ++revision;
+        controller = new AbortController();
+        busy = true;
+        retry = null;
+        if (!append) auto = true;
+        list.setAttribute('aria-busy', 'true');
+        status.textContent = append ? 'Chargement des dossiers suivants…' : 'Recherche en cours…';
+        displayMore();
+        try {
+            const response = await fetch(url, {
+                headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+                signal: controller.signal,
+                credentials: 'same-origin'
+            });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const data = await response.json();
+            if (current !== revision) return;
+            const fragment = document.createElement('template');
+            fragment.innerHTML = data.html;
+            if (append) {
+                const ids = new Set(Array.from(list.querySelectorAll('[data-dossier-id]'), row => row.dataset.dossierId));
+                fragment.content.querySelectorAll('[data-dossier-id]').forEach(row => {
+                    if (!ids.has(row.dataset.dossierId)) list.append(row);
+                });
+            } else {
+                list.replaceChildren(fragment.content);
+                activeUrl = new URL(url);
+                syncFilters(data);
+                if (push) history.pushState(null, '', activeUrl);
+            }
+            next = data.next_page_url || null;
+            count.textContent = list.querySelectorAll('[data-dossier-id]').length + ' dossier(s) affiché(s) sur ' + data.total;
+            status.textContent = next ? '' : 'Tous les dossiers disponibles sont affichés.';
+        } catch (error) {
+            if (current !== revision || error.name === 'AbortError') return;
+            auto = false;
+            retry = {url, append, push};
+            status.textContent = 'Chargement impossible. Réessayez avec le bouton ou relancez la recherche.';
+            if (!append) {
+                // Les anciens résultats restent visibles ; ne pas mélanger leurs pages
+                // avec une recherche qui n'a pas encore abouti.
+                next = null;
+                more.hidden = false;
+            }
+        } finally {
+            if (current === revision) {
+                busy = false;
+                list.setAttribute('aria-busy', 'false');
+                displayMore();
+                if (retry) {
+                    more.hidden = false;
+                    more.textContent = 'Réessayer';
+                } else more.textContent = 'Charger plus';
+            }
+        }
+    }
+
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        const url = new URL(form.action || activeUrl.href);
+        url.search = new URLSearchParams(new FormData(form)).toString();
+        load(url.href);
+    });
+    tabs.addEventListener('click', event => {
+        const link = event.target.closest('a');
+        if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        const url = new URL(link.href);
+        url.searchParams.set('q', field.value);
+        url.searchParams.delete('page');
+        load(url.href);
+    });
+    more.addEventListener('click', () => {
+        if (busy) return;
+        if (retry) {
+            const attempt = retry;
+            retry = null;
+            load(attempt.url, attempt.append, attempt.push);
+        } else if (next) load(next, true, false);
+    });
+    window.addEventListener('popstate', () => load(window.location.href, false, false));
+    if ('IntersectionObserver' in window) {
+        observer = new IntersectionObserver(entries => {
+            if (entries.some(entry => entry.isIntersecting) && auto && next && !busy) load(next, true, false);
+        }, {rootMargin: '160px'});
+    }
+    fallback.hidden = true;
+    displayMore();
+})();
+</script>
+@endpush

@@ -93,6 +93,23 @@ class SituationFinanciereEtudiantTest extends TestCase
         $this->assertSame('2024-2025', $s['reliquats']->first()['annee_origine']);
     }
 
+    public function test_prise_en_charge_validee_appartient_a_son_inscription(): void
+    {
+        $cat = ESBTPFraisSubscription::where('inscription_id', $this->nouveau->id)->firstOrFail()->frais_category_id;
+        ESBTPPaiement::factory()->pour($this->nouveau)->montant(60000)->create([
+            'mode_paiement' => 'mairie', 'frais_category_id' => $cat,
+        ]);
+        ESBTPPaiement::factory()->pour($this->nouveau)->enAttente()->montant(20000)->create([
+            'mode_paiement' => 'conseil_regional', 'frais_category_id' => $cat,
+        ]);
+        $s = $this->situation();
+        $ligne = $s['annees']->firstWhere('inscription_id', $this->nouveau->id);
+        $this->assertEquals(60000, $ligne['prises_en_charge']['mairie']);
+        $this->assertEquals(0, $ligne['prises_en_charge']['conseil_regional']);
+        $this->assertEquals(240000, $s['courant']);
+        $this->assertEquals(150000, $s['arrieres']);
+    }
+
     public function test_validation_reduit_uniquement_l_ancienne_dette(): void
     {
         $paiement = $this->paiementReliquat(50000);

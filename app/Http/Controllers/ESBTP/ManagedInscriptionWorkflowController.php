@@ -51,7 +51,7 @@ class ManagedInscriptionWorkflowController extends Controller
             'classChoiceActor' => $classChoiceActor,
             'eligibleClasses' => $workflow->final_inscription_id ? collect() : $this->managed->eligibleClasses($workflow),
             'fraisEncaissables' => $workflow->paymentRecorded() ? collect() : $this->managed->fraisEncaissables($candidature),
-            'paymentModes' => config('payment_modes.labels', []),
+            'paymentModes' => app(\App\Services\MobileMoneyPaymentGuard::class)->managedAdmissionOptions(auth()->user()),
         ]);
     }
 

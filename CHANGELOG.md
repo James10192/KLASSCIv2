@@ -12,6 +12,14 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Prises en charge (3 décembre)
+- File des admissions : recherche et étapes sans rechargement, pagination incrémentale et bouton Charger plus, repli HTML accessible.
+- Admission configurable : sélecteur des modes autorisés, prise en charge avec droit explicite d'auto-validation, garde serveur avant écriture et mode visible sur le dossier payé.
+- Reliquats : ventilation des règlements validés Mairie et Conseil régional nets des avoirs, sur la dette d'origine (dialogue caisse, fiche financière et PDF).
+- Souscription optionnelle : génération du numéro de reçu et du motif, tests des droits exclusifs et validation différée ; préinscription : contrôle groupé des audiences des frais.
+- Situation financière des classes (desktop/mobile, détail, PDF et Excel) et historique étudiant : ventilation nette des collectivités, hors reliquats.
+- Paiements : modes Mairie et Conseil régional, permission dédiée, sélecteurs premium, contrôle Maker-Checker, reçus, listes et exports ; ventilation nette par catégorie et dans l'état financier PDF (hors reliquats).
+
 ### Stabilisation (1 décembre)
 - Sécurité : retirer l'exemption CSRF générique des API de session ESBTP ; lectures GET et permissions inchangées.
 - Résultats LMD : éviter les chargements des fiches UE et matière des bulletins dans le calcul statistique, sans modifier les notes finales.
