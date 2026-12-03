@@ -7,7 +7,7 @@ use App\Models\ESBTPRegleAcademique;
 use App\Models\ESBTPClasse;
 use App\Domain\Academique\CoherenceSystemeAcademique;
 use App\Models\ESBTPNote;
-use App\Models\ESBTPMatiere;
+use App\Services\Reinscription\DecisionSurNotes;
 use App\Models\ESBTPFraisSubscription;
 use App\Models\ESBTPInscription;
 use Illuminate\Support\Collection;
@@ -70,7 +70,7 @@ class ReeinscriptionService
         $seuilConseil = $moyenne['semestres']['seuil_conseil'] ?? null;
         $refusConseil = $moyenneGenerale !== null && $seuilConseil !== null
             && (float) $moyenneGenerale < (float) $seuilConseil;
-        $matieresEchouees = $this->getMatieresEchouees($notes, $regle->moyenne_passage);
+        $matieresEchouees = DecisionSurNotes::getMatieresEchouees($notes, $regle->moyenne_passage);
 
         return [
             'etudiant' => $etudiant,
@@ -80,7 +80,7 @@ class ReeinscriptionService
             'moyennes_semestres' => $moyenne['semestres'],
             'notes' => $notes,
             'matieres_echouees' => $matieresEchouees,
-            'decision' => $moyenneGenerale === null ? 'a_verifier' : ($refusConseil ? 'redoublement' : $this->determinerDecision($moyenneGenerale, $matieresEchouees, $regle)),
+            'decision' => $moyenneGenerale === null ? 'a_verifier' : ($refusConseil ? 'redoublement' : DecisionSurNotes::determinerDecision($moyenneGenerale, $matieresEchouees, $regle)),
             'peut_passer' => $moyenneGenerale !== null && ! $refusConseil && $regle->peutPasser($moyenneGenerale),
             'peut_rattraper' => $moyenneGenerale !== null && ! $refusConseil && $regle->peutRattraper($moyenneGenerale),
             'doit_redoubler' => $moyenneGenerale !== null && ($refusConseil || $regle->doitRedoubler($moyenneGenerale))
@@ -125,7 +125,7 @@ class ReeinscriptionService
         $seuilConseil = $moyenne['semestres']['seuil_conseil'] ?? null;
         $refusConseil = $moyenneGenerale !== null && $seuilConseil !== null
             && (float) $moyenneGenerale < (float) $seuilConseil;
-        $matieresEchouees = $this->getMatieresEchouees($notes, $regle->moyenne_passage);
+        $matieresEchouees = DecisionSurNotes::getMatieresEchouees($notes, $regle->moyenne_passage);
 
         // Vérification de sécurité: s'assurer que l'étudiant n'est pas null
         if (!$etudiant) {
@@ -152,7 +152,7 @@ class ReeinscriptionService
             'moyennes_semestres' => $moyenne['semestres'],
             'notes' => $notes,
             'matieres_echouees' => $matieresEchouees,
-            'decision' => $moyenneGenerale === null ? 'a_verifier' : ($refusConseil ? 'redoublement' : $this->determinerDecision($moyenneGenerale, $matieresEchouees, $regle)),
+            'decision' => $moyenneGenerale === null ? 'a_verifier' : ($refusConseil ? 'redoublement' : DecisionSurNotes::determinerDecision($moyenneGenerale, $matieresEchouees, $regle)),
             'peut_passer' => $moyenneGenerale !== null && ! $refusConseil && $regle->peutPasser($moyenneGenerale),
             'peut_rattraper' => $moyenneGenerale !== null && ! $refusConseil && $regle->peutRattraper($moyenneGenerale),
             'doit_redoubler' => $moyenneGenerale !== null && ($refusConseil || $regle->doitRedoubler($moyenneGenerale))
@@ -814,60 +814,7 @@ class ReeinscriptionService
     {
         $annuelle = $inscription ? ($this->moyennesAnnuellesPrechargees[(int) $inscription->id] ?? null) : null;
 
-        return $this->moyennesAnnuelles->decision($inscription, $classe, $annuelle, $this->calculerMoyenneGenerale($notes), $notes->isEmpty());
-    }
-
-    private function calculerMoyenneGenerale($notes)
-    {
-        if ($notes->isEmpty()) {
-            return 0;
-        }
-
-        $moyennesParMatiere = $notes->groupBy(function($note) {
-                // Utiliser matiere_id directement ou via evaluation
-                return $note->matiere_id ?? $note->evaluation?->matiere?->id;
-            })
-            ->map(function($notesMatiere) {
-                return $notesMatiere->avg('note');
-            });
-
-        return $moyennesParMatiere->avg();
-    }
-
-    private function getMatieresEchouees($notes, $moyennePassage)
-    {
-        $moyennesParMatiere = $notes->groupBy(function($note) {
-                // Utiliser matiere_id directement ou via evaluation
-                return $note->matiere_id ?? $note->evaluation?->matiere?->id;
-            })
-            ->map(function($notesMatiere) {
-                $premiereNote = $notesMatiere->first();
-                $matiere = $premiereNote->matiere ?? $premiereNote->evaluation?->matiere;
-                
-                return [
-                    'matiere' => $matiere,
-                    'moyenne' => $notesMatiere->avg('note')
-                ];
-            })
-            ->filter(function($item) use ($moyennePassage) {
-                return $item['matiere'] && $item['moyenne'] < $moyennePassage;
-            });
-
-        return $moyennesParMatiere->values();
-    }
-
-    private function determinerDecision($moyenneGenerale, $matieresEchouees, $regle)
-    {
-        if ($regle->peutPasser($moyenneGenerale)) {
-            return 'passage';
-        }
-
-        if ($regle->peutRattraper($moyenneGenerale) && 
-            count($matieresEchouees) <= $regle->max_matieres_rattrapage) {
-            return 'rattrapage';
-        }
-
-        return 'redoublement';
+        return $this->moyennesAnnuelles->decision($inscription, $classe, $annuelle, DecisionSurNotes::calculerMoyenneGenerale($notes), $notes->isEmpty());
     }
 
     private function sauvegarderHistoriqueComplet($etudiant, $decision, $observations, $nouvelleInscription, $generatedFees)
