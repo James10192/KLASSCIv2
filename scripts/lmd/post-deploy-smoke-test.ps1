@@ -35,7 +35,7 @@ $TenantUrls = @{
     'esbtp-yakro' = 'https://esbtp-yakro.klassci.com'
     'ephrata' = 'https://ephrata.klassci.com'
     'hetec' = 'https://hetec.klassci.com'
-    'rostan' = 'https://rostan.klassci.com'
+    'rostan' = 'https://islg.klassci.com' # Domaine vérifié le 03/12/2026 (#1947)
 }
 
 # Routes critiques à smoke-test (URL + expected status)

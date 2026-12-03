@@ -56,10 +56,14 @@ KLASSCI suit une architecture SaaS multi-instance avec **isolation complète par
 | esbtp-yakro | esbtp-yakro | esbtp-yakro.klassci.com | **Élite** | > 2000 | ~/public_html/esbtp-yakro |
 | ephrata | ephrata | ephrata.klassci.com | **Partenaire** | en cours | ~/public_html/ephrata |
 | hetec | hetec | hetec.klassci.com | Test (Élite) | en cours | ~/public_html/hetec |
-| rostan | rostan | rostan.klassci.com | Test (Élite) | en cours | **~/public_html/islg-rostan** (⚠️ pas `rostan`) |
+| rostan | rostan | islg.klassci.com | Test (Élite) | en cours | **~/public_html/islg** |
 | ucao-benin | ucao-benin | ucao-benin.klassci.com | Élite | en cours | ~/public_html/ucao-benin |
 
 **Serveur prod** : LWS web44.lws-hosting.com (CloudLinux + LiteSpeed) — `c2569688c@web44.lws-hosting.com`
+
+**ISLG / Rostan (vérifié le 03/12/2026, #1947)** : conserver le code tenant et la branche `rostan`. L'administrateur a confirmé le répertoire `~/public_html/islg`, le domaine `https://islg.klassci.com` et le SHA exécuté `3722125cd`. L'ancien lien absolu `public/storage` pointait vers un dossier disparu après déplacement ; l'administrateur l'a remplacé par `../storage/app/public` et confirmé le retour du logo. Le rôle éventuel de l'ancien domaine n'a pas été vérifié : ne pas supprimer d'alias DNS ni renommer la branche sur cette seule preuve. Les chemins de base de données et autres paramètres ne sont pas déduits du nom du dossier.
+
+Avant toute recette tenant, vérifier le document root, `pwd -P`, le SHA et `readlink -f public/storage` ; le lien doit résoudre vers `storage/app/public` de la même instance. Ne jamais ouvrir récursivement les permissions ou relier le stockage d'une autre école. Si le lien est absent, incorrect ou cassé, diagnostiquer puis corriger uniquement le lien concerné ; préférer un lien relatif sur LWS.
 
 ## Hors Cote d'Ivoire : ce qui a ete corrige, et ce qui reste
 

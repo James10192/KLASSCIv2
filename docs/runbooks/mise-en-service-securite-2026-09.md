@@ -148,8 +148,7 @@ En lecture seule, sans jeton, sans migration. Pour transmettre :
 php artisan vitrine:donnees-terrain --json > terrain-<instance>.json
 ```
 
-⚠️ **Attention au dossier de ROSTAN** : c'est `~/public_html/islg-rostan`, pas
-`~/public_html/rostan`.
+⚠️ **ISLG / ROSTAN — actualisation du 03/12/2026 (#1947)** : le dossier réellement utilisé est `~/public_html/islg` et le domaine confirmé `https://islg.klassci.com`. Le code tenant et la branche restent `rostan`. Vérifier `pwd -P`, le SHA et `readlink -f public/storage` avant la recette ; le lien relatif `../storage/app/public` a rétabli le logo après le déplacement du dossier. Ne pas utiliser l'ancien chemin, ni modifier les permissions globales.
 
 La commande termine par « Ce que cette instance ne peut pas dire » : neuf des
 dix-neuf chiffres ne sont dans aucune table — une durée de migration, un nombre
