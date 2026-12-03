@@ -401,10 +401,12 @@ class SituationFinanciereEtudiantTest extends TestCase
             $ids[] = $inscription->etudiant_id;
         }
         $analyse = \Mockery::mock(\App\Services\ReeinscriptionService::class);
-        $analyse->shouldReceive('analyserSituationEtudiantParInscription')->times(6)
-            ->andReturnUsing(fn ($inscription) => ['decision' => $inscription->etudiant_id == $ids[2]
-                ? 'redoublement' : 'passage', 'moyenne_generale' => 14, 'matieres_echouees' => []]);
-        $analyse->shouldReceive('calculerSoldeInscription')->times(6)->andReturn(0.0);
+        $analyse->shouldReceive('analysesPourPreview')->twice()
+            ->andReturnUsing(fn ($inscriptions) => $inscriptions->mapWithKeys(fn ($inscription) => [
+                $inscription->id => ['decision' => $inscription->etudiant_id == $ids[2]
+                    ? 'redoublement' : 'passage', 'moyenne_generale' => 14, 'matieres_echouees' => []],
+            ])->all());
+        $analyse->shouldNotReceive('calculerSoldeInscription');
         $classes = \Mockery::mock(\App\Services\Reinscription\ClassesDeReinscription::class);
         $classes->shouldReceive('pour')->with(\Mockery::on(fn ($c) => $c->id === $classe->id), 'passage')
             ->twice()->andReturn(collect([$classe]));
@@ -414,10 +416,62 @@ class SituationFinanciereEtudiantTest extends TestCase
         for ($i = 0; $i < 2; $i++) {
             $rows = $service->preview($ids)['rows'];
             $this->assertSame($ids, array_column($rows, 'etudiant_id'));
+            $this->assertSame([0.0, 0.0, 0.0], array_column($rows, 'solde_restant'));
             $this->assertSame([$classe->id, $classe->id, null], array_column($rows, 'target_classe_id'));
             $this->assertSame($rows[0]['suggested_classes'], $rows[1]['suggested_classes']);
             $this->assertSame([], $rows[2]['suggested_classes']);
         }
+    }
+
+    public function test_soldes_preview_groupes_preservent_absence_de_frais_et_budget(): void
+    {
+        $sansFrais = ESBTPInscription::factory()->create();
+        $montantNul = ESBTPInscription::factory()->create();
+        $nature = ESBTPInscription::factory()->create();
+        ESBTPFraisSubscription::factory()->create([
+            'inscription_id' => $montantNul->id, 'amount' => 1000,
+        ]);
+        \Illuminate\Support\Facades\DB::table('esbtp_frais_subscriptions')
+            ->where('inscription_id', $montantNul->id)->update(['amount' => 0]);
+        ESBTPFraisSubscription::factory()->enNature()->create([
+            'inscription_id' => $nature->id, 'amount' => 1000,
+        ]);
+        foreach ([$sansFrais, $montantNul, $nature] as $inscription) {
+            ESBTPPaiement::factory()->pour($inscription)->montant(5000)->create();
+        }
+        $parent = ESBTPPaiement::factory()->pour($this->ancien)->montant(12000)->create();
+        ESBTPPaiement::factory()->pour($this->ancien)->montant(2000)->create([
+            'nature' => 'avoir', 'avoir_kind' => AvoirService::KIND_CREDIT, 'parent_paiement_id' => $parent->id,
+        ]);
+        ESBTPPaiement::factory()->pour($this->ancien)->enAttente()->montant(9000)->create();
+        ESBTPPaiement::factory()->pour($this->ancien)->reliquat()->montant(50000)->create();
+
+        $service = app(\App\Services\ReeinscriptionService::class);
+        $inscriptions = collect([$this->ancien, $this->nouveau, $sansFrais, $montantNul, $nature]);
+        $ids = $inscriptions->pluck('id')->all();
+        $attendus = $inscriptions->mapWithKeys(fn ($i) => [$i->id => $service->calculerSoldeInscription($i)])->all();
+        $this->assertSame(0.0, $attendus[$sansFrais->id]);
+        $this->assertSame(-5000.0, $attendus[$montantNul->id]);
+        $this->assertSame(0.0, $attendus[$nature->id]);
+        $this->assertSame(140000.0, $attendus[$this->ancien->id]);
+
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $obtenus = \App\Services\Reinscription\SoldeDeReinscription::soldesPourPreview([...$ids, $ids[0]]);
+            $this->assertSame($attendus, $obtenus);
+            $this->assertCount(3, $db->getQueryLog());
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+        $this->assertSame([], \App\Services\Reinscription\SoldeDeReinscription::soldesPourPreview([]));
+
+        ESBTPPaiement::factory()->pour($this->ancien)->montant(1000)->create();
+        $this->assertSame(139000.0, \App\Services\Reinscription\SoldeDeReinscription::soldesPourPreview([$this->ancien->id])[$this->ancien->id]);
+        // Le contrat du filtre financier reste distinct du cas historique du preview.
+        $this->assertSame(['du' => 0.0, 'paye' => 5000.0], \App\Services\Reinscription\SoldeDeReinscription::pourInscriptions([$sansFrais->id])[$sansFrais->id]);
     }
 
     private function paiementReliquat(int $montant): ESBTPPaiement

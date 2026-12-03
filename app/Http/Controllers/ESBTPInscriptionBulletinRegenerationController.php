@@ -90,7 +90,7 @@ class ESBTPInscriptionBulletinRegenerationController extends Controller
         try {
             if ($existing) {
                 $this->readiness->assertReady('BTS', $etudiantId, $classeId, $anneeId, $periode, $request->user(), $data['incomplete_reason'] ?? null);
-                $this->consistency->regenerateOfficialBulletin($etudiantId, $classeId, $anneeId, $periode);
+                $this->consistency->recalculerBulletinOfficiel($etudiantId, $classeId, $anneeId, $periode);
                 $message = 'Bulletin BTS recalculé.';
             } else {
                 $result = $this->btsBulk->generate($inscription->classe->newQuery()->findOrFail($classeId), $anneeId, $periode, $request->user(), false, $data['incomplete_reason'] ?? null, [$etudiantId]);

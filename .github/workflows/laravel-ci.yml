@@ -69,6 +69,10 @@ jobs:
           # il lui faut les deux, pas seulement le dernier commit.
           fetch-depth: 0
 
+      - name: Contrat HTTP Apache des ressources statiques
+        if: github.event_name == 'pull_request'
+        run: python3 tests/Http/assets_statiques.py
+
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
@@ -131,6 +135,10 @@ jobs:
       - name: Test accès protégé au PDF historique des évaluations
         if: github.event_name == 'pull_request'
         run: php artisan test tests/Feature/Security/EvaluationPdfRouteAccessTest.php --stop-on-failure
+
+      - name: Protection CSRF des API de session ESBTP
+        if: github.event_name == 'pull_request'
+        run: php artisan test tests/Feature/Security/SecurityAudit202605Test.php --filter='test_les_routes_esbtp_api|test_les_mutations_esbtp_api' --stop-on-failure
 
       - name: Test auth étudiant-parent (routes et compatibilité)
         if: github.event_name == 'pull_request'
@@ -249,6 +257,10 @@ jobs:
         if: github.event_name == 'pull_request'
         run: node --test tests/js/caisse-inscriptions-http.test.cjs
 
+      - name: Recherche rendez-vous — lectures sérialisées
+        if: github.event_name == 'pull_request'
+        run: node --test tests/js/rendez-vous-recherche-http.test.cjs
+
       - name: Recherche globale — concurrence et surcharge
         if: github.event_name == 'pull_request'
         run: node --test tests/js/spotlight-http.test.cjs
@@ -322,6 +334,7 @@ jobs:
           php artisan test tests/Unit/Services/ExportRendererCacheBinaireTest.php --stop-on-failure
           php artisan test tests/Unit/Exports/CompositionExportEnseignantsTest.php --stop-on-failure
           php artisan test tests/Unit/Exports/PaiementDetailleExportTest.php --stop-on-failure
+          php artisan test tests/Feature/Exports/PdfParLotsFichiersTest.php --stop-on-failure
 
       - name: Diagnostic performance local et traces existantes
         if: github.event_name == 'pull_request'
@@ -420,12 +433,20 @@ jobs:
           cp .env.example .env
           php artisan key:generate --force --no-interaction
           php artisan migrate --force --no-interaction
+      - name: Identité publique — confidentialité, couleurs et budget SQL
+        run: php artisan test tests/Feature/Vitrine/IdentiteEtablissementPubliqueTest.php --stop-on-failure
       - name: Caisse, export, droits API et plans EXPLAIN
         run: php artisan test tests/Feature/Paiements/PerimetreAnneeDettePaiementsTest.php --stop-on-failure
       - name: Rafraîchissement inscription et compteurs groupés
         run: php artisan test tests/Feature/Performance/RafraichissementInscriptionCompteursTest.php --stop-on-failure
       - name: Fiches BTS et assiduité groupée
         run: php artisan test tests/Feature/Performance/FicheEtudiantRequetesTest.php --stop-on-failure
+      - name: Carte annuelle BTS — parité des parcours et budget du repli par notes
+        run: php artisan test tests/Unit/BtsTroncCommun/BtsAnnualClassMapResolverTest.php --stop-on-failure
+      - name: Assiduité annuelle — parcours tronc commun et spécialité
+        run: php artisan test tests/Feature/Attendance/TroncCommunAttendanceTest.php --stop-on-failure
+      - name: Résultats BTS — parité des réponses historiques et budgets SQL
+        run: php artisan test tests/Feature/Performance/ChargementDesResultatsTest.php --stop-on-failure
       - name: Fiche BTS — lectures réutilisées et périmètre semestriel
         run: php artisan test tests/Feature/Bts/StudentAcademicTroncCommunTest.php --stop-on-failure
       - name: Fiche LMD — mutualisation des bulletins et périmètre annuel
@@ -438,6 +459,10 @@ jobs:
         run: php artisan test tests/Feature/Frais/MontantsNetsParFraisTest.php --stop-on-failure
       - name: Agrégats financiers et parité historique
         run: php artisan test tests/Feature/Finances/SituationFinanciereEtudiantTest.php --stop-on-failure
+      - name: Réinscriptions — chargement différé et permissions HTTP
+        run: php artisan test tests/Feature/Etudiants/PoidsListeEtudiantsTest.php --stop-on-failure
+      - name: Réinscriptions — parité académique et budgets SQL
+        run: php artisan test tests/Feature/Performance/ListeReinscriptionRequetesTest.php --stop-on-failure
       - name: "Caisse : montants restants et reliquats"
         run: php artisan test tests/Feature/Paiements/ReliquatCaisseAjaxTest.php --stop-on-failure
       - name: "Reçu : état financier réel"

@@ -353,7 +353,7 @@ class ESBTPResultatController extends Controller
         );
 
         $students = $studentsQuery->get();
-        $studentWorkflowAlerts = $this->buildStudentWorkflowAlerts($students, $annee_universitaire_id, $classe_id);
+        $studentWorkflowAlerts = InscriptionWorkflowAlertPresenter::forStudents($students, $annee_universitaire_id, $classe_id);
 
         \Log::info('Classe Results Query', [
             'classe_id' => $classe_id,
@@ -509,11 +509,14 @@ class ESBTPResultatController extends Controller
         if ($afficherNoteAssiduite && $anneeObj && $idsHorsCohorte !== []) {
             // Le chemin historique utilise les bornes de l'année et la classe
             // demandée, pas la classe résolue par le snapshot du semestre.
-            // Les absences annuelles conservent leur traitement particulier.
+            // En annuel, la mutualisation conserve les deux classes porteuses.
             $absencesGroupees = $semestre ? $this->absenceService->calculerTotauxAbsencesPourCohorte(
                 $idsHorsCohorte, $classe->id, $anneeObj->date_debut ?? null,
                 $anneeObj->date_fin ?? null, $annee_universitaire_id, $rankingPeriode
-            ) : [];
+            ) : $this->absenceService->calculerTotauxAnnuelsPourCohorte(
+                $idsHorsCohorte, $classe->id, $anneeObj->date_debut ?? null,
+                $anneeObj->date_fin ?? null, $annee_universitaire_id
+            );
 
             foreach ($resultats as &$r) {
                 $etudiantId = $r['etudiant']->id;
@@ -1330,11 +1333,13 @@ class ESBTPResultatController extends Controller
             $bulletins = [];
             $annualValueStatuses = [];
             $coefficientsMissingMap = [];
+            $effectifsRang = [];
 
             if ($etudiants->count() > 0) {
                 $calcul = $this->moyennesDeLaListe->calculer($etudiants, $classe_id, $annee_universitaire_id, $semestre);
                 $moyennes = $calcul['moyennes'];
                 $rangs = $calcul['rangs'];
+                $effectifsRang = $calcul['effectifs_rang'];
                 $annualValueStatuses = $calcul['statuts_annuels'];
                 $coefficientsMissingMap = $calcul['coefficients_manquants'];
 
@@ -1349,12 +1354,12 @@ class ESBTPResultatController extends Controller
 
             // Determine which template to use
             $classe = $classe_id ? ESBTPClasse::find($classe_id) : null;
-            $viewData = compact('etudiants', 'moyennes', 'rangs', 'bulletins', 'classe', 'annualValueStatuses') + [
+            $viewData = compact('etudiants', 'moyennes', 'rangs', 'bulletins', 'classe', 'annualValueStatuses', 'effectifsRang') + [
                 'annee_id' => $annee_universitaire_id,
                 'detail_periode' => $detail_periode,
                 'include_all_statuses' => (bool) $include_all_statuses,
                 'attendanceNoteEnabled' => $this->bulletinService->isAttendanceNoteEnabled(),
-                'studentWorkflowAlerts' => $this->buildStudentWorkflowAlerts($etudiants, $annee_universitaire_id, $classe_id),
+                'studentWorkflowAlerts' => InscriptionWorkflowAlertPresenter::forStudents($etudiants, $annee_universitaire_id, $classe_id),
                 'coefficientsMissingMap' => $coefficientsMissingMap,
             ];
 
@@ -2942,34 +2947,6 @@ class ESBTPResultatController extends Controller
             'annuel', '', null => ['periode' => 'annuel', 'semestre' => null],
             default => ['periode' => 'semestre1', 'semestre' => '1'],
         };
-    }
-
-    private function buildStudentWorkflowAlerts(Collection $etudiants, ?int $anneeUniversitaireId, ?int $classeId = null): array
-    {
-        if ($etudiants->isEmpty() || ! $anneeUniversitaireId) {
-            return [];
-        }
-
-        $inscriptions = \App\Models\ESBTPInscription::query()
-            ->whereIn('etudiant_id', $etudiants->pluck('id'))
-            ->where('annee_universitaire_id', $anneeUniversitaireId)
-            ->when($classeId, fn ($query) => $query->where('classe_id', $classeId))
-            ->orderByDesc('date_inscription')
-            ->orderByDesc('id')
-            ->get()
-            ->groupBy('etudiant_id');
-
-        $anneeUniversitaire = ESBTPAnneeUniversitaire::find($anneeUniversitaireId);
-        $alerts = [];
-
-        foreach ($etudiants as $etudiant) {
-            $alerts[$etudiant->id] = InscriptionWorkflowAlertPresenter::fromInscription(
-                $inscriptions->get($etudiant->id)?->first(),
-                $anneeUniversitaire
-            );
-        }
-
-        return $alerts;
     }
 
     private function buildAnnualDetailUiState(

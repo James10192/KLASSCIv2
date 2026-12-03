@@ -21,6 +21,18 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Paiements : modes Mairie et Conseil régional, permission dédiée, sélecteurs premium, contrôle Maker-Checker, reçus, listes et exports ; ventilation nette par catégorie et dans l'état financier PDF (hors reliquats).
 
 ### Stabilisation (1 décembre)
+- Sécurité : retirer l'exemption CSRF générique des API de session ESBTP ; lectures GET et permissions inchangées.
+- Résultats LMD : éviter les chargements des fiches UE et matière des bulletins dans le calcul statistique, sans modifier les notes finales.
+- Réinscriptions groupées : imposer côté serveur le droit de création déjà exigé par les boutons, avant toute exécution.
+- Réinscriptions : grouper les analyses du filtre des étudiants éligibles en conservant la sélection et l'ordre.
+- Preview des réinscriptions : grouper les soldes des dossiers sélectionnés et préserver le cas sans frais facturés.
+- Preview des réinscriptions : mutualiser la lecture des notes, moyennes et règles académiques sur les inscriptions sélectionnées.
+- Réinscriptions : charger les étudiants éligibles seulement à l’ouverture de la modale, avec les droits du tableau de bord et de création.
+- Résultats LMD : réutiliser les maquettes des classes parallèles dans chaque lot de statistiques, sans mémoriser les notes.
+- BTS : regrouper les votes de notes des parcours de spécialité sans phases renseignées.
+- Résultats BTS : mutualiser les totaux annuels d'absence des étudiants hors cohorte, en conservant les deux classes du parcours.
+- Résultats BTS : afficher l'effectif de la cohorte classée, indépendamment de la pagination et du filtre de classe.
+- Résultats BTS : mutualiser les absences du calcul historique semestriel de la liste.
 - Preview des réinscriptions : réutiliser les suggestions de classes calculées pour le même couple classe et décision.
 - Réinscriptions : le filtre financier utilise les soldes réels, jamais les zéros provisoires de l'analyse académique.
 - Preview des réinscriptions groupées : précharger les étudiants et le contrôle des inscriptions de l'année cible.

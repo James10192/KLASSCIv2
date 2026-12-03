@@ -11,6 +11,11 @@
  * Usage: php init_storage.php
  */
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit(1);
+}
+
 echo "=== INITIALISATION DU STOCKAGE ESBTP ===\n";
 
 try {
@@ -23,6 +28,28 @@ try {
     echo "📁 Répertoire de base: $baseDir\n";
     echo "📁 Storage public: $storagePublicPath\n";
     echo "📁 Lien public: $publicStoragePath\n\n";
+
+    // Sur LWS, ne jamais écrire dans un stockage appartenant à un autre tenant.
+    // Refuser un lien existant cassé ou étranger avant de créer les fichiers.
+    if (PHP_OS_FAMILY !== 'Windows') {
+        $racine = realpath($baseDir);
+        if ($racine === false || !is_dir($baseDir.'/public') || realpath($baseDir.'/public') !== $racine.'/public') {
+            throw new RuntimeException("Racine publique invalide");
+        }
+        foreach (['/storage', '/storage/app', '/storage/app/public'] as $suffixe) {
+            $dossier = $racine.$suffixe;
+            if (is_link($dossier) || (file_exists($dossier) && (!is_dir($dossier) || realpath($dossier) !== $dossier))) {
+                throw new RuntimeException("Stockage hors de la racine ou invalide");
+            }
+        }
+        if (is_link($publicStoragePath)) {
+            if (realpath($publicStoragePath) !== $racine.'/storage/app/public') {
+                throw new RuntimeException("Lien storage cassé ou étranger : réparation ciblée requise");
+            }
+        } elseif (file_exists($publicStoragePath)) {
+            throw new RuntimeException("public/storage existe sans être un lien : intervention manuelle requise");
+        }
+    }
 
     // 1. Créer la structure de dossiers
     echo "🏗️  CRÉATION DE LA STRUCTURE DE DOSSIERS\n";
@@ -91,8 +118,8 @@ try {
         echo "📁 Dossier storage/app/public créé\n";
     }
 
-    // Supprimer le lien existant s'il existe
-    if (file_exists($publicStoragePath)) {
+    // Conserver le comportement historique Windows ; sous Unix un lien valide reste intact.
+    if (PHP_OS_FAMILY === 'Windows' && file_exists($publicStoragePath)) {
         if (is_link($publicStoragePath)) {
             echo "🔄 Suppression de l'ancien lien symbolique...\n";
             unlink($publicStoragePath);
@@ -129,67 +156,20 @@ try {
             }
         }
     } else {
-        // Linux/Unix
-        $storagePath = realpath($storagePublicPath);
-
-        // realpath() retourne false si le chemin n'existe pas — fallback sur le chemin relatif
-        if ($storagePath === false) {
-            // S'assurer que le dossier existe
-            if (!is_dir($storagePublicPath)) {
-                mkdir($storagePublicPath, 0755, true);
-            }
-            $storagePath = realpath($storagePublicPath);
-        }
-
-        $symlinkOk = false;
-
-        if ($storagePath !== false) {
-            $symlinkOk = @symlink($storagePath, $publicStoragePath);
-        }
-
-        if ($symlinkOk) {
-            echo "✅ Lien symbolique Unix créé avec succès!\n";
-        } else {
-            // Fallback 1: chemin relatif (fonctionne même sans realpath)
-            echo "⚠️  symlink() a échoué, essai avec chemin relatif...\n";
-            $relativeTarget = '../storage/app/public';
-            $symlinkOk = @symlink($relativeTarget, $publicStoragePath);
-
-            if ($symlinkOk) {
-                echo "✅ Lien symbolique créé avec chemin relatif!\n";
-            } else {
-                // Fallback 2: php artisan storage:link
-                echo "⚠️  Chemin relatif échoué, essai avec Artisan...\n";
-                $artisanPath = $baseDir . '/artisan';
-                exec("php \"$artisanPath\" storage:link 2>&1", $artisanOutput, $artisanCode);
-
-                if ($artisanCode === 0) {
-                    echo "✅ Lien créé avec Artisan!\n";
-                    foreach ($artisanOutput as $line) {
-                        echo "   $line\n";
-                    }
-                } else {
-                    echo "❌ Tous les essais ont échoué.\n";
-                    echo "🆘 Créez le lien manuellement:\n";
-                    echo "   cd " . dirname($publicStoragePath) . "\n";
-                    echo "   ln -s ../storage/app/public storage\n";
-                    // Ne PAS throw ici — le reste du setup peut continuer
-                }
-            }
+        // Unix/LWS : un lien relatif survit au déplacement du dossier.
+        if (!is_link($publicStoragePath) && !@symlink('../storage/app/public', $publicStoragePath)) {
+            throw new RuntimeException("Impossible de créer le lien relatif storage");
         }
     }
 
-    // 4. Vérifier le lien
+    // 4. Vérifier le lien réel avant d'annoncer un succès.
     echo "\n🔍 VÉRIFICATION DU LIEN\n";
-
-    if (is_link($publicStoragePath) && file_exists($publicStoragePath)) {
-        echo "✅ Lien symbolique vérifié et fonctionnel!\n";
-        echo "Target: " . readlink($publicStoragePath) . "\n";
-    } elseif (is_dir($publicStoragePath)) {
-        echo "✅ Dossier storage accessible!\n";
-    } else {
-        echo "❌ Le lien symbolique ne semble pas fonctionner\n";
+    clearstatcache(true);
+    $cible = realpath($storagePublicPath);
+    if ($cible === false || !is_dir($publicStoragePath) || realpath($publicStoragePath) !== $cible) {
+        throw new RuntimeException("Lien storage non fonctionnel ou cible incorrecte");
     }
+    echo "✅ Stockage public vérifié et fonctionnel!\n";
 
     // 5. Créer des images de test/placeholder
     echo "\n🖼️  CRÉATION D'IMAGES DE TEST\n";
@@ -256,15 +236,15 @@ try {
     echo "\n🔧 COMMANDES POUR LE SERVEUR DISTANT:\n";
     echo "1. Copier ce script sur le serveur\n";
     echo "2. Exécuter: php init_storage.php\n";
-    echo "3. Vérifier les permissions: chmod -R 755 storage/\n";
-    echo "4. Vérifier les permissions web: chown -R www-data:www-data storage/ (Linux)\n";
+    echo "3. Vérifier le lien LWS : php bin/deploy/verifier-stockage.php\n";
+    echo "4. En cas d’échec, diagnostiquer la cible et les permissions du seul chemin concerné.\n";
 
 } catch (Exception $e) {
     echo "\n❌ ERREUR: " . $e->getMessage() . "\n";
 
     echo "\n🆘 SOLUTIONS ALTERNATIVES:\n";
     echo "1. Commande Artisan Laravel:\n";
-    echo "   php artisan storage:link\n\n";
+    echo "   Vérifier la cible existante avant toute réparation ; ne pas écraser un dossier réel.\n\n";
 
     echo "2. Création manuelle des dossiers:\n";
     foreach ($directories ?? [] as $dir) {
@@ -277,6 +257,7 @@ try {
     } else {
         echo "   ln -s ../storage/app/public public/storage\n";
     }
+    exit(1);
 }
 
 echo "\n=== INITIALISATION TERMINÉE ===\n";

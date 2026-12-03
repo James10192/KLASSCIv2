@@ -23,3 +23,7 @@ Le client POSTe sur `esbtp.bulletins.regenerer-inscription` avec `periode` et `i
 2. BTS : refuser un bulletin publié, signé, et un dossier académique incomplet sans habilitation/motif.
 3. LMD : générer puis régénérer S3/S4 ; refuser semestre hors niveau et bulletin publié.
 4. Historiques : toute action conserve l'identité et l'année de l'inscription sélectionnée, et ne modifie pas une autre année.
+
+## Historique
+
+- 2026-12-02 : la régénération contextualisée d'un bulletin BTS existant conserve le moteur d'écriture transactionnel et ses protections, sans construire le diagnostic de comparaison non retourné par cette route. Le contrat JSON et l'action explicite d'actualisation du bilan restent identiques. L'ancien endpoint `esbtp.bulletins.regenerate`, qui retourne `consistency`, conserve le diagnostic complet. Aucun breaking change.
