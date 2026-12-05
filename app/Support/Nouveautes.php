@@ -53,6 +53,7 @@ class Nouveautes
     {
         return match ($condition) {
             null => true,
+            'super_admin' => $utilisateur !== null && $utilisateur->hasRole('superAdmin'),
             'aide' => app(\App\Domain\Support\Services\DisponibiliteSupport::class)->signalement(),
             'reclamations' => app(\App\Domain\Notes\Reclamations\ReglagesReclamations::class)->actives(),
             // Le bandeau des notes LMD suit la même règle que sa route : pas d'enseignant seul.
