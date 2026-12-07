@@ -76,7 +76,7 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
         $this->assertSame(2, substr_count($html, 'Prise en charge – Fondation pour la réussite des étudiants'));
 
         $renderer = app(\App\Services\Paiements\ReceiptPdf::class);
-        $pdf = $renderer->forPayment($data, \App\Support\ReceiptPrintSettings::defaults());
+        $pdf = $renderer->forPayment($data, \App\Support\ReceiptPrintProfile::defaut());
         $this->assertSame(1, $renderer->pages($pdf));
     }
 
@@ -150,7 +150,7 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
             $data['settings']['logo_base64'] = $logos['entete'];
             $data['settings']['logo_watermark_base64'] = $logos['filigrane'];
             $renderer = app(\App\Services\Paiements\ReceiptPdf::class);
-            $pdf = $renderer->forPayment($data, \App\Support\ReceiptPrintSettings::defaults());
+            $pdf = $renderer->forPayment($data, \App\Support\ReceiptPrintProfile::defaut());
             $this->assertSame(1, $renderer->pages($pdf));
             $this->assertStringStartsWith('%PDF-', $pdf->output());
 
@@ -184,7 +184,7 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
         ]);
         Cache::put('setting_receipt_show_logo', '0', 600);
         $this->mock(\App\Support\ReceiptPrintSettings::class)->shouldReceive('read')->once()
-            ->andReturn(\App\Support\ReceiptPrintSettings::defaults());
+            ->andReturn(\App\Support\ReceiptPrintProfile::defaut());
         $document = app(\App\Services\Paiements\DocumentRecuPaiement::class);
         $this->assertSame($data['settings'], $document->parametresEntete());
         $pdf = $document->construire($data['paiement']);
@@ -224,7 +224,7 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
         $this->assertStringContainsString('font-size: 14pt', $html);
         $this->assertSame(2, substr_count($html, 'Fournitures pédagogiques : 20 000'));
         $this->assertSame(2, substr_count($html, 'Ventilation rectifiée le'));
-        $this->assertSame(1, $renderer->pages($renderer->forPayment($data, $print)));
+        $this->assertSame(1, $renderer->pages($renderer->composer($data, $print)['pdf']));
         $this->assertSame(20, $print['signature_space']);
     }
 
@@ -264,7 +264,7 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
         $intermediaire = \App\Support\ReceiptPrintSettings::equilibre($grand);
         $this->assertGreaterThan(10, $intermediaire['font_amount']);
         foreach (['normal' => $normal, 'grand' => $grand] as $nom => $profil) {
-            $pdf = $renderer->forPayment($data, $profil);
+            $pdf = $renderer->composer($data, $profil)['pdf'];
             $this->assertSame(1, $renderer->pages($pdf));
             $this->assertStringStartsWith('%PDF-', $pdf->output());
             if (getenv('RECEIPT_VISUAL_ARTIFACTS')) {
@@ -279,7 +279,7 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
         $data['paiement']->tranche = null;
         $data['versementsAvant'] = collect($data['versementsAvant'])->take(1);
         $data['versementsApres'] = collect();
-        $pdf = $renderer->forPayment($data, $normal);
+        $pdf = $renderer->composer($data, $normal)['pdf'];
         $this->assertSame(1, $renderer->pages($pdf));
         if (getenv('RECEIPT_VISUAL_ARTIFACTS')) {
             file_put_contents(storage_path('app/receipt-visual/court.pdf'), $pdf->output());

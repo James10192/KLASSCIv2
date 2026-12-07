@@ -36,5 +36,8 @@ def verifier(path):
 
 if __name__ == "__main__":
     dossier = pathlib.Path(sys.argv[1])
-    for nom in ("normal", "grand", "court"):
-        verifier(dossier / f"{nom}.pdf")
+    pdfs = sorted(dossier.glob("*.pdf"))
+    attendus = {f"{modele}-{cas}.pdf" for modele in ("classic", "modern") for cas in ("court", "normal", "charge", "grand")}
+    assert attendus <= {pdf.name for pdf in pdfs}, "reçus de recette manquants"
+    for pdf in pdfs:
+        verifier(pdf)
