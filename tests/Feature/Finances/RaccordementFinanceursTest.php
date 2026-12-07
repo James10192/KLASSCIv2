@@ -46,6 +46,58 @@ class RaccordementFinanceursTest extends TestCase
         $rattachement->appliquer($paiement, 'wave', $ong->id);
     }
 
+    public function test_reliquats_nets_et_reserves_restent_distincts_des_frais_courants(): void
+    {
+        $catalogue = app(OrganismesFinanceursService::class);
+        $ong = $catalogue->creer(['nom' => 'ONG dette', 'code' => 'ong_dette']);
+        $source = ESBTPInscription::factory()->create();
+        $destination = ESBTPInscription::factory()->create([
+            'etudiant_id' => $source->etudiant_id,
+            'annee_universitaire_id' => \App\Models\ESBTPAnneeUniversitaire::factory()->create()->id,
+        ]);
+        $frais = ESBTPFraisCategory::factory()->create();
+        $sub = \App\Models\ESBTPFraisSubscription::factory()->create([
+            'inscription_id' => $source->id, 'frais_category_id' => $frais->id, 'amount' => 100000,
+        ]);
+        $dette = \App\Models\ESBTPReliquatDetail::create([
+            'inscription_source_id' => $source->id, 'inscription_destination_id' => $destination->id,
+            'frais_subscription_id' => $sub->id, 'montant_attendu' => 100000,
+            'montant_paye' => 0, 'montant_reliquat' => 100000, 'montant_regle' => 0,
+            'statut' => 'actif', 'date_creation' => now(), 'created_by' => \App\Models\User::factory()->create()->id,
+        ]);
+        $factory = ESBTPPaiement::factory()->pour($destination)->surCategorie($frais->id)->reliquat()
+            ->state(['reliquat_detail_id' => $dette->id]);
+        $parent = $factory->montant(40000)->make();
+        app(RattachementPriseEnCharge::class)->appliquer($parent, 'prise_en_charge', $ong->id);
+        $parent->save();
+        $factory->montant(15000)->create([
+            'mode_paiement' => 'avoir', 'nature' => 'avoir', 'avoir_kind' => 'credit',
+            'parent_paiement_id' => $parent->id, 'reliquat_detail_id' => null,
+        ]);
+        $pending = $factory->enAttente()->montant(10000)->make();
+        app(RattachementPriseEnCharge::class)->appliquer($pending, 'prise_en_charge', $ong->id);
+        $pending->save();
+        $factory->montant(2000)->create(['mode_paiement' => 'mairie']);
+        $factory->montant(3000)->create(['mode_paiement' => 'wave']);
+        $catalogue->definirActif($ong->id, false);
+
+        $service = app(MontantsParOrganismeFinanceur::class);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $totaux = $service->pourReliquats([$dette->id]);
+            $this->assertLessThanOrEqual(4, count(DB::getQueryLog()));
+        } finally {
+            DB::disableQueryLog();
+        }
+        $this->assertEquals([
+            'valides' => [$dette->id => ['organisme:'.$ong->id => 25000, 'historique:mairie' => 2000]],
+            'en_attente' => [$dette->id => ['organisme:'.$ong->id => 10000]],
+        ], $totaux);
+        $this->assertSame(['valides' => [], 'en_attente' => []], $service->pourInscriptions([$destination->id]));
+        $this->assertSame(['valides' => [], 'en_attente' => []], $service->pourReliquats([]));
+    }
+
     public function test_projection_nette_et_attente_sans_double_compte(): void
     {
         $catalogue = app(OrganismesFinanceursService::class);

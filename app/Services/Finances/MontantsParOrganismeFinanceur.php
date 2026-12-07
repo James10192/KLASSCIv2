@@ -40,11 +40,96 @@ final class MontantsParOrganismeFinanceur
         })->with('allocations:id,paiement_id,frais_category_id,montant')
             ->get(['id', 'inscription_id', 'frais_category_id', 'mode_paiement', 'organisme_financeur_id', 'montant', 'nature', 'status', 'type_paiement', 'parent_paiement_id']);
 
-        $codes = ESBTPOrganismeFinanceur::query()
+        return $this->projeter($versements, $this->codesHistoriques());
+    }
+
+    /**
+     * Dette d'origine, jamais la catégorie de frais de l'année courante.
+     * Les avoirs validés suivent le parent même si leur propre FK reliquat
+     * est absent. Les réservations restent distinctes du net validé.
+     *
+     * @return array{valides: array, en_attente: array}
+     */
+    public function pourReliquats(array $reliquatIds): array
+    {
+        $totaux = ['valides' => [], 'en_attente' => []];
+        if ($reliquatIds === []) {
+            return $totaux;
+        }
+
+        $perimetre = ESBTPPaiement::query()->whereIn('reliquat_detail_id', $reliquatIds)
+            ->where('type_paiement', 'reliquat')->encaissements()
+            ->whereIn('status', ['validé', 'en_attente']);
+        $modes = (clone $perimetre)->distinct()->pluck('mode_paiement')
+            ->filter(fn ($mode) => $mode === PriseEnChargeHistorique::MODE_GENERIQUE || PriseEnChargeHistorique::estModeHistorique($mode))
+            ->values()->all();
+        if ($modes === []) {
+            return $totaux;
+        }
+
+        $parents = $perimetre->whereIn('mode_paiement', $modes)
+            ->get(['id', 'reliquat_detail_id', 'inscription_id', 'mode_paiement', 'organisme_financeur_id', 'montant', 'status']);
+        if ($parents->isEmpty()) {
+            return $totaux;
+        }
+
+        $avoirs = ESBTPPaiement::query()->valides()->avoires()
+            ->whereIn('parent_paiement_id', $parents->where('status', 'validé')->pluck('id'))
+            ->selectRaw('parent_paiement_id, inscription_id, SUM(montant) AS total')
+            ->groupBy('parent_paiement_id', 'inscription_id')->get()
+            ->keyBy(fn ($avoir) => $avoir->parent_paiement_id.':'.$avoir->inscription_id);
+        $codes = $this->codesHistoriques();
+        foreach ($parents as $parent) {
+            $cle = $this->cleFinanceur($parent, $codes);
+            if ($cle === null) {
+                continue;
+            }
+            $statut = $parent->status === 'validé' ? 'valides' : 'en_attente';
+            $id = (int) $parent->reliquat_detail_id;
+            $net = (int) round((float) $parent->montant * 100);
+            if ($statut === 'valides') {
+                $avoir = $avoirs->get($parent->id.':'.$parent->inscription_id);
+                $net -= (int) round((float) ($avoir?->total ?? 0) * 100);
+            }
+            $totaux[$statut][$id][$cle] = ($totaux[$statut][$id][$cle] ?? 0) + $net;
+        }
+        foreach ($totaux as &$parReliquat) {
+            foreach ($parReliquat as &$parFinanceur) {
+                foreach ($parFinanceur as &$centimes) {
+                    $centimes = $centimes / 100;
+                }
+                unset($centimes);
+            }
+            unset($parFinanceur);
+        }
+        unset($parReliquat);
+
+        return $totaux;
+    }
+
+    private function codesHistoriques(): Collection
+    {
+        return ESBTPOrganismeFinanceur::query()
             ->whereIn('code', array_keys(PriseEnChargeHistorique::organismesParCode()))
             ->pluck('id', 'code');
+    }
 
-        return $this->projeter($versements, $codes);
+    private function cleFinanceur(ESBTPPaiement $parent, Collection $codes): ?string
+    {
+        $code = PriseEnChargeHistorique::codePourMode($parent->mode_paiement);
+        if ($code !== null) {
+            // Le mode historique fait foi, même si une ancienne correction
+            // a laissé un FK incohérent. Aucun nom de ville inféré.
+            return isset($codes[$code]) ? 'organisme:'.$codes[$code] : 'historique:'.$code;
+        }
+
+        if ($parent->mode_paiement === PriseEnChargeHistorique::MODE_GENERIQUE) {
+            return $parent->organisme_financeur_id
+                ? 'organisme:'.$parent->organisme_financeur_id
+                : 'non_rattache';
+        }
+
+        return null;
     }
 
     /** Projection pure : aucune lecture relationnelle implicite. */
@@ -70,16 +155,8 @@ final class MontantsParOrganismeFinanceur
                 continue;
             }
 
-            $code = PriseEnChargeHistorique::codePourMode($parent->mode_paiement);
-            if ($code !== null) {
-                // Le mode historique fait foi, même si une ancienne correction
-                // de mode a laissé un FK incohérent. Aucun nom de ville inféré.
-                $cle = isset($codes[$code]) ? 'organisme:'.$codes[$code] : 'historique:'.$code;
-            } elseif ($parent->mode_paiement === PriseEnChargeHistorique::MODE_GENERIQUE) {
-                $cle = $parent->organisme_financeur_id
-                    ? 'organisme:'.$parent->organisme_financeur_id
-                    : 'non_rattache';
-            } else {
+            $cle = $this->cleFinanceur($parent, $codes);
+            if ($cle === null) {
                 continue;
             }
 
