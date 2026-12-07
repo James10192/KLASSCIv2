@@ -51,13 +51,21 @@ class RaccordementFinanceursTest extends TestCase
         $catalogue = app(OrganismesFinanceursService::class);
         $ong = $catalogue->creer(['nom' => 'ONG avant', 'code' => 'ong_recu']);
         $rattachement = app(RattachementPriseEnCharge::class);
-        $p = ESBTPPaiement::factory()->enAttente()->make();
+        $inscription = ESBTPInscription::factory()->create();
+        $p = ESBTPPaiement::factory()->pour($inscription)->enAttente()->make();
         $rattachement->appliquer($p, 'prise_en_charge', $ong->id);
         $p->save();
         $catalogue->modifier($ong->id, ['nom' => 'ONG après']);
         $catalogue->definirActif($ong->id, false);
         $p->refresh();
         $this->assertSame('Prise en charge – ONG avant', $p->libelleModeDocument());
+        $rows = \App\Exports\PaiementDetailleExport::instantane(
+            app(\App\Services\PaiementExportService::class)->lirePourExport(['etudiant_id' => $inscription->etudiant_id], null, 10),
+            true
+        );
+        $this->assertSame('Prise en charge – ONG avant', $rows->first()['mode']);
+        $this->assertFalse($p->isFillable('organisme_financeur_id'));
+        $this->assertFalse($p->isFillable('organisme_financeur_libelle'));
         $rattachement->appliquer($p, 'prise_en_charge', $ong->id);
         $this->assertFalse($p->isDirty('organisme_financeur_libelle'));
         $this->assertSame('ONG avant', $p->organisme_financeur_libelle);

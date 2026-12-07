@@ -102,7 +102,7 @@ class PaiementDetailleExport implements FromCollection, WithHeadings, WithMappin
                 'nom' => $etu ? trim(($etu->nom ?? '') . ' ' . ($etu->prenoms ?? '')) : null,
                 'classe' => $paiement->inscription?->classe?->name,
                 'annee' => $paiement->inscription?->anneeUniversitaire?->name,
-                'mode' => $paiement->mode_paiement,
+                'mode' => $paiement->libelleModeDocument(),
                 'montant' => (float) ($paiement->montant ?? 0),
                 'statut' => $paiement->status ?? $paiement->statut ?? '',
             ];

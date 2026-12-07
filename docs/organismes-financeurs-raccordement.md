@@ -12,3 +12,7 @@ Projection des reliquats ajoutée : quatre lectures au maximum visées, avoirs a
 ## Libellé historique des reçus
 
 Migration produite par Artisan (run 47808408278, job 146592208144), colonne nullable 180 caractères. La saisie fige le nom sous le verrou du financeur ; renommer/archiver ne réécrit aucun reçu. Une correction autorisée conservant le même financeur conserve le libellé, un changement de mode l'efface. Lecture sans relation et sans requête supplémentaire. Pas de backfill de noms rétrospectifs ; les anciens libellés mairie/conseil restent canoniques. PDF deux exemplaires et aperçu utilisent la même méthode. Les avoirs et les exports doivent encore adopter explicitement le libellé parent avant activation du mode. Tests SQL et A4 ajoutés, exécution du nouveau SHA à confirmer.
+
+## Export détaillé
+
+Le même libellé documentaire est désormais utilisé dans les deux exports Excel, le CSV de repli et le PDF détaillé ; sélection explicite de la colonne snapshot dans la requête bornée. Test de relecture SQL puis instantané scalaire sur un paiement générique après renommage. Le test précédent échouait car le fixture ne renseignait pas les FK obligatoires : utilise désormais factory()->pour($inscription). Aucun changement des calculs ni du mode autorisé. Les avoirs et les filtres par financeur restent à raccorder.

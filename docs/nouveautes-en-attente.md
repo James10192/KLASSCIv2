@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-07 · #1954 · Exports des paiements : libellé de prise en charge harmonisé dans PDF, Excel et CSV, nom historique du financeur pour le futur mode générique ; recette et captures avant propagation.
+
 - 2026-12-07 · #1954 · Reçus : libellé cohérent dans aperçu et PDF, nom historique de l'organisme préservé pour les futures prises en charge génériques ; recette et captures avant propagation.
 
 - 2026-12-07 · #1954 · Catalogue des organismes financeurs : création, modification, archivage, recherche, conservation des filtres, filtre catégorie, sélecteur premium et retour clair après enregistrement avec droits dédiés ; captures et annonce après recette presentation.
