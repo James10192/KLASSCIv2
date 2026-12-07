@@ -133,6 +133,7 @@
         if (bouton) {
             const carte = bouton.closest('[data-of-fiche]');
             const dialog = gestes[bouton.dataset.ofOuvrir](carte ? JSON.parse(carte.dataset.ofFiche) : null);
+            clearTimeout(timer);
             dialog.showModal();
             history.pushState({ofi: true}, '');
             dialog.querySelector('#ofi-nom')?.focus();
@@ -145,7 +146,10 @@
         }
     });
     // Retour du téléphone : ferme la fenêtre, ne quitte pas la page.
-    window.addEventListener('popstate', () => root.querySelector('dialog[open]')?.close());
+    window.addEventListener('popstate', () => {
+        if (mutating) history.pushState({ofi: true}, '');
+        else root.querySelector('dialog[open]')?.close();
+    });
     root.addEventListener('close', () => { if (history.state?.ofi) history.back(); }, true);
     root.addEventListener('cancel', e => { if (mutating) e.preventDefault(); }, true);
 
@@ -159,6 +163,10 @@
         const total = results.querySelector('[data-of-total]');
         total.textContent = Number(total.textContent) + (visible ? 1 : 0) - (ancienne ? 1 : 0);
         results.querySelector('[data-of-vide]').hidden = Number(total.textContent) > 0;
+        const fiche = fenetre('fiche');
+        if (fiche?.dataset.brouillon === carte.dataset.ofId) delete fiche.dataset.brouillon;
+        // Une ligne de moins décale les pages suivantes : on repart de la première.
+        if (ancienne && !visible && results.querySelector('[data-of-next]')) load(filterUrl());
         if (visible) carte.querySelector('[data-of-ouvrir]').focus({preventScroll: !!ancienne});
     }
     root.addEventListener('submit', async e => {
