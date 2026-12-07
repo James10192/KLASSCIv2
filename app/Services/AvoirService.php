@@ -34,7 +34,7 @@ class AvoirService
 
             $numero = ESBTPPaiement::genererNumeroRecu('AV');
 
-            $avoir = ESBTPPaiement::create([
+            $avoir = new ESBTPPaiement([
                 'inscription_id' => $parent->inscription_id,
                 'etudiant_id' => $parent->etudiant_id,
                 'annee_universitaire_id' => $parent->annee_universitaire_id,
@@ -55,6 +55,13 @@ class AvoirService
                 'validateur_id' => $userId,
                 'date_validation' => now(),
             ]);
+            if ($parent->mode_paiement === \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE) {
+                // Hériter de la pièce comptable et non du catalogue courant.
+                // L'archivage ne doit jamais empêcher une écriture corrective.
+                $avoir->organisme_financeur_id = $parent->organisme_financeur_id;
+                $avoir->organisme_financeur_libelle = $parent->organisme_financeur_libelle;
+            }
+            $avoir->save();
 
             // Un avoir annule le versement LA OU CE VERSEMENT EST ALLE.
             //

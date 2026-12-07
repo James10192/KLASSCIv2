@@ -14,10 +14,14 @@ use Illuminate\Validation\ValidationException;
 final class CreerVersementReliquat
 {
     /** Ne valide pas le règlement : la caisse conserve son workflow de validation. */
-    public function execute(User $agent, int $reliquatId, float $montant, string $mode, ?string $note = null, ?string $requestKey = null): ESBTPPaiement
+    public function execute(User $agent, int $reliquatId, float $montant, string $mode, ?string $note = null, ?string $requestKey = null, ?int $organismeId = null): ESBTPPaiement
     {
-        abort_unless(app(MobileMoneyPaymentGuard::class)->allowsMode($agent, $mode), 403);
-        $canonique = ModePaiement::fromLegacy($mode)?->value;
+        abort_unless(app(MobileMoneyPaymentGuard::class)->allowsModeRaccorde($agent, $mode), 403);
+        $generique = $mode === \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE;
+        $canonique = $generique ? $mode : ModePaiement::fromLegacy($mode)?->value;
+        if (($generique && ($organismeId === null || $organismeId <= 0)) || (! $generique && $organismeId !== null)) {
+            throw ValidationException::withMessages(['organisme_financeur_id' => 'Le choix d’un financeur actif est réservé à la prise en charge générique.']);
+        }
         if ($canonique === null || $canonique === ModePaiement::AUTRE->value) {
             throw ValidationException::withMessages(['mode_paiement' => 'Mode de paiement non autorisé.']);
         }
@@ -27,7 +31,7 @@ final class CreerVersementReliquat
 
         app(CashSessionService::class)->assertEspecesAutorisees($agent, $canonique);
 
-        return DB::transaction(function () use ($agent, $reliquatId, $montant, $canonique, $note, $requestKey) {
+        return DB::transaction(function () use ($agent, $reliquatId, $montant, $canonique, $note, $requestKey, $generique, $organismeId) {
             $r = ESBTPReliquatDetail::query()->lockForUpdate()->findOrFail($reliquatId);
             $r->load(['inscriptionSource', 'inscriptionDestination', 'fraisSubscription.fraisCategory']);
             if (!$r->inscriptionSource || !$r->inscriptionDestination
@@ -43,9 +47,11 @@ final class CreerVersementReliquat
                     ->where('metadata->reliquat_request_key', $requestKey)->first();
                 if ($ancien) {
                     if (abs((float) $ancien->montant - $montant) > 0.009
-                        || ModePaiement::fromLegacy($ancien->mode_paiement)?->value !== $canonique) {
+                        || ($generique
+                            ? ($ancien->mode_paiement !== $canonique || (int) $ancien->organisme_financeur_id !== $organismeId)
+                            : ModePaiement::fromLegacy($ancien->mode_paiement)?->value !== $canonique)) {
                         throw ValidationException::withMessages([
-                            'request_key' => 'Une demande précédente utilise déjà cette clé pour un autre montant ou mode.',
+                            'request_key' => 'Une demande précédente utilise déjà cette clé pour un autre montant, mode ou financeur.',
                         ]);
                     }
                     return $ancien;
@@ -66,7 +72,7 @@ final class CreerVersementReliquat
                 ]);
             }
 
-            return ESBTPPaiement::create([
+            $paiement = new ESBTPPaiement([
                 'etudiant_id' => $r->inscriptionSource->etudiant_id,
                 'inscription_id' => $r->inscription_destination_id,
                 'annee_universitaire_id' => $r->inscriptionDestination->annee_universitaire_id,
@@ -84,6 +90,13 @@ final class CreerVersementReliquat
                 'created_by' => $agent->id,
                 'metadata' => $requestKey ? ['reliquat_request_key' => $requestKey] : null,
             ]);
+            if ($generique) {
+                app(\App\Services\Finances\RattachementPriseEnCharge::class)
+                    ->appliquer($paiement, $canonique, $organismeId);
+            }
+            $paiement->save();
+
+            return $paiement;
         }, 3);
     }
 }

@@ -152,7 +152,7 @@ class PaiementExportService
         $query = $this->buildQuery($filters, $user)->setEagerLoads([])->with($relations);
         $columns = [
             'id', 'etudiant_id', 'inscription_id', 'created_by', 'date_paiement',
-            'numero_recu', 'mode_paiement', 'montant', 'status', 'nature', 'avoir_kind',
+            'numero_recu', 'mode_paiement', 'organisme_financeur_libelle', 'montant', 'status', 'nature', 'avoir_kind',
         ];
         // Le statut historique est facultatif selon le schéma de l'instance.
         $model = $query->getModel();

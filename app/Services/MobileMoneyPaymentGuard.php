@@ -88,6 +88,23 @@ class MobileMoneyPaymentGuard
     }
 
     /**
+     * Contrat transitoire des seuls points d'écriture raccordés. Le mode
+     * générique n'est ni dans l'enum ni dans les options de guichet tant que
+     * tous les consommateurs ne sont pas prêts. Ne pas utiliser ailleurs.
+     */
+    public function allowsModeRaccorde(User $user, ?string $mode): bool
+    {
+        if ($mode !== \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE) {
+            return $this->allowsMode($user, $mode);
+        }
+
+        return config('organismes_financeurs.encaissement_generique', false)
+            && ($user->can('paiements.create')
+                || $user->can('paiements.create.non_cash')
+                || $user->can('paiements.create.prise_en_charge'));
+    }
+
+    /**
      * Dérivé de l'enum, et non recopié : cette liste avait déjà divergé (ni
      * Djamo ni Celtiis Cash), et un mode absent d'ici est REFUSÉ au caissier
      * qui n'a que la permission « mobile money ».

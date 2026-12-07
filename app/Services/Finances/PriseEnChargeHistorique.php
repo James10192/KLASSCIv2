@@ -26,7 +26,10 @@ final class PriseEnChargeHistorique
     {
         $canonical = ModePaiement::fromLegacy($mode);
 
-        return $canonical?->estPriseEnCharge() ? $canonical->value : null;
+        return match ($canonical) {
+            ModePaiement::MAIRIE, ModePaiement::CONSEIL_REGIONAL => $canonical->value,
+            default => null,
+        };
     }
 
     /**

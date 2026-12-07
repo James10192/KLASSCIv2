@@ -13,6 +13,12 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Socle des organismes financeurs (7 décembre)
+- Correction transactionnelle du rattachement financeur, garde du modèle et héritage du libellé d'origine sur les avoirs génériques (#1954).
+- Raccordement interne des écritures caisse et reliquats au financeur, en attente de validation, avec contrôle des rejouements ; mode générique toujours désactivé (#1954).
+- Harmonisation des libellés de prise en charge dans les exports PDF, Excel et CSV, sans lecture relationnelle supplémentaire (#1954).
+- Préservation du libellé historique du financeur sur les futurs reçus génériques et cohérence aperçu/PDF ; migration Artisan et test A4 (#1954).
+- Projection préparatoire par organisme des règlements de dettes antérieures, nette des avoirs et distincte des réservations et frais courants (#1954).
+- Préparation interne du raccordement générique : contrôle transactionnel du financeur, projection nette par organisme et séparation de l'attente ; aucun nouveau mode activé (#1954).
 - Paramétrage des organismes financeurs : catalogue responsive, recherche et chargement incrémental AJAX, filtre catégorie et sélecteur premium, création, modification et archivage avec quatre droits distincts (#1954).
 - Génération Artisan et migrations du catalogue, relation restrictive et rattachement historique borné, sans réécriture des montants ou des reçus (#1954).
 - Préparation interne des mutations du catalogue : validation des champs, code immuable, archivage transactionnel et protection contre la suppression ; routes et interface non exposées (#1954).

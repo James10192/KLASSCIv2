@@ -33,6 +33,8 @@ class ESBTPPaiement extends Model implements Auditable
         'montant',
         'reference_paiement',
         'mode_paiement',
+        'organisme_financeur_id',
+        'organisme_financeur_libelle',
         'numero_transaction',
         'date_paiement',
         'statut',
@@ -156,6 +158,16 @@ class ESBTPPaiement extends Model implements Auditable
     protected static function booted(): void
     {
         static::saving(function (self $paiement): void {
+            // Défense en profondeur : un parcours non raccordé ne doit pas
+            // pouvoir fabriquer un versement générique sans son rattachement.
+            if ($paiement->mode_paiement === \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE
+                && (! $paiement->exists || $paiement->isDirty(['mode_paiement', 'organisme_financeur_id', 'organisme_financeur_libelle']))
+                && ((int) $paiement->organisme_financeur_id <= 0
+                    || trim((string) $paiement->organisme_financeur_libelle) === '')) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'organisme_financeur_id' => 'Un rattachement de financeur complet est obligatoire.',
+                ]);
+            }
             $statut = (string) ($paiement->status ?? '');
             if (! in_array($statut, ['validé', 'rejeté'], true)) {
                 return;
@@ -193,6 +205,25 @@ class ESBTPPaiement extends Model implements Auditable
      *
      * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
      */
+    /** Libellé de reçu figé lors du rattachement, aucune relation chargée. */
+    public function libelleModeDocument(): ?string
+    {
+        $nom = trim((string) ($this->getAttributes()['organisme_financeur_libelle'] ?? ''));
+        if ($this->isAvoir() && $this->mode_paiement === 'avoir' && $nom !== '') {
+            return 'Avoir – Prise en charge – '.$nom;
+        }
+        if ($this->mode_paiement !== \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE) {
+            return \App\Enums\ModePaiement::libelleDocument($this->mode_paiement);
+        }
+
+        return $nom !== '' ? 'Prise en charge – '.$nom : 'Prise en charge – organisme non renseigné';
+    }
+
+    public function organismeFinanceur(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(ESBTPOrganismeFinanceur::class, 'organisme_financeur_id');
+    }
+
     public function categorie()
     {
         return $this->belongsTo(ESBTPCategoriePaiement::class, 'categorie_id');
