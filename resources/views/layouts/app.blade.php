@@ -3943,8 +3943,12 @@
             });
         }
 
+        // Première prise en main de l'appareil : rien à mettre à jour, et
+        // recharger effacerait ce que l'agent est en train de saisir.
+        var dejaControlee = !!navigator.serviceWorker.controller;
         var refreshing = false;
         navigator.serviceWorker.addEventListener('controllerchange', function () {
+            if (!dejaControlee) { dejaControlee = true; return; }
             if (refreshing) return;
             refreshing = true;
             var returnUrl = sessionStorage.getItem('klassci:pwa-return-url') || window.location.href;

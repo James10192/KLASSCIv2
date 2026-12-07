@@ -301,6 +301,7 @@ Chaque page a son propre namespace pour éviter les conflits avec les classes gl
 | statut redoublant (fiche d'inscription, réinscription) | `rsr-*` | `rsr-ligne`, `rsr-etat`, `rsr-btn`, `rsr-option`, `rsr-carte` |
 | abonnement de l'instance, paywall (`/esbtp/paywall-config`, `blocked`, `upgrade`) | `pwc-*` (feuille partagée `paywall-config/partials/_styles`) | `pwc-hero`, `pwc-kpi`, `pwc-card`, `pwc-gauge`, `pwc-source`, `pwc-switch` |
 | tableau de bord du service technique | `dst-*` | `dst-hero`, `dst-kpi`, `dst-queue`, `dst-trend`, `dst-usage`, `dst-quick` |
+| organismes financeurs (`/esbtp/organismes-financeurs`, modèle de CRUD en fenêtre) | `ofi-*` | `ofi-hero`, `ofi-card`, `ofi-dialog`, `ofi-btn` |
 | matricules (`/esbtp/matricule-config`) | `mcf-*` | `mcf-hero`, `mcf-kpi`, `mcf-field`, `mcf-niveau`, `mcf-note` |
 | réclamations de notes (`/esbtp/mes-reclamations`, `/esbtp/reclamations-notes`) | `rcl-*` (feuille partagée `reclamations-notes/partials/_styles`) | `rcl-hero`, `rcl-card`, `rcl-item`, `rcl-badge`, `rcl-voile`, `rcl-fenetre` |
 | résultats des étudiants (`/esbtp/resultats`, liste à défilement infini) | `rsl-*` | `rsl-hero`, `rsl-kpi`, `rsl-row`, `rsl-action-main`, `rsl-more`, `rsl-sentinel` |
