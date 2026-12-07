@@ -46,6 +46,14 @@ class RaccordementFinanceursTest extends TestCase
         $rattachement->appliquer($paiement, 'wave', $ong->id);
     }
 
+    public function test_mode_generique_sans_rattachement_est_refuse_par_le_modele(): void
+    {
+        $inscription = ESBTPInscription::factory()->create();
+        $p = ESBTPPaiement::factory()->pour($inscription)->enAttente()->make(['mode_paiement' => 'prise_en_charge']);
+        $this->expectException(ValidationException::class);
+        $p->save();
+    }
+
     public function test_libelle_du_recu_reste_fige_apres_renommage_et_archivage(): void
     {
         $catalogue = app(OrganismesFinanceursService::class);

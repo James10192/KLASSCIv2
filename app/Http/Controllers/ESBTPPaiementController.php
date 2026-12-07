@@ -980,6 +980,41 @@ class ESBTPPaiementController extends Controller
         try {
             DB::beginTransaction();
 
+            // Même verrou que la validation canonique : ne jamais corriger
+            // un paiement qui vient d'être validé ou verrouillé.
+            $paiement = ESBTPPaiement::query()->lockForUpdate()->findOrFail($id);
+            if ($paiement->status === 'validé' || $paiement->isAvoir()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'mode_paiement' => 'Ce paiement ne peut plus être modifié.',
+                ]);
+            }
+            if ($block = $this->assertPeriodNotLocked($paiement) ?? $this->assertReconciliationNotLocked($paiement)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['date_paiement' => $block['message']]);
+            }
+
+            $generique = \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE;
+            $concerneFinanceur = $paiement->mode_paiement === $generique
+                || $validated['mode_paiement'] === $generique;
+            if ($concerneFinanceur) {
+                if (! app(MobileMoneyPaymentGuard::class)->allowsModeRaccorde($request->user(), $validated['mode_paiement'])) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'mode_paiement' => 'Ce mode de paiement n’est pas autorisé.',
+                    ]);
+                }
+                if ($paiement->type_paiement === 'reliquat' || $paiement->status !== 'en_attente') {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'mode_paiement' => 'Utilisez le circuit de correction dédié aux reliquats ou paiements déjà traités.',
+                    ]);
+                }
+                $dateMessage = app(\App\Domain\Comptabilite\Paiements\Services\PaymentDatePolicy::class)
+                    ->validationMessage($request->user(), $validated['date_paiement'], $validated['mode_paiement']);
+                if ($dateMessage !== null) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['date_paiement' => $dateMessage]);
+                }
+                app(\App\Services\Caisse\CashSessionService::class)
+                    ->assertEspecesAutorisees($request->user(), $validated['mode_paiement'], $validated['date_paiement']);
+            }
+
             // Récupérer la catégorie de frais pour mettre à jour le motif automatiquement
             $fraisCategory = \App\Models\ESBTPFraisCategory::find($validated['frais_category_id']);
 
@@ -987,7 +1022,13 @@ class ESBTPPaiementController extends Controller
             $montantAvant = (float) $paiement->montant;
             $categorieAvant = $paiement->frais_category_id;
 
-            $paiement->fill($validated);
+            $paiement->fill(\Illuminate\Support\Arr::except($validated, ['organisme_financeur_id']));
+            if ($concerneFinanceur || $paiement->organisme_financeur_id !== null) {
+                app(\App\Services\Finances\RattachementPriseEnCharge::class)->appliquer(
+                    $paiement, $validated['mode_paiement'],
+                    isset($validated['organisme_financeur_id']) ? (int) $validated['organisme_financeur_id'] : null
+                );
+            }
             $paiement->motif = $fraisCategory->name; // Synchroniser le motif avec la catégorie
             $paiement->updated_by = Auth::id();
             $paiement->save();
@@ -1017,6 +1058,9 @@ class ESBTPPaiementController extends Controller
             return redirect()->route('esbtp.paiements.show', $paiement->id)
                 ->with('success', 'Paiement mis à jour avec succès.');
 
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
             Log::error('Erreur lors de la mise à jour du paiement : ' . $e->getMessage());

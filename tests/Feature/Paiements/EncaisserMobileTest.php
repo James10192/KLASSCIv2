@@ -229,6 +229,35 @@ class EncaisserMobileTest extends TestCase
         $this->actingAs($mobile)->postJson($url, $payload)->assertForbidden();
     }
 
+    public function test_correction_generique_est_protegee_et_efface_le_financeur_si_mode_change(): void
+    {
+        foreach (['paiements.edit', 'paiements.manage'] as $permission) {
+            Permission::findOrCreate($permission, 'web');
+        }
+        $this->caissier->givePermissionTo(['paiements.edit', 'paiements.manage']);
+        $catalogue = app(\App\Services\OrganismesFinanceursService::class);
+        $ong = $catalogue->creer(['nom' => 'ONG correction', 'code' => 'ong_correction']);
+        $payload = array_replace($this->versement(10000), ['mode_paiement' => 'wave']);
+        $this->postJson(route('esbtp.paiements.store'), $payload)->assertOk();
+        $p = ESBTPPaiement::where('inscription_id', $this->inscription->id)->firstOrFail();
+        $url = route('esbtp.paiements.update', $p);
+        $generique = array_replace($payload, ['mode_paiement' => 'prise_en_charge', 'organisme_financeur_id' => $ong->id]);
+        $this->putJson($url, $generique)->assertUnprocessable()->assertJsonValidationErrors('mode_paiement');
+        config(['organismes_financeurs.encaissement_generique' => true]);
+        $this->putJson($url, $generique)->assertRedirect();
+        $this->assertSame($ong->id, (int) $p->fresh()->organisme_financeur_id);
+        $catalogue->modifier($ong->id, ['nom' => 'Nom modifié']);
+        $catalogue->definirActif($ong->id, false);
+        $this->putJson($url, $generique)->assertRedirect();
+        $this->assertSame('ONG correction', $p->fresh()->organisme_financeur_libelle);
+        $this->putJson($url, $payload)->assertRedirect();
+        $p->refresh();
+        $this->assertNull($p->organisme_financeur_id);
+        $this->assertNull($p->organisme_financeur_libelle);
+        $this->assertSame('wave', $p->mode_paiement);
+        $this->assertSame('en_attente', $p->status);
+    }
+
     public function test_agent_collectivites_enregistre_les_deux_modes_sans_auto_validation(): void
     {
         $agent = User::factory()->create();
