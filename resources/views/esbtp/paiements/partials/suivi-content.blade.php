@@ -46,6 +46,12 @@
                         <span class="text-success fw-bold">{{ number_format($vueEnsemble['montant_total_recu'], 0, ',', ' ') }} FCFA</span>
                         <span class="text-muted">/ {{ number_format($vueEnsemble['montant_total_attendu'], 0, ',', ' ') }} FCFA</span>
                     </div>
+                    @foreach(($vueEnsemble['prises_en_charge'] ?? []) as $mode => $montant)
+                        <div class="d-flex align-items-center justify-content-between gap-2 text-small mt-2">
+                            <span class="color-secondary"><i class="fas fa-university me-1" aria-hidden="true"></i>{{ \App\Enums\ModePaiement::libelleDocument($mode) }}</span>
+                            <strong class="color-primary text-nowrap">{{ number_format($montant, 0, ',', ' ') }} FCFA</strong>
+                        </div>
+                    @endforeach
                     <small class="text-muted">
                         Restant : {{ number_format($vueEnsemble['montant_total_attendu'] - $vueEnsemble['montant_total_recu'], 0, ',', ' ') }} FCFA
                     </small>
@@ -131,6 +137,12 @@
                         <span class="color-success font-medium">{{ number_format($stats['montant_total_recu'], 0, ',', ' ') }} FCFA</span>
                         <span class="color-secondary">/ {{ number_format($stats['montant_total_attendu'], 0, ',', ' ') }} FCFA</span>
                     </div>
+                    @foreach(($stats['prises_en_charge'] ?? []) as $mode => $montant)
+                        <div class="d-flex align-items-center justify-content-between gap-2 text-small mt-2">
+                            <span class="color-secondary"><i class="fas fa-university me-1" aria-hidden="true"></i>{{ \App\Enums\ModePaiement::libelleDocument($mode) }}</span>
+                            <strong class="color-primary text-nowrap">{{ number_format($montant, 0, ',', ' ') }} FCFA</strong>
+                        </div>
+                    @endforeach
                 </div>
             </div>
             @endforeach
@@ -189,6 +201,13 @@
                     <div class="sc-stat-label">{{ number_format($detailsCategorie['montant_total_recu'], 0, ',', ' ') }} / {{ number_format($detailsCategorie['montant_total_attendu'], 0, ',', ' ') }} FCFA</div>
                 </div>
             </div>
+
+            @foreach(($detailsCategorie['prises_en_charge'] ?? []) as $mode => $montant)
+                        <div class="d-flex align-items-center justify-content-between gap-2 text-small mt-2">
+                            <span class="color-secondary"><i class="fas fa-university me-1" aria-hidden="true"></i>{{ \App\Enums\ModePaiement::libelleDocument($mode) }}</span>
+                            <strong class="color-primary text-nowrap">{{ number_format($montant, 0, ',', ' ') }} FCFA</strong>
+                        </div>
+                    @endforeach
 
             {{-- Barre de recherche intelligente --}}
             <div class="suivi-search-container" style="margin-bottom: 16px; position: relative;">

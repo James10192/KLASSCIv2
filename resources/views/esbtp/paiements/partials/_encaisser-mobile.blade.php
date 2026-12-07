@@ -357,7 +357,7 @@
                 @foreach($mabModes as $mabMode)
                     <label class="mab-mode">
                         <input type="radio" name="mab_mode" value="{{ $mabMode['label'] }}"
-                               data-canon="{{ $mabMode['canon'] }}" data-label="{{ $mabMode['label'] }}"
+                               data-canon="{{ $mabMode['canon'] }}" data-label="{{ $mabMode['label'] }}" data-mobile="{{ $mabMode['mobile'] ? '1' : '0' }}"
                                x-model="form.mode" x-on:change="choisirMode($event.target)">
                         <x-m.icon :name="$mabMode['mobile'] ? 'phone' : ($mabMode['especes'] ? 'cash' : 'file')" />
                         <b>{{ $mabMode['label'] }}</b>
@@ -371,7 +371,7 @@
             <div class="mab-field-err" x-show="erreurs.mode_paiement" x-cloak x-text="erreurs.mode_paiement"></div>
 
             <div class="m-field" x-show="form.mode && form.canon !== 'especes'" x-cloak>
-                <label x-text="form.mobile ? 'Numéro de transaction ou téléphone' : 'Référence (n° de chèque, virement…)'"></label>
+                <label x-text="form.mobile ? 'Numéro de transaction ou téléphone' : 'Référence (n° de chèque, virement, prise en charge…)'"></label>
                 <input type="text" class="m-in" x-model="form.reference" autocomplete="off"
                        x-bind:inputmode="form.mobile ? 'tel' : 'text'"
                        placeholder="Facultatif mais recommandé">
@@ -839,7 +839,7 @@ if (typeof window.mabEncaisser !== 'function') {
             choisirMode(el) {
                 this.form.canon = el.dataset.canon || '';
                 this.form.label = el.dataset.label || el.value;
-                this.form.mobile = !['especes', 'cheque', 'virement'].includes(this.form.canon);
+                this.form.mobile = el.dataset.mobile === '1';
                 this.erreurs.mode_paiement = '';
             },
             entetes() {

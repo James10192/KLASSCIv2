@@ -71,6 +71,8 @@
                                         <span class="rc-debt-money">
                                             <strong x-text="argent(r.disponible)"></strong>
                                             <small x-text="'Initial : ' + argent(r.initial) + ' · Payé : ' + argent(r.regle)"></small>
+                                            <small x-show="Number(r.prises_en_charge?.mairie || 0) !== 0" x-text="'Dont mairie : ' + argent(r.prises_en_charge?.mairie || 0)"></small>
+                                            <small x-show="Number(r.prises_en_charge?.conseil_regional || 0) !== 0" x-text="'Dont conseil régional : ' + argent(r.prises_en_charge?.conseil_regional || 0)"></small>
                                             <small x-show="r.attente > 0" x-text="'En attente : ' + argent(r.attente)"></small>
                                         </span>
                                     </button>

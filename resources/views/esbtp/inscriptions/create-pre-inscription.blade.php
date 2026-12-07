@@ -622,12 +622,9 @@
                             <div class="pi-row">
                                 <div class="pi-field">
                                     <label>Mode de paiement</label>
-                                    <select name="mode_paiement" x-model="modePaiement">
-                                        <option value="especes">Espèces</option>
-                                        <option value="mobile_money">Mobile Money</option>
-                                        <option value="cheque">Chèque</option>
-                                        <option value="virement">Virement</option>
-                                    </select>
+                                    <x-au-select name="mode_paiement" class="w-100"
+                                        :options="app(\App\Services\MobileMoneyPaymentGuard::class)->selectOptions(auth()->user())"
+                                        :value="old('mode_paiement', '')" placeholder="Choisir le mode" icon="fa-wallet" searchable />
                                 </div>
                                 <div class="pi-field">
                                     <label>Référence paiement</label>

@@ -16,3 +16,6 @@ Brouillon : ne pas propager avant validation des preuves. Base installée sur pr
 Les captures avant/après se prennent au même cadrage. L'ancien état doit provenir d'une version réellement exécutée sur un environnement de recette isolé, jamais d'une reconstitution graphique. Ne pas revenir en arrière sur presentation ni utiliser de données d'école nominatives. Les captures manquantes ne sont pas inventées. La PR klassci-landing #62 est un brouillon FR/EN (commit 90c76932b4c7cf29665e09f8bff89086003cb25d), pas une publication. Finaliser les images, puis publier le changelog, renseigner le SHA effectif et solder le registre avant propagation.
 
 UIC : procédure séparée (migrations à inventorier). Aucun déploiement physique école via GitHub seul.
+
+## Complément du 07/12
+La base presentation a évolué à 4d15861 via #1950 : six annonces supplémentaires sur les prises en charge des collectivités, les reliquats, les états financiers et les admissions. Les intégrer dans la communication FR/EN ; ne pas présenter ces parcours comme vérifiés par les captures du lot précédent. Sept visuels du lot précédent reçus, pas encore intégrés dans Git ; la recette et le registre restent ouverts. Nouveau correctif JWT en cours sur branche dédiée.

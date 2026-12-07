@@ -60,6 +60,7 @@ final class SituationClassesReport extends ExportableReport
             $this->rapport['classes']->map(fn ($c) => [
                 $c['classe_id'], $c['attendu'], $c['regle'], $c['encaisse'],
                 $c['ajustements'], $c['restant'], $c['echu'], $c['effectif'],
+                $c['mairie'] ?? 0, $c['conseil_regional'] ?? 0,
             ])->all(),
         ]));
     }

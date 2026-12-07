@@ -57,7 +57,7 @@ class ESBTPPaiementController extends Controller
         $this->middleware('auth');
         // Accepter soit `paiements.view` (voit tous), soit `paiements.view_own` (voit ses encaissements)
         $this->middleware('permission:paiements.view|paiements.view_own', ['only' => ['index', 'show', 'paiementsEtudiant', 'genererRecu', 'previewRecu']]);
-        $this->middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money', ['only' => ['create', 'store', 'apercuRepartition']]);
+        $this->middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge', ['only' => ['create', 'store', 'apercuRepartition']]);
         $this->middleware('permission:paiements.edit', ['only' => ['edit', 'update']]);
         $this->middleware('permission:paiements.delete', ['only' => ['destroy']]);
         $this->middleware('permission:paiements.validate', ['only' => ['valider', 'rejeter']]);
@@ -210,7 +210,7 @@ class ESBTPPaiementController extends Controller
                     : (($inscription?->anneeUniversitaire && ! $inscription->anneeUniversitaire->is_current)
                         ? 'Ancienne dette · '.$inscription->anneeUniversitaire->name
                         : null),
-                'mode' => (string) $p->mode_paiement,
+                'mode' => (string) \App\Enums\ModePaiement::libelleDocument($p->mode_paiement),
                 'quand' => $quand,
                 'montant' => (float) ($fraisFiltre ? $p->partPourCategorie($fraisFiltre) : $p->montant),
                 'montant_total' => (float) $p->montant,

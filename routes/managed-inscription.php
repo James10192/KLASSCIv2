@@ -66,10 +66,10 @@ Route::prefix('esbtp/admissions/workflow')
             // Lecture : la caisse, l'inscription et la scolarité ouvrent le
             // même dossier, chacun n'agit que sur son étape.
             Route::get('/', [ManagedInscriptionQueueController::class, 'index'])
-                ->middleware('permission:paiements.create|inscriptions.create|pieces_dossier.suivre')
+                ->middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge|inscriptions.create|pieces_dossier.suivre')
                 ->name('index');
             Route::get('/candidatures/{candidature}', [ManagedInscriptionWorkflowController::class, 'show'])
-                ->middleware('permission:paiements.create|inscriptions.create|pieces_dossier.suivre')
+                ->middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge|inscriptions.create|pieces_dossier.suivre')
                 ->name('show');
 
             // Caisse : encaisser et valider un paiement. Rien d'académique.
@@ -77,7 +77,7 @@ Route::prefix('esbtp/admissions/workflow')
             // d'étape : l'URL directe ne contourne rien.
             Route::post('/candidatures/{candidature}/paiement', [ManagedInscriptionStepController::class, 'pay'])
                 ->middleware([
-                    'permission:paiements.create',
+                    'permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge',
                     'permission:paiements.validate',
                     'throttle:20,1',
                 ])

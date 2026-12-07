@@ -32,7 +32,7 @@ class ReliquatCaisseAjaxTest extends TestCase
             \App\Http\Middleware\PaywallMiddleware::class,
         ]);
         Role::findOrCreate('superAdmin', 'web');
-        foreach (['admin.access', 'module.caisse.access', 'paiements.create', 'paiements.create.non_cash', 'paiements.create.mobile_money',
+        foreach (['admin.access', 'module.caisse.access', 'paiements.create', 'paiements.create.non_cash', 'paiements.create.mobile_money', 'paiements.create.prise_en_charge',
             'finances.etudiants.voir', 'inscriptions.view', 'identity.enrollment_officer', 'reinscriptions.reliquats.report'] as $droit) {
             Permission::findOrCreate($droit, 'web');
         }
@@ -253,6 +253,26 @@ class ReliquatCaisseAjaxTest extends TestCase
         $this->assertSame(25000.0, (float) $this->reliquat->fresh()->montant_regle);
         $this->assertSame($avant['courant'], app(\App\Services\Finances\SituationFinanciereEtudiant::class)
             ->pour($this->inscription->etudiant_id, $this->inscription->id)['courant']);
+    }
+
+    public function test_collectivite_sur_reliquat_reste_distincte_des_frais_courants_et_nette_des_avoirs(): void
+    {
+        $agent = $this->caissier(['paiements.create.prise_en_charge']);
+        $this->actingAs($agent);
+        $url = route('esbtp.reliquats.pay');
+        $this->postJson($url, $this->versement(40000, 'wave'))->assertForbidden();
+        $this->postJson($url, $this->versement(40000, 'mairie'))->assertCreated();
+        $paiement = ESBTPPaiement::where('reliquat_detail_id', $this->reliquat->id)->firstOrFail();
+        $service = app(\App\Services\Frais\MontantsParFrais::class);
+        $this->assertSame([], $service->prisesEnChargeReliquats([$this->reliquat->id]));
+        app(ValiderPaiement::class)->execute($paiement, $agent);
+        app(AvoirService::class)->issue($paiement->fresh(), 15000, AvoirService::KIND_CREDIT,
+            'Annulation partielle de la prise en charge', $agent->id);
+        $this->assertSame(['mairie' => 25000.0], $service->prisesEnChargeReliquats([$this->reliquat->id])[$this->reliquat->id]);
+        $this->assertSame([], $service->prisesEnChargePour([$this->inscription->id]));
+        $this->getJson(route('esbtp.paiements.reliquats.etat', $this->inscription))
+            ->assertOk()->assertJsonPath('reliquats.0.prises_en_charge.mairie', 25000);
+        $this->assertSame(25000.0, (float) $this->reliquat->fresh()->montant_regle);
     }
 
     public function test_dette_deja_reglee_n_est_pas_encaissee_nouveau(): void

@@ -683,13 +683,9 @@
                                 <label for="mode_paiement" class="form-label">
                                     <i class="fas fa-credit-card me-1"></i>Mode de paiement <span class="text-danger">*</span>
                                 </label>
-                                <select class="form-select" id="mode_paiement" name="mode_paiement" required>
-                                    <option value="">Sélectionnez un mode</option>
-                                    <option value="especes">Espèces</option>
-                                    <option value="cheque">Chèque</option>
-                                    <option value="virement">Virement</option>
-                                    <option value="mobile_money">Mobile Money</option>
-                                </select>
+                                <x-au-select id="mode_paiement" name="mode_paiement" class="w-100"
+                                    :options="app(\App\Services\MobileMoneyPaymentGuard::class)->selectOptions(auth()->user())"
+                                    placeholder="Sélectionner un mode" icon="fa-wallet" required searchable />
                             </div>
                         </div>
                         <div class="col-md-6">

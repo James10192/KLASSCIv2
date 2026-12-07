@@ -52,3 +52,10 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 - 2026-12-01 · Résultats BTS #1923 · Rang affiché sur l'effectif réel de la cohorte classée, même en mode toutes classes et sur les pages suivantes ; captures desktop/mobile et annonce FR/EN après recette presentation.
 
 - 2026-12-01 · Réinscriptions groupées · Liste des étudiants chargée à l’ouverture, avec état de chargement et nouvelle tentative ; recette et annonce FR/EN avant propagation.
+
+- 2026-12-03 · #1945 · Prises en charge Mairie et Conseil régional : nouveaux moyens de paiement et droit dédié, sélecteurs premium, validation, suivi par frais et état financier PDF ; captures et annonce après recette presentation.
+- 2026-12-03 · #1945 · Situation financière des classes, détail étudiant, PDF et Excel : versements nets des collectivités distingués ; recette et annonce après presentation.
+- 2026-12-03 · #1945 · Souscription optionnelle avec prise en charge : numéro de reçu et motif du frais ; contrôles de droits et traitement groupé des audiences en préinscription.
+- 2026-12-03 · #1950 · Reliquats : montants nets par collectivité sur la dette d'origine dans le dialogue de caisse, la fiche étudiant et le PDF financier ; recette avant annonce.
+- 2026-12-03 · #1950 · Admission configurable : sélecteur premium filtré, règlement collectivités réservé aux agents habilités à la validation immédiate, mode affiché dans le dossier payé ; recette avant annonce.
+- 2026-12-03 · #1950 · File des admissions : recherche et filtres AJAX, défilement incrémental avec bouton Charger plus et repli HTML ; recette avant annonce.

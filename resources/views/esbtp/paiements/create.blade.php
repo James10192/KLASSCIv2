@@ -965,7 +965,7 @@
                             </div>
                             <div class="pc-field">
                                 <label for="reference_paiement" class="pc-label">Référence <span class="pc-opt">facultatif</span></label>
-                                <input type="text" name="reference_paiement" id="reference_paiement" class="form-control" value="{{ old('reference_paiement') }}" placeholder="N° de chèque, de transaction…">
+                                <input type="text" name="reference_paiement" id="reference_paiement" class="form-control" value="{{ old('reference_paiement') }}" placeholder="N° de chèque, de transaction, de prise en charge…">
                             </div>
                         </div>
 

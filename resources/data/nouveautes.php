@@ -23,6 +23,18 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Prises en charge par les collectivités',
+            'icone' => 'fa-hand-holding-dollar',
+            'texte' => 'Les agents habilités peuvent enregistrer une prise en charge Mairie ou Conseil régional. Les versements nets sont distingués dans la situation financière, les reliquats et les exports. Le droit dédié contrôle les règlements et leur validation.',
+            'permissions' => ['paiements.create.prise_en_charge', 'paiements.view', 'paiements.export'],
+        ],
+        [
+            'titre' => 'Admissions et frais optionnels',
+            'icone' => 'fa-list-check',
+            'texte' => 'Les modes de règlement proposés suivent les droits de l’agent ; les prises en charge en admission sont réservées aux agents habilités à la validation immédiate. Les frais optionnels gardent le motif et le numéro de reçu. La file des admissions propose des filtres sans rechargement et un bouton Charger plus.',
+            'permissions' => ['inscriptions.candidatures.process', 'inscriptions.candidatures.view'],
+        ],
+        [
             'titre' => 'Encaissement plus stable sur ordinateur et téléphone',
             'icone' => 'fa-cash-register',
             'texte' => 'La recherche conserve les filtres, les fragments de nom ou de matricule et les dettes antérieures. Un message distingue la surcharge d’une liste vide et permet de réessayer sans rechargement. La variante d’écran visible se charge seule au départ ; la saisie reste en place au redimensionnement.',
