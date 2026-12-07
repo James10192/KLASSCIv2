@@ -33,6 +33,7 @@ class ESBTPPaiement extends Model implements Auditable
         'montant',
         'reference_paiement',
         'mode_paiement',
+        'organisme_financeur_id',
         'numero_transaction',
         'date_paiement',
         'statut',
@@ -193,6 +194,11 @@ class ESBTPPaiement extends Model implements Auditable
      *
      * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
      */
+    public function organismeFinanceur(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(ESBTPOrganismeFinanceur::class, 'organisme_financeur_id');
+    }
+
     public function categorie()
     {
         return $this->belongsTo(ESBTPCategoriePaiement::class, 'categorie_id');

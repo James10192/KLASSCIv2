@@ -1,0 +1,8 @@
+# Raccordement générique — préparation lots 3 et 4 (#1954)
+
+Branche empilée sur la PR #1955. Ne pas fusionner dans la branche du catalogue ni activer le mode avant la couverture complète. Le mode `prise_en_charge` reste absent de l'enum et des formulaires publics. Les nouveaux services sont préparatoires, sans appel depuis un parcours de production.
+
+- Rattachement explicite sous transaction : organisme actif verrouillé, pas de mass assignment du FK, aucun changement du statut ; une correction vers un mode classique efface le rattachement. Un avoir hérite du parent. Les droits, le verrou d'écriture du paiement et les règles Maker-Checker restent obligatoires dans chaque point d'entrée.
+- Projection courante : sélection groupée des seuls modes de prise en charge et avoirs validés des parents validés ; allocations exclusives de la catégorie directe ; montants en centimes, attente séparée, catégorie 0 non imputée, anciens modes résolus par code de reprise y compris sans FK. Aucun montant d'arriéré inclus. Aucun écran consomme encore cette projection.
+- À compléter avant activation : instantané du libellé des nouveaux reçus (migration générée Artisan ou mécanisme durable après audit), garde des parcours desktop/mobile et CLI, idempotence incluant financeur, admissions #1951, correction de mode, agrégats reliquats et documents. L'enum et la config devront être alignées ensemble en dernière étape.
+- Tests SQL ciblés sur le dernier SHA ; aucun résultat supposé avant exécution. 
