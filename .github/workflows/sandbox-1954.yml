@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ddf60e769ae74c4f8b765c28afc4a0495da21429
+          ref: fa16d56b9dc01032fb0ce3d3de6a4c8ff1f5153a
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
