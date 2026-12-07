@@ -33,3 +33,7 @@ Mutations du service : créer, modifier les champs autorisés et définir le sta
 Run : https://github.com/James10192/KLASSCIv2/actions/runs/47801810242 ; artefact Artisan 16051752591. Les trois noms et squelettes proviennent du runner. Backfill : scan borné par clé primaire des seuls encaissements non rattachés, normalisation figée et stricte, créations génériques seulement lorsqu'un historique correspondant existe, transactions par lot ; aucun changement des montants, statuts, dates ou modes. Les avoirs restent rattachés via le parent pour les futurs agrégats. Exécuter avant exposition et hors écritures concurrentes des anciens modes (fenêtre de maintenance). Rollback applicatif compatible sans retrait du schéma ; rollback de schéma interdit si le catalogue contient des données. Tests et mesures SQL en attente.
 
 Tests SQL ciblés : `tests/Feature/Finances/OrganismesFinanceursTest.php` vérifie la reprise idempotente y compris soft-delete, attente, avoir parent, conservation du catalogue configuré et des écritures, et le budget d'une requête pour la lecture groupée. Le parcours reconnaît aussi les natures NULL comme les scopes canoniques de paiement.
+
+## Catalogue HTTP (lot 2)
+
+Routes web autonomes avec permission de consultation et droit de mutation spécifique, CSRF, throttling, aucun droit ordinaire accordé par défaut. Recherche et pagination AJAX avec repli HTML, formulaires et statut explicite, aucune suppression ni exposition du mode générique. Recette navigateur et SQL à confirmer avant intégration.

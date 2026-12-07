@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Socle des organismes financeurs (7 décembre)
+- Paramétrage des organismes financeurs : catalogue responsive, recherche et chargement incrémental AJAX, création, modification et archivage avec quatre droits distincts (#1954).
 - Génération Artisan et migrations du catalogue, relation restrictive et rattachement historique borné, sans réécriture des montants ou des reçus (#1954).
 - Préparation interne des mutations du catalogue : validation des champs, code immuable, archivage transactionnel et protection contre la suppression ; routes et interface non exposées (#1954).
 - Préparation interne du catalogue configurable : lecture paginée, résolution historique et contrôle transactionnel de la sélection du financeur ; aucune option de paiement ni interface activée avant les migrations et la recette (#1954).

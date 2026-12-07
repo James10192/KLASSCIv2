@@ -1102,6 +1102,26 @@ return [
             'group' => 'Paiements',
             'icon' => 'fa-building-columns',
         ],
+        'organismes_financeurs.view' => [
+            'label' => 'Consulter les organismes financeurs',
+            'group' => 'Paiements',
+            'icon' => 'fa-landmark',
+        ],
+        'organismes_financeurs.create' => [
+            'label' => 'Créer un organisme financeur',
+            'group' => 'Paiements',
+            'icon' => 'fa-plus',
+        ],
+        'organismes_financeurs.edit' => [
+            'label' => 'Modifier un organisme financeur',
+            'group' => 'Paiements',
+            'icon' => 'fa-edit',
+        ],
+        'organismes_financeurs.archive' => [
+            'label' => 'Archiver ou réactiver un organisme financeur',
+            'group' => 'Paiements',
+            'icon' => 'fa-archive',
+        ],
         'paiements.create.prise_en_charge' => [
             'label' => 'Enregistrer une prise en charge',
             'description' => 'Autorise uniquement les règlements par la mairie ou le conseil régional. Ne donne aucun droit de validation ni de manipulation des espèces.',
