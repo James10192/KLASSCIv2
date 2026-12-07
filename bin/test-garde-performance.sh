@@ -43,4 +43,30 @@ printf 'regression\n' >> app/a.php
 git add app/a.php
 git commit -qm 'fix: sans preuve'
 if sh "$guard" range "$head..HEAD"; then exit 1; fi
+# Un nouveau merge sans trailer reste bloquant, même avec un arbre
+# identique à son second parent. Le merge avec trailer reste accepté.
+git checkout -qb side "$head"
+printf 'side\n' >> app/a.php
+git add app/a.php
+git commit -qm 'fix: side' -m "$good"
+git checkout -qb merge-bad "$head"
+git merge -q --no-ff side -m 'Merge sans preuve'
+if sh "$guard" range "$head..HEAD"; then exit 1; fi
+git checkout -qb merge-good "$head"
+git merge -q --no-ff side -m 'Merge avec preuve' -m "$good"
+sh "$guard" range "$head..HEAD"
+
+# Rejouer les deux plages réellement propagées le 7 décembre. Le checkout
+# CI dispose de tout l'historique (fetch-depth: 0). Aucun test sauté en CI.
+cd "$(dirname "$guard")/.."
+release=85659dea95fb04f8a4de5c3a7e73c13a0fc944f9
+if git cat-file -e "$release^{commit}" 2>/dev/null; then
+    sh "$guard" range "3722125cd05ddabe75099b531616d411a75d4a89..$release"
+    sh "$guard" range "800b3fabb6a62cbcbb274b0a693bdaec2e4c18f8..$release"
+elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+    echo "Historique de recette décembre indisponible en CI" >&2
+    exit 1
+else
+    echo "Historique décembre absent de ce clone : rejouer sur un clone complet" >&2
+fi
 echo "Garde performance : tests OK"
