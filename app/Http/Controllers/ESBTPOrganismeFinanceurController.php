@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ESBTPOrganismeFinanceur;
 use App\Services\OrganismesFinanceursService;
 use Illuminate\Http\Request;
 
@@ -21,32 +22,32 @@ class ESBTPOrganismeFinanceurController extends Controller
         ]);
         $actif = isset($filtres['actif']) ? $filtres['actif'] === '1' || $filtres['actif'] === 1 : null;
         $organismes = $this->catalogue->rechercher($filtres['q'] ?? null, $actif, categorie: $filtres['categorie'] ?? null);
-        $montants = $request->user()->can('paiements.view') ? $this->catalogue->montantsVerses($organismes->modelKeys()) : null;
+        $montants = $this->montants($request, $organismes->modelKeys());
 
         return view($request->ajax() ? 'esbtp.organismes-financeurs._liste' : 'esbtp.organismes-financeurs.index', compact('organismes', 'montants'));
     }
 
     public function store(Request $request)
     {
-        $this->catalogue->creer($this->payload($request));
+        $cree = $this->catalogue->creer($this->payload($request));
 
-        return $this->resultat($request, 'Organisme créé.', 201);
+        return $this->resultat($request, $cree, 'Organisme créé.', 201);
     }
 
     public function update(Request $request, int $organisme)
     {
-        $this->catalogue->modifier($organisme, $this->payload($request));
+        $modifie = $this->catalogue->modifier($organisme, $this->payload($request));
 
-        return $this->resultat($request, 'Organisme modifié.');
+        return $this->resultat($request, $modifie, 'Organisme modifié.');
     }
 
     public function statut(Request $request, int $organisme)
     {
         $donnees = $request->validate(['is_active' => ['required', 'boolean']]);
         $actif = (bool) $donnees['is_active'];
-        $this->catalogue->definirActif($organisme, $actif);
+        $modifie = $this->catalogue->definirActif($organisme, $actif);
 
-        return $this->resultat($request, $actif ? 'Organisme réactivé.' : 'Organisme archivé.');
+        return $this->resultat($request, $modifie, $actif ? 'Organisme réactivé.' : 'Organisme archivé.');
     }
 
     private function payload(Request $request): array
@@ -57,10 +58,22 @@ class ESBTPOrganismeFinanceurController extends Controller
         return \Illuminate\Support\Arr::except($body, ['_token', '_method']);
     }
 
-    private function resultat(Request $request, string $message, int $status = 200)
+    private function montants(Request $request, array $ids): ?array
+    {
+        return $request->user()->can('paiements.view') ? $this->catalogue->montantsVerses($ids) : null;
+    }
+
+    /** La carte à jour part avec la réponse : l'écran la remplace sans recharger la liste. */
+    private function resultat(Request $request, ESBTPOrganismeFinanceur $organisme, string $message, int $status = 200)
     {
         if ($request->expectsJson()) {
-            return response()->json(['message' => $message], $status);
+            return response()->json([
+                'message' => $message,
+                'html' => view('esbtp.organismes-financeurs._carte', [
+                    'organisme' => $organisme->refresh(),
+                    'montants' => $this->montants($request, [$organisme->id]),
+                ])->render(),
+            ], $status);
         }
 
         $filtres = [];

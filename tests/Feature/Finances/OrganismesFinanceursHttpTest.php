@@ -59,12 +59,14 @@ class OrganismesFinanceursHttpTest extends TestCase
     {
         config(['audit.enabled' => true]);
         $this->actingAs($this->agent(['view', 'create', 'edit', 'archive']));
-        $this->postJson(route('esbtp.organismes-financeurs.store'), ['nom' => 'ONG initiale', 'code' => 'ong_http'])->assertCreated();
+        $this->postJson(route('esbtp.organismes-financeurs.store'), ['nom' => 'ONG initiale', 'code' => 'ong_http'])->assertCreated()
+            ->assertJsonPath('html', fn (string $html) => str_contains($html, 'ONG initiale') && str_contains($html, 'Archiver</button>'));
         $o = ESBTPOrganismeFinanceur::where('code', 'ong_http')->firstOrFail();
         $this->postJson(route('esbtp.organismes-financeurs.store'), ['nom' => 'Doublon', 'code' => 'ong_http'])->assertUnprocessable();
         $this->putJson(route('esbtp.organismes-financeurs.update', $o->id), ['code' => 'autre'])->assertUnprocessable();
         $this->putJson(route('esbtp.organismes-financeurs.update', $o->id), ['nom' => 'ONG modifiée'])->assertOk();
-        $this->patchJson(route('esbtp.organismes-financeurs.statut', $o->id), ['is_active' => false])->assertOk();
+        $this->patchJson(route('esbtp.organismes-financeurs.statut', $o->id), ['is_active' => false])->assertOk()
+            ->assertJsonPath('html', fn (string $html) => str_contains($html, 'Réactiver</button>'));
         $this->get(route('esbtp.organismes-financeurs.index', ['q' => 'ong_http', 'actif' => '0']), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertSee('ONG modifiée');
         $this->assertFalse($o->fresh()->is_active);
         $audit = DB::table('audits')->where('auditable_type', $o->getMorphClass())->where('auditable_id', $o->id)->where('event', 'updated')->get();
