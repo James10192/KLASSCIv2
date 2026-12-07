@@ -18,7 +18,7 @@
 @once
 @push('styles')
 <style>
-.fin-picker{display:flex;flex-direction:column;gap:.35rem;margin-top:.75rem}
+.fin-picker{display:flex;flex-direction:column;gap:.35rem;margin:.75rem 0}
 .fin-picker[hidden],.fin-picker [hidden]{display:none!important}
 .fin-picker-label{font-size:.85rem;font-weight:600;color:#1e293b}
 .fin-picker .fin-picker-select{display:flex!important;width:100%}

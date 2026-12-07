@@ -1,6 +1,6 @@
 <div data-of-rows class="d-grid gap-3">
 @forelse($organismes as $organisme)
-    <article class="main-card p-3" data-of-id="{{ $organisme->id }}">
+    <article class="ofi-card" data-of-id="{{ $organisme->id }}">
         <div class="d-flex flex-wrap justify-content-between gap-2">
             <div class="text-break"><h2 class="h5 mb-1">{{ $organisme->nom }}</h2><p class="text-muted mb-1">{{ $organisme->code }} · {{ $organisme->categorie ?: 'Catégorie non renseignée' }}</p></div>
             <span class="status-badge-{{ $organisme->is_active ? 'success' : 'warning' }} align-self-start">{{ $organisme->is_active ? 'Actif' : 'Archivé' }}</span>

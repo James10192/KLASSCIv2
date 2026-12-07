@@ -8,6 +8,6 @@
             <strong class="color-primary text-nowrap">{{ number_format($montant, 0, ',', ' ') }} FCFA</strong>
         </div>
     @else
-        <small style="display:block;white-space:normal">{{ $organisme }} : {{ number_format($montant, 0, ',', ' ') }}</small>
+        <small style="display:block;white-space:normal">{{ $organisme }} : <span style="white-space:nowrap">{{ number_format($montant, 0, ',', ' ') }}</span></small>
     @endif
 @endforeach

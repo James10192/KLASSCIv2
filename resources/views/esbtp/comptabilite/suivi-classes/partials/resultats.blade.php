@@ -34,7 +34,7 @@
     <div class="sfc-panel-head">
         <div>
             <h2 id="sfc-table-title">Classe par classe</h2>
-            <p>Les totaux portent sur toutes les classes filtrées, pas seulement sur cette page. Collectivités : versements nets ventilés validés, hors reliquats (non additionnels aux règlements).</p>
+            <p>Les totaux portent sur toutes les classes filtrées, pas seulement sur cette page. Pris en charge : versements nets d’organismes, ventilés validés, hors reliquats (non additionnels aux règlements).</p>
         </div>
         <span class="sfc-count">{{ $rapport['totaux']['classes'] }} classe(s)</span>
     </div>
