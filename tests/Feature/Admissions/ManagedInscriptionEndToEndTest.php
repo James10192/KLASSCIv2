@@ -495,10 +495,69 @@ class ManagedInscriptionEndToEndTest extends TestCase
         $avoirs = app(\App\Services\AvoirService::class);
         $avoirs->issue($second->fresh(), 20000, 'credit', 'Prise en charge réduite', $checker->id);
         $this->assertTrue($workflow->fresh()->paymentRecorded());
-        $avoirs->issue($second->fresh(), 30000, 'credit', 'Prise en charge annulée', $checker->id);
+        $avoir = $avoirs->issue($second->fresh(), 30000, 'credit', 'Prise en charge annulée', $checker->id);
         $this->assertFalse($workflow->fresh()->paymentRecorded());
+
+        // L'avoir émis par erreur est supprimé, puis remis : le jalon suit.
+        $supprimer->execute($avoir, $checker, 'Avoir émis par erreur');
+        $this->assertTrue($workflow->fresh()->paymentRecorded());
+        app(\App\Domain\Comptabilite\Paiements\Actions\RestaurerPaiement::class)
+            ->execute(ESBTPPaiement::withTrashed()->findOrFail($avoir->id), $checker->id);
+        $this->assertFalse($workflow->fresh()->paymentRecorded());
+
         $troisieme = $managed->recordPayment($candidature, $data, $maker->id)->paiement;
         $this->assertNotSame($second->id, $troisieme->id);
+
+        // Le versement est remplacé : annuler son avoir compterait deux encaissements.
+        try {
+            $supprimer->execute($avoir->fresh(), $checker, 'Avoir émis par erreur');
+            $this->fail('La suppression devait être refusée.');
+        } catch (\DomainException) {
+            $this->assertNotNull(ESBTPPaiement::find($avoir->id), 'Refus : rien n’est écrit.');
+        }
+    }
+
+    /** @test */
+    public function la_reconciliation_corrige_un_avoir_d_admission_et_le_dossier_suit(): void
+    {
+        $workflow = app(ManagedInscriptionWorkflow::class)->recordPayment($this->candidature(), $this->paiement(50000), $this->agent->id);
+        $avoir = app(\App\Services\AvoirService::class)->issue($workflow->paiement, 50000, 'refund', 'Remboursement total', $this->agent->id);
+        $avoir->forceFill(['mode_paiement' => 'Espèces'])->save();
+        $session = \App\Domain\Comptabilite\Reconciliation\Models\ReconciliationSession::create([
+            'code' => \App\Domain\Comptabilite\Reconciliation\Models\ReconciliationSession::reserveCode($this->anneeDossier->id),
+            'frequency' => 'daily', 'annee_universitaire_id' => $this->anneeDossier->id,
+            'period_start' => now()->toDateString(), 'period_end' => now()->toDateString(),
+            'status' => 'draft', 'opened_by' => $this->agent->id, 'opened_at' => now(),
+        ]);
+        $resoudre = fn (string $geste, array $payload) => app(\App\Domain\Comptabilite\Reconciliation\Actions\ResolveDiscrepancy::class)->execute(
+            \App\Domain\Comptabilite\Reconciliation\Models\ReconciliationDiscrepancy::create([
+                'reconciliation_session_id' => $session->id, 'type' => 'paiement_manquant', 'montant_ecart' => 50000, 'motif' => 'Écart constaté',
+            ]), $this->agent, $geste, 'Avoir corrigé après comptage', $payload + ['paiement_id' => $avoir->id]);
+
+        $resoudre('adjust_payment', ['montant' => 20000, 'mode_paiement' => 'especes']);
+        $this->assertTrue($workflow->fresh()->paymentRecorded(), 'Il reste 30 000 : le dossier est payé.');
+        $resoudre('adjust_payment', ['montant' => 50000]);
+        $this->assertFalse($workflow->fresh()->paymentRecorded());
+        $resoudre('cancel_payment', []);
+        $this->assertTrue($workflow->fresh()->paymentRecorded());
+    }
+
+    /** @test */
+    public function un_avoir_partiel_d_admission_est_deduit_de_l_inscription_finalisee(): void
+    {
+        $managed = app(ManagedInscriptionWorkflow::class);
+        $workflow = $managed->recordPayment($this->candidature(), $this->paiement(50000), $this->agent->id);
+        app(\App\Services\AvoirService::class)->issue($workflow->paiement, 20000, 'refund', 'Trop perçu remboursé', $this->agent->id);
+        $managed->receivePiece($workflow, $this->piece->id, 2, $this->agent->id);
+        $workflow = $managed->validateDocuments($workflow->fresh(), $this->agent->id);
+        $workflow = $managed->activate($managed->issueActivation($workflow)['token'], 'MotDePasse123');
+        $workflow->forceFill(['profile_completed_at' => now(), 'profile_payload' => []])->save();
+        $this->actingAs($workflow->etudiant->user);
+
+        $inscription = app(FinalizeManagedInscription::class)->chooseAndFinalize($workflow, $this->classe->id, $workflow->etudiant->user_id);
+
+        $this->assertEqualsWithDelta(30000, app(SoldesParSouscription::class)->pourInscription($inscription)['total_paid'], 0.01);
+        $this->assertEqualsWithDelta(30000, (float) ESBTPFacture::where('inscription_id', $inscription->id)->value('montant_regle'), 0.01);
     }
 
     /** @test */

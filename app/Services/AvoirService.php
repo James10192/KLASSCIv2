@@ -73,10 +73,7 @@ class AvoirService
             $this->reflet->refleter($avoir, $parent);
 
             // Versement d'admission entièrement annulé : le dossier revient à la caisse.
-            if ($parent->candidature_id !== null && $parent->inscription_id === null
-                && $this->availableAmount($parent->fresh()) <= 0.009) {
-                app(\App\Services\Admissions\VersementAdmission::class)->retirer($parent);
-            }
+            app(\App\Services\Admissions\VersementAdmission::class)->suivreAvoir($avoir);
 
             // Un avoir sur un règlement d'arriéré REOUVRE la même créance.
             // Le reflet de ventilation ne suffit pas : le reliquat a son

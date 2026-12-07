@@ -121,6 +121,31 @@ final class VersementAdmission
         }
     }
 
+    /**
+     * Un avoir vient d'être émis, corrigé, annulé, supprimé ou restauré : le
+     * jalon « payé » suit ce qu'il reste du versement d'origine. Annuler
+     * l'avoir d'un versement déjà remplacé est refusé, comme sa restauration.
+     */
+    public function suivreAvoir(ESBTPPaiement $avoir): void
+    {
+        $parent = $avoir->parent_paiement_id
+            ? ESBTPPaiement::query()->lockForUpdate()->find($avoir->parent_paiement_id)
+            : null;
+        if (! $parent || $parent->candidature_id === null || $parent->inscription_id !== null) {
+            return;
+        }
+        if ($parent->avoir_disponible <= 0.009) {
+            $this->retirer($parent);
+
+            return;
+        }
+
+        $avoirEnVigueur = ! $avoir->trashed() && $avoir->status === 'validé';
+        if (! $avoirEnVigueur || ESBTPCandidatureWorkflow::query()->where('paiement_id', $parent->id)->exists()) {
+            $this->retablir($parent);
+        }
+    }
+
     public function organismeDemande(array $data, bool $generique, int $userId): ?int
     {
         $organismeId = isset($data['organisme_financeur_id']) ? (int) $data['organisme_financeur_id'] : null;

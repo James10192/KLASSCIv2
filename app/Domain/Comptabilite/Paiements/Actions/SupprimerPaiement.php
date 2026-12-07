@@ -46,6 +46,7 @@ class SupprimerPaiement
             ])->save();
 
             $paiement->delete();
+            app(VersementAdmission::class)->suivreAvoir($paiement);
 
             Log::warning('[paiements] Versement supprimé', [
                 'paiement_id' => $paiement->id,

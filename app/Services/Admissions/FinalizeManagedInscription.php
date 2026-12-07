@@ -210,6 +210,9 @@ final class FinalizeManagedInscription
             'inscription_id' => $inscription->id,
             'updated_by' => $userId,
         ])->save();
+        // Ses avoirs le suivent : sinon l'inscription compterait le versement brut.
+        $workflow->paiement->childAvoirs()->whereNull('inscription_id')->get()
+            ->each(fn (ESBTPPaiement $avoir) => $avoir->forceFill(['inscription_id' => $inscription->id])->save());
 
         // Même moteur de frais que l'inscription historique. La source des
         // barèmes reste donc unique, y compris pour les options et statuts.
