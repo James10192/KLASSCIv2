@@ -20,8 +20,66 @@
  */
 
 return [
-    'titre' => 'Novembre 2026',
+    'titre' => 'Décembre 2026',
     'entrees' => [
+        [
+            'titre' => 'Prises en charge par les collectivités',
+            'icone' => 'fa-hand-holding-dollar',
+            'texte' => 'Les agents habilités peuvent enregistrer une prise en charge Mairie ou Conseil régional. Les versements nets sont distingués dans la situation financière, les reliquats et les exports. Le droit dédié contrôle les règlements et leur validation.',
+            'permissions' => ['paiements.create.prise_en_charge', 'paiements.view', 'paiements.export'],
+        ],
+        [
+            'titre' => 'Admissions et frais optionnels',
+            'icone' => 'fa-list-check',
+            'texte' => 'Les modes de règlement proposés suivent les droits de l’agent ; les prises en charge en admission sont réservées aux agents habilités à la validation immédiate. Les frais optionnels gardent le motif et le numéro de reçu. La file des admissions propose des filtres sans rechargement et un bouton Charger plus.',
+            'permissions' => ['inscriptions.candidatures.process', 'inscriptions.candidatures.view'],
+        ],
+        [
+            'titre' => 'Encaissement plus stable sur ordinateur et téléphone',
+            'icone' => 'fa-cash-register',
+            'texte' => 'La recherche conserve les filtres, les fragments de nom ou de matricule et les dettes antérieures. Un message distingue la surcharge d’une liste vide et permet de réessayer sans rechargement. La variante d’écran visible se charge seule au départ ; la saisie reste en place au redimensionnement.',
+            'permissions' => ['paiements.create'],
+        ],
+        [
+            'titre' => 'Reçus A4 : deux exemplaires sur une feuille',
+            'icone' => 'fa-file-pdf',
+            'texte' => 'Le bandeau institutionnel est conservé, le montant mieux hiérarchisé et les copies séparées par une bande de découpe. L’aperçu fictif et les paramètres d’impression permettent de régler les polices et les espacements. L’aperçu et le PDF utilisent le même ajustement au contenu.',
+            'permissions' => ['paiements.create', 'paiements.view', 'paiements.view_own', 'settings.pdf.manage'],
+        ],
+        [
+            'titre' => 'Recherche et rendez-vous plus stables',
+            'icone' => 'fa-magnifying-glass',
+            'texte' => 'La recherche attend la fin de la saisie et ignore les réponses obsolètes. Les actualisations de la barre supérieure sont regroupées, sans relance automatique en cas de surcharge. L’historique des rendez-vous gère mieux les filtres invalides.',
+        ],
+        [
+            'titre' => 'Inscriptions : actualisations sans rafales',
+            'icone' => 'fa-list-check',
+            'texte' => 'Les actualisations collectives préservent le défilement et signalent explicitement une surcharge, sans multiplier les requêtes concurrentes.',
+            'permissions' => ['inscriptions.view', 'inscriptions.edit'],
+        ],
+        [
+            'titre' => 'Réinscriptions : filtre financier et liste groupée',
+            'icone' => 'fa-user-check',
+            'texte' => 'Les dossiers soldés et impayés sont distingués correctement. La liste groupée des étudiants se charge à l’ouverture de la fenêtre, avec un état de chargement et une nouvelle tentative possible.',
+            'permissions' => ['admin.access', 'identity.direct_studies', 'identity.registrar', 'identity.registrar_clerk', 'identity.enrollment_officer'],
+        ],
+        [
+            'titre' => 'Résultats BTS : rang de la cohorte',
+            'icone' => 'fa-ranking-star',
+            'texte' => 'Le rang affiché se rapporte à l’effectif réel de la cohorte classée, y compris dans la vue toutes classes et sur les pages suivantes.',
+            'permissions' => ['resultats.view', 'bulletins.view'],
+        ],
+        [
+            'titre' => 'Connexion plus robuste',
+            'icone' => 'fa-shield-halved',
+            'texte' => 'Le renouvellement de la protection du formulaire s’effectue sur l’onglet visible ou à la soumission, sans requêtes de fond inutiles. L’attente réseau du renouvellement est limitée.',
+        ],
+        [
+            'titre' => 'Centre de contrôle technique ADC',
+            'icone' => 'fa-gauge-high',
+            'texte' => 'Le centre de contrôle dispose de diagnostics supplémentaires pour les incidents de performance. Les mesures sont à interpréter selon la couverture de la collecte ; une absence de traces n’est pas une preuve de rapidité.',
+            'si' => 'super_admin',
+        ],
         [
             'titre' => 'Importer un fichier de notes Excel depuis la saisie des notes',
             'icone' => 'fa-file-import',

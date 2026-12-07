@@ -99,6 +99,19 @@ class NouveautesTest extends TestCase
         $this->assertSame(['Requalification'], array_column(Nouveautes::pour($coordinateur, $contenu)['entrees'], 'titre'));
     }
 
+    public function test_le_centre_technique_est_reserve_au_super_admin(): void
+    {
+        $contenu = ['titre' => 'T', 'entrees' => [
+            ['titre' => 'Technique', 'texte' => 'x', 'si' => 'super_admin'],
+            ['titre' => 'Pour tous', 'texte' => 'x'],
+        ]];
+        $standard = User::factory()->create();
+        $admin = User::factory()->create();
+        $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('superAdmin', 'web'));
+        $this->assertSame(['Pour tous'], array_column(Nouveautes::pour($standard, $contenu)['entrees'], 'titre'));
+        $this->assertSame(['Technique', 'Pour tous'], array_column(Nouveautes::pour($admin, $contenu)['entrees'], 'titre'));
+    }
+
     public function test_le_contenu_livre_est_valide_et_ses_captures_existent(): void
     {
         $contenu = require resource_path('data/nouveautes.php');
@@ -128,12 +141,17 @@ class NouveautesTest extends TestCase
 
         $this->assertStringContainsString('id="whatsNewModal"', $html);
         $this->assertStringContainsString('whatsNew.v2026_10_02.user.'.$user->id, $html);
-        $this->assertStringContainsString('Les résultats refaits', $html);
-        $this->assertStringContainsString('resultats-bureau-avant.webp', $html);
+        $this->assertStringContainsString('Résultats BTS : rang de la cohorte', $html);
+        $this->assertStringNotContainsString('Centre de contrôle technique ADC', $html);
         $this->assertStringNotContainsString('Les bulletins se génèrent même si vous quittez la page', $html);
-        // Un ecran nouveau montre sa capture seule, sans curseur avant / apres.
-        $this->assertStringContainsString('notifications.webp', $html);
-        $this->assertSame(1, substr_count($html, 'aria-label="Comparer avant et après"'));
+        $entrees = Nouveautes::pour($user)['entrees'];
+        $comparaisons = count(array_filter($entrees, static fn (array $e): bool => ! empty($e['captures']['avant'])));
+        $this->assertSame($comparaisons, substr_count($html, 'aria-label="Comparer avant et après"'));
+        foreach ($entrees as $entree) {
+            if (isset($entree['captures']['apres'])) {
+                $this->assertStringContainsString(basename($entree['captures']['apres']), $html);
+            }
+        }
         foreach (['whatsNewCloseBtn', 'whatsNewRemindLaterBtn', 'whatsNewDismissBtn'] as $id) {
             $this->assertStringContainsString('id="'.$id.'"', $html);
         }
