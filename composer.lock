@@ -9183,16 +9183,16 @@
         },
         {
             "name": "web-token/jwt-library",
-            "version": "4.2.6",
+            "version": "4.2.10",
             "source": {
                 "type": "git",
                 "url": "https://github.com/web-token/jwt-library.git",
-                "reference": "83adc6e8750d7c4a670adf71af49b45d2224f056"
+                "reference": "a6f266ad0591fe9a9a9a334235538cedaee3f5cb"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/web-token/jwt-library/zipball/83adc6e8750d7c4a670adf71af49b45d2224f056",
-                "reference": "83adc6e8750d7c4a670adf71af49b45d2224f056",
+                "url": "https://api.github.com/repos/web-token/jwt-library/zipball/a6f266ad0591fe9a9a9a334235538cedaee3f5cb",
+                "reference": "a6f266ad0591fe9a9a9a334235538cedaee3f5cb",
                 "shasum": ""
             },
             "require": {
@@ -9238,14 +9238,11 @@
             "description": "JWT library",
             "homepage": "https://github.com/web-token",
             "keywords": [
-                "Bundle",
-                "JWA",
+                "JOSE",
                 "JWE",
                 "JWK",
                 "JWKSet",
                 "JWS",
-                "JWT",
-                "Jose",
                 "Jot",
                 "RFC7515",
                 "RFC7516",
@@ -9253,11 +9250,13 @@
                 "RFC7518",
                 "RFC7519",
                 "RFC7520",
-                "Symfony"
+                "bundle",
+                "jwa",
+                "jwt",
+                "symfony"
             ],
             "support": {
-                "issues": "https://github.com/web-token/jwt-library/issues",
-                "source": "https://github.com/web-token/jwt-library/tree/4.2.6"
+                "source": "https://github.com/web-token/jwt-library/tree/4.2.10"
             },
             "funding": [
                 {
@@ -9269,7 +9268,8 @@
                     "type": "patreon"
                 }
             ],
-            "time": "2026-11-08T11:34:13+00:00"
+            "time": "2026-12-04T08:34:21+00:00",
+            "published-time": "2026-12-04T09:04:00+00:00"
         }
     ],
     "packages-dev": [
@@ -11894,5 +11894,5 @@
     "platform-overrides": {
         "php": "8.3.31"
     },
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.11.0"
 }
