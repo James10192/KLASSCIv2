@@ -268,10 +268,10 @@ class ReliquatCaisseAjaxTest extends TestCase
         app(ValiderPaiement::class)->execute($paiement, $agent);
         app(AvoirService::class)->issue($paiement->fresh(), 15000, AvoirService::KIND_CREDIT,
             'Annulation partielle de la prise en charge', $agent->id);
-        $this->assertSame(['mairie' => 25000.0], $service->prisesEnChargeReliquats([$this->reliquat->id])[$this->reliquat->id]);
+        $this->assertSame(['Mairie' => 25000.0], $service->prisesEnChargeReliquats([$this->reliquat->id])[$this->reliquat->id]);
         $this->assertSame([], $service->prisesEnChargePour([$this->inscription->id]));
         $this->getJson(route('esbtp.paiements.reliquats.etat', $this->inscription))
-            ->assertOk()->assertJsonPath('reliquats.0.prises_en_charge.mairie', 25000);
+            ->assertOk()->assertJsonPath('reliquats.0.prises_en_charge.Mairie', 25000);
         $this->assertSame(25000.0, (float) $this->reliquat->fresh()->montant_regle);
     }
 
@@ -283,6 +283,36 @@ class ReliquatCaisseAjaxTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('montant');
     }
 
+    public function test_reliquat_generique_http_et_projection_nette_par_financeur(): void
+    {
+        $agent = $this->caissier(['paiements.create.prise_en_charge']);
+        $this->actingAs($agent);
+        $url = route('esbtp.reliquats.pay');
+        $catalogue = app(\App\Services\OrganismesFinanceursService::class);
+        $ong = $catalogue->creer(['nom' => 'ONG reliquat UI', 'code' => 'ong_reliquat_ui']);
+        $payload = $this->versement(40000, 'prise_en_charge') + ['organisme_financeur_id' => $ong->id];
+        $this->get(route('esbtp.paiements.create', ['inscription_id' => $this->inscription->id]))
+            ->assertOk()->assertSee('data-financeur-picker', false)->assertSee('name="organisme_financeur_id"', false);
+        $this->postJson($url, $this->versement(40000, 'prise_en_charge'))
+            ->assertUnprocessable()->assertJsonValidationErrors('organisme_financeur_id');
+        $id = $this->postJson($url, $payload)->assertCreated()->json('paiement_id');
+        $etat = route('esbtp.paiements.reliquats.etat', $this->inscription);
+        $this->getJson($etat)->assertOk()
+            ->assertJsonPath('reliquats.0.prises_en_charge', [])
+            ->assertJsonPath('reliquats.0.prises_en_charge_en_attente', ['ONG reliquat UI' => 40000]);
+        $p = ESBTPPaiement::findOrFail($id);
+        app(ValiderPaiement::class)->execute($p, $agent);
+        app(AvoirService::class)->issue($p->fresh(), 15000, AvoirService::KIND_CREDIT,
+            'Annulation partielle du financement', $agent->id);
+        $catalogue->definirActif($ong->id, false);
+        $this->getJson($etat)->assertOk()
+            ->assertJsonPath('reliquats.0.prises_en_charge', ['ONG reliquat UI' => 25000])
+            ->assertJsonPath('reliquats.0.prises_en_charge_en_attente', []);
+        $this->assertSame(25000.0, (float) $this->reliquat->fresh()->montant_regle);
+        $this->postJson($url, $this->versement(1000, 'prise_en_charge', '4f999ee3-e1c8-4c88-82fe-88b1f8eb0022')
+            + ['organisme_financeur_id' => $ong->id])->assertUnprocessable()->assertJsonValidationErrors('organisme_financeur_id');
+    }
+
     public function test_reliquat_generique_verifie_financeur_et_idempotence(): void
     {
         $agent = $this->caissier(['paiements.create.prise_en_charge']);
@@ -290,7 +320,6 @@ class ReliquatCaisseAjaxTest extends TestCase
         $ong = $catalogue->creer(['nom' => 'ONG reliquat', 'code' => 'ong_reliquat']);
         $autre = $catalogue->creer(['nom' => 'Autre reliquat', 'code' => 'autre_reliquat']);
         $action = app(\App\Domain\Comptabilite\Reliquats\Actions\CreerVersementReliquat::class);
-        config(['organismes_financeurs.encaissement_generique' => true]);
         $key = '4f999ee3-e1c8-4c88-82fe-88b1f8eb0011';
         $p = $action->execute($agent, $this->reliquat->id, 10000, 'prise_en_charge', null, $key, $ong->id);
         $this->assertSame('en_attente', $p->status);

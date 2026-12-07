@@ -19,7 +19,7 @@ class OrganismesFinanceursTest extends TestCase
     {
         $inscription = ESBTPInscription::factory()->create();
         $service = new OrganismesFinanceursService();
-        $mairie = $service->creer(['code' => 'mairie', 'nom' => 'Mairie déjà configurée']);
+        $mairie = $service->modifier(ESBTPOrganismeFinanceur::where('code', 'mairie')->value('id'), ['nom' => 'Mairie déjà configurée']);
         $service->definirActif($mairie->id, false);
         $m = ESBTPPaiement::factory()->pour($inscription)->create(['mode_paiement' => 'Prise en charge – Mairie']);
         $c = ESBTPPaiement::factory()->pour($inscription)->enAttente()->create(['mode_paiement' => 'Conseil régional']);

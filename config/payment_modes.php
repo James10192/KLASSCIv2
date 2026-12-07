@@ -78,6 +78,10 @@ return [
             'label' => 'Celtiis Cash',
             'icon' => 'fa-mobile-alt',
         ],
+        'prise_en_charge' => [
+            'label' => 'Prise en charge',
+            'icon' => 'fa-hand-holding-dollar',
+        ],
         'mairie' => [
             'label' => 'Prise en charge – Mairie',
             'icon' => 'fa-university',
@@ -148,7 +152,8 @@ return [
         'celtiis' => 'celtiis_cash',
         'celtiis_money' => 'celtiis_cash',
 
-        // Versements des collectivités
+        // Versements d'organismes financeurs, puis les deux modes d'avant le catalogue
+        'prise_en_charge' => 'prise_en_charge',
         'mairie' => 'mairie',
         'prise_en_charge_mairie' => 'mairie',
         'conseil_regional' => 'conseil_regional',

@@ -686,6 +686,7 @@
                                 <x-au-select id="mode_paiement" name="mode_paiement" class="w-100"
                                     :options="app(\App\Services\MobileMoneyPaymentGuard::class)->selectOptions(auth()->user())"
                                     placeholder="Sélectionner un mode" icon="fa-wallet" required searchable />
+                                <x-financeur-select />
                             </div>
                         </div>
                         <div class="col-md-6">

@@ -72,6 +72,9 @@ class AvoirService
             // survivre du paiement fantome sur les autres frais.
             $this->reflet->refleter($avoir, $parent);
 
+            // Versement d'admission entièrement annulé : le dossier revient à la caisse.
+            app(\App\Services\Admissions\VersementAdmission::class)->suivreAvoir($avoir);
+
             // Un avoir sur un règlement d'arriéré REOUVRE la même créance.
             // Le reflet de ventilation ne suffit pas : le reliquat a son
             // compteur propre, indépendant des souscriptions de l'année.

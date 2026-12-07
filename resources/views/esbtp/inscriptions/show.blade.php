@@ -3024,6 +3024,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                     :options="app(\App\Services\MobileMoneyPaymentGuard::class)->selectOptions(auth()->user())"
                                     placeholder="Sélectionner un mode" icon="fa-wallet" required searchable />
                             </div>
+                            <x-financeur-select />
                         </div>
                         <div class="col-md-6">
                             <label for="reference_paiement" class="form-label fw-semibold" style="color: #2d3748; font-size: 0.9rem;">
@@ -3262,6 +3263,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                 <x-au-select id="subscription_mode_paiement" name="mode_paiement" class="w-100"
                                     :options="app(\App\Services\MobileMoneyPaymentGuard::class)->selectOptions(auth()->user())"
                                     placeholder="Sélectionner un mode" icon="fa-wallet" searchable />
+                                <x-financeur-select />
                             </div>
                             <div class="col-md-6">
                                 <label for="subscription_reference" class="form-label fw-semibold" style="color:#2d3748; font-size:.85rem;">

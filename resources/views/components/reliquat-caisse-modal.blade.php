@@ -3,7 +3,7 @@
 @php
     $allowed = auth()->check() ? app(\App\Services\MobileMoneyPaymentGuard::class)->allowedModes(auth()->user()) : [];
     $modeOptions = collect(\App\Enums\ModePaiement::cases())
-        ->filter(fn ($m) => $m !== \App\Enums\ModePaiement::AUTRE && in_array($m->value, $allowed, true))
+        ->filter(fn ($m) => $m->estSaisissable() && in_array($m->value, $allowed, true))
         ->mapWithKeys(fn ($m) => [$m->value => $m->label()])->all();
     $peutEncaisser = !empty($modeOptions);
 @endphp
@@ -71,8 +71,12 @@
                                         <span class="rc-debt-money">
                                             <strong x-text="argent(r.disponible)"></strong>
                                             <small x-text="'Initial : ' + argent(r.initial) + ' · Payé : ' + argent(r.regle)"></small>
-                                            <small x-show="Number(r.prises_en_charge?.mairie || 0) !== 0" x-text="'Dont mairie : ' + argent(r.prises_en_charge?.mairie || 0)"></small>
-                                            <small x-show="Number(r.prises_en_charge?.conseil_regional || 0) !== 0" x-text="'Dont conseil régional : ' + argent(r.prises_en_charge?.conseil_regional || 0)"></small>
+                                            <template x-for="[nom, montant] in Object.entries(r.prises_en_charge || {})" :key="nom">
+                                                <small x-text="'Dont ' + nom + ' : ' + argent(montant)"></small>
+                                            </template>
+                                            <template x-for="[nom, montant] in Object.entries(r.prises_en_charge_en_attente || {})" :key="'attente-' + nom">
+                                                <small x-text="nom + ' en attente : ' + argent(montant)"></small>
+                                            </template>
                                             <small x-show="r.attente > 0" x-text="'En attente : ' + argent(r.attente)"></small>
                                         </span>
                                     </button>
@@ -93,6 +97,7 @@
                                         :options="$modeOptions" placeholder="Choisir un mode" searchable />
                                 </div>
                             </div>
+                            <div class="rc-field" :class="{ 'rc-field--invalid': field === 'organisme_financeur_id' }"><x-financeur-select /></div>
                             <div class="rc-field rc-notes">
                                 <label for="rc-notes">Observations <span>(facultatif)</span></label>
                                 <textarea id="rc-notes" name="notes" rows="2" maxlength="1000"
@@ -214,6 +219,10 @@ if (typeof window.reliquatCaisseModal !== 'function') {
                     this.error = 'Le montant doit rester dans le disponible de la dette.'; this.field = 'montant'; return;
                 }
                 if (!mode) { this.error = 'Choisissez un mode de paiement.'; this.field = 'mode_paiement'; return; }
+                if (mode === 'prise_en_charge' && !data.get('organisme_financeur_id')) {
+                    this.error = 'Sélectionnez un organisme financeur.'; this.field = 'organisme_financeur_id'; return;
+                }
+                if (mode !== 'prise_en_charge') data.delete('organisme_financeur_id');
                 if (!this.requestKey) {
                     this.requestKey = window.crypto?.randomUUID?.() || null;
                 }

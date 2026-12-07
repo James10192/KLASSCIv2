@@ -6,6 +6,7 @@ use App\Models\ESBTPInscription;
 use App\Models\ESBTPPaiement;
 use App\Models\ESBTPReliquatDetail;
 use App\Services\Finances\SituationFinanciereEtudiant;
+use App\Services\Frais\MontantsParFrais;
 
 final class LireReliquatsCaisse
 {
@@ -23,7 +24,8 @@ final class LireReliquatsCaisse
 
         $situation = app(SituationFinanciereEtudiant::class)->pour((int) $inscription->etudiant_id, (int) $inscription->id);
         $prisesEnCharge = $situation['prises_en_charge_reliquats'] ?? [];
-        $lignes = $reliquats->map(function ($r) use ($reserve, $doublons, $prisesEnCharge) {
+        $enAttente = app(MontantsParFrais::class)->prisesEnChargeReliquats($reliquats->pluck('id')->all(), 'en_attente');
+        $lignes = $reliquats->map(function ($r) use ($reserve, $doublons, $prisesEnCharge, $enAttente) {
             $attente = (float) ($reserve[$r->id] ?? 0);
             $coherent = $r->inscriptionSource && $r->inscriptionDestination
                 && (int) $r->inscriptionSource->etudiant_id === (int) $r->inscriptionDestination->etudiant_id
@@ -37,7 +39,9 @@ final class LireReliquatsCaisse
                 'destination' => $r->inscriptionDestination?->anneeUniversitaire?->name ?? '—',
                 'initial' => (float) $r->montant_reliquat,
                 'regle' => (float) $r->montant_regle,
-                'prises_en_charge' => $prisesEnCharge[$r->id] ?? [],
+                // Objets JSON, même vides : le client parcourt des noms d'organismes.
+                'prises_en_charge' => (object) ($prisesEnCharge[$r->id] ?? []),
+                'prises_en_charge_en_attente' => (object) ($enAttente[$r->id] ?? []),
                 'attente' => $attente,
                 'disponible' => $montantDisponible,
                 'anomalie' => $anomalie,

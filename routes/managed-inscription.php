@@ -72,13 +72,14 @@ Route::prefix('esbtp/admissions/workflow')
                 ->middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge|inscriptions.create|pieces_dossier.suivre')
                 ->name('show');
 
-            // Caisse : encaisser et valider un paiement. Rien d'académique.
+            // Caisse : encaisser. Rien d'académique. Les modes ouverts à l'agent,
+            // et donc son droit de valider, sont contrôlés par le contrôleur
+            // (MobileMoneyPaymentGuard::managedAdmissionOptions).
             // L'ordre choisi par le tenant est imposé dans le contrôleur
             // d'étape : l'URL directe ne contourne rien.
             Route::post('/candidatures/{candidature}/paiement', [ManagedInscriptionStepController::class, 'pay'])
                 ->middleware([
                     'permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge',
-                    'permission:paiements.validate',
                     'throttle:20,1',
                 ])
                 ->name('pay');

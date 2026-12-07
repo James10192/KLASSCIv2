@@ -6,8 +6,8 @@ use App\Models\ESBTPFraisCategory;
 use App\Models\ESBTPInscription;
 use App\Models\ESBTPPaiement;
 use App\Models\ESBTPPaiementAllocation;
-use App\Services\Finances\MontantsParOrganismeFinanceur;
 use App\Services\Finances\RattachementPriseEnCharge;
+use App\Services\Frais\MontantsParFrais;
 use App\Services\OrganismesFinanceursService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -121,27 +121,25 @@ class RaccordementFinanceursTest extends TestCase
         $factory->montant(3000)->create(['mode_paiement' => 'wave']);
         $catalogue->definirActif($ong->id, false);
 
-        $service = app(MontantsParOrganismeFinanceur::class);
+        $service = app(MontantsParFrais::class);
         DB::flushQueryLog();
         DB::enableQueryLog();
         try {
-            $totaux = $service->pourReliquats([$dette->id]);
+            $totaux = $service->prisesEnChargeReliquats([$dette->id]);
             $this->assertLessThanOrEqual(4, count(DB::getQueryLog()));
         } finally {
             DB::disableQueryLog();
         }
-        $this->assertEquals([
-            'valides' => [$dette->id => ['organisme:'.$ong->id => 25000, 'historique:mairie' => 2000]],
-            'en_attente' => [$dette->id => ['organisme:'.$ong->id => 10000]],
-        ], $totaux);
-        $this->assertSame(['valides' => [], 'en_attente' => []], $service->pourInscriptions([$destination->id]));
-        $this->assertSame(['valides' => [], 'en_attente' => []], $service->pourReliquats([]));
+        $this->assertEquals([$dette->id => ['ONG dette' => 25000, 'Mairie' => 2000]], $totaux);
+        $this->assertEquals([$dette->id => ['ONG dette' => 10000]], $service->prisesEnChargeReliquats([$dette->id], 'en_attente'));
+        $this->assertSame([], $service->prisesEnChargePour([$destination->id]));
+        $this->assertSame([], $service->prisesEnChargeReliquats([]));
+        $this->assertEquals(['net' => 25000, 'en_attente' => 10000], $catalogue->montantsVerses([$ong->id])[$ong->id]);
     }
 
     public function test_projection_nette_et_attente_sans_double_compte(): void
     {
         $catalogue = app(OrganismesFinanceursService::class);
-        $mairie = $catalogue->creer(['nom' => 'Mairie', 'code' => 'mairie']);
         $ong = $catalogue->creer(['nom' => 'ONG', 'code' => 'ong_projection']);
         $inscription = ESBTPInscription::factory()->create();
         $frais = ESBTPFraisCategory::factory()->create();
@@ -163,18 +161,60 @@ class RaccordementFinanceursTest extends TestCase
         DB::flushQueryLog();
         DB::enableQueryLog();
         try {
-            $totaux = app(MontantsParOrganismeFinanceur::class)->pourInscriptions([$inscription->id]);
+            $totaux = app(MontantsParFrais::class)->prisesEnChargePour([$inscription->id]);
             $this->assertLessThanOrEqual(4, count(DB::getQueryLog()));
         } finally {
             DB::disableQueryLog();
         }
 
-        $this->assertEquals([
-            'valides' => [$inscription->id => [
-                $frais->id => ['organisme:'.$mairie->id => 150000],
-                $tenue->id => ['organisme:'.$mairie->id => 30000, 'organisme:'.$ong->id => 50000],
-            ]],
-            'en_attente' => [$inscription->id => [$tenue->id => ['organisme:'.$ong->id => 10000]]],
-        ], $totaux);
+        $this->assertEquals([$inscription->id => [
+            $frais->id => ['Mairie' => 150000],
+            $tenue->id => ['Mairie' => 30000, 'ONG' => 50000],
+        ]], $totaux);
+        $this->assertSame(
+            ['Mairie' => 180000.0, 'ONG' => 50000.0],
+            MontantsParFrais::totalParFinanceur($totaux[$inscription->id]),
+        );
+    }
+
+    public function test_deux_organismes_homonymes_ne_fusionnent_pas_leurs_montants(): void
+    {
+        $catalogue = app(OrganismesFinanceursService::class);
+        $inscription = ESBTPInscription::factory()->create();
+        $frais = ESBTPFraisCategory::factory()->create();
+        foreach (['fondation_a' => 10000, 'fondation_b' => 25000] as $code => $montant) {
+            $organisme = $catalogue->creer(['nom' => 'Fondation', 'code' => $code]);
+            $p = ESBTPPaiement::factory()->pour($inscription)->surCategorie($frais->id)->montant($montant)->make();
+            app(RattachementPriseEnCharge::class)->appliquer($p, 'prise_en_charge', $organisme->id);
+            $p->save();
+        }
+
+        $this->assertEquals(
+            ['Fondation (fondation_a)' => 10000, 'Fondation (fondation_b)' => 25000],
+            app(MontantsParFrais::class)->prisesEnChargePour([$inscription->id])[$inscription->id][$frais->id],
+        );
+    }
+
+    public function test_le_filtre_par_organisme_garde_les_avoirs_et_ecarte_les_autres_versements(): void
+    {
+        $catalogue = app(OrganismesFinanceursService::class);
+        $inscription = ESBTPInscription::factory()->create();
+        $ids = [];
+        foreach (['ong_filtre', 'autre_filtre'] as $code) {
+            $organisme = $catalogue->creer(['nom' => $code, 'code' => $code]);
+            $p = ESBTPPaiement::factory()->pour($inscription)->montant(10000)->make();
+            app(RattachementPriseEnCharge::class)->appliquer($p, 'prise_en_charge', $organisme->id);
+            $p->save();
+            $ids[$code] = ['organisme' => $organisme->id, 'versement' => $p->id];
+        }
+        $avoir = ESBTPPaiement::factory()->pour($inscription)->montant(3000)->create([
+            'mode_paiement' => 'avoir', 'nature' => 'avoir', 'avoir_kind' => 'credit', 'parent_paiement_id' => $ids['ong_filtre']['versement'],
+        ]);
+        ESBTPPaiement::factory()->pour($inscription)->montant(5000)->create(['mode_paiement' => 'wave']);
+
+        $query = ESBTPPaiement::query()->where('inscription_id', $inscription->id);
+        \App\Services\PaymentFilterService::appliquerOrganisme($query, $ids['ong_filtre']['organisme']);
+
+        $this->assertEqualsCanonicalizing([$ids['ong_filtre']['versement'], $avoir->id], $query->pluck('id')->all());
     }
 }

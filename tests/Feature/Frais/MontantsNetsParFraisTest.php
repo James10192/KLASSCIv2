@@ -139,14 +139,14 @@ class MontantsNetsParFraisTest extends TestCase
         DB::enableQueryLog();
         DB::flushQueryLog();
         $totaux = $this->regle->prisesEnChargeParInscriptionEtFrais($versements);
-        $this->assertCount(0, DB::getQueryLog());
+        $this->assertLessThanOrEqual(1, count(DB::getQueryLog()), "Une lecture du catalogue, jamais une par versement.");
         DB::disableQueryLog();
-        $this->assertSame(['mairie' => 150000.0], $totaux[$this->inscriptionId][$scolarite->id]);
-        $this->assertSame(['mairie' => 30000.0, 'conseil_regional' => 50000.0], $totaux[$this->inscriptionId][$tenue->id]);
+        $this->assertSame(['Mairie' => 150000.0], $totaux[$this->inscriptionId][$scolarite->id]);
+        $this->assertSame(['Mairie' => 30000.0, 'Conseil régional' => 50000.0], $totaux[$this->inscriptionId][$tenue->id]);
         DB::enableQueryLog();
         DB::flushQueryLog();
         $document = $this->regle->prisesEnChargePour([$this->inscriptionId]);
-        $this->assertLessThanOrEqual(3, count(DB::getQueryLog()));
+        $this->assertLessThanOrEqual(4, count(DB::getQueryLog()));
         DB::disableQueryLog();
         $this->assertEquals($totaux, $document);
         $this->assertSame([], $this->regle->prisesEnChargePour([]));

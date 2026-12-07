@@ -41,6 +41,7 @@ final class ManagedInscriptionStepController extends Controller
             'frais_category_id' => ['required', 'integer'],
             'montant' => ['required', 'numeric', 'min:1'],
             'mode_paiement' => ['required', 'string', Rule::in(array_keys($allowedModes))],
+            'organisme_financeur_id' => \App\Services\Finances\RattachementPriseEnCharge::REGLE,
             'reference_paiement' => ['nullable', 'string', 'max:120'],
             'numero_transaction' => ['nullable', 'string', 'max:120'],
         ]);
@@ -53,6 +54,12 @@ final class ManagedInscriptionStepController extends Controller
         $workflow = $this->managed->ensure($candidature);
         $this->sequence->assertPaymentAllowed($workflow);
         $workflow = $this->managed->recordPayment($candidature, $data, (int) Auth::id());
+
+        if (! $workflow->paymentRecorded()) {
+            return redirect()
+                ->route('esbtp.admissions.workflow.show', $candidature)
+                ->with('success', 'Prise en charge enregistrée. Reçu n° '.($workflow->paiement?->numero_recu ?? '—').'. Le dossier avancera quand un agent habilité aura validé ce versement.');
+        }
 
         if ($this->settings->accountActivationStep() === InscriptionWorkflowSettings::ACTIVATION_AFTER_PAYMENT) {
             $this->whatsapp->sendIfDue($workflow);

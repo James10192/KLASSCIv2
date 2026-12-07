@@ -113,5 +113,16 @@
             observe();
         }
     });
+    // Le code suit le nom tant que personne ne l'a retouché.
+    const code = root.querySelector('#of-code');
+    const nom = root.querySelector('#of-new-nom');
+    if (code && nom) {
+        let propose = '';
+        nom.addEventListener('input', () => {
+            if (code.value !== propose) return;
+            code.value = propose = nom.value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+                .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80).replace(/_+$/, '');
+        });
+    }
     observe();
 })();

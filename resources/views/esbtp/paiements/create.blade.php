@@ -685,7 +685,7 @@
     $modeOptions = [];
     foreach ($allModeOptions as $label => $canonical) {
         if (in_array($canonical, $allowedPaymentModes, true) || in_array(strtolower($label), $allowedPaymentModes, true)) {
-            $modeOptions[$label] = $label;
+            $modeOptions[$canonical === 'prise_en_charge' ? $canonical : $label] = $label;
         }
     }
 
@@ -968,6 +968,8 @@
                                 <input type="text" name="reference_paiement" id="reference_paiement" class="form-control" value="{{ old('reference_paiement') }}" placeholder="N° de chèque, de transaction, de prise en charge…">
                             </div>
                         </div>
+
+                        <x-financeur-select :value="old('organisme_financeur_id')" />
 
                         <div class="pc-row">
                             <div class="pc-field">

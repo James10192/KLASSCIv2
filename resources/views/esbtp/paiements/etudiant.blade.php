@@ -110,8 +110,8 @@
                                                         <br><small class="text-muted">{{ $paiement->tranche }}</small>
                                                     @endif
                                                 </td>
-                                                <td>{{ $paiement->inscription->anneeUniversitaire->display_name }}</td>
-                                                <td>{{ $paiement->mode_paiement }}</td>
+                                                <td>{{ $paiement->inscription?->anneeUniversitaire?->display_name ?? '—' }}</td>
+                                                <td>{{ $paiement->libelleModeDocument() }}</td>
                                                 <td>
                                                     <span class="badge badge-{{ $paiement->status_class }}">
                                                         {{ $paiement->status_formatte }}

@@ -15,6 +15,7 @@ use App\Models\ESBTPPieceDeposee;
 use App\Models\User;
 use App\Services\CataloguePiecesDossier;
 use App\Services\DossierPiecesEtudiant;
+use App\Services\Finances\PriseEnChargeHistorique;
 use App\Services\FraisScopeResolver;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
@@ -140,9 +141,12 @@ final class ManagedInscriptionWorkflow
 
     public function recordPayment(ESBTPCandidature $candidature, array $data, int $userId): ESBTPCandidatureWorkflow
     {
+        $versements = app(VersementAdmission::class);
+        $generique = ($data['mode_paiement'] ?? null) === PriseEnChargeHistorique::MODE_GENERIQUE;
+        $organismeId = $versements->organismeDemande($data, $generique, $userId);
         $workflowId = $this->ensure($candidature)->id;
 
-        return DB::transaction(function () use ($candidature, $data, $userId, $workflowId) {
+        return DB::transaction(function () use ($candidature, $data, $userId, $workflowId, $generique, $organismeId, $versements) {
             $workflow = ESBTPCandidatureWorkflow::query()->lockForUpdate()->findOrFail($workflowId);
 
             // Deux caissiers, ou un double clic : le second voit le paiement
@@ -150,6 +154,12 @@ final class ManagedInscriptionWorkflow
             if ($workflow->paymentRecorded()) {
                 return $workflow->fresh(['paiement', 'etudiant']);
             }
+
+            if ($versements->dejaEnAttente($workflow, $data, $organismeId)) {
+                return $workflow->fresh(['paiement', 'etudiant']);
+            }
+
+            app(ManagedInscriptionSequence::class)->assertPaymentAllowed($workflow);
 
             if ($workflow->final_inscription_id || $candidature->fresh()->statut !== ESBTPCandidature::STATUT_ACCEPTEE) {
                 throw ValidationException::withMessages(['candidature' => "Ce dossier n'est plus en attente de préinscription."]);
@@ -180,42 +190,18 @@ final class ManagedInscriptionWorkflow
 
             $etudiant = $this->ensureProvisionalStudent($candidature, $workflow, $userId);
 
-            $paiement = new ESBTPPaiement([
-                'inscription_id' => null,
-                'etudiant_id' => $etudiant->id,
-                'annee_universitaire_id' => $anneeId,
-                'frais_category_id' => $frais['category_id'],
-                'type_paiement' => 'inscription',
-                'montant' => $montant,
-                'reference_paiement' => $data['reference_paiement'] ?? null,
-                'mode_paiement' => $data['mode_paiement'],
-                'numero_transaction' => $data['numero_transaction'] ?? null,
-                'date_paiement' => now()->toDateString(),
-                // Colonnes réelles de esbtp_paiements : `statut` et `createur_id`
-                // n'existent pas sur cette table (ils appartiennent aux factures),
-                // les écrire faisait échouer chaque encaissement.
-                'status' => 'validé',
-                'motif' => 'Préinscription — '.$frais['name'],
-                'numero_recu' => ESBTPPaiement::genererNumeroRecu('PRE'),
-                'validateur_id' => $userId,
-                'date_validation' => now(),
-                'created_by' => $userId,
-                'updated_by' => $userId,
-            ]);
-            // La colonne appartient au nouveau parcours et reste volontairement
-            // hors du fillable historique du modèle Paiement.
-            $paiement->candidature_id = $candidature->id;
-            $paiement->save();
+            $paiement = $versements->enregistrer($candidature, $etudiant, $data + ['frais_nom' => $frais['name']], $montant, $organismeId, $userId);
 
             $workflow->forceFill([
                 'etudiant_id' => $etudiant->id,
                 'paiement_id' => $paiement->id,
-                'paid_at' => now(),
-                'paid_by' => $userId,
             ])->save();
 
-            $this->advance($workflow);
-            $this->maybeIssueActivation($workflow);
+            // Une prise en charge n'avance le dossier qu'à sa validation par un
+            // second agent (VersementAdmission::confirmer) ; les autres modes tout de suite.
+            if (! $generique) {
+                $versements->marquerPaye($workflow, $userId);
+            }
 
             return $workflow->fresh(['paiement', 'etudiant']);
         });
@@ -708,7 +694,8 @@ final class ManagedInscriptionWorkflow
         return $user;
     }
 
-    private function advance(ESBTPCandidatureWorkflow $workflow): void
+    /** Recalcule l’état affiché après le passage ou le retrait d’un jalon. */
+    public function advance(ESBTPCandidatureWorkflow $workflow): void
     {
         $workflow->refresh();
 

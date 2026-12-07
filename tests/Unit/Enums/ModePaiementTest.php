@@ -28,7 +28,7 @@ class ModePaiementTest extends TestCase
         foreach ([
             'especes', 'mobile_money', 'virement', 'carte', 'cheque',
             'wave', 'orange_money', 'mtn_money', 'moov_money', 'djamo',
-            'celtiis_cash', 'mairie', 'conseil_regional', 'autre',
+            'celtiis_cash', 'prise_en_charge', 'mairie', 'conseil_regional', 'autre',
         ] as $attendu) {
             $this->assertContains($attendu, $valeurs, "Le mode « {$attendu} » a disparu de l'enum.");
         }
@@ -116,7 +116,7 @@ class ModePaiementTest extends TestCase
             $this->assertSame($mode, ModePaiement::fromLegacy($mode->label()));
             $this->assertFalse($mode->isDrawer());
             $this->assertFalse($mode->estMobile());
-            $this->assertSame($mode->value, ModePaiement::optionsDeGuichet()[$mode->label()]);
+            $this->assertFalse($mode->estSaisissable());
         }
         $this->assertSame(ModePaiement::CONSEIL_REGIONAL, ModePaiement::fromLegacy('CONSEIL RÉGIONAL'));
         $this->assertSame(ModePaiement::MAIRIE, ModePaiement::fromLegacy('prise en charge mairie'));
@@ -183,7 +183,7 @@ class ModePaiementTest extends TestCase
         $mobiles = array_filter(ModePaiement::cases(), fn (ModePaiement $m) => $m->estMobile());
 
         $this->assertCount(7, $mobiles, 'Un mode a changé de camp : est-ce voulu ?');
-        $this->assertCount(14, ModePaiement::cases());
+        $this->assertCount(15, ModePaiement::cases());
     }
 
     /**
@@ -193,7 +193,7 @@ class ModePaiementTest extends TestCase
      * données, et l'offrir au guichet laisserait un encaissement échapper au
      * rapprochement par le choix le plus rapide.
      */
-    public function test_le_guichet_propose_tout_sauf_le_fourre_tout(): void
+    public function test_le_guichet_propose_tout_sauf_le_fourre_tout_et_les_modes_remplaces(): void
     {
         $options = ModePaiement::optionsDeGuichet();
 
@@ -201,7 +201,9 @@ class ModePaiementTest extends TestCase
         $this->assertContains(ModePaiement::CELTIIS_CASH->value, $options);
         $this->assertContains(ModePaiement::DJAMO->value, $options);
         $this->assertContains(ModePaiement::ESPECES->value, $options);
-        $this->assertCount(count(ModePaiement::cases()) - 1, $options);
+        $this->assertNotContains(ModePaiement::MAIRIE->value, $options);
+        $this->assertContains(ModePaiement::PRISE_EN_CHARGE->value, $options);
+        $this->assertCount(count(ModePaiement::cases()) - 3, $options);
     }
 
     public function test_chaque_option_de_guichet_est_un_mode_relisible(): void

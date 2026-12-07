@@ -5,6 +5,7 @@ namespace App\Domain\Comptabilite\Paiements\Actions;
 use App\Models\ESBTPPaiement;
 use App\Models\NotificationReminder;
 use App\Models\User;
+use App\Services\Admissions\VersementAdmission;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -30,9 +31,13 @@ class SupprimerPaiement
             throw new \DomainException('Le motif de suppression doit compter au moins '.self::MOTIF_MIN.' caractères.');
         }
 
-        $this->refuserSiDesEcrituresEnDependent($paiement);
-
         return DB::transaction(function () use ($paiement, $auteur, $motif) {
+            // Même verrou que la validation, le rejet et l'avoir : le statut et
+            // les écritures dépendantes se lisent une fois la ligne tenue.
+            ESBTPPaiement::query()->lockForUpdate()->findOrFail($paiement->id);
+            $paiement->refresh();
+            $this->refuserSiDesEcrituresEnDependent($paiement);
+            app(VersementAdmission::class)->retirer($paiement);
             $this->desactiverLesRappels($paiement);
 
             $paiement->forceFill([
@@ -41,6 +46,7 @@ class SupprimerPaiement
             ])->save();
 
             $paiement->delete();
+            app(VersementAdmission::class)->suivreAvoir($paiement);
 
             Log::warning('[paiements] Versement supprimé', [
                 'paiement_id' => $paiement->id,

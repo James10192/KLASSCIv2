@@ -337,32 +337,227 @@ class ManagedInscriptionEndToEndTest extends TestCase
     }
 
     /** @test */
-    public function admission_collectivites_exige_la_derogation_et_refuse_les_autres_modes(): void
+    public function admission_financeur_generique_reserve_sans_activer_et_attend_le_checker(): void
     {
-        foreach (['admin.access', 'paiements.create.prise_en_charge', 'paiements.validate', 'paiements.validate.self_override'] as $nom) {
+        $this->reglage(InscriptionWorkflowSettings::ACCOUNT_ACTIVATION_STEP, InscriptionWorkflowSettings::ACTIVATION_AFTER_PAYMENT);
+        $maker = User::factory()->create();
+        $checker = User::factory()->create();
+        foreach (['paiements.create.prise_en_charge', 'paiements.validate'] as $nom) {
+            \Spatie\Permission\Models\Permission::findOrCreate($nom, 'web');
+        }
+        $maker->givePermissionTo(['paiements.create.prise_en_charge', 'paiements.validate']);
+        $checker->givePermissionTo('paiements.validate');
+        $ong = app(\App\Services\OrganismesFinanceursService::class)->creer(['nom' => 'ONG admission', 'code' => 'ong_admission']);
+        $data = array_replace($this->paiement(50000), ['mode_paiement' => 'prise_en_charge', 'organisme_financeur_id' => $ong->id]);
+        $candidature = $this->candidature();
+        $managed = app(ManagedInscriptionWorkflow::class);
+        $w = $managed->recordPayment($candidature, $data, $maker->id);
+        $p = $w->paiement;
+        $this->assertSame('en_attente', $p->status);
+        $this->assertNull($p->validateur_id);
+        $this->assertSame('ONG admission', $p->organisme_financeur_libelle);
+        $this->assertFalse($w->paymentRecorded());
+        $this->assertNull($w->activation_token_hash);
+        $this->assertSame($p->id, $managed->recordPayment($candidature, $data, $maker->id)->paiement_id);
+        $this->assertRefus(fn () => $managed->recordPayment($candidature, array_replace($data, ['montant' => 40000]), $maker->id), 'paiement');
+        $this->assertRefus(fn () => app(ManagedInscriptionSequence::class)->assertDocumentsAllowed($w), 'workflow');
+        $validation = app(\App\Domain\Comptabilite\Paiements\Actions\ValiderPaiement::class);
+        try {
+            $validation->execute($p, $maker, false);
+            $this->fail('Une auto-validation ne doit pas être possible.');
+        } catch (\DomainException $e) {
+            $this->assertSame('en_attente', $p->fresh()->status);
+            $this->assertFalse($w->fresh()->paymentRecorded());
+        }
+        $validation->execute($p, $checker, false);
+        $this->assertSame('validé', $p->fresh()->status);
+        $this->assertSame($checker->id, $p->fresh()->validateur_id);
+        $w->refresh();
+        $this->assertTrue($w->paymentRecorded());
+        $this->assertSame($checker->id, $w->paid_by);
+        $this->assertNotNull($w->activation_token_hash);
+        $this->assertSame(1, ESBTPPaiement::where('candidature_id', $candidature->id)->count());
+    }
+
+    private function agentAvec(array $permissions): User
+    {
+        foreach ($permissions as $nom) {
             \Spatie\Permission\Models\Permission::findOrCreate($nom, 'web');
         }
         $agent = User::factory()->create(['must_change_password' => false, 'password_changed_at' => now()]);
-        $agent->givePermissionTo(['admin.access', 'paiements.create.prise_en_charge', 'paiements.validate']);
-        $candidature = $this->candidature();
-        $url = route('esbtp.admissions.workflow.pay', $candidature);
-        $payload = array_replace($this->paiement(50000), ['mode_paiement' => 'mairie']);
-        $this->actingAs($agent)->post($url, $payload)->assertForbidden();
-        $this->assertSame(0, ESBTPPaiement::where('candidature_id', $candidature->id)->count());
 
-        $agent->givePermissionTo('paiements.validate.self_override');
-        $this->actingAs($agent->fresh());
-        $this->get(route('esbtp.admissions.workflow.show', $candidature))
-            ->assertOk()->assertSee('Prise en charge – Mairie')->assertSee('Prise en charge – Conseil régional');
-        $this->post($url, array_replace($payload, ['mode_paiement' => ['mairie']]))->assertForbidden();
-        $this->post($url, array_replace($payload, ['mode_paiement' => 'wave']))->assertForbidden();
-        $this->post($url, $payload)->assertRedirect(route('esbtp.admissions.workflow.show', $candidature));
-        $this->assertDatabaseHas('esbtp_paiements', [
-            'candidature_id' => $candidature->id, 'mode_paiement' => 'mairie',
-            'status' => 'validé', 'validateur_id' => $agent->id,
+        return $agent->givePermissionTo($permissions);
+    }
+
+    private function priseEnCharge(string $code = 'ong_admission'): array
+    {
+        $ong = app(\App\Services\OrganismesFinanceursService::class)->creer(['nom' => 'ONG '.$code, 'code' => $code]);
+
+        return array_replace($this->paiement(50000), ['mode_paiement' => 'prise_en_charge', 'organisme_financeur_id' => $ong->id]);
+    }
+
+    /** @test */
+    public function un_agent_de_saisie_enregistre_puis_un_validateur_rejette_ou_valide_depuis_le_dossier(): void
+    {
+        $maker = $this->agentAvec(['admin.access', 'paiements.create.prise_en_charge']);
+        $checker = $this->agentAvec(['admin.access', 'paiements.view', 'paiements.validate', 'inscriptions.create']);
+        $candidature = $this->candidature();
+        $dossier = route('esbtp.admissions.workflow.show', $candidature);
+        $payer = route('esbtp.admissions.workflow.pay', $candidature);
+        $data = $this->priseEnCharge();
+
+        $this->actingAs($maker)->get($dossier)->assertOk()->assertSee('data-financeur-picker', false);
+        $this->post($payer, array_replace($data, ['mode_paiement' => 'wave']))->assertForbidden();
+        $this->post($payer, array_replace($data, ['mode_paiement' => ['prise_en_charge']]))->assertForbidden();
+        $this->post($payer, \Illuminate\Support\Arr::except($data, 'organisme_financeur_id'))->assertSessionHasErrors('organisme_financeur_id');
+        $this->post($payer, $data)->assertRedirect($dossier);
+        $this->get($dossier)->assertOk()->assertSee('À valider')->assertDontSee('Valider le versement');
+
+        $workflow = ESBTPCandidatureWorkflow::where('candidature_id', $candidature->id)->firstOrFail();
+        $premier = $workflow->paiement;
+        $this->post(route('esbtp.paiements.valider', $premier))->assertForbidden();
+
+        $this->actingAs($checker)->get($dossier)->assertOk()->assertSee('Valider le versement');
+        $this->get(route('esbtp.paiements.index'))->assertOk()->assertSee($premier->numero_recu);
+        $this->get(route('esbtp.paiements.show', $premier))->assertOk()->assertSee($dossier, false);
+        $this->post(route('esbtp.paiements.rejeter', $premier), ['motif_rejet' => 'Attestation de prise en charge absente']);
+        $this->assertSame('rejeté', $premier->fresh()->status);
+        $this->assertFalse($workflow->fresh()->paymentRecorded());
+
+        $this->actingAs($maker)->post($payer, $data)->assertRedirect($dossier);
+        $second = $workflow->fresh()->paiement;
+        $this->assertNotSame($premier->id, $second->id);
+        $this->actingAs($checker)->post(route('esbtp.paiements.valider', $second));
+        $this->assertSame('validé', $second->fresh()->status);
+        $this->assertTrue($workflow->fresh()->paymentRecorded());
+        $this->get(route('esbtp.paiements.show', $second))->assertOk();
+        $this->post(route('esbtp.paiements.rejeter', $second), ['motif_rejet' => 'Rejet après validation refusé']);
+        $this->assertSame('validé', $second->fresh()->status);
+    }
+
+    /** @test */
+    public function pieces_avant_caisse_une_piece_refusee_bloque_la_validation_sans_casser_le_lot(): void
+    {
+        $this->reglage(InscriptionWorkflowSettings::MODE, InscriptionWorkflowSettings::MODE_PIECES_AVANT_CAISSE);
+        $this->reglage(InscriptionWorkflowSettings::ACCOUNT_ACTIVATION_STEP, InscriptionWorkflowSettings::ACTIVATION_AFTER_DOCUMENTS);
+        $maker = $this->agentAvec(['paiements.create.prise_en_charge']);
+        $checker = $this->agentAvec(['admin.access', 'paiements.validate']);
+        $managed = app(ManagedInscriptionWorkflow::class);
+        $data = $this->priseEnCharge();
+        $candidature = $this->candidature();
+        $this->assertRefus(fn () => $managed->recordPayment($candidature, $data, $maker->id), 'workflow');
+
+        $workflow = $managed->ensure($candidature);
+        $managed->receivePiece($workflow, $this->piece->id, 2, $this->agent->id);
+        $workflow = $managed->validateDocuments($workflow->fresh(), $this->agent->id);
+        $this->assertNotNull($workflow->activation_token_hash, 'Activation après pièces : un lien est émis sans attendre la caisse.');
+        $versement = $managed->recordPayment($candidature, $data, $maker->id)->paiement;
+
+        $workflow->forceFill(['documents_validated_at' => null])->save();
+        $this->actingAs($checker)->postJson(route('esbtp.paiements.bulk-valider'), ['paiements' => [$versement->id]])
+            ->assertOk()->assertJsonPath('errorCount', 1);
+        $this->assertSame('en_attente', $versement->fresh()->status);
+
+        $workflow->forceFill(['documents_validated_at' => now()])->save();
+        $this->postJson(route('esbtp.paiements.bulk-valider'), ['paiements' => [$versement->id]])
+            ->assertOk()->assertJsonPath('successCount', 1);
+        $this->assertTrue($workflow->fresh()->paymentRecorded());
+        $this->assertSame(ESBTPCandidatureWorkflow::STATE_AWAITING_ACTIVATION, $workflow->fresh()->state);
+    }
+
+    /** @test */
+    public function supprimer_ou_annuler_le_versement_ramene_le_dossier_a_la_caisse(): void
+    {
+        $maker = $this->agentAvec(['paiements.create.prise_en_charge']);
+        $checker = $this->agentAvec(['paiements.validate']);
+        $managed = app(ManagedInscriptionWorkflow::class);
+        $candidature = $this->candidature();
+        $data = $this->priseEnCharge();
+        $supprimer = app(\App\Domain\Comptabilite\Paiements\Actions\SupprimerPaiement::class);
+        $valider = app(\App\Domain\Comptabilite\Paiements\Actions\ValiderPaiement::class);
+
+        // Supprimé avant validation : la place se libère.
+        $premier = $managed->recordPayment($candidature, $data, $maker->id)->paiement;
+        $supprimer->execute($premier, $checker, 'Saisie sur le mauvais dossier');
+        $second = $managed->recordPayment($candidature, $data, $maker->id)->paiement;
+        $this->assertNotSame($premier->id, $second->id);
+
+        // Supprimé après validation : le jalon tombe, la restauration le rend.
+        $valider->execute($second, $checker, false);
+        $workflow = ESBTPCandidatureWorkflow::where('candidature_id', $candidature->id)->firstOrFail();
+        $supprimer->execute($second, $checker, 'Virement finalement non reçu');
+        $this->assertFalse($workflow->fresh()->paymentRecorded());
+        $this->assertSame(ESBTPCandidatureWorkflow::STATE_AWAITING_PAYMENT, $workflow->fresh()->state);
+        app(\App\Domain\Comptabilite\Paiements\Actions\RestaurerPaiement::class)->execute($second->fresh() ?? ESBTPPaiement::withTrashed()->find($second->id), $checker->id);
+        $this->assertTrue($workflow->fresh()->paymentRecorded());
+
+        // Avoir partiel : le dossier reste payé. Avoir total : retour à la caisse.
+        $avoirs = app(\App\Services\AvoirService::class);
+        $avoirs->issue($second->fresh(), 20000, 'credit', 'Prise en charge réduite', $checker->id);
+        $this->assertTrue($workflow->fresh()->paymentRecorded());
+        $avoir = $avoirs->issue($second->fresh(), 30000, 'credit', 'Prise en charge annulée', $checker->id);
+        $this->assertFalse($workflow->fresh()->paymentRecorded());
+
+        // L'avoir émis par erreur est supprimé, puis remis : le jalon suit.
+        $supprimer->execute($avoir, $checker, 'Avoir émis par erreur');
+        $this->assertTrue($workflow->fresh()->paymentRecorded());
+        app(\App\Domain\Comptabilite\Paiements\Actions\RestaurerPaiement::class)
+            ->execute(ESBTPPaiement::withTrashed()->findOrFail($avoir->id), $checker->id);
+        $this->assertFalse($workflow->fresh()->paymentRecorded());
+
+        $troisieme = $managed->recordPayment($candidature, $data, $maker->id)->paiement;
+        $this->assertNotSame($second->id, $troisieme->id);
+
+        // Le versement est remplacé : annuler son avoir compterait deux encaissements.
+        try {
+            $supprimer->execute($avoir->fresh(), $checker, 'Avoir émis par erreur');
+            $this->fail('La suppression devait être refusée.');
+        } catch (\DomainException) {
+            $this->assertNotNull(ESBTPPaiement::find($avoir->id), 'Refus : rien n’est écrit.');
+        }
+    }
+
+    /** @test */
+    public function la_reconciliation_corrige_un_avoir_d_admission_et_le_dossier_suit(): void
+    {
+        $workflow = app(ManagedInscriptionWorkflow::class)->recordPayment($this->candidature(), $this->paiement(50000), $this->agent->id);
+        $avoir = app(\App\Services\AvoirService::class)->issue($workflow->paiement, 50000, 'refund', 'Remboursement total', $this->agent->id);
+        $avoir->forceFill(['mode_paiement' => 'Espèces'])->save();
+        $session = \App\Domain\Comptabilite\Reconciliation\Models\ReconciliationSession::create([
+            'code' => \App\Domain\Comptabilite\Reconciliation\Models\ReconciliationSession::reserveCode($this->anneeDossier->id),
+            'frequency' => 'daily', 'annee_universitaire_id' => $this->anneeDossier->id,
+            'period_start' => now()->toDateString(), 'period_end' => now()->toDateString(),
+            'status' => 'draft', 'opened_by' => $this->agent->id, 'opened_at' => now(),
         ]);
-        $this->post($url, $payload)->assertRedirect();
-        $this->assertSame(1, ESBTPPaiement::where('candidature_id', $candidature->id)->count());
+        $resoudre = fn (string $geste, array $payload) => app(\App\Domain\Comptabilite\Reconciliation\Actions\ResolveDiscrepancy::class)->execute(
+            \App\Domain\Comptabilite\Reconciliation\Models\ReconciliationDiscrepancy::create([
+                'reconciliation_session_id' => $session->id, 'type' => 'paiement_manquant', 'montant_ecart' => 50000, 'motif' => 'Écart constaté',
+            ]), $this->agent, $geste, 'Avoir corrigé après comptage', $payload + ['paiement_id' => $avoir->id]);
+
+        $resoudre('adjust_payment', ['montant' => 20000, 'mode_paiement' => 'especes']);
+        $this->assertTrue($workflow->fresh()->paymentRecorded(), 'Il reste 30 000 : le dossier est payé.');
+        $resoudre('adjust_payment', ['montant' => 50000]);
+        $this->assertFalse($workflow->fresh()->paymentRecorded());
+        $resoudre('cancel_payment', []);
+        $this->assertTrue($workflow->fresh()->paymentRecorded());
+    }
+
+    /** @test */
+    public function un_avoir_partiel_d_admission_est_deduit_de_l_inscription_finalisee(): void
+    {
+        $managed = app(ManagedInscriptionWorkflow::class);
+        $workflow = $managed->recordPayment($this->candidature(), $this->paiement(50000), $this->agent->id);
+        app(\App\Services\AvoirService::class)->issue($workflow->paiement, 20000, 'refund', 'Trop perçu remboursé', $this->agent->id);
+        $managed->receivePiece($workflow, $this->piece->id, 2, $this->agent->id);
+        $workflow = $managed->validateDocuments($workflow->fresh(), $this->agent->id);
+        $workflow = $managed->activate($managed->issueActivation($workflow)['token'], 'MotDePasse123');
+        $workflow->forceFill(['profile_completed_at' => now(), 'profile_payload' => []])->save();
+        $this->actingAs($workflow->etudiant->user);
+
+        $inscription = app(FinalizeManagedInscription::class)->chooseAndFinalize($workflow, $this->classe->id, $workflow->etudiant->user_id);
+
+        $this->assertEqualsWithDelta(30000, app(SoldesParSouscription::class)->pourInscription($inscription)['total_paid'], 0.01);
+        $this->assertEqualsWithDelta(30000, (float) ESBTPFacture::where('inscription_id', $inscription->id)->value('montant_regle'), 0.01);
     }
 
     /** @test */

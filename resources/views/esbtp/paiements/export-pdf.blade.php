@@ -237,6 +237,7 @@
         $filterItems[] = ['label' => 'Statut', 'value' => $statusMap[$filters['status']] ?? $statusFallback];
     }
     if (!empty($filters['frais_category'])) $filterItems[] = ['label' => 'Frais', 'value' => $filters['frais_category']];
+    if (!empty($filters['organisme_financeur'])) $filterItems[] = ['label' => 'Organisme financeur', 'value' => $filters['organisme_financeur']];
     if (!empty($filters['mode_paiement'])) $filterItems[] = ['label' => 'Mode de règlement', 'value' => \App\Enums\ModePaiement::libelleDocument($filters['mode_paiement'])];
     if (!empty($filters['date_debut'])) $filterItems[] = ['label' => 'Date encaissement du', 'value' => $formatDate($filters['date_debut'])];
     if (!empty($filters['date_fin'])) $filterItems[] = ['label' => 'Date encaissement au', 'value' => $formatDate($filters['date_fin'])];
@@ -409,7 +410,7 @@
                         @endphp
                         <td style="font-size:9px;">{{ $libelleFrais }}</td>
                         <td class="montant-col">{{ $formatMontant($montantLigne) }}</td>
-                        <td style="text-align:center; font-size:9px;">{{ \App\Enums\ModePaiement::libelleDocument($paiement->mode_paiement) ?? 'N/A' }}</td>
+                        <td style="text-align:center; font-size:9px;">{{ $paiement->libelleModeDocument() ?? 'N/A' }}</td>
                         <td style="text-align:center;"><span class="status-badge {{ $statusClass }}">{{ $statusLabel }}</span></td>
                         <td style="text-align:center; font-family:'Courier New',monospace; font-size:8.5px;">{{ $paiement->numero_recu ?? '-' }}</td>
                         @if($showCreatorColumn)

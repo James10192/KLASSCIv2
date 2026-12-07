@@ -27,7 +27,7 @@
                 {{ substr($paiement->etudiant->user->name ?? $paiement->etudiant->nom_complet, 0, 2) }}
             </div>
             <div class="pi-student-details">
-                <a href="{{ route('esbtp.inscriptions.situation-financiere.preview', $paiement->inscription_id) }}" class="pi-student-name">
+                <a href="{{ $paiement->inscription_id ? route('esbtp.inscriptions.situation-financiere.preview', $paiement->inscription_id) : route('esbtp.paiements.show', $paiement) }}" class="pi-student-name">
                     {{ $paiement->etudiant->user->name ?? $paiement->etudiant->nom_complet }}
                 </a>
                 <div class="pi-student-meta">
@@ -120,7 +120,7 @@
         @endif
     </td>
     <td class="d-none d-md-table-cell pi-cell-mode">
-        <span class="pi-mode"><i class="fas fa-wallet"></i>{{ \App\Enums\ModePaiement::libelleDocument($paiement->mode_paiement) }}</span>
+        <span class="pi-mode"><i class="fas fa-wallet"></i>{{ $paiement->libelleModeDocument() }}</span>
     </td>
     {{-- Meme regle que l'en-tete de table.blade.php. Le repli ne doit pas etre
          `false` : refresh-ligne rend cette ligne seule apres une validation, et

@@ -71,7 +71,7 @@ final class SituationFinanciereEtudiant
                 'courante' => (int) $ins->id === (int) $actuelle->id,
                 'du' => $du,
                 'paye' => $paye,
-                'prises_en_charge' => \App\Services\Frais\MontantsParFrais::totalCollectivites($prisesEnCharge[$ins->id] ?? []),
+                'prises_en_charge' => \App\Services\Frais\MontantsParFrais::totalParFinanceur($prisesEnCharge[$ins->id] ?? []),
                 'reporte' => $reporte,
                 'non_reporte' => $nonReporte,
             ];

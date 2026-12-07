@@ -25,7 +25,6 @@ use App\Http\Requests\Inscription\AnnulerInscriptionRequest;
 use App\Http\Requests\Inscription\BulkValiderRequest;
 use App\Http\Requests\Inscription\ChangerClasseRequest;
 use App\Http\Requests\Inscription\CheckDuplicatesRequest;
-use App\Http\Requests\Inscription\PayerFraisCategorieRequest;
 use App\Http\Requests\Inscription\SubscribeToOptionalFeeRequest;
 use App\Http\Requests\Inscription\TransferOverpaymentRequest;
 use App\Http\Requests\Inscription\UnsubscribeFromOptionalFeeRequest;

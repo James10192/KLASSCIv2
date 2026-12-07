@@ -619,18 +619,22 @@
 
                         {{-- Payment details (only if something is checked) --}}
                         <div x-show="totalEncaisser > 0" style="display:none;">
+                            {{-- Rien à encaisser : ces champs ne partent pas et ne bloquent pas l'envoi. --}}
+                            <fieldset x-bind:disabled="totalEncaisser <= 0">
                             <div class="pi-row">
                                 <div class="pi-field">
                                     <label>Mode de paiement</label>
                                     <x-au-select name="mode_paiement" class="w-100"
                                         :options="app(\App\Services\MobileMoneyPaymentGuard::class)->selectOptions(auth()->user())"
                                         :value="old('mode_paiement', '')" placeholder="Choisir le mode" icon="fa-wallet" searchable />
+                                    <x-financeur-select :value="old('organisme_financeur_id')" />
                                 </div>
                                 <div class="pi-field">
                                     <label>Référence paiement</label>
                                     <input type="text" name="reference_paiement" x-model="referencePaiement" placeholder="N° reçu, référence transaction...">
                                 </div>
                             </div>
+                            </fieldset>
                         </div>
                     </div>
                 </div>

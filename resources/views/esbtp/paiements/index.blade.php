@@ -956,7 +956,7 @@
 @section('content')
 @php
     $anneeNom = \App\Models\ESBTPAnneeUniversitaire::where('is_current', true)->value('name') ?? (date('Y').'-'.(date('Y')+1));
-    $activeFilters = collect(['search', 'status', 'frais_category_id', 'mode_paiement', 'date_debut', 'date_fin'])
+    $activeFilters = collect(['search', 'status', 'frais_category_id', 'mode_paiement', 'organisme_financeur_id', 'date_debut', 'date_fin'])
         ->filter(fn($k) => filled(request($k)))
         ->count();
     // Shell mobile actif : le DOM de bureau ci-dessous se cache sous 992px au
@@ -1205,6 +1205,18 @@
                             :searchable="count($modesReglement ?? []) > 8"
                             :options="$modesReglement ?? []" />
                     </div>
+                    @if(!empty($organismesFinanceurs))
+                    <div class="pi-field">
+                        <label>Organisme financeur</label>
+                        <x-au-select
+                            name="organisme_financeur_id"
+                            :value="request('organisme_financeur_id')"
+                            placeholder="Tous les organismes"
+                            icon="fa-building"
+                            searchable
+                            :options="$organismesFinanceurs" />
+                    </div>
+                    @endif
                     <div class="pi-field">
                         <label for="date_debut">Date début</label>
                         <input type="date" name="date_debut" id="date_debut" class="form-control" value="{{ request('date_debut') }}">
@@ -1280,6 +1292,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/paiements/financeur-picker.js') }}?v={{ @filemtime(public_path('js/paiements/financeur-picker.js')) ?: '1' }}"></script>
 <script src="{{ asset('js/paiements/mode-reglement.js') }}?v={{ @filemtime(public_path('js/paiements/mode-reglement.js')) ?: '1' }}"></script>
 <script src="{{ asset('js/inscriptions/common.js') }}?v={{ @filemtime(public_path('js/inscriptions/common.js')) ?: '1' }}"></script>
 <style>
@@ -2385,8 +2398,8 @@ function showYearChangeInfo() {
         updateBulkActionsBar();
 
         // Auto-submit quand on change un select ou une date
-        $('#paiements-filter-form').off('change', 'select[name="status"], select[name="frais_category_id"], select[name="mode_paiement"], input[name="date_debut"], input[name="date_fin"]')
-            .on('change', 'select[name="status"], select[name="frais_category_id"], select[name="mode_paiement"], input[name="date_debut"], input[name="date_fin"]', function() {
+        $('#paiements-filter-form').off('change', 'select[name="status"], select[name="frais_category_id"], select[name="mode_paiement"], select[name="organisme_financeur_id"], input[name="date_debut"], input[name="date_fin"]')
+            .on('change', 'select[name="status"], select[name="frais_category_id"], select[name="mode_paiement"], select[name="organisme_financeur_id"], input[name="date_debut"], input[name="date_fin"]', function() {
                 debugLog('📝 Changement détecté, soumission automatique du formulaire');
                 $('#paiements-filter-form').submit();
             });

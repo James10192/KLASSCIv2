@@ -89,11 +89,37 @@
                 <div class="mwf-kv"><span>Reçu</span><strong>{{ $workflow->paiement?->numero_recu ?: '—' }}</strong></div>
                 <div class="mwf-kv"><span>Frais</span><strong>{{ $workflow->paiement?->fraisCategory?->name ?: '—' }}</strong></div>
                 <div class="mwf-kv"><span>Montant</span><strong>{{ number_format((float) ($workflow->paiement?->montant ?? 0), 0, ',', ' ') }} FCFA</strong></div>
-                <div class="mwf-kv"><span>Mode</span><strong>{{ \App\Enums\ModePaiement::libelleDocument($workflow->paiement?->mode_paiement) ?: '—' }}</strong></div>
+                <div class="mwf-kv"><span>Mode</span><strong>{{ $workflow->paiement?->libelleModeDocument() ?: '—' }}</strong></div>
                 <div class="mwf-kv"><span>Date</span><strong>{{ optional($workflow->paid_at)->format('d/m/Y H:i') }}</strong></div>
                 @if($workflow->paiement && $workflow->paiement->inscription_id)
                     <div class="mt-2"><a class="mwf-btn soft" href="{{ route('esbtp.paiements.show', $workflow->paiement) }}"><i class="fas fa-receipt" aria-hidden="true"></i> Voir le paiement et le reçu</a></div>
                 @endif
+            @elseif($versement = $workflow->versementEnAttente())
+                <span class="mwf-wait"><i class="fas fa-hourglass-half" aria-hidden="true"></i> À valider</span>
+                <div class="mwf-kv"><span>Reçu</span><strong>{{ $versement->numero_recu }}</strong></div>
+                <div class="mwf-kv"><span>Frais</span><strong>{{ $versement->fraisCategory?->name ?: '—' }}</strong></div>
+                <div class="mwf-kv"><span>Montant</span><strong>{{ number_format((float) $versement->montant, 0, ',', ' ') }} FCFA</strong></div>
+                <div class="mwf-kv"><span>Mode</span><strong>{{ $versement->libelleModeDocument() }}</strong></div>
+                @if(session('error'))<div class="alert alert-danger mt-2">{{ session('error') }}</div>@endif
+                @can('paiements.validate')
+                    <form method="POST" action="{{ route('esbtp.paiements.valider', $versement) }}" class="mt-2">
+                        @csrf
+                        <button class="mwf-btn primary" type="submit"><i class="fas fa-check" aria-hidden="true"></i> Valider le versement</button>
+                    </form>
+                    <details class="mt-2">
+                        <summary>Rejeter ce versement</summary>
+                        <form method="POST" action="{{ route('esbtp.paiements.rejeter', $versement) }}" class="mwf-form mt-2">
+                            @csrf
+                            <div class="mwf-field mwf-full">
+                                <label for="mwf-rejet">Motif du rejet (10 caractères minimum)</label>
+                                <input id="mwf-rejet" name="motif_rejet" required minlength="10" maxlength="500">
+                            </div>
+                            <div class="mwf-full"><button class="mwf-btn soft" type="submit">Rejeter, pour permettre une nouvelle saisie</button></div>
+                        </form>
+                    </details>
+                @else
+                    <p class="mwf-muted">Le dossier avancera quand un agent habilité aura validé ce versement.</p>
+                @endcan
             @elseif($canCash)
                 @if($fraisOptions === [])
                     <p class="mwf-muted">Aucun frais n'est configuré pour cette filière, ce niveau et cette année. Configurez les frais avant d'encaisser.</p>
@@ -113,6 +139,7 @@
                             <label>Mode de paiement</label>
                             <x-au-select name="mode_paiement" :value="old('mode_paiement')" :options="$modeOptions" placeholder="Choisir" searchable required />
                         </div>
+                        <div class="mwf-field mwf-full"><x-financeur-select :value="old('organisme_financeur_id')" /></div>
                         <div class="mwf-field mwf-full">
                             <label for="mwf-ref">N° de transaction (Mobile Money, virement)</label>
                             <input id="mwf-ref" name="numero_transaction" value="{{ old('numero_transaction') }}">

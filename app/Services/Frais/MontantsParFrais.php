@@ -4,6 +4,7 @@ namespace App\Services\Frais;
 
 use App\Models\ESBTPPaiement;
 use App\Models\ESBTPPaiementAllocation;
+use App\Services\Finances\NomsDesFinanceurs;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,10 @@ use Illuminate\Support\Facades\DB;
  */
 class MontantsParFrais
 {
+    public function __construct(private readonly NomsDesFinanceurs $financeurs = new NomsDesFinanceurs())
+    {
+    }
+
     /**
      * Restreint une requete de versements a ceux qui concernent CE frais.
      *
@@ -117,26 +122,44 @@ class MontantsParFrais
     }
 
     /**
-     * Lecture dédiée aux documents qui n'ont pas déjà chargé les versements.
-     * Projette uniquement les collectivités et leurs avoirs, en trois lectures
-     * au maximum pour le lot, sans hydrater les autres paiements.
+     * Total d'une inscription par organisme financeur, tous frais ou un seul.
+     *
+     * @param  array<int, array<string, float>>  $parFrais  [frais_id][organisme] => montant net
+     * @return array<string, float>
      */
-    public static function totalCollectivites(array $parFrais, int $categoryId = 0): array
+    public static function totalParFinanceur(array $parFrais, int $categoryId = 0): array
     {
-        $totaux = ['mairie' => 0.0, 'conseil_regional' => 0.0];
-        foreach ($parFrais as $fraisId => $modes) {
-            if ($categoryId > 0 && (int) $fraisId !== $categoryId) {
-                continue;
-            }
-            foreach ($totaux as $mode => $montant) {
-                $totaux[$mode] += (float) ($modes[$mode] ?? 0);
+        $totaux = [];
+        foreach ($parFrais as $fraisId => $montants) {
+            if ($categoryId === 0 || (int) $fraisId === $categoryId) {
+                $totaux = self::cumuler($totaux, $montants);
             }
         }
 
         return $totaux;
     }
 
-    public function prisesEnChargeReliquats(array $reliquatIds): array
+    /**
+     * @param  array<string, float>  $totaux
+     * @param  array<string, float>  $montants
+     * @return array<string, float>
+     */
+    public static function cumuler(array $totaux, array $montants): array
+    {
+        foreach ($montants as $organisme => $montant) {
+            $totaux[$organisme] = round(($totaux[$organisme] ?? 0.0) + $montant, 2);
+        }
+
+        return $totaux;
+    }
+
+    /**
+     * Net par organisme sur chaque dette reportée. Un versement en attente ne
+     * porte pas d'avoir : le demander à part, jamais l'ajouter au net validé.
+     *
+     * @return array<int, array<string, float>> [reliquat_id][organisme] => montant
+     */
+    public function prisesEnChargeReliquats(array $reliquatIds, string $statut = 'validé'): array
     {
         if ($reliquatIds === []) {
             return [];
@@ -145,8 +168,8 @@ class MontantsParFrais
         // L'avoir de crédit n'a ni le mode ni le reliquat_detail_id du parent.
         // Le lien parent est la preuve d'imputation à la dette d'origine.
         $parents = ESBTPPaiement::query()->whereIn('reliquat_detail_id', $reliquatIds)
-            ->where('type_paiement', 'reliquat')->valides()->encaissements()
-            ->get(['id', 'reliquat_detail_id', 'mode_paiement', 'montant'])
+            ->where('type_paiement', 'reliquat')->where('status', $statut)->encaissements()
+            ->get(['id', 'reliquat_detail_id', 'mode_paiement', 'organisme_financeur_id', 'montant'])
             ->filter(fn ($p) => \App\Enums\ModePaiement::fromLegacy($p->mode_paiement)?->estPriseEnCharge());
         if ($parents->isEmpty()) {
             return [];
@@ -158,15 +181,22 @@ class MontantsParFrais
             ->groupBy('parent_paiement_id')->pluck('total', 'parent_paiement_id');
         $totaux = [];
         foreach ($parents as $parent) {
-            $mode = \App\Enums\ModePaiement::fromLegacy($parent->mode_paiement)->value;
+            $organisme = $this->financeurs->nomPour($parent);
             $id = (int) $parent->reliquat_detail_id;
             $net = round((float) $parent->montant - (float) ($avoirs[$parent->id] ?? 0), 2);
-            $totaux[$id][$mode] = round(($totaux[$id][$mode] ?? 0.0) + $net, 2);
+            $totaux[$id] = self::cumuler($totaux[$id] ?? [], [$organisme => $net]);
         }
 
         return $totaux;
     }
 
+    /**
+     * Lecture dédiée aux documents qui n'ont pas déjà chargé les versements.
+     * Projette uniquement les prises en charge et leurs avoirs, en quatre
+     * lectures au maximum pour le lot, sans hydrater les autres paiements.
+     *
+     * @return array<int, array<int, array<string, float>>>
+     */
     public function prisesEnChargePour(array $inscriptionIds): array
     {
         if ($inscriptionIds === []) {
@@ -186,18 +216,18 @@ class MontantsParFrais
             $q->whereIn('mode_paiement', $modes)
                 ->orWhereIn('parent_paiement_id', $parents);
         })->with('allocations:id,paiement_id,frais_category_id,montant')
-            ->get(['id', 'inscription_id', 'frais_category_id', 'mode_paiement', 'montant', 'nature', 'status', 'type_paiement', 'parent_paiement_id']);
+            ->get(['id', 'inscription_id', 'frais_category_id', 'mode_paiement', 'organisme_financeur_id', 'montant', 'nature', 'status', 'type_paiement', 'parent_paiement_id']);
 
         return $this->prisesEnChargeParInscriptionEtFrais($versements);
     }
 
     /**
-     * Sous-total net par collectivité, sur les versements validés déjà chargés
+     * Sous-total net par organisme, sur les versements validés déjà chargés
      * (hors reliquats). Les avoirs crédit portent le mode « avoir » : leur
      * organisme est celui du versement parent, pas le mode de remboursement.
      * Aucune relation lazy : les allocations doivent être préchargées.
      *
-     * @return array<int, array<int, array<string, float>>>
+     * @return array<int, array<int, array<string, float>>> [inscription_id][frais_id][organisme] => montant
      */
     public function prisesEnChargeParInscriptionEtFrais(Collection $versements): array
     {
@@ -212,10 +242,11 @@ class MontantsParFrais
                 continue;
             }
             $parent = $avoir ? $parents->get($versement->parent_paiement_id) : null;
-            $mode = \App\Enums\ModePaiement::fromLegacy($parent?->mode_paiement ?? $versement->mode_paiement);
-            if (! $mode?->estPriseEnCharge()) {
+            $source = $parent ?? $versement;
+            if (! \App\Enums\ModePaiement::fromLegacy($source->mode_paiement)?->estPriseEnCharge()) {
                 continue;
             }
+            $organisme = $this->financeurs->nomPour($source);
 
             $allocations = $versement->allocations;
             $parts = $allocations->isNotEmpty() ? $allocations : collect([$versement]);
@@ -225,9 +256,10 @@ class MontantsParFrais
                 }
                 $inscription = (int) $versement->inscription_id;
                 $frais = (int) $part->frais_category_id;
-                $totaux[$inscription][$frais][$mode->value] =
-                    ($totaux[$inscription][$frais][$mode->value] ?? 0.0)
-                    + ($avoir ? -1 : 1) * (float) $part->montant;
+                $totaux[$inscription][$frais] = self::cumuler(
+                    $totaux[$inscription][$frais] ?? [],
+                    [$organisme => ($avoir ? -1 : 1) * (float) $part->montant],
+                );
             }
         }
 

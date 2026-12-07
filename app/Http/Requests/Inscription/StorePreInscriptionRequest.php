@@ -52,6 +52,7 @@ class StorePreInscriptionRequest extends FormRequest
             'paiement_montants' => 'nullable|array',
             'paiement_montants.*' => 'numeric|min:0',
             'mode_paiement' => ['nullable', 'required_with:paiement_categories', Rule::in(array_keys(array_diff_key(\App\Enums\ModePaiement::selectOptions(), ['autre' => true])))],
+            'organisme_financeur_id' => \App\Services\Finances\RattachementPriseEnCharge::REGLE,
             'reference_paiement' => 'nullable|string|max:100',
         ];
     }

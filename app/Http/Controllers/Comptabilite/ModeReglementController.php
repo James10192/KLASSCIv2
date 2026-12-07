@@ -5,6 +5,11 @@ namespace App\Http\Controllers\Comptabilite;
 use App\Http\Controllers\Concerns\VerrouilleLesPeriodesComptables;
 use App\Http\Controllers\Controller;
 use App\Models\ESBTPPaiement;
+use App\Services\Finances\PriseEnChargeHistorique;
+use App\Services\Finances\RattachementPriseEnCharge;
+use App\Services\MobileMoneyPaymentGuard;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -52,21 +57,34 @@ class ModeReglementController extends Controller
         'Moov Money' => 'Moov Money',
         'Wave' => 'Wave',
         'Carte bancaire' => 'Carte bancaire',
-        'Prise en charge – Mairie' => 'Prise en charge – Mairie',
-        'Prise en charge – Conseil régional' => 'Prise en charge – Conseil régional',
+        // Valeur canonique, pas un libellé : elle déclenche le choix de l'organisme.
+        'prise_en_charge' => 'Prise en charge',
     ];
 
     public function __invoke(Request $request, ESBTPPaiement $paiement)
     {
         abort_unless($request->user()?->can('paiements.correct_mode'), 403);
 
+        $generique = PriseEnChargeHistorique::MODE_GENERIQUE;
+
         $valide = $request->validate([
-            'mode_paiement' => ['required', 'string', 'in:'.implode(',', array_keys(self::MODES))],
+            'mode_paiement' => ['required', 'string', Rule::in(array_keys(self::MODES))],
+            'organisme_financeur_id' => \App\Services\Finances\RattachementPriseEnCharge::REGLE,
             // Dix caracteres : « erreur » ou « ok » n'expliquent rien a qui
             // relira le journal dans six mois.
             'motif' => ['required', 'string', 'min:10', 'max:500'],
         ]);
 
+        return DB::transaction(function () use ($request, $paiement, $valide, $generique) {
+            // Même verrou que l'émission d'un avoir et la validation de caisse.
+            $paiement = ESBTPPaiement::query()->lockForUpdate()->findOrFail($paiement->id);
+
+            return $this->corrigerSousVerrou($request, $paiement, $valide, $generique);
+        });
+    }
+
+    private function corrigerSousVerrou(Request $request, ESBTPPaiement $paiement, array $valide, string $generique)
+    {
         if ($paiement->isAvoir()) {
             return $this->repondre($request, 'error', "Le mode d'un avoir suit celui du versement qu'il annule : il ne se corrige pas séparément.");
         }
@@ -88,7 +106,15 @@ class ModeReglementController extends Controller
 
         $ancien = (string) $paiement->mode_paiement;
 
-        if ($ancien === $valide['mode_paiement']) {
+        $nouveau = $valide['mode_paiement'];
+        $ancienId = $paiement->organisme_financeur_id;
+        $nouvelId = isset($valide['organisme_financeur_id']) ? (int) $valide['organisme_financeur_id'] : null;
+        $concerneGenerique = $ancien === $generique || $nouveau === $generique;
+        if ($concerneGenerique && ! app(MobileMoneyPaymentGuard::class)->allowsMode($request->user(), $generique)) {
+            abort(403, 'Ce mode de règlement n’est pas autorisé.');
+        }
+
+        if ($ancien === $nouveau && ($nouveau !== $generique || (int) $ancienId === $nouvelId)) {
             return $this->repondre($request, 'info', 'Le mode de règlement est déjà celui-là : rien n\'a été modifié.', $ancien);
         }
 
@@ -96,13 +122,24 @@ class ModeReglementController extends Controller
         // nouvelle valeur, l'auteur, l'heure et l'adresse sont inscrits sans
         // qu'on ait a les journaliser ici. Le motif, lui, n'est pas une colonne
         // du versement — d'ou la trace explicite ci-dessous.
-        $paiement->update(['mode_paiement' => $valide['mode_paiement']]);
+        // Ne jamais rendre les pièces d'avoir déjà émises incohérentes
+        // avec leur parent en modifiant rétroactivement son financeur.
+        if ($concerneGenerique && $paiement->childAvoirs()->withTrashed()->exists()) {
+            return $this->repondre($request, 'error', 'Un avoir existe sur ce versement : la correction du financeur passe par la réconciliation comptable.');
+        }
+
+        $ancienLibelle = $paiement->libelleModeDocument() ?? $ancien;
+        app(RattachementPriseEnCharge::class)->appliquer($paiement, $nouveau, $nouvelId);
+        $paiement->save();
+        $nouveauLibelle = $paiement->libelleModeDocument() ?? $nouveau;
 
         Log::warning('Mode de règlement corrigé sur un versement validé', [
             'paiement_id' => $paiement->id,
             'numero_recu' => $paiement->numero_recu,
             'ancien_mode' => $ancien,
-            'nouveau_mode' => $valide['mode_paiement'],
+            'nouveau_mode' => $nouveau,
+            'ancien_organisme_financeur_id' => $ancienId,
+            'nouvel_organisme_financeur_id' => $paiement->organisme_financeur_id,
             'motif' => $valide['motif'],
             'par' => $request->user()->id,
             'ip' => $request->ip(),
@@ -110,9 +147,9 @@ class ModeReglementController extends Controller
 
         return $this->repondre($request, 'success', sprintf(
             'Mode de règlement corrigé : « %s » devient « %s ». La correction est inscrite au journal d\'audit.',
-            self::MODES[$ancien] ?? $ancien,
-            self::MODES[$valide['mode_paiement']]
-        ), $valide['mode_paiement']);
+            $ancienLibelle,
+            $nouveauLibelle
+        ), $nouveau);
     }
 
     /**

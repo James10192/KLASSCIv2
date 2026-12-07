@@ -8,14 +8,26 @@ use App\Services\OrganismesFinanceursService;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Point unique de rattachement pour les futurs parcours qui supportent le mode
- * générique. Ne pas appeler depuis une lecture ni activer le mode dans les
- * sélecteurs tant que tous les parcours et rapports ne sont pas raccordés.
+ * Point unique de rattachement d'un versement à son organisme financeur. Tout
+ * parcours qui écrit un mode de paiement passe par ici.
  */
 final class RattachementPriseEnCharge
 {
+    /** Règle de validation partagée par tous les formulaires d'encaissement. */
+    public const REGLE = 'nullable|integer|min:1|required_if:mode_paiement,prise_en_charge|prohibited_unless:mode_paiement,prise_en_charge';
+
     public function __construct(private readonly OrganismesFinanceursService $catalogue)
     {
+    }
+
+    /** Crée un versement déjà rattaché, dans la transaction de l'appelant. */
+    public function creer(array $attributs, int|string|null $organismeId): ESBTPPaiement
+    {
+        $paiement = new ESBTPPaiement($attributs);
+        $this->appliquer($paiement, (string) $attributs['mode_paiement'], $organismeId ? (int) $organismeId : null);
+        $paiement->save();
+
+        return $paiement;
     }
 
     /**

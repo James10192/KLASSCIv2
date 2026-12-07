@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ESBTPOrganismeFinanceur;
+use App\Models\ESBTPPaiement;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -36,12 +37,16 @@ final class OrganismesFinanceursService
             ->withQueryString();
     }
 
-    /** Les options sont bornées : recherche serveur pour les grands catalogues. */
-    public function optionsActives(?string $recherche = null, int $limite = 30): Collection
+    /**
+     * Les options sont bornées : recherche serveur pour les grands catalogues.
+     * L'organisme déjà choisi reste proposé hors de la recherche en cours, mais
+     * jamais s'il est archivé.
+     */
+    public function optionsActives(?string $recherche = null, int $limite = 30, ?int $selection = null): Collection
     {
         $terme = trim($recherche ?? '');
 
-        return ESBTPOrganismeFinanceur::query()->actifs()
+        $options = ESBTPOrganismeFinanceur::query()->actifs()
             ->when($terme !== '', fn (Builder $q) => $q->where(function (Builder $s) use ($terme) {
                 $motif = '%'.$terme.'%';
                 $s->where('nom', 'like', $motif)->orWhere('code', 'like', $motif);
@@ -49,6 +54,12 @@ final class OrganismesFinanceursService
             ->orderBy('nom')->orderBy('id')
             ->limit(max(1, min($limite, 100)))
             ->pluck('nom', 'id');
+
+        if ($selection !== null && ! $options->has($selection)) {
+            $options = $options->union(ESBTPOrganismeFinanceur::query()->actifs()->whereKey($selection)->pluck('nom', 'id'));
+        }
+
+        return $options;
     }
 
     /** Inclut les organismes archivés pour conserver les historiques. */
@@ -61,6 +72,35 @@ final class OrganismesFinanceursService
         return ESBTPOrganismeFinanceur::query()->whereIn('id', array_unique($ids))->pluck('nom', 'id');
     }
 
+
+    /**
+     * Ce que chaque organisme a versé, toutes années et reliquats compris : net
+     * des avoirs pour le validé, en attente à part.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, array{net: float, en_attente: float}>
+     */
+    public function montantsVerses(array $ids): array
+    {
+        $versements = fn () => ESBTPPaiement::query()->encaissements()->whereIn('esbtp_paiements.organisme_financeur_id', $ids);
+        $bruts = $versements()->whereIn('status', ['validé', 'en_attente'])->toBase()
+            ->selectRaw('organisme_financeur_id, status, SUM(montant) AS total')
+            ->groupBy('organisme_financeur_id', 'status')->get();
+        $avoirs = ESBTPPaiement::query()->avoires()->valides()->toBase()
+            ->joinSub($versements()->where('status', 'validé')->select(['id', 'organisme_financeur_id']), 'verse', 'verse.id', '=', 'esbtp_paiements.parent_paiement_id')
+            ->selectRaw('verse.organisme_financeur_id, SUM(esbtp_paiements.montant) AS total')
+            ->groupBy('verse.organisme_financeur_id')->pluck('total', 'organisme_financeur_id');
+
+        $montants = array_fill_keys($ids, ['net' => 0.0, 'en_attente' => 0.0]);
+        foreach ($bruts as $ligne) {
+            $id = (int) $ligne->organisme_financeur_id;
+            $ligne->status === 'validé'
+                ? $montants[$id]['net'] = (float) $ligne->total - (float) ($avoirs[$id] ?? 0)
+                : $montants[$id]['en_attente'] = (float) $ligne->total;
+        }
+
+        return $montants;
+    }
 
     /** Les droits sont vérifiés par le futur point d'entrée HTTP avant cet appel. */
     public function creer(array $donnees): ESBTPOrganismeFinanceur

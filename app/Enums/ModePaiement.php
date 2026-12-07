@@ -47,7 +47,14 @@ enum ModePaiement: string
      */
     case CELTIIS_CASH = 'celtiis_cash';
 
-    // Versements effectivement reçus d'une collectivité, pas une promesse.
+    /**
+     * Versement effectivement reçu d'un tiers (ONG, entreprise, collectivité…),
+     * jamais une promesse. L'organisme est une donnée de l'école
+     * (esbtp_organismes_financeurs), pas une case de cet enum.
+     */
+    case PRISE_EN_CHARGE = 'prise_en_charge';
+
+    // Les deux modes d'avant le catalogue : lus et acceptés, plus proposés.
     case MAIRIE = 'mairie';
     case CONSEIL_REGIONAL = 'conseil_regional';
 
@@ -67,6 +74,7 @@ enum ModePaiement: string
             self::MOOV_MONEY => 'Moov Money',
             self::DJAMO => 'Djamo',
             self::CELTIIS_CASH => 'Celtiis Cash',
+            self::PRISE_EN_CHARGE => 'Prise en charge',
             self::MAIRIE => 'Prise en charge – Mairie',
             self::CONSEIL_REGIONAL => 'Prise en charge – Conseil régional',
             self::AUTRE => 'Autre',
@@ -83,7 +91,18 @@ enum ModePaiement: string
 
     public function estPriseEnCharge(): bool
     {
+        return $this === self::PRISE_EN_CHARGE || $this->estFinanceurHistorique();
+    }
+
+    public function estFinanceurHistorique(): bool
+    {
         return $this === self::MAIRIE || $this === self::CONSEIL_REGIONAL;
+    }
+
+    /** Proposé à la saisie ; un mode écarté ici reste lisible partout. */
+    public function estSaisissable(): bool
+    {
+        return $this !== self::AUTRE && ! $this->estFinanceurHistorique();
     }
 
     public function isDrawer(): bool
@@ -123,9 +142,11 @@ enum ModePaiement: string
      * mode absent d'ici n'est jamais proposé, quel que soit le réglage — donc
      * un encaissement réel n'a aucune façon d'être saisi sous son vrai nom.
      *
-     * `AUTRE` est le seul écarté, et c'est une décision : c'est un fourre-tout
-     * de reprise de données. L'offrir au guichet reviendrait à laisser un
+     * `AUTRE` est écarté, et c'est une décision : c'est un fourre-tout de
+     * reprise de données. L'offrir au guichet reviendrait à laisser un
      * encaissement échapper au rapprochement par le choix le plus rapide.
+     * Mairie et conseil régional se saisissent comme des organismes de la
+     * prise en charge.
      *
      * @return array<string, string>
      */
@@ -134,7 +155,7 @@ enum ModePaiement: string
         $options = [];
 
         foreach (self::cases() as $mode) {
-            if ($mode === self::AUTRE) {
+            if (! $mode->estSaisissable()) {
                 continue;
             }
 
@@ -151,6 +172,7 @@ enum ModePaiement: string
             self::CHEQUE => 'fa-money-check',
             self::VIREMENT => 'fa-university',
             self::CARTE => 'fa-credit-card',
+            self::PRISE_EN_CHARGE => 'fa-hand-holding-dollar',
             self::MAIRIE, self::CONSEIL_REGIONAL => 'fa-university',
             self::AUTRE => 'fa-question-circle',
             default => 'fa-mobile-screen',
@@ -195,6 +217,7 @@ enum ModePaiement: string
             in_array($normalized, ['especes', 'esp', 'cash', 'liquide'], true) => self::ESPECES,
             in_array($normalized, ['mairie', 'prise_en_charge_mairie', 'prise en charge mairie', 'prise en charge – mairie', 'prise en charge - mairie'], true) => self::MAIRIE,
             in_array($normalized, ['conseil_regional', 'conseil regional', 'prise_en_charge_conseil_regional', 'prise en charge conseil regional', 'prise en charge – conseil regional', 'prise en charge - conseil regional'], true) => self::CONSEIL_REGIONAL,
+            in_array($normalized, ['prise_en_charge', 'prise en charge'], true) => self::PRISE_EN_CHARGE,
             str_contains($normalized, 'wave') => self::WAVE,
             str_contains($normalized, 'orange') => self::ORANGE_MONEY,
             str_contains($normalized, 'mtn') || str_contains($normalized, 'momo') => self::MTN_MONEY,

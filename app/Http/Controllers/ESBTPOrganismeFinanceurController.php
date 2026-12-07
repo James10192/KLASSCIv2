@@ -21,8 +21,9 @@ class ESBTPOrganismeFinanceurController extends Controller
         ]);
         $actif = isset($filtres['actif']) ? $filtres['actif'] === '1' || $filtres['actif'] === 1 : null;
         $organismes = $this->catalogue->rechercher($filtres['q'] ?? null, $actif, categorie: $filtres['categorie'] ?? null);
+        $montants = $request->user()->can('paiements.view') ? $this->catalogue->montantsVerses($organismes->modelKeys()) : null;
 
-        return view($request->ajax() ? 'esbtp.organismes-financeurs._liste' : 'esbtp.organismes-financeurs.index', compact('organismes'));
+        return view($request->ajax() ? 'esbtp.organismes-financeurs._liste' : 'esbtp.organismes-financeurs.index', compact('organismes', 'montants'));
     }
 
     public function store(Request $request)

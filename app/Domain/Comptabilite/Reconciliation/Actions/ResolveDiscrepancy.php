@@ -6,7 +6,10 @@ use App\Domain\Comptabilite\Reconciliation\Events\PaymentAdjusted;
 use App\Domain\Comptabilite\Reconciliation\Models\PaymentReconciliationLog;
 use App\Domain\Comptabilite\Reconciliation\Models\ReconciliationDiscrepancy;
 use App\Domain\Comptabilite\Reconciliation\Models\ReconciliationSession;
+use App\Enums\ModePaiement;
 use App\Models\ESBTPPaiement;
+use App\Services\Admissions\VersementAdmission;
+use App\Services\Finances\RattachementPriseEnCharge;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -77,8 +80,21 @@ class ResolveDiscrepancy
         }
 
         if (!empty($delta)) {
+            // Un avoir garde le financeur de son versement ; hors prise en
+            // charge, son mode se corrige comme avant.
+            $avoirSansFinanceur = $paiement->isAvoir()
+                && ! ModePaiement::fromLegacy($before['mode_paiement'] ?? null)?->estPriseEnCharge()
+                && ! ModePaiement::fromLegacy($paiement->mode_paiement)?->estPriseEnCharge();
+            if (isset($delta['mode_paiement']) && $paiement->mode_paiement && ! $avoirSansFinanceur) {
+                app(RattachementPriseEnCharge::class)->appliquer(
+                    $paiement,
+                    $paiement->mode_paiement,
+                    isset($payload['organisme_financeur_id']) ? (int) $payload['organisme_financeur_id'] : null,
+                );
+            }
             $paiement->updated_by = $user->id;
             $paiement->save();
+            app(VersementAdmission::class)->suivreAvoir($paiement);
 
             $this->log($discrepancy->session, $paiement, 'adjust_montant', $before, $paiement->fresh()->toArray(), $delta, $motif, $user);
             event(new PaymentAdjusted($paiement, $discrepancy->session, $delta));
@@ -103,7 +119,7 @@ class ResolveDiscrepancy
             'date_paiement' => $payload['date_paiement'] ?? now()->toDateString(),
             'status' => 'validé',
             'created_by' => $user->id,
-            'validated_by' => $user->id,
+            'validateur_id' => $user->id,
             'date_validation' => now(),
         ]);
 
@@ -119,9 +135,11 @@ class ResolveDiscrepancy
     ): ESBTPPaiement {
         $paiement = $this->paiementCible($discrepancy, $payload);
         $before = $paiement->toArray();
+        app(VersementAdmission::class)->retirer($paiement);
         $paiement->status = 'rejeté';
         $paiement->updated_by = $user->id;
         $paiement->save();
+        app(VersementAdmission::class)->suivreAvoir($paiement);
 
         $this->log($discrepancy->session, $paiement, 'cancel', $before, $paiement->fresh()->toArray(), ['status' => ['from' => $before['status'], 'to' => 'rejeté']], $motif, $user);
         return $paiement;

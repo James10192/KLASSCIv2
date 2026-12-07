@@ -19,6 +19,7 @@ class SubscribeToOptionalFeeRequest extends FormRequest
             'notes' => 'nullable|string|max:500',
             'create_and_pay' => 'nullable|boolean',
             'mode_paiement' => ['nullable', 'required_if:create_and_pay,1', \Illuminate\Validation\Rule::in(array_keys(array_diff_key(\App\Enums\ModePaiement::selectOptions(), ['autre' => true])))],
+            'organisme_financeur_id' => \App\Services\Finances\RattachementPriseEnCharge::REGLE,
             'reference_paiement' => 'nullable|string|max:100',
         ];
     }

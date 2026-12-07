@@ -25,7 +25,7 @@ final class ReliquatEncaissementController extends Controller
             'reliquat_id' => 'required|integer|exists:esbtp_reliquats_details,id',
             'montant' => 'required|numeric|min:1',
             'mode_paiement' => 'required|string',
-            'organisme_financeur_id' => 'nullable|integer|min:1|required_if:mode_paiement,prise_en_charge|prohibited_unless:mode_paiement,prise_en_charge',
+            'organisme_financeur_id' => \App\Services\Finances\RattachementPriseEnCharge::REGLE,
             'notes' => 'nullable|string|max:1000',
             'request_key' => 'nullable|uuid',
         ]);

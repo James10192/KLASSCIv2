@@ -34,7 +34,7 @@
     <div class="sfc-panel-head">
         <div>
             <h2 id="sfc-table-title">Classe par classe</h2>
-            <p>Les totaux portent sur toutes les classes filtrées, pas seulement sur cette page. Collectivités : versements nets ventilés validés, hors reliquats (non additionnels aux règlements).</p>
+            <p>Les totaux portent sur toutes les classes filtrées, pas seulement sur cette page. Pris en charge : versements nets d’organismes, ventilés validés, hors reliquats (non additionnels aux règlements).</p>
         </div>
         <span class="sfc-count">{{ $rapport['totaux']['classes'] }} classe(s)</span>
     </div>
@@ -50,7 +50,7 @@
                     <th class="sfc-num">Inscrits</th>
                     <th class="sfc-num">Attendu</th>
                     <th class="sfc-num">Réglé</th>
-                    <th class="sfc-num">Mairie</th><th class="sfc-num">Conseil régional</th>
+                    <th class="sfc-num" title="Versements validés d’organismes financeurs, avoirs déduits">Pris en charge</th>
                     @if($sfcCaisse)<th class="sfc-num" title="Versements encaissés, avoirs déduits">Caisse nette</th>@endif
                     <th class="sfc-num">Reste</th>
                     <th class="sfc-num">Échu impayé</th>
@@ -65,7 +65,7 @@
                         <td class="sfc-num">{{ $l['effectif'] }}</td>
                         <td class="sfc-num">{{ $sfcMontant($l['attendu']) }}</td>
                         <td class="sfc-num">{{ $sfcMontant($l['regle']) }}</td>
-                        <td class="sfc-num">{{ $sfcMontant($l['mairie'] ?? 0) }}</td><td class="sfc-num">{{ $sfcMontant($l['conseil_regional'] ?? 0) }}</td>
+                        <td class="sfc-num">{{ $sfcMontant($l['pris_en_charge'] ?? 0) }}<x-prises-en-charge :montants="$l['prises_en_charge'] ?? []" /></td>
                         @if($sfcCaisse)<td class="sfc-num">{{ $sfcMontant($l['encaisse']) }}</td>@endif
                         <td class="sfc-num">{{ $sfcMontant($l['restant']) }}</td>
                         <td class="sfc-num {{ $l['echu'] > 0 ? 'sfc-due' : 'sfc-zero' }}">{{ $sfcMontant($l['echu']) }}</td>
@@ -89,8 +89,7 @@
                     <div class="sfc-mcard-grid">
                         <div><span>Attendu</span><strong>{{ $sfcMontant($l['attendu']) }}</strong></div>
                         <div><span>Réglé</span><strong>{{ $sfcMontant($l['regle']) }}</strong></div>
-                        <div><span>Mairie (net)</span><strong>{{ $sfcMontant($l['mairie'] ?? 0) }}</strong></div>
-                        <div><span>Conseil régional (net)</span><strong>{{ $sfcMontant($l['conseil_regional'] ?? 0) }}</strong></div>
+                        <div><span>Pris en charge (net)</span><strong>{{ $sfcMontant($l['pris_en_charge'] ?? 0) }}</strong><x-prises-en-charge :montants="$l['prises_en_charge'] ?? []" /></div>
                         <div><span>Reste</span><strong>{{ $sfcMontant($l['restant']) }}</strong></div>
                         <div><span>Échu impayé</span><strong class="{{ $l['echu'] > 0 ? 'sfc-due' : 'sfc-zero' }}">{{ $sfcMontant($l['echu']) }}</strong></div>
                     </div>

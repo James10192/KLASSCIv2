@@ -492,7 +492,7 @@
                         <span class="ps-info-val">
                             <span class="ps-badge info">
                                 <i class="fas fa-{{ match($paiement->mode_paiement) { 'especes' => 'money-bill-wave', 'cheque' => 'money-check', 'virement' => 'exchange-alt', 'mobile_money' => 'mobile-alt', default => 'credit-card' } }}"></i>
-                                {{ ucfirst(str_replace('_', ' ', $paiement->mode_paiement)) }}
+                                {{ $paiement->mode_paiement === "prise_en_charge" ? $paiement->libelleModeDocument() : ucfirst(str_replace("_", " ", $paiement->mode_paiement)) }}
                             </span>
                         </span>
                     </div>
@@ -593,9 +593,15 @@
                         <a href="{{ route('esbtp.etudiants.show', $paiement->etudiant_id) }}" class="ps-link">
                             <i class="fas fa-user"></i> Voir le profil
                         </a>
+                        @if($paiement->inscription_id)
                         <a href="{{ route('esbtp.inscriptions.show', $paiement->inscription_id) }}" class="ps-link">
                             <i class="fas fa-eye"></i> Voir l'inscription
                         </a>
+                        @elseif($paiement->candidature_id)
+                        <a href="{{ route('esbtp.admissions.workflow.show', $paiement->candidature_id) }}" class="ps-link">
+                            <i class="fas fa-folder-open"></i> Voir le dossier d'admission
+                        </a>
+                        @endif
                     </div>
                 </div>
             </div>
