@@ -140,9 +140,20 @@ final class ManagedInscriptionWorkflow
 
     public function recordPayment(ESBTPCandidature $candidature, array $data, int $userId): ESBTPCandidatureWorkflow
     {
+        $generique = ($data['mode_paiement'] ?? null) === \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE;
+        $organismeId = isset($data['organisme_financeur_id']) ? (int) $data['organisme_financeur_id'] : null;
+        if ($generique) {
+            $agent = User::findOrFail($userId);
+            abort_unless(app(\App\Services\MobileMoneyPaymentGuard::class)->allowsModeRaccorde($agent, $data['mode_paiement']), 403);
+            if ($organismeId === null || $organismeId <= 0) {
+                throw ValidationException::withMessages(['organisme_financeur_id' => 'Sélectionnez un organisme financeur.']);
+            }
+        } elseif ($organismeId !== null) {
+            throw ValidationException::withMessages(['organisme_financeur_id' => 'Le financeur est réservé à la prise en charge générique.']);
+        }
         $workflowId = $this->ensure($candidature)->id;
 
-        return DB::transaction(function () use ($candidature, $data, $userId, $workflowId) {
+        return DB::transaction(function () use ($candidature, $data, $userId, $workflowId, $generique, $organismeId) {
             $workflow = ESBTPCandidatureWorkflow::query()->lockForUpdate()->findOrFail($workflowId);
 
             // Deux caissiers, ou un double clic : le second voit le paiement
@@ -150,6 +161,27 @@ final class ManagedInscriptionWorkflow
             if ($workflow->paymentRecorded()) {
                 return $workflow->fresh(['paiement', 'etudiant']);
             }
+
+            // Le pointeur du workflow réserve une seule saisie active.
+            // Un rejet conserve sa trace et permet ensuite une nouvelle saisie.
+            if ($workflow->paiement_id) {
+                $precedent = ESBTPPaiement::withTrashed()->findOrFail($workflow->paiement_id);
+                if ($precedent->status === 'en_attente' && ! $precedent->trashed()) {
+                    if ((int) $precedent->frais_category_id !== (int) ($data['frais_category_id'] ?? 0)
+                        || abs((float) $precedent->montant - (float) $data['montant']) > 0.009
+                        || $precedent->mode_paiement !== $data['mode_paiement']
+                        || (int) $precedent->organisme_financeur_id !== (int) $organismeId) {
+                        throw ValidationException::withMessages(['paiement' => 'Un versement est déjà en attente de validation pour ce dossier.']);
+                    }
+
+                    return $workflow->fresh(['paiement', 'etudiant']);
+                }
+                if (! in_array($precedent->status, ['rejeté', 'annulé'], true) || $precedent->trashed()) {
+                    throw ValidationException::withMessages(['paiement' => 'Le versement précédent doit être rapproché avant une nouvelle saisie.']);
+                }
+            }
+
+            app(ManagedInscriptionSequence::class)->assertPaymentAllowed($workflow);
 
             if ($workflow->final_inscription_id || $candidature->fresh()->statut !== ESBTPCandidature::STATUT_ACCEPTEE) {
                 throw ValidationException::withMessages(['candidature' => "Ce dossier n'est plus en attente de préinscription."]);
@@ -194,30 +226,68 @@ final class ManagedInscriptionWorkflow
                 // Colonnes réelles de esbtp_paiements : `statut` et `createur_id`
                 // n'existent pas sur cette table (ils appartiennent aux factures),
                 // les écrire faisait échouer chaque encaissement.
-                'status' => 'validé',
+                'status' => $generique ? 'en_attente' : 'validé',
                 'motif' => 'Préinscription — '.$frais['name'],
                 'numero_recu' => ESBTPPaiement::genererNumeroRecu('PRE'),
-                'validateur_id' => $userId,
-                'date_validation' => now(),
+                'validateur_id' => $generique ? null : $userId,
+                'date_validation' => $generique ? null : now(),
                 'created_by' => $userId,
                 'updated_by' => $userId,
             ]);
             // La colonne appartient au nouveau parcours et reste volontairement
             // hors du fillable historique du modèle Paiement.
             $paiement->candidature_id = $candidature->id;
+            if ($generique) {
+                app(\App\Services\Finances\RattachementPriseEnCharge::class)->appliquer($paiement, $data['mode_paiement'], $organismeId);
+            }
             $paiement->save();
 
             $workflow->forceFill([
                 'etudiant_id' => $etudiant->id,
                 'paiement_id' => $paiement->id,
-                'paid_at' => now(),
-                'paid_by' => $userId,
+                'paid_at' => $generique ? null : now(),
+                'paid_by' => $generique ? null : $userId,
             ])->save();
 
             $this->advance($workflow);
-            $this->maybeIssueActivation($workflow);
+            if (! $generique) {
+                $this->maybeIssueActivation($workflow);
+            }
 
             return $workflow->fresh(['paiement', 'etudiant']);
+        });
+    }
+
+    /**
+     * Transition canonique, appelée uniquement après validation du paiement
+     * dans la même transaction et sous son verrou. Ne jamais avancer depuis
+     * une simple saisie ni depuis un paiement ancien remplacé.
+     */
+    public function confirmerPaiementFinanceur(ESBTPPaiement $paiement, User $validateur): void
+    {
+        if (DB::transactionLevel() === 0 || $paiement->status !== 'validé') {
+            throw new \LogicException('La confirmation exige une validation transactionnelle.');
+        }
+        $workflow = ESBTPCandidatureWorkflow::query()
+            ->where('candidature_id', $paiement->candidature_id)->lockForUpdate()->firstOrFail();
+        if ((int) $workflow->paiement_id !== (int) $paiement->id
+            || $workflow->paymentRecorded() || $workflow->final_inscription_id
+            || ! $this->settings->usesManagedWorkflow()
+            || $workflow->candidature?->statut !== ESBTPCandidature::STATUT_ACCEPTEE) {
+            throw new \DomainException('Ce versement ne correspond plus à un dossier en attente de validation.');
+        }
+        app(ManagedInscriptionSequence::class)->assertPaymentAllowed($workflow);
+        $workflow->forceFill(['paid_at' => now(), 'paid_by' => $validateur->id])->save();
+        $this->advance($workflow);
+        $this->maybeIssueActivation($workflow);
+        DB::afterCommit(function () use ($workflow) {
+            try {
+                app(AdmissionWhatsappActivationLink::class)->sendIfDue($workflow);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Activation WhatsApp après validation admission indisponible', [
+                    'workflow_id' => $workflow->id, 'error' => $e->getMessage(),
+                ]);
+            }
         });
     }
 

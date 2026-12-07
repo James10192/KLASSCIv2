@@ -40,3 +40,7 @@ Recherche AJAX limitée à 30 résultats plus la sélection active, permission d
 ## Dialogue des reliquats
 
 Sélecteur premium sous garde, recherche serveur bornée et réponses obsolètes ignorées. FormData ne transmet le financeur que pour le mode générique ; conservation de la clé de rejeu existante. Lecture du détail net validé et attente par financeur avec résolution groupée des noms même archivés ; ancien payload conservé et aucun surcoût de projection lorsque le garde est fermé. Le libellé agrégé utilise le nom courant du catalogue, pas le snapshot de reçu. Recette SQL et navigateur à confirmer.
+
+## Socle Maker-Checker admissions
+
+Le service de préinscription générique réserve un seul versement en attente sous verrou workflow et rattache le financeur par le service commun. Le circuit canonique ValiderPaiement contrôle le checker sous verrou paiement et complète le jalon paid_at dans la même transaction ; e-mail/outbox et WhatsApp après validation. Aucun mode générique ajouté au contrôleur/formulaire admission. Les modes historiques conservent leurs règles ; rejet, annulation, édition/suppression, deux ordres d'étapes et activation après pièces restent à raccorder et éprouver avant ouverture publique. Ne pas activer le garde global. Tests de service en cours de recette.

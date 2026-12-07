@@ -337,6 +337,50 @@ class ManagedInscriptionEndToEndTest extends TestCase
     }
 
     /** @test */
+    public function admission_financeur_generique_reserve_sans_activer_et_attend_le_checker(): void
+    {
+        $this->reglage(InscriptionWorkflowSettings::ACCOUNT_ACTIVATION_STEP, InscriptionWorkflowSettings::ACTIVATION_AFTER_PAYMENT);
+        $maker = User::factory()->create();
+        $checker = User::factory()->create();
+        foreach (['paiements.create.prise_en_charge', 'paiements.validate'] as $nom) {
+            \Spatie\Permission\Models\Permission::findOrCreate($nom, 'web');
+        }
+        $maker->givePermissionTo(['paiements.create.prise_en_charge', 'paiements.validate']);
+        $checker->givePermissionTo('paiements.validate');
+        $ong = app(\App\Services\OrganismesFinanceursService::class)->creer(['nom' => 'ONG admission', 'code' => 'ong_admission']);
+        $data = array_replace($this->paiement(50000), ['mode_paiement' => 'prise_en_charge', 'organisme_financeur_id' => $ong->id]);
+        $candidature = $this->candidature();
+        config(['organismes_financeurs.encaissement_generique' => true]);
+        $managed = app(ManagedInscriptionWorkflow::class);
+        $w = $managed->recordPayment($candidature, $data, $maker->id);
+        $p = $w->paiement;
+        $this->assertSame('en_attente', $p->status);
+        $this->assertNull($p->validateur_id);
+        $this->assertSame('ONG admission', $p->organisme_financeur_libelle);
+        $this->assertFalse($w->paymentRecorded());
+        $this->assertNull($w->activation_token_hash);
+        $this->assertSame($p->id, $managed->recordPayment($candidature, $data, $maker->id)->paiement_id);
+        $this->assertRefus(fn () => $managed->recordPayment($candidature, array_replace($data, ['montant' => 40000]), $maker->id), 'paiement');
+        $this->assertRefus(fn () => app(ManagedInscriptionSequence::class)->assertDocumentsAllowed($w), 'workflow');
+        $validation = app(\App\Domain\Comptabilite\Paiements\Actions\ValiderPaiement::class);
+        try {
+            $validation->execute($p, $maker, false);
+            $this->fail('Une auto-validation ne doit pas être possible.');
+        } catch (\DomainException $e) {
+            $this->assertSame('en_attente', $p->fresh()->status);
+            $this->assertFalse($w->fresh()->paymentRecorded());
+        }
+        $validation->execute($p, $checker, false);
+        $this->assertSame('validé', $p->fresh()->status);
+        $this->assertSame($checker->id, $p->fresh()->validateur_id);
+        $w->refresh();
+        $this->assertTrue($w->paymentRecorded());
+        $this->assertSame($checker->id, $w->paid_by);
+        $this->assertNotNull($w->activation_token_hash);
+        $this->assertSame(1, ESBTPPaiement::where('candidature_id', $candidature->id)->count());
+    }
+
+    /** @test */
     public function admission_collectivites_exige_la_derogation_et_refuse_les_autres_modes(): void
     {
         foreach (['admin.access', 'paiements.create.prise_en_charge', 'paiements.validate', 'paiements.validate.self_override'] as $nom) {
