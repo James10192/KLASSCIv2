@@ -18,6 +18,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation interne du catalogue configurable : lecture paginée, résolution historique et contrôle transactionnel de la sélection du financeur ; aucune option de paiement ni interface activée avant les migrations et la recette (#1954).
 
 ### Communication de livraison (7 décembre)
+- Sécurité Composer : mise à jour ciblée de spomky-labs/pki-framework vers 1.6.4, résolution et audit réalisés sur runner isolé (#1968).
 - Préparation de la fenêtre Nouveautés : annonces par permissions, version décembre, parcours de caisse, reçus, inscriptions, recherche, résultats, collectivités et admissions ; centre technique réservé au superAdmin (#1953).
 - Mise à jour de sécurité ciblée de la bibliothèque JWT vers 4.2.10 (#1958).
 
