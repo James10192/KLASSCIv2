@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 68ae05bd975a1dc8a6a42a7d9f7041cded77a470
+          ref: db3b009b9c9bba872f512964ef1b42bd20474353
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
@@ -57,6 +57,6 @@ jobs:
           php artisan migrate:fresh --force
       - name: Targeted tests
         run: |
-          php vendor/bin/phpunit tests/Unit/Services/PriseEnChargeHistoriqueTest.php tests/Unit/Services/DonneesOrganismeFinanceurTest.php tests/Unit/Services/OrganismesFinanceursServiceTest.php tests/Feature/Finances/OrganismesFinanceursTest.php tests/Feature/Finances/OrganismesFinanceursHttpTest.php --no-coverage
+          php vendor/bin/phpunit tests/Unit/Services/PriseEnChargeHistoriqueTest.php tests/Unit/Services/DonneesOrganismeFinanceurTest.php tests/Unit/Services/OrganismesFinanceursServiceTest.php tests/Feature/Finances/OrganismesFinanceursTest.php tests/Feature/Finances/OrganismesFinanceursHttpTest.php tests/Feature/Finances/RaccordementFinanceursTest.php --no-coverage
           node --check public/js/organismes-financeurs.js
           php artisan view:cache
