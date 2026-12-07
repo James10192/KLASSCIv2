@@ -12,6 +12,13 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Socle des organismes financeurs (7 décembre)
+- Préparation interne du catalogue configurable : lecture paginée, résolution historique et contrôle transactionnel de la sélection du financeur ; aucune option de paiement ni interface activée avant les migrations et la recette (#1954).
+
+### Communication de livraison (7 décembre)
+- Préparation de la fenêtre Nouveautés : annonces par permissions, version décembre, parcours de caisse, reçus, inscriptions, recherche, résultats, collectivités et admissions ; centre technique réservé au superAdmin (#1953).
+- Mise à jour de sécurité ciblée de la bibliothèque JWT vers 4.2.10 (#1958).
+
 ### Prises en charge (3 décembre)
 - File des admissions : recherche et étapes sans rechargement, pagination incrémentale et bouton Charger plus, repli HTML accessible.
 - Admission configurable : sélecteur des modes autorisés, prise en charge avec droit explicite d'auto-validation, garde serveur avant écriture et mode visible sur le dossier payé.

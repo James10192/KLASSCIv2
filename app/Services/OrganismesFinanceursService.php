@@ -64,7 +64,12 @@ final class OrganismesFinanceursService
      */
     public function organismeActifPourEcriture(int $id): ESBTPOrganismeFinanceur
     {
-        $organisme = ESBTPOrganismeFinanceur::query()->actifs()->lockForUpdate()->find($id);
+        $query = ESBTPOrganismeFinanceur::query();
+        if ($query->getModel()->getConnection()->transactionLevel() === 0) {
+            throw new \LogicException('La sélection du financeur exige une transaction active.');
+        }
+
+        $organisme = $query->actifs()->lockForUpdate()->find($id);
         if (! $organisme) {
             throw ValidationException::withMessages([
                 'organisme_financeur_id' => 'Sélectionnez un organisme de prise en charge actif.',

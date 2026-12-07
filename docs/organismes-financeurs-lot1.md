@@ -7,6 +7,7 @@ Exécuter dans le clone Laravel, depuis la branche de travail, **avant** de racc
 ```sh
 php artisan make:migration create_esbtp_organismes_financeurs_table
 php artisan make:migration add_organisme_financeur_id_to_esbtp_paiements_table
+php artisan make:migration rattacher_organismes_financeurs_historiques
 ```
 
 Renseigner ensuite les fichiers **générés** par Artisan (pas de migration manuelle).
@@ -16,7 +17,7 @@ Renseigner ensuite les fichiers **générés** par Artisan (pas de migration man
 - Un troisième fichier généré par Artisan effectue le rattachement historique idempotent. Créer les deux organismes génériques de reprise (pas de ville inventée). Utiliser un code stable unique ; ne pas écraser les noms ou attributs déjà configurés. Figer les alias historiques dans la migration elle-même. Écritures par lots bornés, uniquement pour les lignes non rattachées, aucun N+1, y compris paiements soft-deleted pour préserver l'historique. Ne pas rattacher arbitrairement un avoir sans parent ; la ventilation suit le parent. Vérifier les comptes et montants nets avant/après, toutes années et statuts. Conserver les modes historiques jusqu'à ce que tous les consommateurs comprennent le nouveau mode générique. Ne pas déduire un organisme d'une référence libre. Ne pas toucher au module bourses avant son lot.
 - Rétrocompatibilité : le code actuel continue d'accepter les anciens modes pendant la transition. Aucune option générique en caisse avant validation de tous les chemins serveur et des agrégats.
 - La migration de schéma ne doit pas être annulée destructivement si des paiements sont rattachés ; prévoir une stratégie de rollback compatible avec les anciennes lectures et sauvegarde préalable.
-- Respecter les règles d'instance isolée, journal d'audit, CSRF et permissions. La désactivation doit verrouiller la même ligne que la saisie. Le code stable est immutable après création. Les anciens reçus conserveront leur libellé historique (instantané d'affichage à définir lors du raccordement).
+- Respecter les règles d'instance isolée, journal d'audit, CSRF et permissions. La désactivation doit verrouiller la même ligne que la saisie. Le service de sélection refuse un appel hors transaction, afin que le verrou ne soit pas libéré avant l'écriture. Le code stable est immutable après création. Les anciens reçus conserveront leur libellé historique (instantané d'affichage à définir lors du raccordement).
 - Tests attendus : catalogue vide et volumineux, recherche, permissions, archivage, validation d'organisme actif, rattachement idempotent, mode historique et avoir parent, montant/statut/reçu inchangés, budget SQL et recette MariaDB/MySQL.
 
 ## État du lot

@@ -9,14 +9,14 @@ class PriseEnChargeHistoriqueTest extends TestCase
 {
     public function test_les_modes_historiques_sont_rattaches_sans_deviner(): void
     {
-        foreach (['mairie', 'Prise en charge – Mairie', 'PRISE_EN_CHARGE_MAIRIE'] as $mode) {
+        foreach (['mairie', 'Prise en charge – Mairie', 'PRISE_EN_CHARGE_MAIRIE', ' prise en charge mairie ', 'Prise en charge - Mairie'] as $mode) {
             $this->assertSame('mairie', PriseEnChargeHistorique::codePourMode($mode));
         }
-        foreach (['conseil_regional', 'Conseil régional', 'Prise en charge – Conseil régional'] as $mode) {
+        foreach (['conseil_regional', 'Conseil régional', 'Prise en charge – Conseil régional', 'PRISE_EN_CHARGE_CONSEIL_REGIONAL', ' conseil regional ', 'Prise en charge conseil régional', 'Prise en charge - Conseil régional'] as $mode) {
             $this->assertSame('conseil_regional', PriseEnChargeHistorique::codePourMode($mode));
         }
 
-        foreach ([null, '', 'Espèces', 'wave', 'ONG partenaire', 'avoir', 'prise_en_charge'] as $mode) {
+        foreach ([null, '', 'Espèces', 'wave', 'ONG partenaire', 'avoir', 'prise_en_charge', 'Mairie de Cocody', 'Conseil régional du Bélier', 'Virement mairie', 'Wave mairie'] as $mode) {
             $this->assertNull(PriseEnChargeHistorique::codePourMode($mode));
         }
     }

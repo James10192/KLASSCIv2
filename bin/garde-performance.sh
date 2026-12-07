@@ -26,6 +26,18 @@ fail() {
     exit 1
 }
 
+# Attestation rétrospective UNIQUE (#1934), pour un objet Git immuable.
+# #1950 : candidat c393f3e validé par CI 47125801424, arbre identique au merge.
+# Ne pas généraliser aux merges futurs : leurs trailers restent obligatoires.
+# Preuves et limites : docs/runbooks/recette-livraison-decembre-2026.md.
+historical_attestation() {
+    [ "$1" = "4d15861abdc38d01d08269ed1f5284b7d625809f" ] || return 1
+    [ "$(git rev-list --parents -n 1 "$1")" = "$1 344e1d59f015b3304476c29c0abeb0a33feb55cf c393f3e7e38c4abd65197370736a143ceab48684" ] || return 1
+    [ "$(git rev-parse "$1^{tree}")" = "7aab4e43cf4cc5fa1a37445f33fb2bc9aa0b6036" ] || return 1
+    [ "$(git rev-parse "$1^2^{tree}")" = "$(git rev-parse "$1^{tree}")" ] || return 1
+    printf '%s\n' 'Performance: differe | caisse, admissions, reliquats et exports de #1950 | recette et mesures LWS restent dues dans #1934 et #1951 | CI 47125801424 et tests post-merge 47130207743 hors trailer; arbre identique au candidat'
+}
+
 case "${1:-}" in
     message)
         paths=$(cat)
@@ -52,7 +64,10 @@ case "${1:-}" in
             fi
             if printf '%s\n' "$paths" | runtime; then
                 concerne=1
-                git log -1 --format=%B "$sha" | validate Performance || fail "$sha : trailer Performance manquant ou invalide."
+                if ! git log -1 --format=%B "$sha" | validate Performance; then
+                    historical_attestation "$sha" | validate Performance || fail "$sha : trailer Performance manquant ou invalide."
+                    printf '%s\n' "Performance : $sha : attestation historique explicite #1934 / #1950 (arbre et parents vérifiés)." >&2
+                fi
             fi
         done
         if [ "${3:-}" = "--pr" ] && [ "$concerne" -eq 1 ]; then
