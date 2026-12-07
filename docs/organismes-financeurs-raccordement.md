@@ -32,3 +32,7 @@ Le store prend un verrou de ligne sur l'inscription avant toute lecture métier 
 ## Correction du règlement validé
 
 Le point d'entrée dédié ModeReglementController verrouille le versement avant de vérifier statut et période. Le mode générique n'est accepté que sous le garde existant et avec droit de correction plus droit de caisse compatible. Le service commun rattache ou efface le financeur sans changer montant, date, reçu ni statut ; le rejeu conserve le snapshot, y compris archivé. Une correction qui touche un financeur avec un avoir déjà émis est refusée et orientée vers la réconciliation : aucune réécriture automatique des avoirs historiques. Les options de bureau/mobile restent inchangées jusqu'au lot UI. Tests HTTP ajoutés, recette SQL à confirmer.
+
+## Sélecteurs de la caisse ordinaire
+
+Recherche AJAX limitée à 30 résultats plus la sélection active, permission de caisse compatible et garde false côté serveur. Aucun droit CRUD catalogue ajouté. Sélecteur premium commun PC/mobile, requêtes annulables, recherche différée, sélection conservée si active ; le mode classique n'envoie aucun organisme. Ancien choix desktop restauré seulement s'il est actif. Tests HTTP du garde, rendu et archivage ; recette navigateur et autres formulaires restent à faire.

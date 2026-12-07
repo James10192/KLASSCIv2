@@ -1287,6 +1287,8 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
             Route::middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge')->group(function () {
                 Route::get('/paiements/create', [App\Http\Controllers\ESBTPPaiementController::class, 'create'])->name('paiements.create');
                 Route::post('/paiements', [App\Http\Controllers\ESBTPPaiementController::class, 'store'])->name('paiements.store');
+                Route::get('/paiements/financeurs/options', [App\Http\Controllers\ESBTPPaiementController::class, 'optionsFinanceursCaisse'])
+                    ->middleware('throttle:60,1')->name('paiements.financeurs.options');
                 // L'ecran de caisse interroge la regle de repartition au lieu de
                 // la reimplementer : il montre ou l'argent ira avant d'encaisser.
                 // Lecture seule, mais frappee a chaque frappe du montant — d'ou
