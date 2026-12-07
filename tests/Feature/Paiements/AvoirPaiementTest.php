@@ -10,7 +10,9 @@ use App\Models\ESBTPPaiement;
 use App\Models\User;
 use App\Services\AvoirService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Facades\Gate;
+use App\Helpers\SettingsHelper;
+use Illuminate\Support\Facades\Cache;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 class AvoirPaiementTest extends TestCase
@@ -26,9 +28,19 @@ class AvoirPaiementTest extends TestCase
     {
         parent::setUp();
 
+        $this->withoutMiddleware([
+            \App\Http\Middleware\CheckInstalled::class,
+            \App\Http\Middleware\EnsureInstalled::class,
+            \App\Http\Middleware\PaywallMiddleware::class,
+        ]);
+        Permission::findOrCreate('admin.access', 'web');
+        Permission::findOrCreate('paiements.avoir', 'web');
+        SettingsHelper::setOrCreate('comptabilite.period_locked_until', '', 'comptabilite', 'string');
+        Cache::flush();
+
         $this->user = User::factory()->create();
+        $this->user->givePermissionTo(['admin.access', 'paiements.avoir']);
         $this->actingAs($this->user);
-        Gate::before(fn () => true);
 
         $classe = ESBTPClasse::factory()->create();
         $this->inscription = ESBTPInscription::factory()->create([
@@ -125,9 +137,27 @@ class AvoirPaiementTest extends TestCase
         $this->service->issue($avoir, 1000, AvoirService::KIND_CREDIT, 'Avoir sur avoir interdit', $this->user->id);
     }
 
+    public function test_refund_http_requires_permission(): void
+    {
+        $parent = $this->paiement(8000);
+        $agent = User::factory()->create();
+        $agent->givePermissionTo('admin.access');
+
+        $this->actingAs($agent)->postJson(route('esbtp.paiements.avoir.store', $parent), [
+            'montant' => 8000,
+            'avoir_kind' => 'refund',
+            'motif' => 'Remboursement sans permission',
+        ])->assertForbidden();
+
+        $this->assertDatabaseMissing('esbtp_paiements', [
+            'parent_paiement_id' => $parent->id,
+            'nature' => 'avoir',
+        ]);
+    }
+
     public function test_refund_http_store(): void
     {
-        $this->withoutMiddleware();
+        // Conserver SubstituteBindings : le controleur attend le paiement resolu.
         $parent = $this->paiement(8000);
 
         $response = $this->post(route('esbtp.paiements.avoir.store', $parent), [
