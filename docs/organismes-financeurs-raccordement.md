@@ -28,3 +28,7 @@ Le store partagé PC/mobile et l'action de reliquat raccordent le financeur dans
 ## Sérialisation du store de caisse PC/mobile
 
 Le store prend un verrou de ligne sur l'inscription avant toute lecture métier du solde ou recherche du doublon. La transaction couvre les allocations et l'écriture ; les notifications sont émises après commit. Les retours de refus et de rejeu libèrent le verrou, sans annuler une transaction englobante. Le doublon exclut avoirs, reliquats et écritures rejetées. Pas de verrou global, de changement de mode ni de migration. La contention par inscription et le verrou de numérotation existant doivent être mesurés sur LWS ; les autres parcours et un essai réellement concurrent sur deux connexions restent à valider. Tests de contrat SQL et HTTP ajoutés.
+
+## Correction du règlement validé
+
+Le point d'entrée dédié ModeReglementController verrouille le versement avant de vérifier statut et période. Le mode générique n'est accepté que sous le garde existant et avec droit de correction plus droit de caisse compatible. Le service commun rattache ou efface le financeur sans changer montant, date, reçu ni statut ; le rejeu conserve le snapshot, y compris archivé. Une correction qui touche un financeur avec un avoir déjà émis est refusée et orientée vers la réconciliation : aucune réécriture automatique des avoirs historiques. Les options de bureau/mobile restent inchangées jusqu'au lot UI. Tests HTTP ajoutés, recette SQL à confirmer.

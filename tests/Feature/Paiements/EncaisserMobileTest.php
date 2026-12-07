@@ -272,6 +272,60 @@ class EncaisserMobileTest extends TestCase
         $this->assertSame(2, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
     }
 
+    public function test_correction_reglement_valide_rattache_et_efface_financeur_sans_changer_montant(): void
+    {
+        Permission::findOrCreate('paiements.correct_mode', 'web');
+        $this->caissier->givePermissionTo('paiements.correct_mode');
+        $catalogue = app(\App\Services\OrganismesFinanceursService::class);
+        $ong = $catalogue->creer(['nom' => 'ONG rectification', 'code' => 'ong_rectification']);
+        $id = $this->postJson(route('esbtp.paiements.store'), $this->versement(10000))->assertOk()->json('paiement.id');
+        $p = ESBTPPaiement::findOrFail($id);
+        $p->update(['status' => 'validé', 'validateur_id' => $this->caissier->id]);
+        $recu = $p->numero_recu;
+        $url = route('esbtp.paiements.mode-reglement.update', $p);
+        $payload = ['mode_paiement' => 'prise_en_charge', 'organisme_financeur_id' => $ong->id, 'motif' => 'Rectification du règlement initial'];
+        $this->patchJson($url, $payload)->assertUnprocessable();
+        config(['organismes_financeurs.encaissement_generique' => true]);
+
+        $agent = User::factory()->create();
+        $agent->givePermissionTo(['admin.access', 'paiements.correct_mode']);
+        $this->actingAs($agent)->patchJson($url, $payload)->assertForbidden();
+        $this->actingAs($this->caissier)->patchJson($url, $payload)->assertOk();
+        $p->refresh();
+        $this->assertSame('ONG rectification', $p->organisme_financeur_libelle);
+        $this->assertSame(10000.0, $p->montant);
+        $this->assertSame('validé', $p->status);
+        $this->assertSame($recu, $p->numero_recu);
+        $catalogue->modifier($ong->id, ['nom' => 'ONG renommée']);
+        $catalogue->definirActif($ong->id, false);
+        $this->patchJson($url, $payload)->assertOk();
+        $this->assertSame('ONG rectification', $p->fresh()->organisme_financeur_libelle);
+        $this->patchJson($url, ['mode_paiement' => 'Wave', 'motif' => 'Rectification vers mode Wave'])->assertOk();
+        $this->assertNull($p->fresh()->organisme_financeur_id);
+        $this->assertNull($p->fresh()->organisme_financeur_libelle);
+        $this->patchJson($url, $payload)->assertUnprocessable()->assertJsonValidationErrors('organisme_financeur_id');
+        $this->assertSame('Wave', $p->fresh()->mode_paiement);
+    }
+
+    public function test_correction_reglement_refuse_changement_financeur_si_avoir_existe(): void
+    {
+        Permission::findOrCreate('paiements.correct_mode', 'web');
+        $this->caissier->givePermissionTo('paiements.correct_mode');
+        config(['organismes_financeurs.encaissement_generique' => true]);
+        $ong = app(\App\Services\OrganismesFinanceursService::class)->creer(['nom' => 'ONG avec avoir', 'code' => 'ong_avec_avoir']);
+        $id = $this->postJson(route('esbtp.paiements.store'), array_replace($this->versement(10000), [
+            'mode_paiement' => 'prise_en_charge', 'organisme_financeur_id' => $ong->id,
+        ]))->assertOk()->json('paiement.id');
+        $p = ESBTPPaiement::findOrFail($id);
+        $p->update(['status' => 'validé', 'validateur_id' => $this->caissier->id]);
+        $avoir = app(\App\Services\AvoirService::class)->issue($p, 1000, 'credit', 'Avoir déjà émis', $this->caissier->id);
+        $this->patchJson(route('esbtp.paiements.mode-reglement.update', $p), [
+            'mode_paiement' => 'Wave', 'motif' => 'Correction du mode initial',
+        ])->assertUnprocessable()->assertJsonPath('success', false);
+        $this->assertSame($ong->id, (int) $p->fresh()->organisme_financeur_id);
+        $this->assertSame($ong->id, (int) $avoir->fresh()->organisme_financeur_id);
+    }
+
     public function test_correction_generique_est_protegee_et_efface_le_financeur_si_mode_change(): void
     {
         foreach (['paiements.edit', 'paiements.manage'] as $permission) {

@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-07 · #1954 · Correction de règlement validé : garde du financeur, conservation des avoirs déjà émis et verrou comptable ; recette avant propagation.
+
 - 2026-12-07 · #1954 · Caisse PC/mobile : protection du rejeu et des encaissements ordinaires simultanés sur une même inscription, nouvelle saisie possible après rejet ; recette avant propagation.
 
 - 2026-12-07 · #1954 · Correction des paiements : protection du rattachement financeur, conservation du nom historique sur les avoirs des futures prises en charge génériques ; recette avant propagation.
