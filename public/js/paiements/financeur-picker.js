@@ -79,7 +79,10 @@
     }
 
     document.addEventListener('change', event => {
-        if (event.target.matches && event.target.matches(MODES)) suivre(event.target);
+        if (!event.target.matches || !event.target.matches(MODES)) return;
+        suivre(event.target);
+        // Sur téléphone, le bouton d'encaissement cachait le champ qui vient d'apparaître.
+        event.target.closest(PORTEE)?.querySelector('[data-financeur-picker]:not([hidden])')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
 
     document.addEventListener('input', event => {
