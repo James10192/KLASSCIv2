@@ -134,8 +134,8 @@ final class SituationClassesService
                 'effectif' => 0,
                 'attendu' => 0.0,
                 'regle' => 0.0,
-                'mairie' => 0.0,
-                'conseil_regional' => 0.0,
+                'pris_en_charge' => 0.0,
+                'prises_en_charge' => [],
                 'encaisse' => 0.0,
                 'ajustements' => 0.0,
                 'restant' => 0.0,
@@ -181,7 +181,8 @@ final class SituationClassesService
                             $parFrais[(int) $inscription->id] ?? [],
                             (float) ($nets[(int) $inscription->id] ?? 0),
                         );
-                        $montants += MontantsParFrais::totalCollectivites($prisesEnCharge[(int) $inscription->id] ?? [], $categoryId);
+                        $montants['prises_en_charge'] = MontantsParFrais::totalParFinanceur($prisesEnCharge[(int) $inscription->id] ?? [], $categoryId);
+                        $montants['pris_en_charge'] = array_sum($montants['prises_en_charge']);
                         $row = &$rows[$id];
 
                         $studentId = (int) $inscription->etudiant_id;
@@ -190,9 +191,10 @@ final class SituationClassesService
                             $row['effectif']++;
                         }
 
-                        foreach (['attendu', 'regle', 'restant', 'echu', 'mairie', 'conseil_regional'] as $field) {
+                        foreach (['attendu', 'regle', 'restant', 'echu', 'pris_en_charge'] as $field) {
                             $row[$field] += $montants[$field];
                         }
+                        $row['prises_en_charge'] = MontantsParFrais::cumuler($row['prises_en_charge'], $montants['prises_en_charge']);
                         if ($categoryId === 0) {
                             $row['encaisse'] += $montants['encaisse'];
                             $row['ajustements'] += $montants['ajustements'];
@@ -212,7 +214,7 @@ final class SituationClassesService
         }
 
         foreach ($rows as &$row) {
-            foreach (['attendu', 'regle', 'encaisse', 'ajustements', 'restant', 'echu', 'mairie', 'conseil_regional'] as $field) {
+            foreach (['attendu', 'regle', 'encaisse', 'ajustements', 'restant', 'echu', 'pris_en_charge'] as $field) {
                 $row[$field] = round($row[$field], 2);
             }
             $row['taux'] = $row['attendu'] > 0
@@ -225,13 +227,14 @@ final class SituationClassesService
             'classes' => count($rows), 'effectif' => 0,
             'attendu' => 0.0, 'regle' => 0.0, 'encaisse' => 0.0,
             'ajustements' => 0.0, 'restant' => 0.0, 'echu' => 0.0, 'taux' => null,
-            'mairie' => 0.0, 'conseil_regional' => 0.0,
+            'pris_en_charge' => 0.0, 'prises_en_charge' => [],
         ];
         foreach ($rows as $row) {
             $totaux['effectif'] += $row['effectif'];
-            foreach (['attendu', 'regle', 'encaisse', 'ajustements', 'restant', 'echu', 'mairie', 'conseil_regional'] as $k) {
+            foreach (['attendu', 'regle', 'encaisse', 'ajustements', 'restant', 'echu', 'pris_en_charge'] as $k) {
                 $totaux[$k] += $row[$k];
             }
+            $totaux['prises_en_charge'] = MontantsParFrais::cumuler($totaux['prises_en_charge'], $row['prises_en_charge']);
         }
         $totaux['taux'] = $totaux['attendu'] > 0
             ? round(min(100, 100 * $totaux['regle'] / $totaux['attendu']), 1)

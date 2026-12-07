@@ -36,7 +36,6 @@ use App\Http\Requests\Inscription\AnnulerInscriptionRequest;
 use App\Http\Requests\Inscription\BulkValiderRequest;
 use App\Http\Requests\Inscription\ChangerClasseRequest;
 use App\Http\Requests\Inscription\CheckDuplicatesRequest;
-use App\Http\Requests\Inscription\PayerFraisCategorieRequest;
 use App\Http\Requests\Inscription\SubscribeToOptionalFeeRequest;
 use App\Http\Requests\Inscription\TransferOverpaymentRequest;
 use App\Http\Requests\Inscription\UnsubscribeFromOptionalFeeRequest;
@@ -2584,7 +2583,7 @@ class ESBTPInscriptionController extends Controller
                 // Récupérer le nom de la catégorie pour le motif
                 $categoryName = $categoriesConnues->get((int) $categoryId)?->name ?? 'Paiement';
 
-                $paiement = ESBTPPaiement::create([
+                $paiement = app(\App\Services\Finances\RattachementPriseEnCharge::class)->creer([
                     'inscription_id' => $inscription->id,
                     'etudiant_id' => $etudiant->id,
                     'frais_category_id' => $categoryId,
@@ -2600,7 +2599,7 @@ class ESBTPInscriptionController extends Controller
                     'validateur_id' => $autoValider ? Auth::id() : null,
                     'date_validation' => $autoValider ? now() : null,
                     'created_by' => Auth::id(),
-                ]);
+                ], $request->input('organisme_financeur_id'));
 
                 $totalPaye += $amount;
                 if ($autoValider && !$firstPaiement) $firstPaiement = $paiement;

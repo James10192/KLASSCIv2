@@ -58,12 +58,12 @@
             <td class="ef-label">Reste à recouvrer</td>
             <td class="ef-num" colspan="3"><strong>{{ $money($totaux['reste']) }} FCFA</strong></td>
         </tr>
+        @foreach($totaux['prises_en_charge'] ?? [] as $organisme => $montant)
         <tr>
-            <td class="ef-label" colspan="2">Dont mairie (validé)</td>
-            <td class="ef-num" colspan="2"><strong>{{ $money($totaux['mairie'] ?? 0) }} FCFA</strong></td>
-            <td class="ef-label" colspan="2">Dont conseil régional (validé)</td>
-            <td class="ef-num" colspan="2"><strong>{{ $money($totaux['conseil_regional'] ?? 0) }} FCFA</strong></td>
+            <td class="ef-label" colspan="5">Dont pris en charge par {{ $organisme }} (validé, net)</td>
+            <td class="ef-num" colspan="3"><strong>{{ $money($montant) }} FCFA</strong></td>
         </tr>
+        @endforeach
     </table>
 
     <div class="ef-note">
@@ -72,7 +72,7 @@
         imputé à chacun d'eux selon sa ventilation. Tout avoir validé est déduit du frais qu'il
         annule, qu'il ait été remboursé en caisse ou conservé en crédit sur le compte de l'étudiant —
         ce second cas explique qu'un frais paraisse ici moins couvert que sur la liste des paiements,
-        qui totalise les mouvements de caisse. Les sous-totaux mairie et conseil régional sont nets des avoirs, limités aux versements validés documentés (y compris les reliquats liés à leur dette d'origine) et déjà inclus dans le total payé. Un règlement historique sans versement rattaché ne peut être ventilé par organisme.
+        qui totalise les mouvements de caisse. Les sous-totaux par organisme financeur sont nets des avoirs, limités aux versements validés documentés (y compris les reliquats liés à leur dette d'origine) et déjà inclus dans le total payé. Un règlement historique sans versement rattaché ne peut être ventilé par organisme.
     </div>
     @endif
 
@@ -103,10 +103,10 @@
                         <td class="ef-num">
                             {{ $money($ligne['paye']) }}
                             @if(($ligne['prises_en_charge'] ?? null) === null)
-                                <span style="display:block;font-size:7pt;color:#64748b;">Collectivités : —</span>
+                                <span style="display:block;font-size:7pt;color:#64748b;">Prises en charge : —</span>
                             @else
-                                @foreach($ligne['prises_en_charge'] as $mode => $montant)
-                                    <span style="display:block;font-size:7pt;color:#475569;white-space:normal;">{{ \App\Enums\ModePaiement::libelleDocument($mode) }} : {{ $money($montant) }}</span>
+                                @foreach($ligne['prises_en_charge'] as $organisme => $montant)
+                                    <span style="display:block;font-size:7pt;color:#475569;white-space:normal;">{{ $organisme }} : {{ $money($montant) }}</span>
                                 @endforeach
                             @endif
                         </td>

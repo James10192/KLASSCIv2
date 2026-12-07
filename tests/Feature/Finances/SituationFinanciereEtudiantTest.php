@@ -104,8 +104,8 @@ class SituationFinanciereEtudiantTest extends TestCase
         ]);
         $s = $this->situation();
         $ligne = $s['annees']->firstWhere('inscription_id', $this->nouveau->id);
-        $this->assertEquals(60000, $ligne['prises_en_charge']['mairie']);
-        $this->assertEquals(0, $ligne['prises_en_charge']['conseil_regional']);
+        $this->assertEquals(60000, $ligne['prises_en_charge']['Mairie']);
+        $this->assertEquals(0, $ligne['prises_en_charge']['Conseil régional'] ?? 0);
         $this->assertEquals(240000, $s['courant']);
         $this->assertEquals(150000, $s['arrieres']);
     }

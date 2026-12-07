@@ -370,12 +370,10 @@
             @endif
             <div class="mab-field-err" x-show="erreurs.mode_paiement" x-cloak x-text="erreurs.mode_paiement"></div>
 
-            @if($financeurGeneriqueAutorise ?? false)
-                <div class="m-field" x-show="form.canon === 'prise_en_charge'" x-cloak>
-                    @include('esbtp.paiements.partials.financeur-picker', ['pickerId' => 'mab-financeur', 'pickerMobile' => true])
-                    <div class="mab-field-err" x-show="erreurs.organisme_financeur_id" x-text="erreurs.organisme_financeur_id" x-cloak></div>
-                </div>
-            @endif
+            <div class="m-field" x-show="form.canon === 'prise_en_charge'" x-cloak>
+                <x-financeur-select x-on:change="form.financeur = $event.target.value; erreurs.organisme_financeur_id = ''" />
+                <div class="mab-field-err" x-show="erreurs.organisme_financeur_id" x-text="erreurs.organisme_financeur_id" x-cloak></div>
+            </div>
 
             <div class="m-field" x-show="form.mode && form.canon !== 'especes'" x-cloak>
                 <label x-text="form.mobile ? 'Numéro de transaction ou téléphone' : 'Référence (n° de chèque, virement, prise en charge…)'"></label>

@@ -25,12 +25,12 @@ use App\Http\Requests\Inscription\AnnulerInscriptionRequest;
 use App\Http\Requests\Inscription\BulkValiderRequest;
 use App\Http\Requests\Inscription\ChangerClasseRequest;
 use App\Http\Requests\Inscription\CheckDuplicatesRequest;
-use App\Http\Requests\Inscription\PayerFraisCategorieRequest;
 use App\Http\Requests\Inscription\SubscribeToOptionalFeeRequest;
 use App\Http\Requests\Inscription\TransferOverpaymentRequest;
 use App\Http\Requests\Inscription\UnsubscribeFromOptionalFeeRequest;
 use App\Http\Requests\Inscription\UpdateSubscriptionRequest;
 use App\Http\Requests\Inscription\ValiderAvecPaiementRequest;
+use App\Services\Finances\RattachementPriseEnCharge;
 use App\Http\Requests\Inscription\ValiderDefinitivementRequest;
 use App\Http\Requests\Inscription\ValiderInscriptionRequest;
 use Illuminate\Http\Request;
@@ -99,6 +99,17 @@ class ESBTPInscriptionPaiementController extends Controller
         ValiderAvecPaiementRequest $request,
         ESBTPInscription $inscription,
     ) {
+        // Même verrou que la caisse : deux agents qui encaissent la même
+        // inscription ne lisent jamais le même reste à payer.
+        return DB::transaction(function () use ($request, $inscription) {
+            ESBTPInscription::query()->whereKey($inscription->id)->lockForUpdate()->value('id');
+
+            return $this->validerAvecPaiementSousVerrou($request, $inscription);
+        });
+    }
+
+    private function validerAvecPaiementSousVerrou(ValiderAvecPaiementRequest $request, ESBTPInscription $inscription)
+    {
         // Ce flux valide une inscription académique : l'ancienne caisse ne
         // doit pas modifier son workflow lorsque l'étudiant règle un arriéré.
         $anneeCourante = ESBTPAnneeUniversitaire::query()->where('is_current', true)->first();
@@ -212,6 +223,7 @@ class ESBTPInscriptionPaiementController extends Controller
                 "montant" => $request->montant,
                 "fee_category_id" => $request->fee_category_id,
                 "mode_paiement" => $modePaiementNormalized,
+                "organisme_financeur_id" => $request->organisme_financeur_id,
                 "reference_paiement" => $request->reference_paiement,
                 "date_paiement" => $request->date_paiement,
                 "observations" => $request->observations,
@@ -231,11 +243,11 @@ class ESBTPInscriptionPaiementController extends Controller
 
             $validationResult = null;
             if ($result["success"] && $paiement && $validatePayment) {
-                $paiement->update([
-                    "status" => "validé",
-                    "date_validation" => now(),
-                    "validateur_id" => auth()->id(),
-                ]);
+                // Rejeu du même envoi : le versement est déjà validé.
+                if ($paiement->status === 'en_attente') {
+                    app(\App\Domain\Comptabilite\Paiements\Actions\ValiderPaiement::class)
+                        ->execute($paiement, $request->user(), false);
+                }
 
                 if ($autoValidateInscription) {
                     $validationResult = $this->workflowService->convertProspectToStudent(
@@ -409,91 +421,6 @@ class ESBTPInscriptionPaiementController extends Controller
             return redirect()->back()->with('error', $message);
         }
     }
-
-    /**
-     * Effectuer un paiement pour une catégorie de frais spécifique.
-     */
-    public function payerFraisCategorie(
-        PayerFraisCategorieRequest $request,
-        ESBTPInscription $inscription,
-    ) {
-        abort_unless(app(\App\Services\MobileMoneyPaymentGuard::class)->allowsMode($request->user(), $request->input('mode_paiement')), 403);
-        app(\App\Services\Caisse\CashSessionService::class)->assertEspecesAutorisees($request->user(), $request->input('mode_paiement'), $request->input('date_paiement'));
-        try {
-            DB::beginTransaction();
-
-            // Vérifier que la catégorie de frais est bien configurée pour cette inscription
-            $category = ESBTPFraisCategory::findOrFail(
-                $request->frais_category_id,
-            );
-
-            // Pour les frais optionnels, vérifier qu'il y a une souscription active
-            if (!$category->is_mandatory) {
-                $subscription = ESBTPFraisSubscription::where(
-                    "inscription_id",
-                    $inscription->id,
-                )
-                    ->where("frais_category_id", $category->id)
-                    ->where("is_active", true)
-                    ->first();
-
-                if (!$subscription) {
-                    return redirect()
-                        ->back()
-                        ->with(
-                            "error",
-                            'Vous n\'êtes pas souscrit à ce frais optionnel.',
-                        );
-                }
-            }
-
-            // Créer le paiement
-            $paiement = ESBTPPaiement::create([
-                "inscription_id" => $inscription->id,
-                "etudiant_id" => $inscription->etudiant_id,
-                "annee_universitaire_id" =>
-                    $inscription->annee_universitaire_id,
-                "frais_category_id" => $request->frais_category_id,
-                "type_paiement" => $category->is_mandatory
-                    ? "frais_obligatoire"
-                    : "frais_optionnel",
-                "motif" => "Paiement " . $category->name,
-                "montant" => $request->montant,
-                "mode_paiement" => $request->mode_paiement,
-                "reference_paiement" => $request->reference_paiement,
-                "date_paiement" => $request->date_paiement,
-                "commentaire" => $request->commentaire,
-                "numero_recu" => ESBTPPaiement::genererNumeroRecu(),
-                "status" => "en_attente",
-                "created_by" => auth()->id(),
-                "updated_by" => auth()->id(),
-            ]);
-
-            DB::commit();
-
-            return redirect()
-                ->back()
-                ->with(
-                    "success",
-                    "Paiement de " .
-                        number_format($request->montant, 0, ",", " ") .
-                        " FCFA enregistré avec succès pour " .
-                        $category->name,
-                );
-        } catch (\Exception $e) {
-            DB::rollBack();
-            Log::error("Erreur lors du paiement de frais: " . $e->getMessage());
-
-            return redirect()
-                ->back()
-                ->with(
-                    "error",
-                    'Erreur lors de l\'enregistrement du paiement: ' .
-                        $e->getMessage(),
-                );
-        }
-    }
-
 
     /**
      * Transférer un trop-perçu d'une catégorie de frais vers une autre.
@@ -814,6 +741,7 @@ class ESBTPInscriptionPaiementController extends Controller
 
         try {
             return DB::transaction(function () use ($request, $inscription, $avecPaiement, $autoValider) {
+            ESBTPInscription::query()->whereKey($inscription->id)->lockForUpdate()->value('id');
             // Vérifier que c'est bien un frais optionnel
             $category = ESBTPFraisCategory::findOrFail(
                 $request->frais_category_id,
@@ -840,7 +768,14 @@ class ESBTPInscriptionPaiementController extends Controller
 
             // Optionnel : créer et valider immédiatement un paiement
             if ($avecPaiement) {
-                $paiement = \App\Models\ESBTPPaiement::create([
+                // Double envoi, ou frais déjà réglé en partie : ce formulaire
+                // encaisse le montant entier, il dépasserait le dû.
+                if (ESBTPPaiement::netPaidForInscription((int) $inscription->id, (int) $category->id, true) > 0.009) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'amount' => 'Ce frais a déjà reçu un versement : encaissez le reste depuis la caisse.',
+                    ]);
+                }
+                app(RattachementPriseEnCharge::class)->creer([
                     "inscription_id" => $inscription->id,
                     "etudiant_id" => $inscription->etudiant_id,
                     "annee_universitaire_id" => $inscription->annee_universitaire_id,
@@ -855,7 +790,7 @@ class ESBTPInscriptionPaiementController extends Controller
                     "date_validation" => $autoValider ? now() : null,
                     "validateur_id" => $autoValider ? Auth::id() : null,
                     "created_by" => Auth::id(),
-                ]);
+                ], $request->organisme_financeur_id);
                 $message = $autoValider ? "Souscription et paiement validé avec succès !" : "Souscription créée, paiement en attente de validation.";
             }
 
@@ -863,6 +798,8 @@ class ESBTPInscriptionPaiementController extends Controller
                 ->route("esbtp.inscriptions.show", $inscription->id)
                 ->with("success", $message);
             });
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Exception $e) {
             Log::error(
                 "Erreur lors de la souscription au frais optionnel: " .

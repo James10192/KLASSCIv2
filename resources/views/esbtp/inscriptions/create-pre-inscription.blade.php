@@ -625,6 +625,7 @@
                                     <x-au-select name="mode_paiement" class="w-100"
                                         :options="app(\App\Services\MobileMoneyPaymentGuard::class)->selectOptions(auth()->user())"
                                         :value="old('mode_paiement', '')" placeholder="Choisir le mode" icon="fa-wallet" searchable />
+                                    <x-financeur-select :value="old('organisme_financeur_id')" />
                                 </div>
                                 <div class="pi-field">
                                     <label>Référence paiement</label>

@@ -46,7 +46,7 @@ final class SituationClassesExport implements FromCollection, WithHeadings, With
             [$this->school['name'] ?? 'Établissement'],
             ['ÉTAT FINANCIER PAR CLASSE'],
             [$filtre ?: 'Toutes les classes — année courante'],
-            ['Classe', 'Filière / mention', 'Niveau', 'Inscrits', 'Attendu', 'Règlements imputés', 'Encaissements nets', 'Écart imputation / caisse', 'Reste à payer', 'Échu impayé', 'Recouvré (%)', 'Mairie (net ventilé)', 'Conseil régional (net ventilé)'],
+            ['Classe', 'Filière / mention', 'Niveau', 'Inscrits', 'Attendu', 'Règlements imputés', 'Encaissements nets', 'Écart imputation / caisse', 'Reste à payer', 'Échu impayé', 'Recouvré (%)', 'Pris en charge (net ventilé)', 'Détail par organisme'],
         ];
     }
 
@@ -66,8 +66,10 @@ final class SituationClassesExport implements FromCollection, WithHeadings, With
             (float) $row['restant'],
             (float) $row['echu'],
             $row['taux'] === null ? null : (float) $row['taux'],
-            (float) ($row['mairie'] ?? 0),
-            (float) ($row['conseil_regional'] ?? 0),
+            (float) ($row['pris_en_charge'] ?? 0),
+            collect($row['prises_en_charge'] ?? [])
+                ->map(fn ($montant, $organisme) => $organisme.' : '.number_format($montant, 0, ',', ' '))
+                ->join(' ; '),
         ];
     }
 
@@ -83,7 +85,7 @@ final class SituationClassesExport implements FromCollection, WithHeadings, With
             'J' => '#,##0.00',
             'K' => '0.0"%"',
             'L' => '#,##0.00',
-            'M' => '#,##0.00',
+            'M' => '@',
         ];
     }
 

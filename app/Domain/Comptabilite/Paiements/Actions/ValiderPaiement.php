@@ -25,10 +25,11 @@ class ValiderPaiement
                 throw new \DomainException('Ce paiement a déjà été traité.');
             }
 
-            $admissionFinanceur = $verrou->candidature_id !== null
-                && $verrou->inscription_id === null
-                && $verrou->mode_paiement === \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE;
-            if ($admissionFinanceur && (! $validateur || ! $validateur->can('paiements.validate')
+            // Un versement d'admission en attente avance le dossier quand il est
+            // validé, quel que soit son mode : le filtrer sur la prise en charge
+            // permettrait d'y échapper en corrigeant le mode avant validation.
+            $admission = $verrou->candidature_id !== null && $verrou->inscription_id === null;
+            if ($admission && (! $validateur || ! $validateur->can('paiements.validate')
                 || ((int) $verrou->created_by === (int) $validateur->id
                     && ! $validateur->can('paiements.validate.self_override')))) {
                 throw new \DomainException('La validation de ce versement de préinscription exige un validateur habilité distinct du caissier, sauf dérogation explicite.');
@@ -54,9 +55,9 @@ class ValiderPaiement
                 'date_validation' => now(),
                 'validateur_id' => $validateur?->id,
             ]);
-            if ($admissionFinanceur) {
+            if ($admission) {
                 app(\App\Services\Admissions\ManagedInscriptionWorkflow::class)
-                    ->confirmerPaiementFinanceur($verrou, $validateur);
+                    ->confirmerVersement($verrou, $validateur);
             }
         });
 

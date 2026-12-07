@@ -1,92 +1,108 @@
+/* Choix de l'organisme financeur (composant Blade financeur-select).
+ *
+ * Tout passe par délégation sur le document : le composant marche aussi dans
+ * une modale déplacée en fin de page ou un fragment injecté après coup, sans
+ * rien initialiser. Il suffit qu'il partage le formulaire du champ de mode. */
 (() => {
     'use strict';
-    function mount(root) {
-        const select = root.querySelector('select');
-        const search = root.querySelector('[data-financeur-search]');
-        const status = root.querySelector('[data-financeur-status]');
-        const desktop = root.closest('[data-financeur-desktop]');
-        const mode = desktop ? document.getElementById('mode_paiement') : null;
-        let active = null, timer = null, controller = null, generation = 0;
-        let restore = root.dataset.selected || '';
-        function cancel() {
-            clearTimeout(timer);
-            controller?.abort();
-            generation++;
-        }
-        async function load() {
-            cancel();
-            if (!active) return;
-            const seq = generation;
-            controller = new AbortController();
-            const selected = select.value || restore;
-            const url = new URL(root.dataset.url, window.location.origin);
-            url.searchParams.set('q', search.value.trim());
-            if (/^[1-9]\d*$/.test(selected)) url.searchParams.set('selected', selected);
-            status.textContent = 'Recherche…';
-            try {
-                const response = await fetch(url, {
-                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                    signal: controller.signal,
-                });
-                if (!response.ok) throw new Error('Recherche refusée');
-                const data = await response.json();
-                if (seq !== generation || !active) return;
-                const options = [new Option('Sélectionner un organisme', '')];
-                options[0].dataset.placeholder = '1';
-                for (const item of data.results || []) {
-                    options.push(new Option(String(item.label), String(item.id)));
-                }
-                select.replaceChildren(...options);
-                select.value = selected;
-                if (select.selectedIndex < 0) select.value = '';
-                restore = '';
-                select.dispatchEvent(new Event('change', { bubbles: true }));
-                status.textContent = options.length === 1 ? 'Aucun organisme actif trouvé.' : 'Sélectionnez un résultat (30 par recherche maximum).';
-            } catch (e) {
-                if (seq === generation && active && e.name !== 'AbortError') {
-                    status.textContent = 'Recherche indisponible. Modifiez la recherche pour réessayer.';
-                }
-            }
-        }
-        function setActive(next) {
-            if (active === next) return;
-            active = next;
-            if (desktop) desktop.hidden = !next;
-            select.disabled = !next;
-            if (next) {
-                load();
-            } else {
-                cancel();
-                restore = '';
-                search.value = '';
-                select.value = '';
-                select.dispatchEvent(new Event('change', { bubbles: true }));
-                status.textContent = '';
-            }
-        }
-        search.addEventListener('input', () => {
-            cancel();
-            if (active) timer = setTimeout(load, 250);
-        });
-        if (desktop) {
-            mode.addEventListener('change', () => setActive(mode.value === 'prise_en_charge'));
-            mode.closest('form').addEventListener('submit', event => {
-                if (active && !select.value) {
-                    event.preventDefault();
-                    event.stopImmediatePropagation();
-                    status.textContent = 'Sélectionnez un organisme financeur.';
-                    search.focus();
-                }
-            }, true);
-            setActive(mode.value === 'prise_en_charge');
-        } else {
-            root.closest('[data-mab-cfg]').addEventListener('change', event => {
-                if (event.target.name === 'mab_mode') setActive(event.target.dataset.canon === 'prise_en_charge');
+    if (window.__financeurPicker) return;
+    window.__financeurPicker = true;
+
+    const MODES = '[name="mode_paiement"], [name="mab_mode"], [name="psm_mode"]';
+    const PORTEE = 'form, [data-mab-cfg]';
+    const LIMITE = 30;
+    const etats = new WeakMap();
+
+    const etatDe = root => {
+        if (!etats.has(root)) etats.set(root, { tour: 0, minuterie: null });
+        return etats.get(root);
+    };
+    const selectDe = root => root.querySelector('select');
+    const dire = (root, texte) => { root.querySelector('[data-financeur-status]').textContent = texte; };
+
+    async function charger(root) {
+        const etat = etatDe(root);
+        const tour = ++etat.tour;
+        const select = selectDe(root);
+        const recherche = root.querySelector('[data-financeur-search]');
+        const choisi = select.value || root.dataset.selected || '';
+        const url = new URL(root.dataset.url, window.location.origin);
+        if (recherche.value.trim()) url.searchParams.set('q', recherche.value.trim());
+        if (/^[1-9]\d*$/.test(choisi)) url.searchParams.set('selected', choisi);
+        dire(root, 'Recherche…');
+        try {
+            const reponse = await fetch(url, {
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
             });
-            setActive(false);
+            if (!reponse.ok) throw new Error('refus');
+            const { results = [] } = await reponse.json();
+            if (tour !== etat.tour) return;
+
+            const options = results.map(r => new Option(String(r.label), String(r.id)));
+            // Un versement déjà rattaché garde son organisme, même archivé.
+            if (choisi && choisi === root.dataset.selected && root.dataset.nom && !results.some(r => String(r.id) === choisi)) {
+                options.unshift(new Option(root.dataset.nom, choisi));
+            }
+            const vide = new Option('Sélectionner un organisme', '');
+            vide.dataset.placeholder = '1';
+            select.replaceChildren(vide, ...options);
+            select.value = options.some(o => o.value === choisi) ? choisi : '';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            // La recherche serveur n'apparaît que si la première page déborde.
+            if (results.length >= LIMITE) recherche.hidden = false;
+            dire(root, options.length ? '' : 'Aucun organisme actif trouvé. Ajoutez-le dans le catalogue des organismes financeurs.');
+        } catch (e) {
+            if (tour === etat.tour) dire(root, 'Liste indisponible. Changez de mode puis revenez pour réessayer.');
         }
     }
-    function init() { document.querySelectorAll('[data-financeur-picker]').forEach(mount); }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
-    else init();
+
+    function basculer(root, actif) {
+        if (root.hidden === !actif) return;
+        root.hidden = !actif;
+        if (actif) {
+            charger(root);
+            return;
+        }
+        etatDe(root).tour++;
+        const select = selectDe(root);
+        select.value = '';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        dire(root, '');
+    }
+
+    function suivre(champ) {
+        const portee = champ.closest(PORTEE);
+        const root = portee && portee.querySelector('[data-financeur-picker]');
+        if (root) basculer(root, (champ.dataset.canon || champ.value) === 'prise_en_charge');
+    }
+
+    document.addEventListener('change', event => {
+        if (event.target.matches && event.target.matches(MODES)) suivre(event.target);
+    });
+
+    document.addEventListener('input', event => {
+        const root = event.target.matches && event.target.matches('[data-financeur-search]')
+            && event.target.closest('[data-financeur-picker]');
+        if (!root) return;
+        const etat = etatDe(root);
+        clearTimeout(etat.minuterie);
+        etat.minuterie = setTimeout(() => charger(root), 250);
+    });
+
+    // En capture : avant les envois AJAX et les verrous anti double clic.
+    document.addEventListener('submit', event => {
+        const root = event.target.querySelector && event.target.querySelector('[data-financeur-picker]:not([hidden])');
+        if (!root || selectDe(root).value) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        dire(root, 'Sélectionnez un organisme financeur.');
+        root.querySelector('.au-select-trigger')?.focus();
+    }, true);
+
+    const initialiser = () => document.querySelectorAll(MODES).forEach(champ => {
+        if (champ.type !== 'radio' || champ.checked) suivre(champ);
+    });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialiser, { once: true });
+    else initialiser();
 })();

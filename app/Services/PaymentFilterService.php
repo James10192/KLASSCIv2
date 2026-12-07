@@ -78,6 +78,8 @@ class PaymentFilterService
             $query->whereIn('mode_paiement', self::variantesDuMode((string) $mode));
         }
 
+        self::appliquerOrganisme($query, $request->integer('organisme_financeur_id'));
+
         // Une seule règle métier pour liste, exports simplifiés et export détaillé.
         self::appliquerPortee($query, (string) $request->input('portee', 'tous'));
 
@@ -106,6 +108,20 @@ class PaymentFilterService
                 ? $query->where('date_paiement', '<', Carbon::createFromFormat('!Y-m-d', $fin, 'UTC')->addDay()->toDateString())
                 : $query->whereDate('date_paiement', '<=', $fin);
         }
+    }
+
+    /**
+     * Versements d'un organisme financeur, et leurs avoirs : sans eux, le total
+     * de la liste ne serait pas net.
+     */
+    public static function appliquerOrganisme(Builder $query, int $organismeId): void
+    {
+        if ($organismeId <= 0) {
+            return;
+        }
+
+        $query->where(fn (Builder $q) => $q->where('organisme_financeur_id', $organismeId)
+            ->orWhereIn('parent_paiement_id', ESBTPPaiement::query()->where('organisme_financeur_id', $organismeId)->select('id')));
     }
 
     /**
@@ -570,6 +586,9 @@ class PaymentFilterService
             'frais_category' => $libelleFrais,
             'mode_paiement' => ($mode = (string) $request->input('mode_paiement')) !== ''
                 ? self::libelleDuMode(self::cleDuMode($mode))
+                : null,
+            'organisme_financeur' => ($organisme = $request->integer('organisme_financeur_id')) > 0
+                ? \App\Models\ESBTPOrganismeFinanceur::query()->whereKey($organisme)->value('nom')
                 : null,
             'portee' => $request->input('portee', 'tous'),
         ];

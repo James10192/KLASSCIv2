@@ -184,14 +184,14 @@ class EncaisserMobileTest extends TestCase
      * dans son menu, y trouve tous les modes sauf les espèces, et les espèces
      * lui restent refusées à l'enregistrement.
      */
-    public function test_agent_prise_en_charge_voit_les_deux_modes_et_ne_peut_pas_poster_des_especes(): void
+    public function test_agent_prise_en_charge_ne_voit_que_ce_mode_et_ne_peut_pas_poster_des_especes(): void
     {
         $agent = User::factory()->create();
         $agent->givePermissionTo(['admin.access', 'module.caisse.access', 'paiements.create.prise_en_charge']);
         $this->actingAs($agent)->get(route('esbtp.paiements.create'))
             ->assertOk()
-            ->assertSee('data-canon="mairie"', false)
-            ->assertSee('data-canon="conseil_regional"', false)
+            ->assertSee('data-canon="prise_en_charge"', false)
+            ->assertDontSee('data-canon="mairie"', false)
             ->assertDontSee('data-canon="especes"', false)
             ->assertDontSee('data-canon="wave"', false);
         $this->postJson(route('esbtp.paiements.store'), $this->versement(10000))->assertForbidden();
@@ -201,10 +201,6 @@ class EncaisserMobileTest extends TestCase
     public function test_options_financeurs_caisse_bornees_et_reservees_au_mode_autorise(): void
     {
         $url = route('esbtp.paiements.financeurs.options');
-        $this->getJson($url)->assertForbidden();
-        $this->get(route('esbtp.paiements.create'))->assertOk()
-            ->assertDontSee('id="pc-financeur"', false);
-        config(['organismes_financeurs.encaissement_generique' => true]);
         $catalogue = app(\App\Services\OrganismesFinanceursService::class);
         $actif = $catalogue->creer(['nom' => 'ONG recherche caisse', 'code' => 'ong_recherche_caisse']);
         $archive = $catalogue->creer(['nom' => 'ONG recherche archive', 'code' => 'ong_recherche_archive']);
@@ -214,15 +210,15 @@ class EncaisserMobileTest extends TestCase
         $this->actingAs($agent)->getJson($url.'?q=ONG%20recherche&selected='.$archive->id)->assertOk()
             ->assertJsonCount(1, 'results')->assertJsonPath('results.0.id', (string) $actif->id);
         $this->get(route('esbtp.paiements.create'))->assertOk()
-            ->assertSee('id="pc-financeur"', false)->assertSee('id="mab-financeur"', false)
+            ->assertSee('data-financeur-picker', false)
             ->assertSee('data-canon="prise_en_charge"', false);
         $mobile = User::factory()->create();
         $mobile->givePermissionTo(['admin.access', 'module.caisse.access', 'paiements.create.mobile_money']);
         $this->actingAs($mobile)->getJson($url)->assertForbidden();
-        $this->get(route('esbtp.paiements.create'))->assertOk()->assertDontSee('id="pc-financeur"', false);
+        $this->get(route('esbtp.paiements.create'))->assertOk()->assertDontSee('data-financeur-picker', false);
     }
 
-    public function test_mode_generique_raccorde_mais_desactive_par_defaut(): void
+    public function test_prise_en_charge_exige_un_organisme_actif_et_reste_en_attente(): void
     {
         $agent = User::factory()->create();
         $agent->givePermissionTo(['admin.access', 'module.caisse.access', 'paiements.create.prise_en_charge']);
@@ -234,8 +230,6 @@ class EncaisserMobileTest extends TestCase
         $payload = array_replace($this->versement(10000), [
             'mode_paiement' => 'prise_en_charge', 'organisme_financeur_id' => $ong->id,
         ]);
-        $this->postJson($url, $payload)->assertForbidden();
-        config(['organismes_financeurs.encaissement_generique' => true]);
         $this->postJson($url, array_replace($payload, ['organisme_financeur_id' => null]))
             ->assertUnprocessable()->assertJsonValidationErrors('organisme_financeur_id');
         $this->postJson($url, $payload)->assertOk();
@@ -308,8 +302,6 @@ class EncaisserMobileTest extends TestCase
         $recu = $p->numero_recu;
         $url = route('esbtp.paiements.mode-reglement.update', $p);
         $payload = ['mode_paiement' => 'prise_en_charge', 'organisme_financeur_id' => $ong->id, 'motif' => 'Rectification du règlement initial'];
-        $this->patchJson($url, $payload)->assertUnprocessable();
-        config(['organismes_financeurs.encaissement_generique' => true]);
 
         $agent = User::factory()->create();
         $agent->givePermissionTo(['admin.access', 'paiements.correct_mode']);
@@ -335,7 +327,6 @@ class EncaisserMobileTest extends TestCase
     {
         Permission::findOrCreate('paiements.correct_mode', 'web');
         $this->caissier->givePermissionTo('paiements.correct_mode');
-        config(['organismes_financeurs.encaissement_generique' => true]);
         $ong = app(\App\Services\OrganismesFinanceursService::class)->creer(['nom' => 'ONG avec avoir', 'code' => 'ong_avec_avoir']);
         $id = $this->postJson(route('esbtp.paiements.store'), array_replace($this->versement(10000), [
             'mode_paiement' => 'prise_en_charge', 'organisme_financeur_id' => $ong->id,
@@ -348,6 +339,70 @@ class EncaisserMobileTest extends TestCase
         ])->assertUnprocessable()->assertJsonPath('success', false);
         $this->assertSame($ong->id, (int) $p->fresh()->organisme_financeur_id);
         $this->assertSame($ong->id, (int) $avoir->fresh()->organisme_financeur_id);
+    }
+
+    public function test_un_ancien_mode_mairie_se_corrige_meme_avec_un_avoir(): void
+    {
+        Permission::findOrCreate('paiements.correct_mode', 'web');
+        $this->caissier->givePermissionTo('paiements.correct_mode');
+        $id = $this->postJson(route('esbtp.paiements.store'), array_replace($this->versement(10000), ['mode_paiement' => 'mairie']))
+            ->assertOk()->json('paiement.id');
+        $p = ESBTPPaiement::findOrFail($id);
+        $p->update(['status' => 'validé', 'validateur_id' => $this->caissier->id]);
+        app(\App\Services\AvoirService::class)->issue($p, 1000, 'credit', 'Avoir déjà émis', $this->caissier->id);
+        $this->patchJson(route('esbtp.paiements.mode-reglement.update', $p), [
+            'mode_paiement' => 'Wave', 'motif' => 'Erreur de saisie au guichet',
+        ])->assertOk();
+        $this->assertSame('Wave', $p->fresh()->mode_paiement);
+    }
+
+    public function test_inscription_et_frais_optionnel_rattachent_l_organisme(): void
+    {
+        foreach (['inscriptions.edit', 'inscriptions.validate'] as $nom) {
+            Permission::findOrCreate($nom, 'web');
+        }
+        $agent = User::factory()->create();
+        $agent->givePermissionTo(['admin.access', 'inscriptions.edit', 'paiements.create.prise_en_charge']);
+        $ong = app(\App\Services\OrganismesFinanceursService::class)->creer(['nom' => 'ONG inscription', 'code' => 'ong_inscription']);
+        $this->actingAs($agent);
+
+        $souscription = \App\Models\ESBTPFraisSubscription::where('inscription_id', $this->inscription->id)->firstOrFail();
+        $url = route('esbtp.inscriptions.valider-avec-paiement', $this->inscription);
+        $payload = [
+            'montant' => 10000, 'fee_category_id' => $souscription->frais_category_id,
+            'mode_paiement' => 'prise_en_charge', 'date_paiement' => now()->toDateString(),
+        ];
+        $this->postJson($url, $payload)->assertUnprocessable()->assertJsonValidationErrors('organisme_financeur_id');
+        $this->postJson($url, $payload + ['organisme_financeur_id' => $ong->id])->assertOk();
+        $this->postJson($url, $payload + ['organisme_financeur_id' => $ong->id])->assertOk();
+        $versements = ESBTPPaiement::where('inscription_id', $this->inscription->id)->get();
+        $this->assertCount(1, $versements, 'Le double envoi ne crée pas un second versement.');
+        $this->assertSame('Prise en charge – ONG inscription', $versements->first()->libelleModeDocument());
+        $this->assertSame('en_attente', $versements->first()->status);
+
+        $frais = ESBTPFraisCategory::factory()->optionnelle()->create();
+        $url = route('esbtp.inscriptions.subscribe-optional-fee', $this->inscription);
+        $payload = [
+            'frais_category_id' => $frais->id, 'amount' => 25000, 'create_and_pay' => 1,
+            'mode_paiement' => 'prise_en_charge', 'organisme_financeur_id' => $ong->id,
+        ];
+        $this->postJson($url, $payload)->assertRedirect();
+        $this->postJson($url, $payload)->assertRedirect()->assertSessionHas('error');
+        $this->assertSame([$ong->id], ESBTPPaiement::where('frais_category_id', $frais->id)->pluck('organisme_financeur_id')->map(fn ($id) => (int) $id)->all());
+    }
+
+    public function test_un_rejet_tardif_n_ecrase_pas_une_validation(): void
+    {
+        $id = $this->postJson(route('esbtp.paiements.store'), $this->versement(10000))->assertOk()->json('paiement.id');
+        $perime = ESBTPPaiement::findOrFail($id);
+        ESBTPPaiement::whereKey($id)->update(['status' => 'validé']);
+
+        try {
+            app(\App\Domain\Comptabilite\Paiements\Actions\RejeterPaiement::class)->execute($perime, $this->caissier, 'Rejet parti d’une page périmée');
+            $this->fail('Le rejet doit être refusé.');
+        } catch (\DomainException $e) {
+            $this->assertSame('validé', $perime->fresh()->status);
+        }
     }
 
     public function test_correction_generique_est_protegee_et_efface_le_financeur_si_mode_change(): void
@@ -363,8 +418,6 @@ class EncaisserMobileTest extends TestCase
         $p = ESBTPPaiement::where('inscription_id', $this->inscription->id)->firstOrFail();
         $url = route('esbtp.paiements.update', $p);
         $generique = array_replace($payload, ['mode_paiement' => 'prise_en_charge', 'organisme_financeur_id' => $ong->id]);
-        $this->putJson($url, $generique)->assertUnprocessable()->assertJsonValidationErrors('mode_paiement');
-        config(['organismes_financeurs.encaissement_generique' => true]);
         $this->putJson($url, $generique)->assertRedirect();
         $this->assertSame($ong->id, (int) $p->fresh()->organisme_financeur_id);
         $catalogue->modifier($ong->id, ['nom' => 'Nom modifié']);

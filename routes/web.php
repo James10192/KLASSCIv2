@@ -1287,7 +1287,7 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
             Route::middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge')->group(function () {
                 Route::get('/paiements/create', [App\Http\Controllers\ESBTPPaiementController::class, 'create'])->name('paiements.create');
                 Route::post('/paiements', [App\Http\Controllers\ESBTPPaiementController::class, 'store'])->name('paiements.store');
-                Route::get('/paiements/financeurs/options', [App\Http\Controllers\ESBTPPaiementController::class, 'optionsFinanceursCaisse'])
+                Route::get('/paiements/financeurs/options', App\Http\Controllers\Comptabilite\OptionsFinanceursController::class)
                     ->middleware('throttle:60,1')->name('paiements.financeurs.options');
                 // L'ecran de caisse interroge la regle de repartition au lieu de
                 // la reimplementer : il montre ou l'argent ira avant d'encaisser.
@@ -1613,9 +1613,6 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
                 ->middleware('permission:inscriptions.delete');
 
             // â”€â”€ PAYMENT-LINKED (paiement initiÃ© depuis fiche inscription)
-            Route::post('/inscriptions/{inscription}/payer-frais', [ESBTPInscriptionPaiementController::class, 'payerFraisCategorie'])
-                ->name('inscriptions.payer-frais')
-                ->middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge');
             Route::post('/inscriptions/{inscription}/transfer-overpayment', [ESBTPInscriptionPaiementController::class, 'transferOverpayment'])
                 ->name('inscriptions.transfer-overpayment')
                 ->middleware('permission:paiements.edit');

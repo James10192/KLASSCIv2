@@ -5813,7 +5813,7 @@
                             @if($pai->mode_paiement)
                             <span class="fin-pmt-chip">
                                 <i class="fas fa-credit-card"></i>
-                                {{ $pai->mode_paiement }}
+                                {{ $pai->libelleModeDocument() }}
                             </span>
                             @endif
                             @if($pai->numero_recu)
@@ -6013,7 +6013,7 @@
                                     <span class="fin-pmt-chip"><i class="fas fa-calendar-day"></i> {{ \Carbon\Carbon::parse($pai->date_paiement)->format('d/m/Y') }}</span>
                                     @endif
                                     @if($pai->mode_paiement)
-                                    <span class="fin-pmt-chip"><i class="fas fa-credit-card"></i> {{ $pai->mode_paiement }}</span>
+                                    <span class="fin-pmt-chip"><i class="fas fa-credit-card"></i> {{ $pai->libelleModeDocument() }}</span>
                                     @endif
                                     @if($pai->numero_recu)
                                     <span class="fin-pmt-chip mono"><i class="fas fa-receipt"></i> {{ $pai->numero_recu }}</span>
@@ -7616,14 +7616,10 @@ document.addEventListener('DOMContentLoaded', function() {
                             <label for="etd_mode_paiement" class="form-label fw-semibold" style="color:#2d3748;font-size:.9rem;">
                                 <i class="fas fa-credit-card me-1" style="color:var(--k-blue);"></i>Mode de paiement <span class="text-danger">*</span>
                             </label>
-                            <select class="form-select" id="etd_mode_paiement" name="mode_paiement" required
-                                    style="border:2px solid #dee2e6;border-radius:8px;font-weight:500;">
-                                <option value="">Sélectionnez un mode</option>
-                                <option value="especes">Espèces</option>
-                                <option value="cheque">Chèque</option>
-                                <option value="virement">Virement</option>
-                                <option value="mobile_money">Mobile Money</option>
-                            </select>
+                            <x-au-select id="etd_mode_paiement" name="mode_paiement" class="w-100"
+                                :options="app(\App\Services\MobileMoneyPaymentGuard::class)->selectOptions(auth()->user())"
+                                placeholder="Sélectionner un mode" icon="fa-wallet" required searchable />
+                            <x-financeur-select />
                         </div>
                         <div class="col-md-6">
                             <label for="etd_reference_paiement" class="form-label fw-semibold" style="color:#2d3748;font-size:.9rem;">

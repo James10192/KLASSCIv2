@@ -16,7 +16,7 @@ final class CreerVersementReliquat
     /** Ne valide pas le règlement : la caisse conserve son workflow de validation. */
     public function execute(User $agent, int $reliquatId, float $montant, string $mode, ?string $note = null, ?string $requestKey = null, ?int $organismeId = null): ESBTPPaiement
     {
-        abort_unless(app(MobileMoneyPaymentGuard::class)->allowsModeRaccorde($agent, $mode), 403);
+        abort_unless(app(MobileMoneyPaymentGuard::class)->allowsMode($agent, $mode), 403);
         $generique = $mode === \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE;
         $canonique = $generique ? $mode : ModePaiement::fromLegacy($mode)?->value;
         if (($generique && ($organismeId === null || $organismeId <= 0)) || (! $generique && $organismeId !== null)) {

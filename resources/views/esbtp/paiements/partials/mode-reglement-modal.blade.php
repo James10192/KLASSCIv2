@@ -3,6 +3,7 @@
 @php
     $mrModes = \App\Http\Controllers\Comptabilite\ModeReglementController::MODES;
     $mrActuel = (string) $paiement->mode_paiement;
+    $mrLibelle = $paiement->libelleModeDocument() ?: 'non renseigné';
     $mrEtudiant = trim(($paiement->etudiant->nom ?? '').' '.($paiement->etudiant->prenoms ?? ''));
 @endphp
 <div class="modal fade mr-modal" id="modeReglementModal{{ $paiement->id }}" tabindex="-1" aria-hidden="true">
@@ -33,7 +34,7 @@
 
                     <div x-show="!confirme">
                         <div class="mr-lbl">Mode enregistré aujourd'hui</div>
-                        <div class="mr-actuel">{{ $mrModes[$mrActuel] ?? ($mrActuel ?: 'non renseigné') }}</div>
+                        <div class="mr-actuel">{{ $mrLibelle }}</div>
 
                         <div class="mr-lbl">Mode réel</div>
                         <select name="mode_paiement" class="mr-input" x-model="mode" required>
@@ -41,6 +42,7 @@
                                 <option value="{{ $cle }}" @selected($cle === $mrActuel)>{{ $libelle }}</option>
                             @endforeach
                         </select>
+                        <x-financeur-select :value="$paiement->organisme_financeur_id" :nom="$paiement->organisme_financeur_libelle" />
 
                         <div class="mr-lbl">Motif <span class="mr-req">obligatoire</span></div>
                         <textarea name="motif" class="mr-input mr-area" rows="3" minlength="10" maxlength="500"
@@ -57,7 +59,7 @@
                                 <div class="mr-confirm-t">Confirmez la correction</div>
                                 <p class="mr-confirm-p">
                                     Le règlement de <strong>{{ number_format($paiement->montant, 0, ',', ' ') }} FCFA</strong>
-                                    passe de <strong>{{ $mrModes[$mrActuel] ?? $mrActuel }}</strong>
+                                    passe de <strong>{{ $mrLibelle }}</strong>
                                     à <strong x-text="libelle(mode)"></strong>.
                                 </p>
                                 <p class="mr-confirm-p">

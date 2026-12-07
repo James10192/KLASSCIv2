@@ -6,9 +6,7 @@ use App\Models\ESBTPInscription;
 use App\Models\ESBTPPaiement;
 use App\Models\ESBTPReliquatDetail;
 use App\Services\Finances\SituationFinanciereEtudiant;
-use App\Services\Finances\MontantsParOrganismeFinanceur;
-use App\Services\Finances\PriseEnChargeHistorique;
-use App\Services\OrganismesFinanceursService;
+use App\Services\Frais\MontantsParFrais;
 
 final class LireReliquatsCaisse
 {
@@ -26,9 +24,8 @@ final class LireReliquatsCaisse
 
         $situation = app(SituationFinanciereEtudiant::class)->pour((int) $inscription->etudiant_id, (int) $inscription->id);
         $prisesEnCharge = $situation['prises_en_charge_reliquats'] ?? [];
-        $financeurs = config('organismes_financeurs.encaissement_generique', false)
-            ? $this->financeursParReliquat($reliquats->pluck('id')->all()) : null;
-        $lignes = $reliquats->map(function ($r) use ($reserve, $doublons, $prisesEnCharge, $financeurs) {
+        $enAttente = app(MontantsParFrais::class)->prisesEnChargeReliquats($reliquats->pluck('id')->all(), 'en_attente');
+        $lignes = $reliquats->map(function ($r) use ($reserve, $doublons, $prisesEnCharge, $enAttente) {
             $attente = (float) ($reserve[$r->id] ?? 0);
             $coherent = $r->inscriptionSource && $r->inscriptionDestination
                 && (int) $r->inscriptionSource->etudiant_id === (int) $r->inscriptionDestination->etudiant_id
@@ -42,8 +39,9 @@ final class LireReliquatsCaisse
                 'destination' => $r->inscriptionDestination?->anneeUniversitaire?->name ?? '—',
                 'initial' => (float) $r->montant_reliquat,
                 'regle' => (float) $r->montant_regle,
-                'prises_en_charge' => $prisesEnCharge[$r->id] ?? [],
-                'financeurs' => $financeurs === null ? null : ($financeurs[$r->id] ?? []),
+                // Objets JSON, même vides : le client parcourt des noms d'organismes.
+                'prises_en_charge' => (object) ($prisesEnCharge[$r->id] ?? []),
+                'prises_en_charge_en_attente' => (object) ($enAttente[$r->id] ?? []),
                 'attente' => $attente,
                 'disponible' => $montantDisponible,
                 'anomalie' => $anomalie,
@@ -77,38 +75,5 @@ final class LireReliquatsCaisse
             'soldes' => ['courant' => $situation['courant'], 'arrieres' => $situation['arrieres'], 'total' => $situation['total']],
             'inscription_id' => (int) $inscription->id,
         ];
-    }
-
-    /** Résolution groupée des noms, y compris les financeurs archivés. */
-    private function financeursParReliquat(array $ids): array
-    {
-        $projection = app(MontantsParOrganismeFinanceur::class)->pourReliquats($ids);
-        $resultat = [];
-        $organismes = [];
-        foreach (['valides', 'en_attente'] as $statut) {
-            foreach ($projection[$statut] as $reliquatId => $montants) {
-                foreach ($montants as $cle => $montant) {
-                    if (str_starts_with($cle, 'organisme:')) {
-                        $organismes[] = (int) substr($cle, strlen('organisme:'));
-                    }
-                    $resultat[$reliquatId][$cle] ??= ['cle' => $cle, 'valide' => 0, 'en_attente' => 0];
-                    $resultat[$reliquatId][$cle][$statut === 'valides' ? 'valide' : 'en_attente'] = $montant;
-                }
-            }
-        }
-        $noms = app(OrganismesFinanceursService::class)->nomsPour($organismes);
-        $historiques = PriseEnChargeHistorique::organismesParCode();
-        foreach ($resultat as &$lignes) {
-            foreach ($lignes as $cle => &$ligne) {
-                $ligne['nom'] = str_starts_with($cle, 'organisme:')
-                    ? ($noms[(int) substr($cle, strlen('organisme:'))] ?? 'Organisme non renseigné')
-                    : ($historiques[substr($cle, strlen('historique:'))]['nom'] ?? 'Organisme non renseigné');
-            }
-            unset($ligne);
-            $lignes = array_values($lignes);
-        }
-        unset($lignes);
-
-        return $resultat;
     }
 }

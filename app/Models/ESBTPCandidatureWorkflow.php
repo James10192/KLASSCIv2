@@ -106,6 +106,12 @@ class ESBTPCandidatureWorkflow extends Model implements Auditable
         return $this->paid_at !== null && $this->paiement_id !== null;
     }
 
+    /** Le versement saisi que personne n'a encore validé ni rejeté. */
+    public function versementEnAttente(): ?ESBTPPaiement
+    {
+        return ! $this->paymentRecorded() && $this->paiement?->status === 'en_attente' ? $this->paiement : null;
+    }
+
     public function documentsValidated(): bool
     {
         return $this->documents_validated_at !== null;

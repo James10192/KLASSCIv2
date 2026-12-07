@@ -97,6 +97,7 @@ class AppServiceProvider extends ServiceProvider
         // scoped() et non singleton() : un worker de file vit des heures, et
         // forgetScopedInstances() borne le memo entre deux taches.
         $this->app->scoped(\App\Domain\Dispenses\DispenseLookup::class);
+        $this->app->scoped(\App\Services\Finances\NomsDesFinanceurs::class);
         // Acces temporaires : lus a chaque can(), memorises le temps d'une requete.
         $this->app->scoped(\App\Domain\Permissions\AccesTemporaires::class);
         $this->app->scoped(OpenAlertMetricService::class);

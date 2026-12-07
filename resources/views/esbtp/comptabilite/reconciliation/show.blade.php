@@ -730,8 +730,8 @@
                         icon="fa-mobile-screen"
                         placeholder="Mode de paiement"
                         x-model="resolveModal.payload.mode_paiement"
-                        :options="\App\Enums\ModePaiement::selectOptions()" />
-                    <small>Le montant et la date seront initialisés depuis l'écart détecté.</small>
+                        :options="collect(\App\Enums\ModePaiement::selectOptions())->except(['prise_en_charge', 'mairie', 'conseil_regional'])->all()" />
+                    <small>Le montant et la date seront initialisés depuis l'écart détecté. Une prise en charge s'enregistre à la caisse, avec son organisme.</small>
                 </div>
 
                 <div class="rec-modal-row">

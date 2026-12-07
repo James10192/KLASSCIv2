@@ -79,7 +79,9 @@ final class ManagedWorkflowPresenter
             }
 
             return match ($etape['cle']) {
-                'caisse' => 'En attente du paiement de préinscription à la caisse.',
+                'caisse' => $w->versementEnAttente()
+                    ? 'Prise en charge enregistrée : en attente de validation par un agent habilité.'
+                    : 'En attente du paiement de préinscription à la caisse.',
                 'pieces' => 'En attente du contrôle physique des pièces au secrétariat.',
                 'activation' => $this->contactJoignable($w)
                     ? "Compte étudiant à activer : le lien part vers son contact vérifié. S'il ne l'a pas reçu, renvoyez-le."

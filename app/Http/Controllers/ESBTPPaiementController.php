@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Comptabilite\Paiements\Actions\RejeterPaiement;
 use App\Domain\Comptabilite\Paiements\Actions\SupprimerPaiement;
 use App\Models\ESBTPPaiement;
 use App\Models\ESBTPEtudiant;
@@ -143,6 +144,7 @@ class ESBTPPaiementController extends Controller
             // Le filtre par frais. Seule la vue complete en a besoin : les
             // reponses AJAX ne re-rendent que le tableau et les indicateurs.
             'modesReglement' => $this->modesDeReglement(),
+            'organismesFinanceurs' => \App\Models\ESBTPOrganismeFinanceur::query()->orderBy('nom')->pluck('nom', 'id')->all(),
             // Etat de depart du polling : sans lui, le premier poll le prend pour
             // la reference et un versement enregistre juste apres le rendu est perdu.
             'checkpoint' => $this->filterService->pointDeControle($request),
@@ -210,7 +212,7 @@ class ESBTPPaiementController extends Controller
                     : (($inscription?->anneeUniversitaire && ! $inscription->anneeUniversitaire->is_current)
                         ? 'Ancienne dette · '.$inscription->anneeUniversitaire->name
                         : null),
-                'mode' => (string) \App\Enums\ModePaiement::libelleDocument($p->mode_paiement),
+                'mode' => (string) $p->libelleModeDocument(),
                 'quand' => $quand,
                 'montant' => (float) ($fraisFiltre ? $p->partPourCategorie($fraisFiltre) : $p->montant),
                 'montant_total' => (float) $p->montant,
@@ -450,10 +452,6 @@ class ESBTPPaiementController extends Controller
         $unusualAmountThreshold = (int) \App\Helpers\SettingsHelper::get('comptabilite.unusual_amount_threshold', 500000);
         $gardeModes = app(MobileMoneyPaymentGuard::class);
         $allowedPaymentModes = $gardeModes->allowedModes(auth()->user());
-        $financeurGeneriqueAutorise = $gardeModes->allowsModeRaccorde(auth()->user(), 'prise_en_charge');
-        if ($financeurGeneriqueAutorise) {
-            $allowedPaymentModes[] = 'prise_en_charge';
-        }
 
         $filieres = \App\Models\ESBTPFiliere::query()
             ->where('is_active', true)
@@ -470,33 +468,9 @@ class ESBTPPaiementController extends Controller
             'anneeEnCours',
             'unusualAmountThreshold',
             'allowedPaymentModes',
-            'financeurGeneriqueAutorise',
             'filieres',
             'niveaux'
         ));
-    }
-
-    public function optionsFinanceursCaisse(Request $request, \App\Services\OrganismesFinanceursService $catalogue)
-    {
-        abort_unless(app(MobileMoneyPaymentGuard::class)->allowsModeRaccorde($request->user(), 'prise_en_charge'), 403);
-        $filtres = $request->validate([
-            'q' => 'nullable|string|max:120',
-            'selected' => 'nullable|integer|min:1',
-        ]);
-        $options = $catalogue->optionsActives($filtres['q'] ?? null, 30);
-        // La valeur déjà choisie peut rester visible hors de la page de
-        // recherche, mais un financeur archivé ne devient jamais sélectionnable.
-        if (! empty($filtres['selected']) && ! $options->has($filtres['selected'])) {
-            $actif = \App\Models\ESBTPOrganismeFinanceur::query()->actifs()
-                ->whereKey($filtres['selected'])->first(['id', 'nom']);
-            if ($actif) {
-                $options->put($actif->id, $actif->nom);
-            }
-        }
-
-        return response()->json(['results' => $options->map(fn ($nom, $id) => [
-            'id' => (string) $id, 'label' => $nom,
-        ])->values()])->header('Cache-Control', 'private, no-store');
     }
 
     public function searchInscriptionsForCaisse(Request $request, \App\Domain\Comptabilite\Caisse\Actions\RechercherInscriptionsCaisse $recherche)
@@ -518,7 +492,7 @@ class ESBTPPaiementController extends Controller
     public function store(StorePaiementRequest $request, RepartitionDuVersement $repartition)
     {
         abort_unless(
-            app(MobileMoneyPaymentGuard::class)->allowsModeRaccorde($request->user(), $request->input('mode_paiement')),
+            app(MobileMoneyPaymentGuard::class)->allowsMode($request->user(), $request->input('mode_paiement')),
             403,
             'Ce mode de paiement n est pas autorise pour votre role.'
         );
@@ -1050,7 +1024,7 @@ class ESBTPPaiementController extends Controller
             $concerneFinanceur = $paiement->mode_paiement === $generique
                 || $validated['mode_paiement'] === $generique;
             if ($concerneFinanceur) {
-                if (! app(MobileMoneyPaymentGuard::class)->allowsModeRaccorde($request->user(), $validated['mode_paiement'])) {
+                if (! app(MobileMoneyPaymentGuard::class)->allowsMode($request->user(), $validated['mode_paiement'])) {
                     throw \Illuminate\Validation\ValidationException::withMessages([
                         'mode_paiement' => 'Ce mode de paiement n’est pas autorisé.',
                     ]);
@@ -1652,8 +1626,14 @@ class ESBTPPaiementController extends Controller
                     : redirect()->back()->with('error', $block['message']);
             }
 
-            app(\App\Domain\Comptabilite\Paiements\Actions\ValiderPaiement::class)
-                ->execute($paiement, $request->user());
+            try {
+                app(\App\Domain\Comptabilite\Paiements\Actions\ValiderPaiement::class)
+                    ->execute($paiement, $request->user());
+            } catch (\DomainException $e) {
+                return ($request->ajax() || $request->wantsJson())
+                    ? response()->json(['success' => false, 'message' => $e->getMessage()], 422)
+                    : redirect()->back()->with('error', $e->getMessage());
+            }
 
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json([
@@ -1714,6 +1694,8 @@ class ESBTPPaiementController extends Controller
                     'date_validation' => $paiement->fresh()->dateValidationLisible('d/m/Y H:i'),
                 ],
             ]);
+        } catch (\DomainException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
             Log::error('Erreur lors de la validation rapide du paiement', [
                 'paiement_id' => $paiement->id,
@@ -1736,27 +1718,6 @@ class ESBTPPaiementController extends Controller
         try {
             $paiement = ESBTPPaiement::findOrFail($id);
 
-            // Vérifier si le paiement peut être rejeté
-            if ($paiement->status === 'validé') {
-                if ($request->ajax() || $request->wantsJson()) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Ce paiement est déjà validé et ne peut pas être rejeté.'
-                    ], 400);
-                }
-                return redirect()->back()->with('error', 'Ce paiement est déjà validé et ne peut pas être rejeté.');
-            }
-
-            if ($paiement->status === 'rejeté') {
-                if ($request->ajax() || $request->wantsJson()) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Ce paiement est déjà rejeté.'
-                    ], 400);
-                }
-                return redirect()->back()->with('error', 'Ce paiement est déjà rejeté.');
-            }
-
             // S1.4 — Garde verrouillage de période comptable
             if ($block = $this->assertPeriodNotLocked($paiement)) {
                 if ($request->ajax() || $request->wantsJson()) {
@@ -1772,12 +1733,13 @@ class ESBTPPaiementController extends Controller
                 return redirect()->back()->with('error', $block['message']);
             }
 
-            $paiement->update([
-                'status' => 'rejeté',
-                'date_validation' => now(),
-                'validateur_id' => auth()->id(),
-                'commentaire' => $request->input('motif_rejet')
-            ]);
+            try {
+                $paiement = app(RejeterPaiement::class)->execute($paiement, $request->user(), (string) $request->input('motif_rejet'));
+            } catch (\DomainException $e) {
+                return $request->ajax() || $request->wantsJson()
+                    ? response()->json(['success' => false, 'message' => $e->getMessage()], 400)
+                    : redirect()->back()->with('error', $e->getMessage());
+            }
 
             // Envoyer notification à l'étudiant
             try {
@@ -2161,24 +2123,23 @@ class ESBTPPaiementController extends Controller
                     continue;
                 }
 
-                // Vérifier si le paiement peut être rejeté
-                if ($paiement->status === 'validé') {
-                    $errorCount++;
-                    continue;
-                }
-
                 if ($paiement->status === 'rejeté') {
                     $alreadyProcessed++;
                     continue;
                 }
 
-                // Rejeter le paiement
-                $paiement->update([
-                    'status' => 'rejeté',
-                    'date_validation' => now(),
-                    'validateur_id' => auth()->id(),
-                    'commentaire' => $request->input('motif_rejet')
-                ]);
+                // Mêmes verrous que le rejet unitaire : le lot les ignorait.
+                if ($this->assertPeriodNotLocked($paiement) || $this->assertReconciliationNotLocked($paiement)) {
+                    $errorCount++;
+                    continue;
+                }
+
+                try {
+                    app(RejeterPaiement::class)->execute($paiement, $request->user(), (string) $request->input('motif_rejet'));
+                } catch (\DomainException $e) {
+                    $errorCount++;
+                    continue;
+                }
 
                 $successCount++;
             }
@@ -2194,7 +2155,7 @@ class ESBTPPaiementController extends Controller
                 $message .= " $alreadyProcessed paiement(s) déjà rejeté(s).";
             }
             if ($errorCount > 0) {
-                $message .= " $errorCount paiement(s) n'ont pas pu être rejetés (déjà validés ou introuvables).";
+                $message .= " $errorCount paiement(s) n'ont pas pu être rejetés (déjà traités, introuvables ou période verrouillée).";
             }
 
             // Si c'est une requête AJAX, retourner JSON

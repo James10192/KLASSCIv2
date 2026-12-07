@@ -390,6 +390,8 @@ class InscriptionWorkflowService
                 ->where('frais_category_id', $paiementData['fee_category_id'])
                 ->where('created_by', Auth::id())
                 ->where('created_at', '>=', $timeWindow)
+                ->where('status', '!=', 'rejeté')
+                ->when($paiementData['organisme_financeur_id'] ?? null, fn ($q, $id) => $q->where('organisme_financeur_id', $id))
                 ->orderByDesc('created_at')
                 ->first();
 
@@ -428,7 +430,7 @@ class InscriptionWorkflowService
             $motif = $fraisCategory ? $fraisCategory->name : 'Frais d\'inscription';
 
             // Créer le paiement
-            $paiement = ESBTPPaiement::create([
+            $paiement = app(\App\Services\Finances\RattachementPriseEnCharge::class)->creer([
                 'inscription_id' => $inscription->id,
                 'etudiant_id' => $inscription->etudiant_id,
                 'annee_universitaire_id' => $inscription->annee_universitaire_id,
@@ -443,7 +445,7 @@ class InscriptionWorkflowService
                 'status' => 'en_attente',
                 'numero_recu' => ESBTPPaiement::genererNumeroRecu(),
                 'created_by' => Auth::id(),
-            ]);
+            ], $paiementData['organisme_financeur_id'] ?? null);
 
             // Mettre à jour l'inscription
             $oldWorkflowStep = $inscription->workflow_step;

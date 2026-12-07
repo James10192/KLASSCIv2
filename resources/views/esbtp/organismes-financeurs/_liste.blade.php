@@ -5,6 +5,15 @@
             <div class="text-break"><h2 class="h5 mb-1">{{ $organisme->nom }}</h2><p class="text-muted mb-1">{{ $organisme->code }} · {{ $organisme->categorie ?: 'Catégorie non renseignée' }}</p></div>
             <span class="status-badge-{{ $organisme->is_active ? 'success' : 'warning' }} align-self-start">{{ $organisme->is_active ? 'Actif' : 'Archivé' }}</span>
         </div>
+        @if($montants !== null)
+            <p class="mb-0">
+                Versé, net des avoirs : <strong class="text-nowrap">{{ number_format($montants[$organisme->id]['net'], 0, ',', ' ') }} FCFA</strong>
+                @if($montants[$organisme->id]['en_attente'] > 0)
+                    · à valider : <strong class="text-nowrap">{{ number_format($montants[$organisme->id]['en_attente'], 0, ',', ' ') }} FCFA</strong>
+                @endif
+                · <a href="{{ route('esbtp.paiements.index', ['organisme_financeur_id' => $organisme->id]) }}">Voir les paiements</a>
+            </p>
+        @endif
         <details class="mt-2">
             <summary>Coordonnées et observations</summary>
             <dl class="row mb-0 mt-2 text-break">

@@ -8,6 +8,7 @@ use App\Models\ESBTPFraisCategory;
 use App\Models\ESBTPInscription;
 use App\Services\Exports\PdfParLots;
 use App\Services\Frais\EtatFinancierParFrais;
+use App\Services\Frais\MontantsParFrais;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Symfony\Component\HttpFoundation\Response;
@@ -141,8 +142,10 @@ class EtatFinancierController extends Controller
             'sans_paiement' => $lignes->where('statut', 'Aucun paiement')->count(),
             'du' => $lignes->sum('du'),
             'paye' => $lignes->sum('paye'),
-            'mairie' => $lignes->sum(fn ($ligne) => $ligne['prises_en_charge']['mairie'] ?? 0),
-            'conseil_regional' => $lignes->sum(fn ($ligne) => $ligne['prises_en_charge']['conseil_regional'] ?? 0),
+            'prises_en_charge' => $lignes->reduce(
+                fn (array $totaux, array $ligne) => MontantsParFrais::cumuler($totaux, $ligne['prises_en_charge'] ?? []),
+                [],
+            ),
             'reste' => $lignes->sum('reste'),
         ];
     }

@@ -539,7 +539,7 @@
                                     'carte' => 'Carte',
                                     'mobile_money' => 'Mobile Money',
                                 ];
-                                $modeLabel = $modeLabels[$paiement->mode_paiement] ?? ucfirst((string) $paiement->mode_paiement);
+                                $modeLabel = $modeLabels[$paiement->mode_paiement] ?? ucfirst((string) $paiement->libelleModeDocument());
                             @endphp
                             <div class="stu-pay-card">
                                 <div class="stu-pay-card-top">
@@ -649,7 +649,7 @@
                                                 @elseif($paiement->mode_paiement === 'mobile_money')
                                                     Mobile Money
                                                 @else
-                                                    {{ ucfirst($paiement->mode_paiement) }}
+                                                    {{ ucfirst((string) $paiement->libelleModeDocument()) }}
                                                 @endif
                                             </span>
                                         </td>

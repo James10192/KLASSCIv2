@@ -40,8 +40,7 @@ class ModesDeReglementTest extends TestCase
         'Moov Money',
         'Wave',
         'Carte bancaire',
-        'Prise en charge – Mairie',
-        'Prise en charge – Conseil régional',
+        'prise_en_charge',
     ];
 
     public function test_les_modes_correspondent_a_ceux_de_la_saisie(): void
@@ -59,7 +58,8 @@ class ModesDeReglementTest extends TestCase
      */
     public function test_chaque_cle_est_sa_propre_valeur(): void
     {
-        foreach (ModeReglementController::MODES as $cle => $valeur) {
+        // La prise en charge s'écrit en code : c'est lui qui appelle l'organisme.
+        foreach (\Illuminate\Support\Arr::except(ModeReglementController::MODES, ['prise_en_charge']) as $cle => $valeur) {
             $this->assertSame($cle, $valeur, "Le mode « {$cle} » n'ecrit pas ce qu'il affiche.");
         }
     }

@@ -154,7 +154,7 @@ class SituationFinanciereClassesTest extends TestCase
         $parFrais->shouldReceive('netParInscriptionEtFrais')->once()
             ->andReturn([(int) $inscriptionCourante->id => [17 => 60000]]);
         $parFrais->shouldReceive('prisesEnChargePour')->once()
-            ->andReturn([(int) $inscriptionCourante->id => [17 => ['mairie' => 45000.0, 'conseil_regional' => 15000.0]]]);
+            ->andReturn([(int) $inscriptionCourante->id => [17 => ['Mairie' => 45000.0, 'ONG' => 15000.0]]]);
         $service = new SituationClassesService($calcs, $parFrais, new SituationClasseMontants());
         $rapport = $service->build([
             'annee' => $this->annee->id, 'classe' => $classe->id,
@@ -168,8 +168,9 @@ class SituationFinanciereClassesTest extends TestCase
         $this->assertEquals(15000, $ligne['echu']);
         $this->assertEquals(60, $ligne['taux']);
         $this->assertEquals(100000, $rapport['totaux']['attendu']);
-        $this->assertEquals(45000, $ligne['mairie']);
-        $this->assertEquals(15000, $rapport['totaux']['conseil_regional']);
+        $this->assertEquals(60000, $ligne['pris_en_charge']);
+        $this->assertEquals(45000, $ligne['prises_en_charge']['Mairie']);
+        $this->assertEquals(15000, $rapport['totaux']['prises_en_charge']['ONG']);
         $this->assertEquals(60000, $ligne['regle']);
     }
     public function test_le_detail_ne_montre_que_les_liens_que_l_utilisateur_peut_ouvrir(): void

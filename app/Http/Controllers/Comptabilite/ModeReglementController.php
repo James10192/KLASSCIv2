@@ -57,23 +57,19 @@ class ModeReglementController extends Controller
         'Moov Money' => 'Moov Money',
         'Wave' => 'Wave',
         'Carte bancaire' => 'Carte bancaire',
-        'Prise en charge – Mairie' => 'Prise en charge – Mairie',
-        'Prise en charge – Conseil régional' => 'Prise en charge – Conseil régional',
+        // Valeur canonique, pas un libellé : elle déclenche le choix de l'organisme.
+        'prise_en_charge' => 'Prise en charge',
     ];
 
     public function __invoke(Request $request, ESBTPPaiement $paiement)
     {
         abort_unless($request->user()?->can('paiements.correct_mode'), 403);
 
-        $modes = array_keys(self::MODES);
         $generique = PriseEnChargeHistorique::MODE_GENERIQUE;
-        if (config('organismes_financeurs.encaissement_generique', false)) {
-            $modes[] = $generique;
-        }
 
         $valide = $request->validate([
-            'mode_paiement' => ['required', 'string', Rule::in($modes)],
-            'organisme_financeur_id' => 'nullable|integer|min:1|required_if:mode_paiement,prise_en_charge|prohibited_unless:mode_paiement,prise_en_charge',
+            'mode_paiement' => ['required', 'string', Rule::in(array_keys(self::MODES))],
+            'organisme_financeur_id' => \App\Services\Finances\RattachementPriseEnCharge::REGLE,
             // Dix caracteres : « erreur » ou « ok » n'expliquent rien a qui
             // relira le journal dans six mois.
             'motif' => ['required', 'string', 'min:10', 'max:500'],
@@ -114,7 +110,7 @@ class ModeReglementController extends Controller
         $ancienId = $paiement->organisme_financeur_id;
         $nouvelId = isset($valide['organisme_financeur_id']) ? (int) $valide['organisme_financeur_id'] : null;
         $concerneGenerique = $ancien === $generique || $nouveau === $generique;
-        if ($concerneGenerique && ! app(MobileMoneyPaymentGuard::class)->allowsModeRaccorde($request->user(), $generique)) {
+        if ($concerneGenerique && ! app(MobileMoneyPaymentGuard::class)->allowsMode($request->user(), $generique)) {
             abort(403, 'Ce mode de règlement n’est pas autorisé.');
         }
 
@@ -128,9 +124,7 @@ class ModeReglementController extends Controller
         // du versement — d'ou la trace explicite ci-dessous.
         // Ne jamais rendre les pièces d'avoir déjà émises incohérentes
         // avec leur parent en modifiant rétroactivement son financeur.
-        if (($concerneGenerique || PriseEnChargeHistorique::estModeHistorique($ancien)
-            || PriseEnChargeHistorique::estModeHistorique($nouveau))
-            && $paiement->childAvoirs()->withTrashed()->exists()) {
+        if ($concerneGenerique && $paiement->childAvoirs()->withTrashed()->exists()) {
             return $this->repondre($request, 'error', 'Un avoir existe sur ce versement : la correction du financeur passe par la réconciliation comptable.');
         }
 

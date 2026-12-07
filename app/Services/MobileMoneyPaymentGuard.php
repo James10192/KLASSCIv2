@@ -18,7 +18,8 @@ class MobileMoneyPaymentGuard
     /**
      * - `paiements.create` : tous les modes (la caisse, qui tient le tiroir) ;
      * - `paiements.create.non_cash` : tout sauf les espèces ;
-     * - `paiements.create.mobile_money` : les portefeuilles mobiles seulement.
+     * - `paiements.create.mobile_money` : les portefeuilles mobiles seulement ;
+     * - `paiements.create.prise_en_charge` : les versements d'organismes.
      *
      * @return list<string>
      */
@@ -50,31 +51,28 @@ class MobileMoneyPaymentGuard
     /** Options canoniques pour les composants premium (pas de fourre-tout legacy). */
     public function selectOptions(User $user): array
     {
-        $modes = array_diff($this->allowedModes($user), [ModePaiement::AUTRE->value]);
+        $modes = array_filter($this->allowedModes($user), fn (string $mode) => ModePaiement::from($mode)->estSaisissable());
 
         return array_intersect_key(ModePaiement::selectOptions(), array_flip($modes));
     }
 
     /**
-     * Le parcours admission géré valide et avance immédiatement le dossier.
-     * Conserver le contrat historique des caissiers complets, mais ne jamais
-     * étendre cette auto-validation aux nouveaux droits sans dérogation.
+     * Modes proposés à la caisse d'une admission gérée.
+     *
+     * Une prise en charge y est toujours saisie en attente, puis validée par un
+     * second agent : le droit de saisie suffit. Les autres modes valident et
+     * avancent le dossier aussitôt, donc exigent aussi le droit de valider, et
+     * la dérogation « créateur = validateur » pour qui n'a pas la caisse complète.
      */
     public function managedAdmissionOptions(User $user): array
     {
-        if (! $user->can('paiements.validate')) {
-            return [];
-        }
-
         $options = $this->selectOptions($user);
-        if ($user->can('paiements.validate.self_override')) {
-            return $options;
-        }
-        if (! $user->can('paiements.create')) {
-            return [];
-        }
+        $valideAussitot = $user->can('paiements.validate')
+            && ($user->can('paiements.create') || $user->can('paiements.validate.self_override'));
 
-        return array_filter($options, fn ($mode) => ! ModePaiement::fromLegacy($mode)?->estPriseEnCharge(), ARRAY_FILTER_USE_KEY);
+        return $valideAussitot
+            ? $options
+            : array_intersect_key($options, [ModePaiement::PRISE_EN_CHARGE->value => true]);
     }
 
     public function allowsMode(User $user, ?string $mode): bool
@@ -85,23 +83,6 @@ class MobileMoneyPaymentGuard
         }
 
         return in_array($canonical, $this->allowedModes($user), true);
-    }
-
-    /**
-     * Contrat transitoire des seuls points d'écriture raccordés. Le mode
-     * générique n'est ni dans l'enum ni dans les options de guichet tant que
-     * tous les consommateurs ne sont pas prêts. Ne pas utiliser ailleurs.
-     */
-    public function allowsModeRaccorde(User $user, ?string $mode): bool
-    {
-        if ($mode !== \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE) {
-            return $this->allowsMode($user, $mode);
-        }
-
-        return config('organismes_financeurs.encaissement_generique', false)
-            && ($user->can('paiements.create')
-                || $user->can('paiements.create.non_cash')
-                || $user->can('paiements.create.prise_en_charge'));
     }
 
     /**

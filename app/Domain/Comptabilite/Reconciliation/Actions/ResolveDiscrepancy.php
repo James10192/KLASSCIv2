@@ -7,6 +7,8 @@ use App\Domain\Comptabilite\Reconciliation\Models\PaymentReconciliationLog;
 use App\Domain\Comptabilite\Reconciliation\Models\ReconciliationDiscrepancy;
 use App\Domain\Comptabilite\Reconciliation\Models\ReconciliationSession;
 use App\Models\ESBTPPaiement;
+use App\Services\Admissions\ManagedInscriptionWorkflow;
+use App\Services\Finances\RattachementPriseEnCharge;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -77,6 +79,13 @@ class ResolveDiscrepancy
         }
 
         if (!empty($delta)) {
+            if (isset($delta['mode_paiement']) && $paiement->mode_paiement) {
+                app(RattachementPriseEnCharge::class)->appliquer(
+                    $paiement,
+                    $paiement->mode_paiement,
+                    isset($payload['organisme_financeur_id']) ? (int) $payload['organisme_financeur_id'] : null,
+                );
+            }
             $paiement->updated_by = $user->id;
             $paiement->save();
 
@@ -103,7 +112,7 @@ class ResolveDiscrepancy
             'date_paiement' => $payload['date_paiement'] ?? now()->toDateString(),
             'status' => 'validé',
             'created_by' => $user->id,
-            'validated_by' => $user->id,
+            'validateur_id' => $user->id,
             'date_validation' => now(),
         ]);
 
@@ -119,6 +128,7 @@ class ResolveDiscrepancy
     ): ESBTPPaiement {
         $paiement = $this->paiementCible($discrepancy, $payload);
         $before = $paiement->toArray();
+        app(ManagedInscriptionWorkflow::class)->retirerVersement($paiement);
         $paiement->status = 'rejeté';
         $paiement->updated_by = $user->id;
         $paiement->save();

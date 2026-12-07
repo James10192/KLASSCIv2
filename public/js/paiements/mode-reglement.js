@@ -13,7 +13,8 @@ window.modeReglementForm = window.modeReglementForm || function (modeActuel) {
         },
         valide() {
             return this.mode !== ''
-                && this.mode !== modeActuel
+                // Même mode « prise en charge » : c'est l'organisme qu'on corrige.
+                && (this.mode !== modeActuel || this.mode === 'prise_en_charge')
                 && this.motif.trim().length >= 10;
         },
     };

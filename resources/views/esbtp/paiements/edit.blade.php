@@ -19,7 +19,7 @@
 
     // Compléter les valeurs historiques avec le catalogue du guichet.
     foreach (\App\Enums\ModePaiement::optionsDeGuichet() as $label => $canonical) {
-        $modeOptions[$label] ??= $label;
+        $modeOptions[$canonical === 'prise_en_charge' ? $canonical : $label] ??= $label;
     }
     // Conserver la valeur historique sélectionnée, même si elle est canonique.
     $storedMode = (string) ($paiement->mode_paiement ?? '');
@@ -173,6 +173,7 @@
                                     @error('mode_paiement')
                                         <div class="pe-error">{{ $message }}</div>
                                     @enderror
+                                    <x-financeur-select :value="old('organisme_financeur_id', $paiement->organisme_financeur_id)" :nom="$paiement->organisme_financeur_libelle" />
                                 </div>
 
                                 <div class="pe-field">

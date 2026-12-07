@@ -604,7 +604,6 @@
     .pc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.25rem; }
     .pc-row + .pc-row { margin-top: 1rem; }
     .pc-field { display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
-    .pc-field[data-financeur-desktop][hidden] { display: none; }
     .pc-field > .au-select { display: flex; width: 100%; }
     .pc-field > .au-select .au-select-trigger { width: 100%; }
     .pc-label { font-size: .8rem; font-weight: 700; color: #334155; margin: 0; }
@@ -683,9 +682,6 @@
     // donc l'encaissement correspondant n'avait aucune façon d'être saisi.
     $allModeOptions = \App\Enums\ModePaiement::optionsDeGuichet();
     $allowedPaymentModes = $allowedPaymentModes ?? array_values($allModeOptions);
-    if ($financeurGeneriqueAutorise ?? false) {
-        $allModeOptions['Prise en charge'] = 'prise_en_charge';
-    }
     $modeOptions = [];
     foreach ($allModeOptions as $label => $canonical) {
         if (in_array($canonical, $allowedPaymentModes, true) || in_array(strtolower($label), $allowedPaymentModes, true)) {
@@ -973,12 +969,7 @@
                             </div>
                         </div>
 
-                        @if($financeurGeneriqueAutorise ?? false)
-                            <div class="pc-field" data-financeur-desktop hidden>
-                                @include('esbtp.paiements.partials.financeur-picker', ['pickerId' => 'pc-financeur', 'pickerMobile' => false])
-                                @error('organisme_financeur_id')<div class="text-danger">{{ $message }}</div>@enderror
-                            </div>
-                        @endif
+                        <x-financeur-select :value="old('organisme_financeur_id')" />
 
                         <div class="pc-row">
                             <div class="pc-field">
@@ -1042,9 +1033,6 @@
 @endsection
 
 @push('scripts')
-@if($financeurGeneriqueAutorise ?? false)
-<script src="{{ asset('js/paiements/financeur-picker.js') }}?v={{ @filemtime(public_path('js/paiements/financeur-picker.js')) ?: '1' }}" defer></script>
-@endif
 <script>
     @include('esbtp.paiements.partials._caisse-inscription-picker')
 

@@ -342,9 +342,7 @@ class ESBTPPaiementSuiviController extends Controller
             // sur ce frais que sa part.
             $montantPaye = (float) ($payeParFrais[$inscription->id][$category->id] ?? 0);
                     $stats['montant_total_recu'] += $montantPaye;
-                    foreach ($prisesEnCharge[$inscription->id][$category->id] ?? [] as $mode => $montant) {
-                        $stats['prises_en_charge'][$mode] = ($stats['prises_en_charge'][$mode] ?? 0.0) + $montant;
-                    }
+                    $stats['prises_en_charge'] = \App\Services\Frais\MontantsParFrais::cumuler($stats['prises_en_charge'], $prisesEnCharge[$inscription->id][$category->id] ?? []);
 
                     if ($montantPaye >= $montantAttendu) {
                         $stats['etudiants_a_jour']++;
@@ -388,9 +386,7 @@ class ESBTPPaiementSuiviController extends Controller
                 if ($montantAttendu > 0) {
                     $totalDu += $montantAttendu;
                     $totalPaye += (float) ($payeParFrais[$inscription->id][$category->id] ?? 0);
-                    foreach ($prisesEnCharge[$inscription->id][$category->id] ?? [] as $mode => $montant) {
-                        $totalPrisesEnCharge[$mode] = ($totalPrisesEnCharge[$mode] ?? 0.0) + $montant;
-                    }
+                    $totalPrisesEnCharge = \App\Services\Frais\MontantsParFrais::cumuler($totalPrisesEnCharge, $prisesEnCharge[$inscription->id][$category->id] ?? []);
                 }
             }
 
@@ -443,9 +439,7 @@ class ESBTPPaiementSuiviController extends Controller
             $montantPaye = (float) ($payeParFrais[$inscription->id][$category->id] ?? 0);
             $montantTotalAttendu += $montantAttendu;
             $montantTotalRecu += $montantPaye;
-            foreach ($prisesEnCharge[$inscription->id][$category->id] ?? [] as $mode => $montant) {
-                $totalPrisesEnCharge[$mode] = ($totalPrisesEnCharge[$mode] ?? 0.0) + $montant;
-            }
+            $totalPrisesEnCharge = \App\Services\Frais\MontantsParFrais::cumuler($totalPrisesEnCharge, $prisesEnCharge[$inscription->id][$category->id] ?? []);
 
             $row = (object) [
                 'inscription' => $inscription,

@@ -99,8 +99,12 @@
         || $mPeutAnnulerMien || $mPeutAvoir || $mPeutSupprimer;
 
     $mModes = \App\Http\Controllers\Comptabilite\ModeReglementController::MODES;
-    $mModeActuel = (string) \App\Enums\ModePaiement::libelleDocument($paiement->mode_paiement);
-    $mModeLabel = $mModes[$mModeActuel] ?? ($mModeActuel !== '' ? ucfirst(str_replace('_', ' ', $mModeActuel)) : '—');
+    $mModeActuel = $paiement->mode_paiement === 'prise_en_charge'
+        ? 'prise_en_charge'
+        : (string) \App\Enums\ModePaiement::libelleDocument($paiement->mode_paiement);
+    $mModeLabel = $mModeActuel === 'prise_en_charge'
+        ? $paiement->libelleModeDocument()
+        : ($mModes[$mModeActuel] ?? ($mModeActuel !== '' ? ucfirst(str_replace('_', ' ', $mModeActuel)) : '—'));
 
     $mFlash = session('success') ?: (request()->boolean('ok') ? 'Paiement enregistré — reçu N° ' . $mNumero : null);
 
@@ -412,13 +416,14 @@
                         </label>
                     @endforeach
                 </div>
+                <x-financeur-select :value="$paiement->organisme_financeur_id" :nom="$paiement->organisme_financeur_libelle" x-on:change="formMode.financeur = $event.target.value" />
             </div>
             <div class="m-field">
                 <label for="psm-mode-motif">Motif (10 caractères minimum)</label>
                 <textarea id="psm-mode-motif" class="m-in ta" rows="3" minlength="10" maxlength="500" required
                           x-model="formMode.motif" placeholder="Pourquoi cette correction ?"></textarea>
             </div>
-            <button type="submit" class="m-btn p" x-bind:disabled="occupe || formMode.mode === mode || formMode.motif.trim().length < 10">
+            <button type="submit" class="m-btn p" x-bind:disabled="occupe || (formMode.mode === mode && formMode.mode !== 'prise_en_charge') || formMode.motif.trim().length < 10">
                 <span x-show="!occupe">Enregistrer la correction</span>
                 <span x-show="occupe" x-cloak>Enregistrement…</span>
             </button>
@@ -553,7 +558,7 @@
                 occupe: false,
                 dernierAvoirUrl: null,
                 formRejet: { motif: '' },
-                formMode: { mode: cfg.mode, motif: '' },
+                formMode: { mode: cfg.mode, motif: '', financeur: '' },
                 formAvoir: { kind: 'credit', montant: Number(cfg.avoirDisponible || 0), motif: '' },
                 formSuppr: { saisie: '', motif: '' },
 
@@ -652,6 +657,7 @@
                     return this.executer(async function () {
                         var data = await self.appeler(self.urls.mode, 'PATCH', {
                             mode_paiement: self.formMode.mode,
+                            organisme_financeur_id: self.formMode.mode === 'prise_en_charge' ? self.formMode.financeur : null,
                             motif: self.formMode.motif.trim(),
                         });
                         self.mode = data.mode_paiement || self.formMode.mode;
