@@ -53,3 +53,12 @@ Le mainteneur a demandé de poursuivre la propagation avec les captures déjà r
 26. 2026-12-03 · #1950 · Reliquats : montants nets par collectivité sur la dette d'origine dans le dialogue de caisse, la fiche étudiant et le PDF financier ; recette avant annonce.
 27. 2026-12-03 · #1950 · Admission configurable : sélecteur premium filtré, règlement collectivités réservé aux agents habilités à la validation immédiate, mode affiché dans le dossier payé ; recette avant annonce.
 28. 2026-12-03 · #1950 · File des admissions : recherche et filtres AJAX, défilement incrémental avec bouton Charger plus et repli HTML ; recette avant annonce.
+
+
+## Régularisation du contrôle historique — 07/12/2026
+
+Les sept références école ont été avancées au SHA 85659dea95fb04f8a4de5c3a7e73c13a0fc944f9. La CI de propagation a échoué sur la même omission de trailer dans chaque plage. Le registre annonces est vert pour les sept. Les SHA temporaires bdd9c824… et 2c35df25… sont générés par les tests négatifs isolés, et non des commits de livraison.
+
+Attestation rétrospective bornée à **4d15861abdc38d01d08269ed1f5284b7d625809f** (#1950). Base : 344e1d59f015b3304476c29c0abeb0a33feb55cf ; candidat : c393f3e7e38c4abd65197370736a143ceab48684 ; arbre commun candidat/merge : 7aab4e43cf4cc5fa1a37445f33fb2bc9aa0b6036. Le compare candidat → merge ne présente aucun fichier modifié. Preuves : [hygiène PR](https://github.com/James10192/KLASSCIv2/actions/runs/47125801424), [Laravel](https://github.com/James10192/KLASSCIv2/actions/runs/47125737091), [sécurité](https://github.com/James10192/KLASSCIv2/actions/runs/47125737078), [CI post-fusion](https://github.com/James10192/KLASSCIv2/actions/runs/47130207743) : frais, unitaires, schémas MySQL/MariaDB et MailPulse verts, garde Performance rouge faute de trailer. La PR portait un verdict différé ; ne pas le convertir en mesure ou recette acquise. Restent #1934, #1944, #1951 et les mesures LWS. L'attestation contrôle SHA, parents, arbre et format canonique ; aucune dérogation pour les nouveaux commits, aucun force-push ni règle GitHub désactivée. La garde reste bloquante pour tout autre trailer absent/invalide.
+
+Recette du correctif CI : rejouer intégralement les plages 3722125..85659dea et 800b3fab..85659dea, et tester un nouveau merge sans trailer (échec attendu) puis avec trailer (succès attendu). Les anciens runs rouges sont conservés comme historique ; seuls les nouveaux contrôles peuvent valider la régularisation. Ne pas annoncer une installation sur LWS avant vérification réelle des serveurs.
