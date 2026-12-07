@@ -1,0 +1,76 @@
+name: Sandbox Artisan Composer 1954
+on:
+  push:
+    branches: [chore/1954-artisan-composer-sandbox]
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, pdo_sqlite, dom, filter, gd, json, tokenizer
+          tools: composer
+      - name: Generate migration skeletons using Artisan
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          php artisan make:migration create_esbtp_organismes_financeurs_table --no-interaction
+          sleep 2
+          php artisan make:migration add_organisme_financeur_id_to_esbtp_paiements_table --no-interaction
+          sleep 2
+          php artisan make:migration rattacher_organismes_financeurs_historiques --no-interaction
+          for f in database/migrations/*_create_esbtp_organismes_financeurs_table.php database/migrations/*_add_organisme_financeur_id_to_esbtp_paiements_table.php database/migrations/*_rattacher_organismes_financeurs_historiques.php; do
+            printf '\nARTISAN_FILE %s\n' "$f"
+            cat "$f"
+            printf '\nARTISAN_END\n'
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artisan-1954
+          path: |
+            database/migrations/*_create_esbtp_organismes_financeurs_table.php
+            database/migrations/*_add_organisme_financeur_id_to_esbtp_paiements_table.php
+            database/migrations/*_rattacher_organismes_financeurs_historiques.php
+          if-no-files-found: error
+          retention-days: 3
+  resolve-composer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, pdo_sqlite, dom, filter, gd, json, tokenizer
+          tools: composer
+      - name: Resolve targeted dependency
+        run: |
+          composer update spomky-labs/pki-framework --with-dependencies --no-interaction --no-progress --no-install --no-scripts
+          composer validate --no-check-publish
+          git diff --exit-code -- composer.json
+          git diff -- composer.lock
+          sha256sum composer.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: composer-1968
+          path: composer.lock
+          if-no-files-found: error
+          retention-days: 3
+      - name: Audit resolved lock
+        run: composer audit --locked --no-dev --abandoned=ignore
