@@ -46,6 +46,7 @@ final class RattachementPriseEnCharge
                 $paiement->organisme_financeur_id = null;
             }
 
+            $paiement->organisme_financeur_libelle = null;
             $paiement->mode_paiement = $mode;
             return;
         }
@@ -54,9 +55,23 @@ final class RattachementPriseEnCharge
             throw ValidationException::withMessages(['organisme_financeur_id' => 'Sélectionnez un organisme financeur.']);
         }
 
+        // Une correction ne changeant pas le financeur déjà rattaché
+        // conserve son nom historique, même s'il a été renommé ou archivé.
+        if ($paiement->exists
+            && $paiement->getOriginal('mode_paiement') === PriseEnChargeHistorique::MODE_GENERIQUE
+            && (int) $paiement->getOriginal('organisme_financeur_id') === $organismeId
+            && trim((string) $paiement->getOriginal('organisme_financeur_libelle')) !== '') {
+            $paiement->mode_paiement = PriseEnChargeHistorique::MODE_GENERIQUE;
+            $paiement->organisme_financeur_id = $organismeId;
+            $paiement->organisme_financeur_libelle = $paiement->getOriginal('organisme_financeur_libelle');
+
+            return;
+        }
+
         $organisme = $this->catalogue->organismeActifPourEcriture($organismeId);
         $paiement->mode_paiement = PriseEnChargeHistorique::MODE_GENERIQUE;
         // Pas de mass assignment : seule cette méthode rattache un organisme.
         $paiement->organisme_financeur_id = $organisme->id;
+        $paiement->organisme_financeur_libelle = $organisme->nom;
     }
 }

@@ -79,7 +79,7 @@
         </td>
         <td>
             <div class="lbl">Mode de paiement</div>
-            <div class="val rf-mode">{{ \App\Enums\ModePaiement::libelleDocument($paiement->mode_paiement) }}</div>
+            <div class="val rf-mode">{{ $paiement->libelleModeDocument() }}</div>
         </td>
         <td>
             <div class="lbl">Statut</div>

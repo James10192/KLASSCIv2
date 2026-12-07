@@ -67,6 +67,19 @@ class RecuDeuxExemplairesUnePageTest extends TestCase
         $this->assertStringNotContainsString('à définir', $html);
     }
 
+    public function test_les_deux_exemplaires_portent_le_libelle_fige_du_financeur(): void
+    {
+        $data = $this->donneesRecuChargé();
+        $data['paiement']->mode_paiement = 'prise_en_charge';
+        $data['paiement']->organisme_financeur_libelle = 'Fondation pour la réussite des étudiants';
+        $html = view('esbtp.paiements.recu', $data)->render();
+        $this->assertSame(2, substr_count($html, 'Prise en charge – Fondation pour la réussite des étudiants'));
+
+        $renderer = app(\App\Services\Paiements\ReceiptPdf::class);
+        $pdf = $renderer->forPayment($data, \App\Support\ReceiptPrintSettings::defaults());
+        $this->assertSame(1, $renderer->pages($pdf));
+    }
+
     public function test_logo_reel_partage_et_filigrane_independant_du_logo_entete(): void
     {
         $service = app(\App\Services\Paiements\LogoRecu::class);

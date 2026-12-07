@@ -8,3 +8,7 @@ Branche empilée sur la PR #1955. Ne pas fusionner dans la branche du catalogue 
 - Tests SQL ciblés sur le dernier SHA ; aucun résultat supposé avant exécution. 
 
 Projection des reliquats ajoutée : quatre lectures au maximum visées, avoirs agrégés par parent et inscription, réservations distinctes, aucun mélange avec frais courants. Résolution historique explicitement limitée aux deux anciens modes même après extension future de l'enum. Tests de recette à confirmer. Aucun consommateur existant modifié.
+
+## Libellé historique des reçus
+
+Migration produite par Artisan (run 47808408278, job 146592208144), colonne nullable 180 caractères. La saisie fige le nom sous le verrou du financeur ; renommer/archiver ne réécrit aucun reçu. Une correction autorisée conservant le même financeur conserve le libellé, un changement de mode l'efface. Lecture sans relation et sans requête supplémentaire. Pas de backfill de noms rétrospectifs ; les anciens libellés mairie/conseil restent canoniques. PDF deux exemplaires et aperçu utilisent la même méthode. Les avoirs et les exports doivent encore adopter explicitement le libellé parent avant activation du mode. Tests SQL et A4 ajoutés, exécution du nouveau SHA à confirmer.

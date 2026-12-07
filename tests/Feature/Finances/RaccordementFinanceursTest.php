@@ -46,6 +46,30 @@ class RaccordementFinanceursTest extends TestCase
         $rattachement->appliquer($paiement, 'wave', $ong->id);
     }
 
+    public function test_libelle_du_recu_reste_fige_apres_renommage_et_archivage(): void
+    {
+        $catalogue = app(OrganismesFinanceursService::class);
+        $ong = $catalogue->creer(['nom' => 'ONG avant', 'code' => 'ong_recu']);
+        $rattachement = app(RattachementPriseEnCharge::class);
+        $p = ESBTPPaiement::factory()->enAttente()->make();
+        $rattachement->appliquer($p, 'prise_en_charge', $ong->id);
+        $p->save();
+        $catalogue->modifier($ong->id, ['nom' => 'ONG après']);
+        $catalogue->definirActif($ong->id, false);
+        $p->refresh();
+        $this->assertSame('Prise en charge – ONG avant', $p->libelleModeDocument());
+        $rattachement->appliquer($p, 'prise_en_charge', $ong->id);
+        $this->assertFalse($p->isDirty('organisme_financeur_libelle'));
+        $this->assertSame('ONG avant', $p->organisme_financeur_libelle);
+        $rattachement->appliquer($p, 'wave', null);
+        $this->assertNull($p->organisme_financeur_libelle);
+        $this->assertSame('wave', $p->libelleModeDocument());
+        $ancien = new ESBTPPaiement(['mode_paiement' => 'mairie']);
+        $this->assertSame('Prise en charge – Mairie', $ancien->libelleModeDocument());
+        $incomplet = new ESBTPPaiement(['mode_paiement' => 'prise_en_charge']);
+        $this->assertSame('Prise en charge – organisme non renseigné', $incomplet->libelleModeDocument());
+    }
+
     public function test_reliquats_nets_et_reserves_restent_distincts_des_frais_courants(): void
     {
         $catalogue = app(OrganismesFinanceursService::class);

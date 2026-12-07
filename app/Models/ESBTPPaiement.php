@@ -34,6 +34,7 @@ class ESBTPPaiement extends Model implements Auditable
         'reference_paiement',
         'mode_paiement',
         'organisme_financeur_id',
+        'organisme_financeur_libelle',
         'numero_transaction',
         'date_paiement',
         'statut',
@@ -194,6 +195,18 @@ class ESBTPPaiement extends Model implements Auditable
      *
      * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
      */
+    /** Libellé de reçu figé lors du rattachement, aucune relation chargée. */
+    public function libelleModeDocument(): ?string
+    {
+        if ($this->mode_paiement !== \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE) {
+            return \App\Enums\ModePaiement::libelleDocument($this->mode_paiement);
+        }
+
+        $nom = trim((string) ($this->getAttributes()['organisme_financeur_libelle'] ?? ''));
+
+        return $nom !== '' ? 'Prise en charge – '.$nom : 'Prise en charge – organisme non renseigné';
+    }
+
     public function organismeFinanceur(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(ESBTPOrganismeFinanceur::class, 'organisme_financeur_id');

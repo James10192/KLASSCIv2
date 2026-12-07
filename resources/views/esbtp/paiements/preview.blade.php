@@ -628,7 +628,7 @@
                                 @endif
                                 <div class="rc-kv-row">
                                     <div class="rc-kv-label">Mode de paiement</div>
-                                    <div class="rc-kv-value">{{ $paiement->mode_paiement }}</div>
+                                    <div class="rc-kv-value">{{ $paiement->libelleModeDocument() }}</div>
                                 </div>
                                 @if($paiement->reference_paiement)
                                 <div class="rc-kv-row">
