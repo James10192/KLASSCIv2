@@ -593,9 +593,15 @@
                         <a href="{{ route('esbtp.etudiants.show', $paiement->etudiant_id) }}" class="ps-link">
                             <i class="fas fa-user"></i> Voir le profil
                         </a>
+                        @if($paiement->inscription_id)
                         <a href="{{ route('esbtp.inscriptions.show', $paiement->inscription_id) }}" class="ps-link">
                             <i class="fas fa-eye"></i> Voir l'inscription
                         </a>
+                        @elseif($paiement->candidature_id)
+                        <a href="{{ route('esbtp.admissions.workflow.show', $paiement->candidature_id) }}" class="ps-link">
+                            <i class="fas fa-folder-open"></i> Voir le dossier d'admission
+                        </a>
+                        @endif
                     </div>
                 </div>
             </div>

@@ -56,8 +56,8 @@ class ValiderPaiement
                 'validateur_id' => $validateur?->id,
             ]);
             if ($admission) {
-                app(\App\Services\Admissions\ManagedInscriptionWorkflow::class)
-                    ->confirmerVersement($verrou, $validateur);
+                app(\App\Services\Admissions\VersementAdmission::class)
+                    ->confirmer($verrou, $validateur);
             }
         });
 

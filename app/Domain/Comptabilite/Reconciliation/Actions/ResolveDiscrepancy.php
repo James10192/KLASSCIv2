@@ -7,7 +7,7 @@ use App\Domain\Comptabilite\Reconciliation\Models\PaymentReconciliationLog;
 use App\Domain\Comptabilite\Reconciliation\Models\ReconciliationDiscrepancy;
 use App\Domain\Comptabilite\Reconciliation\Models\ReconciliationSession;
 use App\Models\ESBTPPaiement;
-use App\Services\Admissions\ManagedInscriptionWorkflow;
+use App\Services\Admissions\VersementAdmission;
 use App\Services\Finances\RattachementPriseEnCharge;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -128,7 +128,7 @@ class ResolveDiscrepancy
     ): ESBTPPaiement {
         $paiement = $this->paiementCible($discrepancy, $payload);
         $before = $paiement->toArray();
-        app(ManagedInscriptionWorkflow::class)->retirerVersement($paiement);
+        app(VersementAdmission::class)->retirer($paiement);
         $paiement->status = 'rejeté';
         $paiement->updated_by = $user->id;
         $paiement->save();

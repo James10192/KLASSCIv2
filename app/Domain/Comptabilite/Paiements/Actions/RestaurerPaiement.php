@@ -59,7 +59,7 @@ class RestaurerPaiement
             // reste au journal d'audit, pas sur le versement restauré.
             $paiement->forceFill(['deleted_by' => null, 'motif_suppression' => null]);
             $paiement->restore();
-            app(\App\Services\Admissions\ManagedInscriptionWorkflow::class)->retablirVersement($paiement);
+            app(\App\Services\Admissions\VersementAdmission::class)->retablir($paiement);
         });
 
         Log::info('Paiement restauré', [

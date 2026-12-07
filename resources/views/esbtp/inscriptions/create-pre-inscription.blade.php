@@ -619,6 +619,8 @@
 
                         {{-- Payment details (only if something is checked) --}}
                         <div x-show="totalEncaisser > 0" style="display:none;">
+                            {{-- Rien à encaisser : ces champs ne partent pas et ne bloquent pas l'envoi. --}}
+                            <fieldset x-bind:disabled="totalEncaisser <= 0">
                             <div class="pi-row">
                                 <div class="pi-field">
                                     <label>Mode de paiement</label>
@@ -632,6 +634,7 @@
                                     <input type="text" name="reference_paiement" x-model="referencePaiement" placeholder="N° reçu, référence transaction...">
                                 </div>
                             </div>
+                            </fieldset>
                         </div>
                     </div>
                 </div>

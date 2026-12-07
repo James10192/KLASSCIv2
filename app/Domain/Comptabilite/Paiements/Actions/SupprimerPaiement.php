@@ -5,7 +5,7 @@ namespace App\Domain\Comptabilite\Paiements\Actions;
 use App\Models\ESBTPPaiement;
 use App\Models\NotificationReminder;
 use App\Models\User;
-use App\Services\Admissions\ManagedInscriptionWorkflow;
+use App\Services\Admissions\VersementAdmission;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -37,7 +37,7 @@ class SupprimerPaiement
             ESBTPPaiement::query()->lockForUpdate()->findOrFail($paiement->id);
             $paiement->refresh();
             $this->refuserSiDesEcrituresEnDependent($paiement);
-            app(ManagedInscriptionWorkflow::class)->retirerVersement($paiement);
+            app(VersementAdmission::class)->retirer($paiement);
             $this->desactiverLesRappels($paiement);
 
             $paiement->forceFill([

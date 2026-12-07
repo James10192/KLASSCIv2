@@ -592,7 +592,9 @@ class ESBTPSalaireController extends Controller
     /** Options du select mode de paiement : code canonique → libellé FR (config payment_modes). */
     private function modesPaiementOptions(): array
     {
-        return collect(config('payment_modes.labels', []))->map(fn ($m) => $m['label'])->toArray();
+        return collect(config('payment_modes.labels', []))
+            ->reject(fn ($m, $code) => \App\Enums\ModePaiement::tryFrom($code)?->estPriseEnCharge())
+            ->map(fn ($m) => $m['label'])->toArray();
     }
 
     /** Libellé lisible d'un mode_paiement stocké (code canonique OU libellé legacy). */
@@ -702,7 +704,7 @@ class ESBTPSalaireController extends Controller
         }
 
         $data = $request->validate([
-            'mode_paiement'      => ['required', Rule::in(array_keys(config('payment_modes.labels', [])))],
+            'mode_paiement'      => ['required', Rule::in(array_keys($this->modesPaiementOptions()))],
             'reference_paiement' => 'nullable|string|max:100',
             'date_paiement'      => 'nullable|date',
         ]);

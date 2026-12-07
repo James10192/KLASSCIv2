@@ -1,8 +1,9 @@
 /* Choix de l'organisme financeur (composant Blade financeur-select).
  *
  * Tout passe par délégation sur le document : le composant marche aussi dans
- * une modale déplacée en fin de page ou un fragment injecté après coup, sans
- * rien initialiser. Il suffit qu'il partage le formulaire du champ de mode. */
+ * une modale déplacée en fin de page ou un fragment injecté après coup. Il
+ * suffit qu'il partage le formulaire du champ de mode. La liste d'une modale
+ * n'est lue qu'à son ouverture : une page de paiements en contient une par ligne. */
 (() => {
     'use strict';
     if (window.__financeurPicker) return;
@@ -93,15 +94,22 @@
     // En capture : avant les envois AJAX et les verrous anti double clic.
     document.addEventListener('submit', event => {
         const root = event.target.querySelector && event.target.querySelector('[data-financeur-picker]:not([hidden])');
-        if (!root || selectDe(root).value) return;
+        if (!root || selectDe(root).value || selectDe(root).matches(':disabled')) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         dire(root, 'Sélectionnez un organisme financeur.');
         root.querySelector('.au-select-trigger')?.focus();
     }, true);
 
-    const initialiser = () => document.querySelectorAll(MODES).forEach(champ => {
+    const relire = zone => zone.querySelectorAll(MODES).forEach(champ => {
         if (champ.type !== 'radio' || champ.checked) suivre(champ);
+    });
+    document.addEventListener('show.bs.modal', event => relire(event.target));
+    // Feuilles mobiles : leur contenu n'existe qu'une fois Alpine passé.
+    window.addEventListener('m-sheet:open', () => setTimeout(() => document.querySelectorAll('.m-sheet').forEach(relire), 50));
+
+    const initialiser = () => document.querySelectorAll('form, [data-mab-cfg]').forEach(zone => {
+        if (!zone.closest('.modal, .m-sheet')) relire(zone);
     });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialiser, { once: true });
     else initialiser();

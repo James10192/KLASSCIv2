@@ -419,6 +419,7 @@ class ManagedInscriptionEndToEndTest extends TestCase
 
         $this->actingAs($checker)->get($dossier)->assertOk()->assertSee('Valider le versement');
         $this->get(route('esbtp.paiements.index'))->assertOk()->assertSee($premier->numero_recu);
+        $this->get(route('esbtp.paiements.show', $premier))->assertOk()->assertSee($dossier, false);
         $this->post(route('esbtp.paiements.rejeter', $premier), ['motif_rejet' => 'Attestation de prise en charge absente']);
         $this->assertSame('rejeté', $premier->fresh()->status);
         $this->assertFalse($workflow->fresh()->paymentRecorded());
@@ -429,6 +430,7 @@ class ManagedInscriptionEndToEndTest extends TestCase
         $this->actingAs($checker)->post(route('esbtp.paiements.valider', $second));
         $this->assertSame('validé', $second->fresh()->status);
         $this->assertTrue($workflow->fresh()->paymentRecorded());
+        $this->get(route('esbtp.paiements.show', $second))->assertOk();
         $this->post(route('esbtp.paiements.rejeter', $second), ['motif_rejet' => 'Rejet après validation refusé']);
         $this->assertSame('validé', $second->fresh()->status);
     }
