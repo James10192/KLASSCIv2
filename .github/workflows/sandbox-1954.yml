@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4e537fcdb85a0c4b87c454ccb6ca42654dc983ef
+          ref: 0c8093b5739cc1c46f6319f6f4737a4485ca66f6
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
@@ -57,6 +57,6 @@ jobs:
           php artisan migrate:fresh --force
       - name: Targeted tests
         run: |
-          php vendor/bin/phpunit tests/Unit/Services/PriseEnChargeHistoriqueTest.php tests/Unit/Services/DonneesOrganismeFinanceurTest.php tests/Unit/Services/OrganismesFinanceursServiceTest.php tests/Feature/Finances/OrganismesFinanceursTest.php tests/Feature/Finances/OrganismesFinanceursHttpTest.php tests/Feature/Finances/RaccordementFinanceursTest.php tests/Unit/Paiements/RecuDeuxExemplairesUnePageTest.php tests/Feature/Paiements/EncaisserMobileTest.php tests/Feature/Paiements/ReliquatCaisseAjaxTest.php --no-coverage
+          php vendor/bin/phpunit tests/Unit/Services/PriseEnChargeHistoriqueTest.php tests/Unit/Services/DonneesOrganismeFinanceurTest.php tests/Unit/Services/OrganismesFinanceursServiceTest.php tests/Feature/Finances/OrganismesFinanceursTest.php tests/Feature/Finances/OrganismesFinanceursHttpTest.php tests/Feature/Finances/RaccordementFinanceursTest.php tests/Unit/Paiements/RecuDeuxExemplairesUnePageTest.php tests/Feature/Paiements/EncaisserMobileTest.php tests/Feature/Paiements/ReliquatCaisseAjaxTest.php tests/Feature/Paiements/AvoirPaiementTest.php --no-coverage
           node --check public/js/organismes-financeurs.js
           php artisan view:cache
