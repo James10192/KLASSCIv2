@@ -1043,7 +1043,7 @@
 
 @push('scripts')
 @if($financeurGeneriqueAutorise ?? false)
-<script src="{{ asset('js/paiements/financeur-picker.js') }}" defer></script>
+<script src="{{ asset('js/paiements/financeur-picker.js') }}?v={{ @filemtime(public_path('js/paiements/financeur-picker.js')) ?: '1' }}" defer></script>
 @endif
 <script>
     @include('esbtp.paiements.partials._caisse-inscription-picker')
