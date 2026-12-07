@@ -54,8 +54,10 @@
             message('');
             controller = null;
             observe();
+            return true;
         } catch (e) {
             if (e.name !== 'AbortError' && ticket === serial) message(e.message || 'Erreur réseau. Réessayez.', true);
+            return false;
         } finally {
             if (ticket === serial) {
                 controller = null;
@@ -93,8 +95,11 @@
             const data = await res.json();
             if (!res.ok) throw Error(Object.values(data.errors || {}).flat().join(' ') || data.message || 'Enregistrement refusé.');
             if (!form.querySelector('[name="_method"]')) form.reset();
-            await load(filterUrl());
-            message(data.message || 'Enregistré.');
+            if (await load(filterUrl())) {
+                message(data.message || 'Enregistré.');
+            } else {
+                message('Enregistrement effectué, mais la liste n’a pas pu être actualisée. Relancez le filtre sans ressaisir.', true);
+            }
         } catch(e) {
             message(e.message || 'Erreur réseau. Réessayez.', true);
         } finally {

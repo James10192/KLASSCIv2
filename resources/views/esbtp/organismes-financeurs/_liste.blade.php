@@ -17,7 +17,7 @@
             @can('organismes_financeurs.edit')
                 <details class="flex-grow-1">
                     <summary class="btn-acasi secondary">Modifier</summary>
-                    <form method="POST" action="{{ route('esbtp.organismes-financeurs.update', $organisme->id) }}" data-of-mutation class="mt-3">
+                    <form method="POST" action="{{ route('esbtp.organismes-financeurs.update', ['organisme' => $organisme->id] + request()->only(['q', 'actif'])) }}" data-of-mutation class="mt-3">
                         @csrf @method('PUT')
                         @include('esbtp.organismes-financeurs._champs', ['organisme' => $organisme])
                         <button type="submit" class="btn-acasi primary mt-3">Enregistrer</button>
@@ -25,7 +25,7 @@
                 </details>
             @endcan
             @can('organismes_financeurs.archive')
-                <form method="POST" action="{{ route('esbtp.organismes-financeurs.statut', $organisme->id) }}" data-of-mutation>
+                <form method="POST" action="{{ route('esbtp.organismes-financeurs.statut', ['organisme' => $organisme->id] + request()->only(['q', 'actif'])) }}" data-of-mutation>
                     @csrf @method('PATCH')
                     <input type="hidden" name="is_active" value="{{ $organisme->is_active ? 0 : 1 }}">
                     <button class="btn-acasi secondary" type="submit">{{ $organisme->is_active ? 'Archiver' : 'Réactiver' }}</button>

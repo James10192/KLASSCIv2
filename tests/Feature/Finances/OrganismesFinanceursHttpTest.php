@@ -43,6 +43,16 @@ class OrganismesFinanceursHttpTest extends TestCase
         $this->assertTrue($o->fresh()->is_active);
     }
 
+    public function test_repli_html_preserve_filtres_et_rend_la_page(): void
+    {
+        $this->actingAs($this->agent(['view', 'create']));
+        $filtres = ['q' => 'ong', 'actif' => '1'];
+        $this->post(route('esbtp.organismes-financeurs.store', $filtres), ['nom' => 'ONG HTML', 'code' => 'ong_html'])
+            ->assertRedirect(route('esbtp.organismes-financeurs.index', $filtres));
+        $this->get(route('esbtp.organismes-financeurs.index', $filtres))
+            ->assertOk()->assertSee('ONG HTML')->assertSee('Ajouter un organisme');
+    }
+
     public function test_crud_audite_et_permissions_separees(): void
     {
         config(['audit.enabled' => true]);

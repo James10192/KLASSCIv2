@@ -15,7 +15,7 @@
     @can('organismes_financeurs.create')
         <details class="main-card p-3 mb-3" @if($errors->any() && old('code')) open @endif>
             <summary class="btn-acasi primary">Ajouter un organisme</summary>
-            <form method="POST" action="{{ route('esbtp.organismes-financeurs.store') }}" data-of-mutation class="mt-3">
+            <form method="POST" action="{{ route('esbtp.organismes-financeurs.store', request()->only(['q', 'actif'])) }}" data-of-mutation class="mt-3">
                 @csrf
                 @include('esbtp.organismes-financeurs._champs', ['organisme' => null])
                 <button type="submit" class="btn-acasi primary mt-3">Créer</button>
