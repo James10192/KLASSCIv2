@@ -34,6 +34,19 @@ class ESBTPOrganismeFinanceur extends Model implements Auditable
 
     protected $casts = ['is_active' => 'boolean'];
 
+    protected static function booted(): void
+    {
+        static::updating(function (self $organisme): void {
+            if ($organisme->isDirty('code')) {
+                throw new \LogicException('Le code d’un organisme financeur est immuable.');
+            }
+        });
+
+        static::deleting(function (self $organisme): void {
+            throw new \LogicException('Archiver un organisme financeur au lieu de le supprimer.');
+        });
+    }
+
     public function scopeActifs(Builder $query): Builder
     {
         return $query->where('is_active', true);

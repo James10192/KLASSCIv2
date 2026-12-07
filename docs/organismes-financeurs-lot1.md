@@ -23,3 +23,7 @@ Renseigner ensuite les fichiers **générés** par Artisan (pas de migration man
 ## État du lot
 
 Modèle audité, service de lecture paginée et recherche active, résolution legacy pure et tests unitaires préparés. **Migration non générée** : le connecteur GitHub n'a pas de terminal Artisan et le runtime local n'a ni clone accessible ni Composer. Aucun appel du catalogue depuis la production et aucune permission ni option nouvelle exposée avant schéma et tests. Le lot ne peut pas être déclaré livrable en l'état.
+
+## Préparation du lot 2 (non exposée)
+
+Mutations du service : créer, modifier les champs autorisés et définir le statut actif sous verrou transactionnel partagé avec l'encaissement. Le code stable ne peut pas être modifié et la suppression via une instance Eloquent est interdite (aucun delete de masse ne doit être introduit). L'unicité du code est imposée par la future contrainte SQL, y compris pour les archives. Le statut ne passe pas par le payload de modification ; les futures routes vérifieront les permissions dédiées avant les mutations. Les validations de données sont testées sans schéma ; les tests transactionnels/audit et de concurrence attendent les migrations Artisan. Aucun appel depuis les routes ni nouvelle permission activée.
