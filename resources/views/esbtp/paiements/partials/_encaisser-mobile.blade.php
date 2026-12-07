@@ -900,7 +900,8 @@ if (typeof window.mabEncaisser !== 'function') {
                         window.dispatchEvent(new CustomEvent('toast', {
                             detail: { type: 'success', message: data.message || 'Paiement enregistré.' },
                         }));
-                        const cible = p.url_recu || p.url_show || this.cfg.urls.index;
+                        // Pas le reçu : il se télécharge, et l'écran resterait sur « Enregistrement… ».
+                        const cible = p.url_show || this.cfg.urls.index;
                         parti = true;
                         setTimeout(() => { window.location.href = cible; }, 350);
                         return;
