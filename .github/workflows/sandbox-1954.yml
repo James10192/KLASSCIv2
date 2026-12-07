@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d0dfe0ffb73e99827ba89fadd8488254bdf34520
+          ref: ec17a871baad36cba80cf3b6268be2ed748c5c30
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
@@ -57,22 +57,6 @@ jobs:
           php artisan migrate:fresh --force
       - name: Targeted tests
         run: |
-          php vendor/bin/phpunit tests/Unit/Services/PriseEnChargeHistoriqueTest.php tests/Unit/Services/DonneesOrganismeFinanceurTest.php tests/Unit/Services/OrganismesFinanceursServiceTest.php tests/Feature/Finances/OrganismesFinanceursTest.php tests/Feature/Finances/OrganismesFinanceursHttpTest.php tests/Feature/Finances/RaccordementFinanceursTest.php --no-coverage
+          php vendor/bin/phpunit tests/Unit/Services/PriseEnChargeHistoriqueTest.php tests/Unit/Services/DonneesOrganismeFinanceurTest.php tests/Unit/Services/OrganismesFinanceursServiceTest.php tests/Feature/Finances/OrganismesFinanceursTest.php tests/Feature/Finances/OrganismesFinanceursHttpTest.php tests/Feature/Finances/RaccordementFinanceursTest.php tests/Unit/Paiements/RecuDeuxExemplairesUnePageTest.php --no-coverage
           node --check public/js/organismes-financeurs.js
           php artisan view:cache
-      - name: Generate receipt snapshot migration via Artisan
-        if: matrix.image == 'mariadb:10.11'
-        run: |
-          php artisan make:migration add_organisme_financeur_libelle_to_esbtp_paiements_table --no-interaction
-          for f in database/migrations/*_add_organisme_financeur_libelle_to_esbtp_paiements_table.php; do
-            printf '\nARTISAN_FILE %s\n' "$f"
-            cat "$f"
-            printf '\nARTISAN_END\n'
-          done
-      - uses: actions/upload-artifact@v4
-        if: matrix.image == 'mariadb:10.11'
-        with:
-          name: artisan-financeur-libelle
-          path: database/migrations/*_add_organisme_financeur_libelle_to_esbtp_paiements_table.php
-          if-no-files-found: error
-          retention-days: 3
