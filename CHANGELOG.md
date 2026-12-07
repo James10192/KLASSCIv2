@@ -15,6 +15,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ### Prises en charge par organisme (7 décembre)
 - Mode « Prise en charge » avec choix de l'organisme dans le catalogue de l'école, sur tous les parcours : caisse PC et mobile, reliquats, inscription, préinscription, frais optionnels, admissions, modification et correction d'un versement. Il remplace les modes Mairie et Conseil régional à la saisie ; les versements existants ne changent pas (#1954).
 - Organismes financeurs : ajouter, modifier, archiver et consulter se font dans une fenêtre, sans quitter la liste ; sur téléphone, le bouton Retour ferme la fenêtre (#1954)
+- `klassci pull` garde dans `git stash` les fichiers modifiés sur le serveur, et les nomme, au lieu de les supprimer (#1954)
 - Caisse sur téléphone : après l'encaissement, la fiche du versement s'ouvre au lieu de rester sur « Enregistrement… » (#1954)
 - La première ouverture de KLASSCI sur un appareil ne recharge plus la page pendant une saisie (#1954)
 - Admissions gérées : une prise en charge se saisit sans droit de validation, reste en attente, puis se valide ou se rejette depuis le dossier. Rejet, suppression ou avoir total ramènent le dossier à la caisse (#1951).
