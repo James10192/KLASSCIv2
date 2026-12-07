@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 59c852c2f3664f24ab5e34d18fe1ebbe66bd09a6
+          ref: 8d35ea1607a3567e8ad85dcc88d0b84c81bb5c9f
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
@@ -58,6 +58,7 @@ jobs:
       - name: Targeted tests
         run: |
           php vendor/bin/phpunit tests/Unit/Services/PriseEnChargeHistoriqueTest.php tests/Unit/Services/DonneesOrganismeFinanceurTest.php tests/Unit/Services/OrganismesFinanceursServiceTest.php tests/Feature/Finances/OrganismesFinanceursTest.php tests/Feature/Finances/OrganismesFinanceursHttpTest.php tests/Feature/Finances/RaccordementFinanceursTest.php tests/Unit/Paiements/RecuDeuxExemplairesUnePageTest.php tests/Feature/Paiements/EncaisserMobileTest.php tests/Feature/Paiements/ReliquatCaisseAjaxTest.php tests/Feature/Paiements/AvoirPaiementTest.php --no-coverage
+          php vendor/bin/phpunit tests/Feature/Admissions/ManagedInscriptionEndToEndTest.php tests/Feature/Admissions/ManagedInscriptionWorkflowRoutesTest.php --no-coverage
           node --check public/js/organismes-financeurs.js
           node --check public/js/paiements/financeur-picker.js
           php artisan view:cache
