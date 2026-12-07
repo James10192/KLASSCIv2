@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-07 · #1954 · Caisse PC/mobile : protection du rejeu et des encaissements ordinaires simultanés sur une même inscription, nouvelle saisie possible après rejet ; recette avant propagation.
+
 - 2026-12-07 · #1954 · Correction des paiements : protection du rattachement financeur, conservation du nom historique sur les avoirs des futures prises en charge génériques ; recette avant propagation.
 
 - 2026-12-07 · #1954 · Exports des paiements : libellé de prise en charge harmonisé dans PDF, Excel et CSV, nom historique du financeur pour le futur mode générique ; recette et captures avant propagation.

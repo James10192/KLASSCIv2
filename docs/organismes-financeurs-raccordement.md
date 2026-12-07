@@ -24,3 +24,7 @@ Le store partagé PC/mobile et l'action de reliquat raccordent le financeur dans
 ## Corrections et avoirs
 
 Édition sous verrou du paiement et nouvelle vérification de son état et des verrous comptables ; permission de caisse vérifiée lorsque le mode générique est impliqué, refus pour reliquat ou versement déjà traité, conservation du snapshot si même organisme, effacement en cas de sortie du mode. Le modèle refuse un nouveau mode générique incomplet sans lecture SQL. Avoir et remboursement héritent du FK et du snapshot du parent sous son verrou, y compris après archivage. L'agrégation reste déterminée par le parent, pas par le mode de l'avoir. Tests HTTP/SQL et non-régression ajoutés. Les écritures directes Query Builder, autres parcours, formulaires premium et mesures LWS restent à auditer avant activation.
+
+## Sérialisation du store de caisse PC/mobile
+
+Le store prend un verrou de ligne sur l'inscription avant toute lecture métier du solde ou recherche du doublon. La transaction couvre les allocations et l'écriture ; les notifications sont émises après commit. Les retours de refus et de rejeu libèrent le verrou, sans annuler une transaction englobante. Le doublon exclut avoirs, reliquats et écritures rejetées. Pas de verrou global, de changement de mode ni de migration. La contention par inscription et le verrou de numérotation existant doivent être mesurés sur LWS ; les autres parcours et un essai réellement concurrent sur deux connexions restent à valider. Tests de contrat SQL et HTTP ajoutés.

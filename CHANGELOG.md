@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Socle des organismes financeurs (7 décembre)
+- Sérialisation du store d'encaissement PC/mobile par inscription : contrôle du rejeu et du solde sous transaction, exclusion des écritures rejetées et des avoirs (#1954).
 - Correction transactionnelle du rattachement financeur, garde du modèle et héritage du libellé d'origine sur les avoirs génériques (#1954).
 - Raccordement interne des écritures caisse et reliquats au financeur, en attente de validation, avec contrôle des rejouements ; mode générique toujours désactivé (#1954).
 - Harmonisation des libellés de prise en charge dans les exports PDF, Excel et CSV, sans lecture relationnelle supplémentaire (#1954).

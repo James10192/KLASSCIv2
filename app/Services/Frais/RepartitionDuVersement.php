@@ -61,13 +61,10 @@ class RepartitionDuVersement
      * Un frais absent de ce tableau n'a pas de plafond connu — soit il n'a pas de
      * souscription, soit sa souscription ne dit pas ce qu'il coute.
      *
-     * LIMITE ASSUMEE : ce reste est lu hors verrou. Deux caissiers qui encaissent
-     * le meme etudiant a la meme seconde lisent donc le meme reste, et la somme
-     * des deux peut le depasser. Le verrouiller couterait une contention sur la
-     * table la plus sollicitee, au moment ou elle l'est le plus (jour de
-     * rentree), pour un ecart borne au montant du versement concurrent — que la
-     * reconciliation de caisse existe precisement pour rattraper. On prefere une
-     * caisse qui encaisse a une caisse qui se bloque.
+     * Le store de caisse PC/mobile lit ce reste sous verrou de la seule
+     * inscription concernée, avant création et imputation du paiement (#1954).
+     * Les lectures d'aperçu restent sans verrou. Les autres points d'écriture
+     * doivent adopter le même contrat avant de prétendre à une atomicité globale.
      *
      * `$saufPaiementId` retire UN versement du deja-paye. Il n'a qu'un usage :
      * reventiler un versement deja enregistre. Sans lui, ce versement se
