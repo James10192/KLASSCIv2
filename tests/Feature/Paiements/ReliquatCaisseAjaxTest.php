@@ -283,6 +283,40 @@ class ReliquatCaisseAjaxTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('montant');
     }
 
+    public function test_reliquat_generique_http_et_projection_nette_par_financeur(): void
+    {
+        $agent = $this->caissier(['paiements.create.prise_en_charge']);
+        $this->actingAs($agent);
+        $url = route('esbtp.reliquats.pay');
+        $catalogue = app(\App\Services\OrganismesFinanceursService::class);
+        $ong = $catalogue->creer(['nom' => 'ONG reliquat UI', 'code' => 'ong_reliquat_ui']);
+        $payload = $this->versement(40000, 'prise_en_charge') + ['organisme_financeur_id' => $ong->id];
+        $this->postJson($url, $payload)->assertForbidden();
+        config(['organismes_financeurs.encaissement_generique' => true]);
+        $this->get(route('esbtp.paiements.create', ['inscription_id' => $this->inscription->id]))
+            ->assertOk()->assertSee('financeurRecherche', false)->assertSee('name="organisme_financeur_id"', false);
+        $this->postJson($url, $this->versement(40000, 'prise_en_charge'))
+            ->assertUnprocessable()->assertJsonValidationErrors('organisme_financeur_id');
+        $id = $this->postJson($url, $payload)->assertCreated()->json('paiement_id');
+        $etat = route('esbtp.paiements.reliquats.etat', $this->inscription);
+        $this->getJson($etat)->assertOk()
+            ->assertJsonPath('reliquats.0.financeurs.0.nom', 'ONG reliquat UI')
+            ->assertJsonPath('reliquats.0.financeurs.0.valide', 0)
+            ->assertJsonPath('reliquats.0.financeurs.0.en_attente', 40000);
+        $p = ESBTPPaiement::findOrFail($id);
+        app(ValiderPaiement::class)->execute($p, $agent);
+        app(AvoirService::class)->issue($p->fresh(), 15000, AvoirService::KIND_CREDIT,
+            'Annulation partielle du financement', $agent->id);
+        $catalogue->definirActif($ong->id, false);
+        $this->getJson($etat)->assertOk()
+            ->assertJsonPath('reliquats.0.financeurs.0.nom', 'ONG reliquat UI')
+            ->assertJsonPath('reliquats.0.financeurs.0.valide', 25000)
+            ->assertJsonPath('reliquats.0.financeurs.0.en_attente', 0);
+        $this->assertSame(25000.0, (float) $this->reliquat->fresh()->montant_regle);
+        $this->postJson($url, $this->versement(1000, 'prise_en_charge', '4f999ee3-e1c8-4c88-82fe-88b1f8eb0022')
+            + ['organisme_financeur_id' => $ong->id])->assertUnprocessable()->assertJsonValidationErrors('organisme_financeur_id');
+    }
+
     public function test_reliquat_generique_verifie_financeur_et_idempotence(): void
     {
         $agent = $this->caissier(['paiements.create.prise_en_charge']);

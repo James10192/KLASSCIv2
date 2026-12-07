@@ -198,6 +198,30 @@ class EncaisserMobileTest extends TestCase
         $this->assertSame(0, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
     }
 
+    public function test_options_financeurs_caisse_bornees_et_reservees_au_mode_autorise(): void
+    {
+        $url = route('esbtp.paiements.financeurs.options');
+        $this->getJson($url)->assertForbidden();
+        $this->get(route('esbtp.paiements.create'))->assertOk()
+            ->assertDontSee('id="pc-financeur"', false);
+        config(['organismes_financeurs.encaissement_generique' => true]);
+        $catalogue = app(\App\Services\OrganismesFinanceursService::class);
+        $actif = $catalogue->creer(['nom' => 'ONG recherche caisse', 'code' => 'ong_recherche_caisse']);
+        $archive = $catalogue->creer(['nom' => 'ONG recherche archive', 'code' => 'ong_recherche_archive']);
+        $catalogue->definirActif($archive->id, false);
+        $agent = User::factory()->create();
+        $agent->givePermissionTo(['admin.access', 'module.caisse.access', 'paiements.create.prise_en_charge']);
+        $this->actingAs($agent)->getJson($url.'?q=ONG%20recherche&selected='.$archive->id)->assertOk()
+            ->assertJsonCount(1, 'results')->assertJsonPath('results.0.id', (string) $actif->id);
+        $this->get(route('esbtp.paiements.create'))->assertOk()
+            ->assertSee('id="pc-financeur"', false)->assertSee('id="mab-financeur"', false)
+            ->assertSee('data-canon="prise_en_charge"', false);
+        $mobile = User::factory()->create();
+        $mobile->givePermissionTo(['admin.access', 'module.caisse.access', 'paiements.create.mobile_money']);
+        $this->actingAs($mobile)->getJson($url)->assertForbidden();
+        $this->get(route('esbtp.paiements.create'))->assertOk()->assertDontSee('id="pc-financeur"', false);
+    }
+
     public function test_mode_generique_raccorde_mais_desactive_par_defaut(): void
     {
         $agent = User::factory()->create();

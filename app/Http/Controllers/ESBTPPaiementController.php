@@ -448,7 +448,12 @@ class ESBTPPaiementController extends Controller
         // Seuil "montant inhabituel" — au-delà, le caissier doit confirmer explicitement
         // Configurable par l'école via /esbtp/settings (tenant-level), default 500 000 FCFA
         $unusualAmountThreshold = (int) \App\Helpers\SettingsHelper::get('comptabilite.unusual_amount_threshold', 500000);
-        $allowedPaymentModes = app(MobileMoneyPaymentGuard::class)->allowedModes(auth()->user());
+        $gardeModes = app(MobileMoneyPaymentGuard::class);
+        $allowedPaymentModes = $gardeModes->allowedModes(auth()->user());
+        $financeurGeneriqueAutorise = $gardeModes->allowsModeRaccorde(auth()->user(), 'prise_en_charge');
+        if ($financeurGeneriqueAutorise) {
+            $allowedPaymentModes[] = 'prise_en_charge';
+        }
 
         $filieres = \App\Models\ESBTPFiliere::query()
             ->where('is_active', true)
@@ -465,9 +470,33 @@ class ESBTPPaiementController extends Controller
             'anneeEnCours',
             'unusualAmountThreshold',
             'allowedPaymentModes',
+            'financeurGeneriqueAutorise',
             'filieres',
             'niveaux'
         ));
+    }
+
+    public function optionsFinanceursCaisse(Request $request, \App\Services\OrganismesFinanceursService $catalogue)
+    {
+        abort_unless(app(MobileMoneyPaymentGuard::class)->allowsModeRaccorde($request->user(), 'prise_en_charge'), 403);
+        $filtres = $request->validate([
+            'q' => 'nullable|string|max:120',
+            'selected' => 'nullable|integer|min:1',
+        ]);
+        $options = $catalogue->optionsActives($filtres['q'] ?? null, 30);
+        // La valeur déjà choisie peut rester visible hors de la page de
+        // recherche, mais un financeur archivé ne devient jamais sélectionnable.
+        if (! empty($filtres['selected']) && ! $options->has($filtres['selected'])) {
+            $actif = \App\Models\ESBTPOrganismeFinanceur::query()->actifs()
+                ->whereKey($filtres['selected'])->first(['id', 'nom']);
+            if ($actif) {
+                $options->put($actif->id, $actif->nom);
+            }
+        }
+
+        return response()->json(['results' => $options->map(fn ($nom, $id) => [
+            'id' => (string) $id, 'label' => $nom,
+        ])->values()])->header('Cache-Control', 'private, no-store');
     }
 
     public function searchInscriptionsForCaisse(Request $request, \App\Domain\Comptabilite\Caisse\Actions\RechercherInscriptionsCaisse $recherche)

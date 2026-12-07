@@ -5,6 +5,10 @@
     $modeOptions = collect(\App\Enums\ModePaiement::cases())
         ->filter(fn ($m) => $m !== \App\Enums\ModePaiement::AUTRE && in_array($m->value, $allowed, true))
         ->mapWithKeys(fn ($m) => [$m->value => $m->label()])->all();
+    $financeurAutorise = auth()->check() && app(\App\Services\MobileMoneyPaymentGuard::class)->allowsModeRaccorde(auth()->user(), 'prise_en_charge');
+    if ($financeurAutorise) {
+        $modeOptions['prise_en_charge'] = 'Prise en charge';
+    }
     $peutEncaisser = !empty($modeOptions);
 @endphp
 @if($peutEncaisser)
@@ -71,8 +75,18 @@
                                         <span class="rc-debt-money">
                                             <strong x-text="argent(r.disponible)"></strong>
                                             <small x-text="'Initial : ' + argent(r.initial) + ' · Payé : ' + argent(r.regle)"></small>
-                                            <small x-show="Number(r.prises_en_charge?.mairie || 0) !== 0" x-text="'Dont mairie : ' + argent(r.prises_en_charge?.mairie || 0)"></small>
-                                            <small x-show="Number(r.prises_en_charge?.conseil_regional || 0) !== 0" x-text="'Dont conseil régional : ' + argent(r.prises_en_charge?.conseil_regional || 0)"></small>
+                                            <template x-if="!r.financeurs">
+                                                <span>
+                                                    <small x-show="Number(r.prises_en_charge?.mairie || 0) !== 0" x-text="'Dont mairie : ' + argent(r.prises_en_charge?.mairie || 0)"></small>
+                                                    <small x-show="Number(r.prises_en_charge?.conseil_regional || 0) !== 0" x-text="'Dont conseil régional : ' + argent(r.prises_en_charge?.conseil_regional || 0)"></small>
+                                                </span>
+                                            </template>
+                                            <template x-for="f in (r.financeurs || [])" :key="f.cle">
+                                                <span>
+                                                    <small x-show="Number(f.valide) !== 0" x-text="'Dont ' + f.nom + ' : ' + argent(f.valide)"></small>
+                                                    <small x-show="Number(f.en_attente) !== 0" x-text="f.nom + ' en attente : ' + argent(f.en_attente)"></small>
+                                                </span>
+                                            </template>
                                             <small x-show="r.attente > 0" x-text="'En attente : ' + argent(r.attente)"></small>
                                         </span>
                                     </button>
@@ -90,9 +104,20 @@
                                 <div class="rc-field" :class="{ 'rc-field--invalid': field === 'mode_paiement' }">
                                     <span class="rc-label">Mode de paiement</span>
                                     <x-au-select name="mode_paiement" label="Mode d'encaissement" icon="fa-wallet"
+                                        x-on:change="changerMode($event.target.value)"
                                         :options="$modeOptions" placeholder="Choisir un mode" searchable />
                                 </div>
                             </div>
+                            @if($financeurAutorise)
+                                <div class="rc-field rc-notes" x-show="mode === 'prise_en_charge'" x-cloak :class="{ 'rc-field--invalid': field === 'organisme_financeur_id' }">
+                                    <label>Organisme financeur</label>
+                                    <input type="search" x-model="financeurRecherche" @input.debounce.250ms="chercherFinanceurs()"
+                                           maxlength="120" placeholder="Rechercher un organisme actif" :disabled="sending || !!success">
+                                    <x-au-select name="organisme_financeur_id" :options="[]" placeholder="Sélectionner un organisme"
+                                        icon="fa-building" label="Organisme financeur" x-bind:disabled="mode !== 'prise_en_charge' || sending || !!success" />
+                                    <small role="status" x-text="financeurInfo"></small>
+                                </div>
+                            @endif
                             <div class="rc-field rc-notes">
                                 <label for="rc-notes">Observations <span>(facultatif)</span></label>
                                 <textarea id="rc-notes" name="notes" rows="2" maxlength="1000"
@@ -148,6 +173,44 @@ if (typeof window.reliquatCaisseModal !== 'function') {
             open: false, loading: false, sending: false, lignes: [], dettesDirectes: [],
             reliquatId: null, selection: null, montant: '', error: '',
             field: '', success: '', receipt: '', requestKey: null,
+            mode: '', financeurRecherche: '', financeurInfo: '', financeurSequence: 0,
+            changerMode(mode) {
+                this.mode = mode;
+                this.financeurSequence++;
+                const select = this.$refs.dialog?.querySelector('select[name="organisme_financeur_id"]');
+                if (!select) return;
+                if (mode === 'prise_en_charge') { this.chercherFinanceurs(); }
+                else {
+                    this.financeurRecherche = ''; this.financeurInfo = '';
+                    select.value = ''; select.dispatchEvent(new Event('change', {bubbles:true}));
+                }
+            },
+            async chercherFinanceurs() {
+                if (!this.open || this.mode !== 'prise_en_charge') return;
+                const select = this.$refs.dialog?.querySelector('select[name="organisme_financeur_id"]');
+                if (!select) return;
+                const seq = ++this.financeurSequence;
+                const selected = select.value;
+                this.financeurInfo = 'Recherche…';
+                const url = new URL(@json(route('esbtp.paiements.financeurs.options')), window.location.origin);
+                url.searchParams.set('q', this.financeurRecherche.trim());
+                if (selected) url.searchParams.set('selected', selected);
+                try {
+                    const res = await fetch(url, {headers:{Accept:'application/json'}, credentials:'same-origin'});
+                    if (!res.ok) throw Error('Recherche indisponible.');
+                    const json = await res.json();
+                    if (seq !== this.financeurSequence || !this.open || this.mode !== 'prise_en_charge') return;
+                    const placeholder = new Option('Sélectionner un organisme', '');
+                    placeholder.dataset.placeholder = '1';
+                    select.replaceChildren(placeholder, ...(json.results || []).map(f => new Option(String(f.label), String(f.id))));
+                    select.value = selected;
+                    if (select.selectedIndex < 0) select.value = '';
+                    select.dispatchEvent(new Event('change', {bubbles:true}));
+                    this.financeurInfo = select.options.length > 1 ? 'Choisissez un résultat (30 maximum par recherche).' : 'Aucun organisme actif trouvé.';
+                } catch (e) {
+                    if (seq === this.financeurSequence && this.open) this.financeurInfo = 'Recherche indisponible. Réessayez.';
+                }
+            },
             argent(n) { return new Intl.NumberFormat('fr-FR').format(Number(n || 0)) + ' FCFA'; },
             setInscription(id) {
                 const next = Number(id) || 0;
@@ -164,6 +227,7 @@ if (typeof window.reliquatCaisseModal !== 'function') {
                 document.body.style.overflow = 'hidden';
                 this.$nextTick(() => this.$refs.dialog?.focus());
                 await this.charger();
+                if (this.mode === 'prise_en_charge') this.chercherFinanceurs();
                 if (cible !== null && cible !== undefined) {
                     const ancienneDette = this.lignes.find(r => r.id === Number(cible));
                     if (ancienneDette?.payable) this.selectionner(ancienneDette);
@@ -172,6 +236,7 @@ if (typeof window.reliquatCaisseModal !== 'function') {
             },
             fermer() {
                 this.open = false;
+                this.financeurSequence++;
                 document.body.style.overflow = '';
                 this.$nextTick(() => this.$el.querySelector('.rc-open')?.focus());
             },
@@ -214,6 +279,10 @@ if (typeof window.reliquatCaisseModal !== 'function') {
                     this.error = 'Le montant doit rester dans le disponible de la dette.'; this.field = 'montant'; return;
                 }
                 if (!mode) { this.error = 'Choisissez un mode de paiement.'; this.field = 'mode_paiement'; return; }
+                if (mode === 'prise_en_charge' && !data.get('organisme_financeur_id')) {
+                    this.error = 'Sélectionnez un organisme financeur.'; this.field = 'organisme_financeur_id'; return;
+                }
+                if (mode !== 'prise_en_charge') data.delete('organisme_financeur_id');
                 if (!this.requestKey) {
                     this.requestKey = window.crypto?.randomUUID?.() || null;
                 }

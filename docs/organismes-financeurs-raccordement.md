@@ -32,3 +32,15 @@ Le store prend un verrou de ligne sur l'inscription avant toute lecture métier 
 ## Correction du règlement validé
 
 Le point d'entrée dédié ModeReglementController verrouille le versement avant de vérifier statut et période. Le mode générique n'est accepté que sous le garde existant et avec droit de correction plus droit de caisse compatible. Le service commun rattache ou efface le financeur sans changer montant, date, reçu ni statut ; le rejeu conserve le snapshot, y compris archivé. Une correction qui touche un financeur avec un avoir déjà émis est refusée et orientée vers la réconciliation : aucune réécriture automatique des avoirs historiques. Les options de bureau/mobile restent inchangées jusqu'au lot UI. Tests HTTP ajoutés, recette SQL à confirmer.
+
+## Sélecteurs de la caisse ordinaire
+
+Recherche AJAX limitée à 30 résultats plus la sélection active, permission de caisse compatible et garde false côté serveur. Aucun droit CRUD catalogue ajouté. Sélecteur premium commun PC/mobile, requêtes annulables, recherche différée, sélection conservée si active ; le mode classique n'envoie aucun organisme. Ancien choix desktop restauré seulement s'il est actif. Tests HTTP du garde, rendu et archivage ; recette navigateur et autres formulaires restent à faire.
+
+## Dialogue des reliquats
+
+Sélecteur premium sous garde, recherche serveur bornée et réponses obsolètes ignorées. FormData ne transmet le financeur que pour le mode générique ; conservation de la clé de rejeu existante. Lecture du détail net validé et attente par financeur avec résolution groupée des noms même archivés ; ancien payload conservé et aucun surcoût de projection lorsque le garde est fermé. Le libellé agrégé utilise le nom courant du catalogue, pas le snapshot de reçu. Recette SQL et navigateur à confirmer.
+
+## Socle Maker-Checker admissions
+
+Le service de préinscription générique réserve un seul versement en attente sous verrou workflow et rattache le financeur par le service commun. Le circuit canonique ValiderPaiement contrôle le checker sous verrou paiement et complète le jalon paid_at dans la même transaction ; e-mail/outbox et WhatsApp après validation. Aucun mode générique ajouté au contrôleur/formulaire admission. Les modes historiques conservent leurs règles ; rejet, annulation, édition/suppression, deux ordres d'étapes et activation après pièces restent à raccorder et éprouver avant ouverture publique. Ne pas activer le garde global. Tests de service en cours de recette.
