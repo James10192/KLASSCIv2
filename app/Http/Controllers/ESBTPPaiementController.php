@@ -499,6 +499,31 @@ class ESBTPPaiementController extends Controller
 
         $validated = $request->validated();
 
+        // Un verrou de ligne par inscription, commun au store PC/mobile.
+        // Il précède les lectures du solde et du doublon : aucun snapshot
+        // antérieur à l'attente du verrou ne peut autoriser un second versement.
+        $niveauInitial = DB::transactionLevel();
+        DB::beginTransaction();
+        try {
+            $inscription = ESBTPInscription::query()->lockForUpdate()->findOrFail($validated['inscription_id']);
+
+            return $this->storeSousVerrou($request, $repartition, $validated, $inscription, $niveauInitial);
+        } finally {
+            // Refus métier, rejeu ou exception avant écriture : libérer le
+            // verrou sans annuler une éventuelle transaction de l'appelant.
+            if (DB::transactionLevel() > $niveauInitial) {
+                DB::rollBack($niveauInitial);
+            }
+        }
+    }
+
+    private function storeSousVerrou(
+        StorePaiementRequest $request,
+        RepartitionDuVersement $repartition,
+        array $validated,
+        ESBTPInscription $inscription,
+        int $niveauInitial
+    ) {
         // LOG DÉTAILLÉ: Début de la requête de création de paiement
         $requestFingerprint = md5(json_encode([
             'user_id' => Auth::id(),
@@ -515,7 +540,6 @@ class ESBTPPaiementController extends Controller
         ]);
 
         // Vérifier que l'étudiant correspond à l'inscription
-        $inscription = ESBTPInscription::findOrFail($validated['inscription_id']);
         if ($inscription->etudiant_id != $validated['etudiant_id']) {
             \Log::warning('❌ PAIEMENT STORE - Étudiant ne correspond pas à l\'inscription', [
                 'inscription_id' => $validated['inscription_id'],
@@ -604,6 +628,7 @@ class ESBTPPaiementController extends Controller
         $timeWindow = now()->subSeconds(10);
         $generique = $validated['mode_paiement'] === \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE;
         $duplicateCheck = ESBTPPaiement::where('inscription_id', $validated['inscription_id'])
+            ->encaissements()->horsReliquat()->whereIn('status', ['en_attente', 'validé'])
             ->where('montant', $validated['montant'])
             ->where('frais_category_id', $validated['frais_category_id'])
             ->where('created_by', Auth::id())
@@ -697,8 +722,7 @@ class ESBTPPaiementController extends Controller
         }
 
         try {
-            DB::beginTransaction();
-
+            // La transaction et le verrou d'inscription sont déjà ouverts.
             // Récupérer la catégorie de frais pour définir le motif
             $fraisCategory = \App\Models\ESBTPFraisCategory::find($validated['frais_category_id']);
 
@@ -771,10 +795,11 @@ class ESBTPPaiementController extends Controller
                 ->with('success', $message);
 
         } catch (\Illuminate\Validation\ValidationException $e) {
-            DB::rollBack();
             throw $e;
         } catch (\Exception $e) {
-            DB::rollBack();
+            if (DB::transactionLevel() > $niveauInitial) {
+                DB::rollBack($niveauInitial);
+            }
             Log::error('Erreur lors de l\'enregistrement du paiement : ' . $e->getMessage());
 
             $motif = 'Une erreur est survenue lors de l\'enregistrement du paiement.';

@@ -13,6 +13,7 @@ use App\Models\ESBTPPaiement;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
@@ -227,6 +228,48 @@ class EncaisserMobileTest extends TestCase
         $mobile = User::factory()->create();
         $mobile->givePermissionTo(['admin.access', 'module.caisse.access', 'paiements.create.mobile_money']);
         $this->actingAs($mobile)->postJson($url, $payload)->assertForbidden();
+    }
+
+    public function test_le_store_verrouille_inscription_avant_doublon_et_libere_la_transaction(): void
+    {
+        $niveau = DB::transactionLevel();
+        $queries = [];
+        DB::listen(function (\Illuminate\Database\Events\QueryExecuted $query) use (&$queries) {
+            $queries[] = strtolower($query->sql);
+        });
+        $url = route('esbtp.paiements.store');
+        $payload = $this->versement(255000);
+        $premier = $this->postJson($url, $payload)->assertOk();
+        $this->assertSame($niveau, DB::transactionLevel());
+
+        if (DB::getDriverName() === 'mysql') {
+            $verrou = collect($queries)->search(fn ($sql) => str_contains($sql, 'esbtp_inscriptions') && str_contains($sql, 'for update'));
+            $doublon = collect($queries)->search(fn ($sql) => str_contains($sql, 'esbtp_paiements') && str_contains($sql, 'created_at') && str_contains($sql, 'created_by'));
+            $this->assertNotFalse($verrou);
+            $this->assertNotFalse($doublon);
+            $this->assertLessThan($doublon, $verrou);
+        }
+
+        $this->postJson($url, $payload)->assertOk()
+            ->assertJsonPath('paiement.id', $premier->json('paiement.id'));
+        $this->assertSame($niveau, DB::transactionLevel());
+
+        $autre = User::factory()->create();
+        $autre->givePermissionTo(['admin.access', 'paiements.create', 'module.caisse.access']);
+        $this->actingAs($autre)->postJson($url, $payload)->assertUnprocessable();
+        $this->assertSame($niveau, DB::transactionLevel());
+        $this->assertSame(1, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
+    }
+
+    public function test_un_versement_rejete_ne_masque_pas_un_nouveau_reglement(): void
+    {
+        $url = route('esbtp.paiements.store');
+        $payload = $this->versement(10000);
+        $id = $this->postJson($url, $payload)->assertOk()->json('paiement.id');
+        ESBTPPaiement::findOrFail($id)->update(['status' => 'rejeté']);
+        $second = $this->postJson($url, $payload)->assertOk()->json('paiement.id');
+        $this->assertNotSame($id, $second);
+        $this->assertSame(2, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
     }
 
     public function test_correction_generique_est_protegee_et_efface_le_financeur_si_mode_change(): void
