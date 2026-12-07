@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Socle des organismes financeurs (7 décembre)
+- Préparation interne du raccordement générique : contrôle transactionnel du financeur, projection nette par organisme et séparation de l'attente ; aucun nouveau mode activé (#1954).
 - Paramétrage des organismes financeurs : catalogue responsive, recherche et chargement incrémental AJAX, création, modification et archivage avec quatre droits distincts (#1954).
 - Génération Artisan et migrations du catalogue, relation restrictive et rattachement historique borné, sans réécriture des montants ou des reçus (#1954).
 - Préparation interne des mutations du catalogue : validation des champs, code immuable, archivage transactionnel et protection contre la suppression ; routes et interface non exposées (#1954).
