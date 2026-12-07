@@ -22,8 +22,12 @@ Renseigner ensuite les fichiers **générés** par Artisan (pas de migration man
 
 ## État du lot
 
-Modèle audité, service de lecture paginée et recherche active, résolution legacy pure et tests unitaires préparés. **Migration non générée** : le connecteur GitHub n'a pas de terminal Artisan et le runtime local n'a ni clone accessible ni Composer. Aucun appel du catalogue depuis la production et aucune permission ni option nouvelle exposée avant schéma et tests. Le lot ne peut pas être déclaré livrable en l'état.
+Modèle audité, service de lecture paginée et recherche active, résolution legacy pure et tests unitaires préparés. **Migrations générées** par Artisan sur runner GitHub isolé, run 47801810242, job 146569497318 ; trois squelettes récupérés puis complétés. Aucun appel du catalogue depuis la production et aucune permission ni option nouvelle exposée avant schéma et tests. Le lot attend les tests SQL et la recette avant livraison.
 
 ## Préparation du lot 2 (non exposée)
 
 Mutations du service : créer, modifier les champs autorisés et définir le statut actif sous verrou transactionnel partagé avec l'encaissement. Le code stable ne peut pas être modifié et la suppression via une instance Eloquent est interdite (aucun delete de masse ne doit être introduit). L'unicité du code est imposée par la future contrainte SQL, y compris pour les archives. Le statut ne passe pas par le payload de modification ; les futures routes vérifieront les permissions dédiées avant les mutations. Les validations de données sont testées sans schéma ; les tests transactionnels/audit et de concurrence attendent les migrations Artisan. Aucun appel depuis les routes ni nouvelle permission activée.
+
+## Preuve de génération et stratégie de reprise
+
+Run : https://github.com/James10192/KLASSCIv2/actions/runs/47801810242 ; artefact Artisan 16051752591. Les trois noms et squelettes proviennent du runner. Backfill : scan borné par clé primaire des seuls encaissements non rattachés, normalisation figée et stricte, créations génériques seulement lorsqu'un historique correspondant existe, transactions par lot ; aucun changement des montants, statuts, dates ou modes. Les avoirs restent rattachés via le parent pour les futurs agrégats. Exécuter avant exposition et hors écritures concurrentes des anciens modes (fenêtre de maintenance). Rollback applicatif compatible sans retrait du schéma ; rollback de schéma interdit si le catalogue contient des données. Tests et mesures SQL en attente.
