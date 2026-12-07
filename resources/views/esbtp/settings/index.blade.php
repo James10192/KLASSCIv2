@@ -1114,6 +1114,13 @@
             </li>
         </ul>
 
+        @can('organismes_financeurs.view')
+            <div class="main-card mb-3 p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div><strong>Organismes financeurs</strong><p class="mb-0 text-muted">Configurez les partenaires de prise en charge de l’établissement.</p></div>
+                <a class="btn-acasi primary" href="{{ route('esbtp.organismes-financeurs.index') }}">Gérer le catalogue</a>
+            </div>
+        @endcan
+
         {{-- novalidate : la validation vit cote serveur, qui liste ses erreurs
              dans l'alerte. La validation navigateur, elle, bloque la soumission
              sur un champ `min` invalide situe dans un onglet CACHE -- « not

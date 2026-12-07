@@ -2372,6 +2372,15 @@
                         </div>
                     @endcanany
 
+                    @can('organismes_financeurs.view')
+                        <div class="menu-item">
+                            <a href="{{ route('esbtp.organismes-financeurs.index') }}" class="menu-link {{ request()->routeIs('esbtp.organismes-financeurs.*') ? 'active' : '' }}">
+                                <div class="menu-icon"><i class="fas fa-landmark"></i></div>
+                                <div class="menu-text">Organismes financeurs</div>
+                            </a>
+                        </div>
+                    @endcan
+
                     <!-- System Section -->
                     @can('system.manage')
                         <div class="menu-category">Système</div>
@@ -4025,6 +4034,9 @@
                         <a href="{{ route('esbtp.settings.index') }}"><x-m.icon name="settings" />Paramètres<span class="ch"><x-m.icon name="chr" /></span></a>
                     @endcan
                 @endif
+                @can('organismes_financeurs.view')
+                    <a href="{{ route('esbtp.organismes-financeurs.index') }}"><x-m.icon name="settings" />Organismes financeurs<span class="ch"><x-m.icon name="chr" /></span></a>
+                @endcan
                 @if(Route::has('logout'))
                     <form method="POST" action="{{ route('logout') }}">
                         @csrf

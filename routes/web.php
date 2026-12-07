@@ -1922,6 +1922,19 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
                 ->name('esbtp.parents.parent-chatbot-link-code');
         });
 
+    // Catalogue autonome : un profil sur mesure n'a pas besoin de system.manage.
+    Route::prefix('esbtp/organismes-financeurs')->name('esbtp.organismes-financeurs.')
+        ->middleware(['auth', 'paywall', 'permission:organismes_financeurs.view', 'throttle:60,1'])
+        ->group(function () {
+            Route::get('/', [\App\Http\Controllers\ESBTPOrganismeFinanceurController::class, 'index'])->name('index');
+            Route::post('/', [\App\Http\Controllers\ESBTPOrganismeFinanceurController::class, 'store'])
+                ->middleware('permission:organismes_financeurs.create')->name('store');
+            Route::put('/{organisme}', [\App\Http\Controllers\ESBTPOrganismeFinanceurController::class, 'update'])
+                ->whereNumber('organisme')->middleware('permission:organismes_financeurs.edit')->name('update');
+            Route::patch('/{organisme}/statut', [\App\Http\Controllers\ESBTPOrganismeFinanceurController::class, 'statut'])
+                ->whereNumber('organisme')->middleware('permission:organismes_financeurs.archive')->name('statut');
+        });
+
     // Catalogue des pieces a fournir a l'inscription.
     //
     // Groupe autonome, et non greffe sur celui des parametres d'etablissement :
