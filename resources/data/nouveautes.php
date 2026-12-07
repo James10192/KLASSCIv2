@@ -23,15 +23,31 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
-            'titre' => 'Prises en charge par les collectivités',
+            'titre' => 'Prises en charge par vos organismes',
             'icone' => 'fa-hand-holding-dollar',
-            'texte' => 'Les agents habilités peuvent enregistrer une prise en charge Mairie ou Conseil régional. Les versements nets sont distingués dans la situation financière, les reliquats et les exports. Le droit dédié contrôle les règlements et leur validation.',
+            'texte' => 'ONG, entreprise, fondation, mairie : créez vos organismes, puis choisissez « Prise en charge » à l’encaissement et l’organisme qui a payé. Le reçu porte son nom, et la situation financière montre combien chaque organisme a versé.',
+            'captures' => [
+                'apres' => 'images/nouveautes/2026-12/prise-en-charge-caisse-apres.webp',
+                'format' => 'telephone',
+                'legende' => 'À la caisse, l’agent choisit l’organisme qui a payé.',
+            ],
             'permissions' => ['paiements.create.prise_en_charge', 'paiements.view', 'paiements.export'],
+        ],
+        [
+            'titre' => 'Ajouter un organisme sans quitter la page',
+            'icone' => 'fa-window-restore',
+            'texte' => 'Ajouter, modifier ou archiver un organisme se fait dans une fenêtre, et la liste reste en place. Sur téléphone, le bouton Retour ferme la fenêtre et votre saisie est gardée.',
+            'captures' => [
+                'apres' => 'images/nouveautes/2026-12/organisme-fenetre-apres.webp',
+                'format' => 'telephone',
+                'legende' => 'Le nom suffit : le code est proposé tout seul.',
+            ],
+            'permissions' => ['organismes_financeurs.create', 'organismes_financeurs.edit', 'organismes_financeurs.archive'],
         ],
         [
             'titre' => 'Admissions et frais optionnels',
             'icone' => 'fa-list-check',
-            'texte' => 'Les modes de règlement proposés suivent les droits de l’agent ; les prises en charge en admission sont réservées aux agents habilités à la validation immédiate. Les frais optionnels gardent le motif et le numéro de reçu. La file des admissions propose des filtres sans rechargement et un bouton Charger plus.',
+            'texte' => 'Une prise en charge saisie à l’admission attend la validation d’un second agent avant que le dossier avance. Si le versement est rejeté ou annulé, le dossier revient à la caisse. La file des admissions se filtre sans recharger la page.',
             'permissions' => ['inscriptions.candidatures.process', 'inscriptions.candidatures.view'],
         ],
         [

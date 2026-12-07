@@ -1041,13 +1041,17 @@ class CLIMaintenanceController extends BaseApiController
                 return $this->errorResponse('git pull failed', ['steps' => $steps], 500);
             }
 
-            // Drop stash silently (les changes locaux étaient sans doute des artefacts)
+            // Un fichier modifié à la main sur le serveur peut être une
+            // particularité de l'école : on le garde de côté et on le nomme.
             if ($stashed) {
-                $dropProcess = \Symfony\Component\Process\Process::fromShellCommandline('git stash drop', $cwd);
-                $dropProcess->setTimeout(15);
-                $dropProcess->setEnv($gitEnv);
-                $dropProcess->run();
-                $steps[] = ['action' => 'git stash drop', 'status' => 'done'];
+                $listeProcess = \Symfony\Component\Process\Process::fromShellCommandline('git stash show --include-untracked --name-only stash@{0}', $cwd);
+                $listeProcess->setTimeout(15);
+                $listeProcess->setEnv($gitEnv);
+                $listeProcess->run();
+                $steps[] = [
+                    'action' => 'git stash conserve',
+                    'fichiers' => array_slice(array_filter(explode("\n", trim($listeProcess->getOutput()))), 0, 100),
+                ];
             }
 
             // Purge et reconstruction des caches, pour que le nouveau code soit lu
