@@ -1016,7 +1016,8 @@ class CLIMaintenanceController extends BaseApiController
             $stashProcess->setEnv($gitEnv);
             $stashProcess->run();
             $stashOutput = trim($stashProcess->getOutput() . $stashProcess->getErrorOutput());
-            $stashed = !str_contains($stashOutput, 'No local changes to save');
+            // Une mise de côté refusée n'en est pas une : sinon l'échec du pull ressortirait une ancienne.
+            $stashed = $stashProcess->isSuccessful() && !str_contains($stashOutput, 'No local changes to save');
             $steps[] = ['action' => 'git stash', 'status' => $stashed ? 'stashed' : 'skipped', 'output' => $stashOutput];
 
             // Pull

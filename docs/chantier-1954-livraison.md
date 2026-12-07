@@ -87,18 +87,45 @@ Vérifier : `/js/paiements/financeur-picker.js` répond 200, `/login` répond 20
 
 | Instance | Branche | Serveur |
 |---|---|---|
-| presentation | `b249ec56e` (fusions de #1982 et #1983) | à jour le 7 décembre 2026 à 19 h 18 UTC : cinq migrations passées, droits synchronisés, 603 versements validés et 100 723 000 FCFA avant comme après, aucune erreur nouvelle au journal ; #1983 déployée à 20 h 07 UTC |
-| esbtp-abidjan, esbtp-yakro, rostan, usat, ephrata, hetec, ucao-benin | `5341dea3f`, avance rapide possible | non mis à jour |
+| presentation | `a1c0064ca` (fusions de #1982, #1983 et #1984) | à jour le 7 décembre 2026 à 19 h 18 UTC : cinq migrations passées, droits synchronisés, 603 versements validés et 100 723 000 FCFA avant comme après, aucune erreur nouvelle au journal ; #1983 déployée à 20 h 07 UTC |
+| esbtp-yakro | `a1c0064ca` | à jour le 7 décembre, aucun versement validé avant comme après |
+| usat | `a1c0064ca` | à jour : 1 445 versements validés, 143 982 000 FCFA avant comme après |
+| rostan (ISLG) | `a1c0064ca` | à jour : 3 901 versements validés, 349 858 000 FCFA avant comme après |
+| esbtp-abidjan | `a1c0064ca` | à jour : 3 119 versements validés, 334 676 000 FCFA avant comme après |
+| ephrata | `a1c0064ca` | **non mis à jour** : fusion ancienne restée en conflit sur `CHANGELOG.md`, à régler dans cPanel |
+| hetec, ucao-benin | `a1c0064ca` | **non mis à jour** : pas d'accès CLI |
 | uic | `dfba72e7d`, 565 commits de retard | lot séparé, migrations à inventorier |
 
 ## Reste à faire
 
 - [x] Recette et captures sur presentation, hors reliquats et admissions
 - [x] Annonce dans la fenêtre Nouveautés et au changelog public FR et EN
-- [ ] Propagation aux écoles
+- [x] Branches des sept écoles, serveurs de Yakro, USAT, ISLG et Abidjan (correctifs Composer compris)
+- [ ] Serveurs d'Ephrata, hetec et ucao-benin
+- [ ] Donner `paiements.create.prise_en_charge` et les droits du catalogue aux rôles voulus par chaque école
+- [ ] Redéployer klassci.com (Dokploy) : il n'affiche pas décembre 2026
 - [ ] Fermeture de #1951 et #1954
 
+## Ephrata : lever le conflit
+
+Dans le dossier de l'école, sauvegarde faite. Regarder d'abord :
+
+```bash
+git status
+```
+
+Si `CHANGELOG.md` est le seul fichier en conflit, garder la version reçue et terminer la fusion, puis reprendre
+la mise à jour normale. Sinon, s'arrêter et examiner chaque fichier.
+
+```bash
+git checkout --theirs CHANGELOG.md && git add CHANGELOG.md && git commit --no-edit
+```
+
 ## Limites connues
+
+- Sur USAT, ISLG et Abidjan, des fichiers modifiés à la main sur le serveur ont été retirés par la mise à jour
+  (dernière fois : la commande les garde désormais). Ils restent récupérables quelques jours dans le dossier de
+  l'école par `git fsck --no-reflogs --lost-found`.
 
 - Les avoirs partiels émis sur un dossier d'admission **déjà finalisé** avant ce lot ne sont pas rattachés à
   l'inscription. À recenser école par école avant toute correction :
