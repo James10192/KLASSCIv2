@@ -682,10 +682,13 @@
     // donc l'encaissement correspondant n'avait aucune façon d'être saisi.
     $allModeOptions = \App\Enums\ModePaiement::optionsDeGuichet();
     $allowedPaymentModes = $allowedPaymentModes ?? array_values($allModeOptions);
+    if ($financeurGeneriqueAutorise ?? false) {
+        $allModeOptions['Prise en charge'] = 'prise_en_charge';
+    }
     $modeOptions = [];
     foreach ($allModeOptions as $label => $canonical) {
         if (in_array($canonical, $allowedPaymentModes, true) || in_array(strtolower($label), $allowedPaymentModes, true)) {
-            $modeOptions[$label] = $label;
+            $modeOptions[$canonical === 'prise_en_charge' ? $canonical : $label] = $label;
         }
     }
 
@@ -969,6 +972,13 @@
                             </div>
                         </div>
 
+                        @if($financeurGeneriqueAutorise ?? false)
+                            <div class="pc-field" data-financeur-desktop hidden>
+                                @include('esbtp.paiements.partials.financeur-picker', ['pickerId' => 'pc-financeur', 'pickerMobile' => false])
+                                @error('organisme_financeur_id')<div class="text-danger">{{ $message }}</div>@enderror
+                            </div>
+                        @endif
+
                         <div class="pc-row">
                             <div class="pc-field">
                                 <label for="tranche" class="pc-label">Tranche <span class="pc-opt">facultatif</span></label>
@@ -1031,6 +1041,9 @@
 @endsection
 
 @push('scripts')
+@if($financeurGeneriqueAutorise ?? false)
+<script src="{{ asset('js/paiements/financeur-picker.js') }}" defer></script>
+@endif
 <script>
     @include('esbtp.paiements.partials._caisse-inscription-picker')
 

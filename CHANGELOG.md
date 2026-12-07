@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Socle des organismes financeurs (7 décembre)
+- Sélecteurs premium PC/mobile de caisse, recherche bornée des financeurs actifs et contrôle des permissions, sous garde désactivée (#1954).
 - Correction du mode de règlement validé sous verrou, cohérence du financeur et protection des avoirs déjà émis ; mode générique toujours désactivé (#1954).
 - Sérialisation du store d'encaissement PC/mobile par inscription : contrôle du rejeu et du solde sous transaction, exclusion des écritures rejetées et des avoirs (#1954).
 - Correction transactionnelle du rattachement financeur, garde du modèle et héritage du libellé d'origine sur les avoirs génériques (#1954).

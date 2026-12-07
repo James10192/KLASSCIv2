@@ -356,7 +356,7 @@
             <div class="mab-modes" role="radiogroup" aria-label="Mode de paiement">
                 @foreach($mabModes as $mabMode)
                     <label class="mab-mode">
-                        <input type="radio" name="mab_mode" value="{{ $mabMode['label'] }}"
+                        <input type="radio" name="mab_mode" value="{{ $mabMode['canon'] === 'prise_en_charge' ? 'prise_en_charge' : $mabMode['label'] }}"
                                data-canon="{{ $mabMode['canon'] }}" data-label="{{ $mabMode['label'] }}" data-mobile="{{ $mabMode['mobile'] ? '1' : '0' }}"
                                x-model="form.mode" x-on:change="choisirMode($event.target)">
                         <x-m.icon :name="$mabMode['mobile'] ? 'phone' : ($mabMode['especes'] ? 'cash' : 'file')" />
@@ -369,6 +369,13 @@
                            text="Votre compte n'est autorisé sur aucun mode de paiement. Rapprochez-vous de la comptabilité." />
             @endif
             <div class="mab-field-err" x-show="erreurs.mode_paiement" x-cloak x-text="erreurs.mode_paiement"></div>
+
+            @if($financeurGeneriqueAutorise ?? false)
+                <div class="m-field" x-show="form.canon === 'prise_en_charge'" x-cloak>
+                    @include('esbtp.paiements.partials.financeur-picker', ['pickerId' => 'mab-financeur', 'pickerMobile' => true])
+                    <div class="mab-field-err" x-show="erreurs.organisme_financeur_id" x-text="erreurs.organisme_financeur_id" x-cloak></div>
+                </div>
+            @endif
 
             <div class="m-field" x-show="form.mode && form.canon !== 'especes'" x-cloak>
                 <label x-text="form.mobile ? 'Numéro de transaction ou téléphone' : 'Référence (n° de chèque, virement, prise en charge…)'"></label>
@@ -437,7 +444,7 @@ if (typeof window.mabEncaisser !== 'function') {
             propose: false,
             confirme: false,
             apercu: { allocations: [], message: '' },
-            form: { mode: '', canon: '', label: '', mobile: false, reference: '' },
+            form: { mode: '', canon: '', label: '', mobile: false, reference: '', financeur: '' },
             erreurs: {},
             erreurGlobale: '',
             envoi: false,
@@ -841,6 +848,8 @@ if (typeof window.mabEncaisser !== 'function') {
                 this.form.label = el.dataset.label || el.value;
                 this.form.mobile = el.dataset.mobile === '1';
                 this.erreurs.mode_paiement = '';
+                this.erreurs.organisme_financeur_id = '';
+                if (this.form.canon !== 'prise_en_charge') { this.form.financeur = ''; }
             },
             entetes() {
                 return {
@@ -864,6 +873,7 @@ if (typeof window.mabEncaisser !== 'function') {
                     tranche: null,
                     commentaire: null,
                 };
+                if (this.form.canon === 'prise_en_charge') { corps.organisme_financeur_id = this.form.financeur; }
                 if (this.confirme) { corps.confirmed_unusual_amount = '1'; }
                 const rep = this.repartitionChoisie();
                 if (rep) { corps.repartition = rep; }
@@ -876,6 +886,7 @@ if (typeof window.mabEncaisser !== 'function') {
                 if (!this.sel || this.fraisChoisis.length === 0) { this.etape = 2; return; }
                 if (this.montant <= 0) { this.etape = 3; this.erreurs.montant = 'Saisissez un montant supérieur à 0.'; return; }
                 if (!this.form.mode) { this.erreurs.mode_paiement = 'Choisissez un mode de paiement.'; return; }
+                if (this.form.canon === 'prise_en_charge' && !this.form.financeur) { this.erreurs.organisme_financeur_id = 'Sélectionnez un organisme financeur.'; return; }
 
                 this.envoi = true;
                 let parti = false;
@@ -908,7 +919,7 @@ if (typeof window.mabEncaisser !== 'function') {
                 const errs = data.errors || {};
                 const premier = (k) => Array.isArray(errs[k]) ? errs[k][0] : (errs[k] || '');
                 const champsMontant = ['montant', 'repartition', 'frais_category_id'];
-                const champsMode = ['mode_paiement', 'reference_paiement', 'date_paiement'];
+                const champsMode = ['mode_paiement', 'organisme_financeur_id', 'reference_paiement', 'date_paiement'];
                 let place = false;
                 champsMode.forEach(k => { if (errs[k]) { this.erreurs[k] = premier(k); place = true; } });
                 champsMontant.forEach(k => { if (errs[k]) { this.erreurs[k === 'repartition' ? 'montant' : k] = premier(k); place = true; } });
