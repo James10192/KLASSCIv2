@@ -1,0 +1,31 @@
+name: Diagnostic resolution JWT
+on:
+  push:
+    branches: [fix/jwt-4-2-10-resolution]
+permissions:
+  contents: read
+jobs:
+  resolution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer
+          extensions: mbstring, gd, zip, dom, curl, xml
+      - name: Resolve targeted security patch
+        run: |
+          set -eu
+          cp composer.lock /tmp/old-composer.lock
+          composer update web-token/jwt-library:4.2.10 --no-install --no-scripts --no-interaction --prefer-dist
+          composer validate --no-check-publish
+          php -r '$a=json_decode(file_get_contents("/tmp/old-composer.lock"),true,512,JSON_THROW_ON_ERROR);$b=json_decode(file_get_contents("composer.lock"),true,512,JSON_THROW_ON_ERROR);foreach(["packages","packages-dev"] as $k){$old=array_column($a[$k],null,"name");$new=array_column($b[$k],null,"name");foreach(array_unique(array_merge(array_keys($old),array_keys($new))) as $n){if(($old[$n]??null)!==($new[$n]??null)){echo "LOCK_CHANGE ".$k." ".$n.PHP_EOL; if(!isset($new[$n]))exit(1);echo "LOCK_ENTRY ".base64_encode(json_encode($new[$n],JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)).PHP_EOL;}}unset($a[$k],$b[$k]);}if($a!==$b){echo "LOCK_METADATA_CHANGED ".base64_encode(json_encode($b,JSON_THROW_ON_ERROR)).PHP_EOL;}'
+          composer audit --locked --abandoned=report --format=json > /tmp/all.json || true
+          composer audit --locked --no-dev --abandoned=ignore --format=json > /tmp/prod.json || true
+          bash bin/garde-audit-composer.sh /tmp/all.json /tmp/prod.json
+      - name: Verify installation and boot
+        run: |
+          composer install --no-dev --no-interaction --prefer-dist --no-progress
+          php artisan --version
