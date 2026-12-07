@@ -19,7 +19,7 @@ return new class extends Migration
 
         DB::table('esbtp_paiements')
             ->whereNull('organisme_financeur_id')
-            ->where('nature', 'encaissement')
+            ->where(fn ($q) => $q->whereNull('nature')->orWhere('nature', 'encaissement'))
             ->select('id', 'mode_paiement')
             ->chunkById(500, function ($paiements) use ($alias, $noms) {
                 $groupes = [];
@@ -49,7 +49,7 @@ return new class extends Migration
                         $id = DB::table('esbtp_organismes_financeurs')->where('code', $code)->value('id');
 
                         DB::table('esbtp_paiements')->whereIn('id', $ids)
-                            ->whereNull('organisme_financeur_id')->where('nature', 'encaissement')
+                            ->whereNull('organisme_financeur_id')->where(fn ($q) => $q->whereNull('nature')->orWhere('nature', 'encaissement'))
                             ->update(['organisme_financeur_id' => $id]);
                     }
                 });
