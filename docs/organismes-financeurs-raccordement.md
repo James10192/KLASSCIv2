@@ -36,3 +36,7 @@ Le point d'entrée dédié ModeReglementController verrouille le versement avant
 ## Sélecteurs de la caisse ordinaire
 
 Recherche AJAX limitée à 30 résultats plus la sélection active, permission de caisse compatible et garde false côté serveur. Aucun droit CRUD catalogue ajouté. Sélecteur premium commun PC/mobile, requêtes annulables, recherche différée, sélection conservée si active ; le mode classique n'envoie aucun organisme. Ancien choix desktop restauré seulement s'il est actif. Tests HTTP du garde, rendu et archivage ; recette navigateur et autres formulaires restent à faire.
+
+## Dialogue des reliquats
+
+Sélecteur premium sous garde, recherche serveur bornée et réponses obsolètes ignorées. FormData ne transmet le financeur que pour le mode générique ; conservation de la clé de rejeu existante. Lecture du détail net validé et attente par financeur avec résolution groupée des noms même archivés ; ancien payload conservé et aucun surcoût de projection lorsque le garde est fermé. Le libellé agrégé utilise le nom courant du catalogue, pas le snapshot de reçu. Recette SQL et navigateur à confirmer.

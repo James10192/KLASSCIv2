@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-07 · #1954 · Reliquats : sélection d'un organisme actif et détail par financeur, validé net des avoirs distinct de l'attente ; recette avant activation.
+
 - 2026-12-07 · #1954 · Caisse PC/mobile : sélection premium et recherche des organismes financeurs actifs, sous garde de livraison ; captures et recette avant activation.
 
 - 2026-12-07 · #1954 · Correction de règlement validé : garde du financeur, conservation des avoirs déjà émis et verrou comptable ; recette avant propagation.
