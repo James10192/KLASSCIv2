@@ -282,4 +282,23 @@ class ReliquatCaisseAjaxTest extends TestCase
         $this->postJson(route('esbtp.reliquats.pay'), $this->versement(1000))
             ->assertUnprocessable()->assertJsonValidationErrors('montant');
     }
+
+    public function test_reliquat_generique_verifie_financeur_et_idempotence(): void
+    {
+        $agent = $this->caissier(['paiements.create.prise_en_charge']);
+        $catalogue = app(\App\Services\OrganismesFinanceursService::class);
+        $ong = $catalogue->creer(['nom' => 'ONG reliquat', 'code' => 'ong_reliquat']);
+        $autre = $catalogue->creer(['nom' => 'Autre reliquat', 'code' => 'autre_reliquat']);
+        $action = app(\App\Domain\Comptabilite\Reliquats\Actions\CreerVersementReliquat::class);
+        config(['organismes_financeurs.encaissement_generique' => true]);
+        $key = '4f999ee3-e1c8-4c88-82fe-88b1f8eb0011';
+        $p = $action->execute($agent, $this->reliquat->id, 10000, 'prise_en_charge', null, $key, $ong->id);
+        $this->assertSame('en_attente', $p->status);
+        $this->assertSame($ong->id, $p->organisme_financeur_id);
+        $this->assertSame('ONG reliquat', $p->organisme_financeur_libelle);
+        $this->assertEquals(0, $this->reliquat->fresh()->montant_regle);
+        $this->assertSame($p->id, $action->execute($agent, $this->reliquat->id, 10000, 'prise_en_charge', null, $key, $ong->id)->id);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $action->execute($agent, $this->reliquat->id, 10000, 'prise_en_charge', null, $key, $autre->id);
+    }
 }

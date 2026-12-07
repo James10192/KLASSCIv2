@@ -16,3 +16,7 @@ Migration produite par Artisan (run 47808408278, job 146592208144), colonne null
 ## Export détaillé
 
 Le même libellé documentaire est désormais utilisé dans les deux exports Excel, le CSV de repli et le PDF détaillé ; sélection explicite de la colonne snapshot dans la requête bornée. Test de relecture SQL puis instantané scalaire sur un paiement générique après renommage. Le test précédent échouait car le fixture ne renseignait pas les FK obligatoires : utilise désormais factory()->pour($inscription). Aucun changement des calculs ni du mode autorisé. Les avoirs et les filtres par financeur restent à raccorder.
+
+## Écritures de caisse et reliquats (mode désactivé)
+
+Le store partagé PC/mobile et l'action de reliquat raccordent le financeur dans leur transaction ; validation stricte de l'ID, permission de caisse, attente conservée et clé de reliquat liée au financeur. Le garde spécifique utilise une configuration **false** sans variable d'environnement, à ne pas activer avant couverture de tous les parcours et agrégats. Les options publiques restent inchangées. Le contrôle de doublon temporel de caisse existant distingue désormais le financeur générique ; son atomicité générale reste à traiter dans #1954 avant activation. Tests HTTP caisse et action reliquat ajoutés. Aucun droit ni accès nouveau en production, ni modification de l'enum. Recette SQL à confirmer.

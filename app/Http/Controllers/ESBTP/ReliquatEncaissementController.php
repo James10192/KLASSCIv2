@@ -25,6 +25,7 @@ final class ReliquatEncaissementController extends Controller
             'reliquat_id' => 'required|integer|exists:esbtp_reliquats_details,id',
             'montant' => 'required|numeric|min:1',
             'mode_paiement' => 'required|string',
+            'organisme_financeur_id' => 'nullable|integer|min:1|required_if:mode_paiement,prise_en_charge|prohibited_unless:mode_paiement,prise_en_charge',
             'notes' => 'nullable|string|max:1000',
             'request_key' => 'nullable|uuid',
         ]);
@@ -32,7 +33,8 @@ final class ReliquatEncaissementController extends Controller
             $paiement = $creer->execute(
                 $request->user(), (int) $v['reliquat_id'],
                 (float) $v['montant'], $v['mode_paiement'],
-                $v['notes'] ?? null, $v['request_key'] ?? null
+                $v['notes'] ?? null, $v['request_key'] ?? null,
+                isset($v['organisme_financeur_id']) ? (int) $v['organisme_financeur_id'] : null
             );
         } catch (ValidationException $e) {
             throw $e;

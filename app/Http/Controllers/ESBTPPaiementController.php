@@ -489,7 +489,7 @@ class ESBTPPaiementController extends Controller
     public function store(StorePaiementRequest $request, RepartitionDuVersement $repartition)
     {
         abort_unless(
-            app(MobileMoneyPaymentGuard::class)->allowsMode($request->user(), $request->input('mode_paiement')),
+            app(MobileMoneyPaymentGuard::class)->allowsModeRaccorde($request->user(), $request->input('mode_paiement')),
             403,
             'Ce mode de paiement n est pas autorise pour votre role.'
         );
@@ -602,10 +602,15 @@ class ESBTPPaiementController extends Controller
 
         // PROTECTION BACKEND: Détecter les doublons récents (dernières 10 secondes)
         $timeWindow = now()->subSeconds(10);
+        $generique = $validated['mode_paiement'] === \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE;
         $duplicateCheck = ESBTPPaiement::where('inscription_id', $validated['inscription_id'])
             ->where('montant', $validated['montant'])
             ->where('frais_category_id', $validated['frais_category_id'])
             ->where('created_by', Auth::id())
+            ->when($generique, fn ($q) => $q->where('mode_paiement', \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE)
+                ->where('organisme_financeur_id', (int) $validated['organisme_financeur_id']),
+                fn ($q) => $q->where(fn ($m) => $m->whereNull('mode_paiement')
+                    ->orWhere('mode_paiement', '!=', \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE)))
             ->where('created_at', '>=', $timeWindow)
             ->orderByDesc('created_at')
             ->first();
@@ -709,6 +714,10 @@ class ESBTPPaiementController extends Controller
             $paiement->status = 'en_attente';
             $paiement->motif = $fraisCategory ? $fraisCategory->name : 'Paiement de frais';
             $paiement->created_by = Auth::id();
+            if ($generique) {
+                app(\App\Services\Finances\RattachementPriseEnCharge::class)
+                    ->appliquer($paiement, $validated['mode_paiement'], (int) $validated['organisme_financeur_id']);
+            }
             $paiement->save();
 
             // Le versement dit lui-meme ou il est alle. Sans cette ecriture, le
@@ -761,6 +770,9 @@ class ESBTPPaiementController extends Controller
             return redirect()->route('esbtp.paiements.show', $paiement->id)
                 ->with('success', $message);
 
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
             Log::error('Erreur lors de l\'enregistrement du paiement : ' . $e->getMessage());

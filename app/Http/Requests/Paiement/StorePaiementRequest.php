@@ -23,6 +23,7 @@ class StorePaiementRequest extends FormRequest
             'montant' => 'required|numeric|min:0',
             'date_paiement' => 'required|date',
             'mode_paiement' => 'required|string',
+            'organisme_financeur_id' => 'nullable|integer|min:1|required_if:mode_paiement,prise_en_charge|prohibited_unless:mode_paiement,prise_en_charge',
             'reference_paiement' => 'nullable|string',
             'tranche' => 'nullable|string',
             'commentaire' => 'nullable|string',
