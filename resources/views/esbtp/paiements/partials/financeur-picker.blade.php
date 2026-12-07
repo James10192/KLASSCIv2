@@ -9,7 +9,7 @@
             icon="fa-building" x-on:change="form.financeur = $event.target.value; erreurs.organisme_financeur_id = ''" />
     @else
         <x-au-select :id="$pickerId" name="organisme_financeur_id" :options="[]" placeholder="Sélectionner un organisme"
-            icon="fa-building" disabled />
+            icon="fa-building" />
     @endif
     <small data-financeur-status role="status" aria-live="polite"></small>
 </div>
