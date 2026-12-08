@@ -27,7 +27,8 @@ class PaymentActualTimestampDisplayTest extends TestCase
 
     public function test_receipt_displays_true_entry_time_separately_and_uses_existing_cashier_setting(): void
     {
-        $pdf = file_get_contents(__DIR__.'/../../../resources/views/esbtp/paiements/partials/recu-exemplaire.blade.php');
+        $pdf = file_get_contents(__DIR__.'/../../../resources/views/esbtp/paiements/partials/recu-exemplaire.blade.php')
+            .file_get_contents(dirname(__DIR__, 3).'/resources/views/esbtp/paiements/recu/modern/identite.blade.php');
         $model = file_get_contents(__DIR__.'/../../../app/Models/ESBTPPaiement.php');
         $settings = file_get_contents(__DIR__.'/../../../resources/views/esbtp/settings/index.blade.php');
 
@@ -41,7 +42,9 @@ class PaymentActualTimestampDisplayTest extends TestCase
     }
     public function test_pdf_preview_and_ledger_use_recorded_creation_and_validation_timestamps(): void
     {
-        $receipt = file_get_contents(__DIR__.'/../../../resources/views/esbtp/paiements/partials/recu-exemplaire.blade.php');
+        $receipt = file_get_contents(__DIR__.'/../../../resources/views/esbtp/paiements/partials/recu-exemplaire.blade.php')
+            .file_get_contents(__DIR__.'/../../../resources/views/esbtp/paiements/recu/modern/identite.blade.php')
+            .file_get_contents(__DIR__.'/../../../resources/views/esbtp/paiements/recu/classic/identite.blade.php');
         $preview = file_get_contents(__DIR__.'/../../../resources/views/esbtp/paiements/preview.blade.php');
         $ledger = file_get_contents(__DIR__.'/../../../resources/views/esbtp/paiements/partials/ligne-paiement.blade.php');
 

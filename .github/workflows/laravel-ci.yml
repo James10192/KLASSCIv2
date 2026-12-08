@@ -201,7 +201,9 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           RECEIPT_VISUAL_ARTIFACTS: '1'
-        run: php artisan test tests/Unit/Paiements/RecuDeuxExemplairesUnePageTest.php --stop-on-failure
+        run: |
+          php artisan test tests/Unit/Paiements/RecuDeuxExemplairesUnePageTest.php --stop-on-failure
+          php artisan test tests/Unit/Paiements/RecuModelesTest.php --stop-on-failure
 
       - name: Contrôler les coordonnées des PDF réellement émis
         if: github.event_name == 'pull_request'

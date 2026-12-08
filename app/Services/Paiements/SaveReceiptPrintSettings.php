@@ -4,7 +4,9 @@ namespace App\Services\Paiements;
 
 use App\Models\Setting;
 use App\Models\SettingsBackup;
+use App\Support\ReceiptPrintProfile;
 use App\Support\ReceiptPrintSettings;
+use App\Support\ReceiptTemplate;
 use Illuminate\Support\Facades\DB;
 
 final class SaveReceiptPrintSettings
@@ -16,17 +18,19 @@ final class SaveReceiptPrintSettings
     ) {
     }
 
-    public function save(array $values, int $userId): int
+    public function save(ReceiptTemplate $template, array $values, int $userId): int
     {
         // Un profil entier est testé : pas de combinaison partielle non rendue.
-        $fields = ReceiptPrintSettings::fields();
-        abort_if(array_diff_key($fields, $values) !== [], 422, 'Transmettez tous les réglages du reçu.');
-        $resultat = $this->renderer->composer($this->sample->donnees($this->document->parametresDocument()), $values);
+        abort_if(array_diff_key(ReceiptPrintSettings::fields($template), $values) !== [], 422, 'Transmettez tous les réglages du reçu.');
+        $resultat = $this->renderer->composer($this->sample->donnees($this->document->parametresDocument()), $values, $template);
         $adaptation = $resultat['adaptation'];
         unset($resultat);
-        DB::transaction(function () use ($values, $userId) {
+        DB::transaction(function () use ($template, $values, $userId) {
             $profile = Setting::query()->where('key', ReceiptPrintSettings::PROFILE)->lockForUpdate()->first();
-            if ($profile?->is_active && ReceiptPrintSettings::decode($profile->value) === array_map('floatval', $values)) {
+            // Relu sous verrou : les préférences de l'autre modèle sont conservées.
+            $actuel = $profile?->is_active ? ReceiptPrintProfile::decode($profile->value) : null;
+            $nouveau = ($actuel ?? ReceiptPrintProfile::defaut())->avec($template, $values);
+            if ($actuel?->json() === $nouveau->json()) {
                 return;
             }
 
@@ -39,8 +43,8 @@ final class SaveReceiptPrintSettings
                 'created_by' => $userId,
             ]);
             Setting::updateOrCreate(['key' => ReceiptPrintSettings::PROFILE], [
-                'value' => json_encode($values, JSON_THROW_ON_ERROR),
-                'default_value' => json_encode(ReceiptPrintSettings::defaults(), JSON_THROW_ON_ERROR),
+                'value' => $nouveau->json(),
+                'default_value' => ReceiptPrintProfile::defaut()->json(),
                 'type' => 'json',
                 'group' => 'comptabilite',
                 'category' => 'comptabilite',

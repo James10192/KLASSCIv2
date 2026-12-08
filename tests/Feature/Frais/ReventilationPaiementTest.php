@@ -326,22 +326,13 @@ class ReventilationPaiementTest extends TestCase
 
         $this->paiement->refresh()->load('allocations.fraisCategory:id,name');
 
-        $html = view('esbtp.paiements.partials.recu-exemplaire', [
-            'paiement' => $this->paiement,
-            'copyTag' => 'EXEMPLAIRE ÉLÈVE',
-            'settings' => [],
-            'primary' => '#0453cb',
-            'hdrBg' => '#0453cb',
-            'hdrText' => '#ffffff',
-            'barText' => '#ffffff',
-            'categoryName' => null,
-            'fraisLignes' => collect(),
-            'resteAPayer' => 0,
-        ])->render();
+        foreach (\App\Support\ReceiptTemplate::cases() as $modele) {
+            $html = view('esbtp.paiements.recu', ['paiement' => $this->paiement, 'settings' => [], 'receiptTemplate' => $modele])->render();
 
-        $this->assertStringContainsString('Scolarite : 145 000', $html);
-        $this->assertStringContainsString('Ramette : 5 000', $html);
-        $this->assertStringContainsString('Ventilation rectifiée le', $html);
+            $this->assertStringContainsString('Scolarite : 145 000', $html);
+            $this->assertStringContainsString('Ramette : 5 000', $html);
+            $this->assertStringContainsString('Ventilation rectifiée le', $html);
+        }
     }
 
     // ------------------------------------------------------------------

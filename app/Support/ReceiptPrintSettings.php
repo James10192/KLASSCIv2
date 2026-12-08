@@ -10,7 +10,45 @@ class ReceiptPrintSettings
 
     public const PROFILE = self::PREFIX.'profile';
 
-    public static function fields(): array
+    /**
+     * Bornes du modèle classique : [défaut, minimum, maximum] en points.
+     * Les défauts gardent les proportions du reçu historique, remonté au
+     * plancher lisible de 7 pt. Aux maxima, le reçu de démonstration garde ses
+     * polices : seuls les espacements se resserrent (RecuModelesTest).
+     */
+    private const CLASSIC_FONTS = [
+        'font_school' => [11, 8, 13], 'font_contact' => [7, 7, 8], 'font_title' => [10.5, 9, 13], 'font_year' => [8.5, 7, 10],
+        'font_copy' => [7.5, 7, 8], 'font_number' => [10.5, 9, 12], 'font_label' => [7, 7, 8],
+        'font_student' => [8, 7, 10], 'font_matricule' => [8, 7, 9], 'font_filiere' => [8, 7, 9], 'font_niveau' => [8, 7, 9],
+        'font_date' => [8, 7, 9], 'font_timestamp' => [7, 7, 8], 'font_affectation' => [8, 7, 9], 'font_mode' => [8, 7, 9],
+        'font_status' => [7.5, 7, 8], 'font_category' => [8, 7, 9], 'font_reglement' => [8, 7, 9], 'font_tranche' => [8, 7, 9],
+        'font_reference' => [8, 7, 9], 'font_amount_label' => [7.5, 7, 8], 'font_amount' => [12, 10, 14], 'font_currency' => [8, 7, 9],
+        'font_words' => [7.5, 7, 9], 'font_fee' => [7.5, 7, 8.5], 'font_check' => [7.5, 7, 8.5], 'font_fee_note' => [7, 7, 8],
+        'font_total_label' => [7.5, 7, 8], 'font_total' => [11, 9, 12], 'font_balance' => [11, 9, 12],
+        'font_history_label' => [7, 7, 8], 'font_history' => [7.5, 7, 8.5], 'font_cashier_label' => [7.5, 7, 8], 'font_cashier' => [9, 7, 10],
+        'font_signature_title' => [7.5, 7, 8.5], 'font_signature' => [8, 7, 9], 'font_notice' => [7.5, 7, 8], 'font_footer' => [7, 7, 8],
+        'font_cut' => [7, 7, 8],
+    ];
+
+    /** Réglages d'un modèle : mêmes clés partout, bornes propres à chacun. */
+    public static function fields(ReceiptTemplate $template = ReceiptTemplate::Modern): array
+    {
+        $fields = self::modernFields();
+        if ($template === ReceiptTemplate::Modern) {
+            return $fields;
+        }
+        foreach (self::CLASSIC_FONTS as $key => [$default, $min, $max]) {
+            $fields[$key] = array_replace($fields[$key], compact('default', 'min', 'max'));
+        }
+        $fields['padding']['default'] = 0.35;
+        $fields['gap']['default'] = 0.4;
+        $fields['line_height']['default'] = 1.05;
+        $fields['watermark_opacity']['default'] = 8;
+
+        return $fields;
+    }
+
+    private static function modernFields(): array
     {
         return [
             'font_school' => ['label' => 'Nom établissement', 'default' => 11, 'min' => 8, 'max' => 14, 'step' => 0.5, 'unit' => 'pt'],
@@ -69,32 +107,30 @@ class ReceiptPrintSettings
         ];
     }
 
-    public static function defaults(): array
+    public static function defaults(ReceiptTemplate $template = ReceiptTemplate::Modern): array
     {
-        return array_map(fn ($field) => $field['default'], self::fields());
+        return array_map(fn ($field) => $field['default'], self::fields($template));
     }
 
     /** Un profil entier stocké sous une seule clé, propre à la base de l'école. */
-    public function read(): array
+    public function read(): ReceiptPrintProfile
     {
         $raw = Setting::query()->active()->where('key', self::PROFILE)->value('value');
         if ($raw === null) {
-            return self::defaults();
+            return ReceiptPrintProfile::defaut();
         }
-        $values = self::decode($raw);
-        if ($values === null) {
+        $profile = ReceiptPrintProfile::decode($raw);
+        if ($profile === null) {
             \Illuminate\Support\Facades\Log::warning('Profil reçu A4 invalide : profil par défaut utilisé.');
-            return self::defaults();
         }
 
-        return $values;
+        return $profile ?? ReceiptPrintProfile::defaut();
     }
 
     /** Valide aussi les profils issus d'une sauvegarde ou d'un import. */
-    public static function decode(mixed $raw): ?array
+    public static function valider(mixed $values, ReceiptTemplate $template): ?array
     {
-        $values = is_string($raw) ? json_decode($raw, true) : null;
-        $fields = self::fields();
+        $fields = self::fields($template);
         if (! is_array($values) || array_diff_key($fields, $values) || array_diff_key($values, $fields)) {
             return null;
         }
@@ -104,7 +140,7 @@ class ReceiptPrintSettings
             }
         }
 
-        return array_map(fn ($value) => (float) $value, $values);
+        return array_map('floatval', $values);
     }
 
     private static function validNumber(mixed $value, array $field): bool
@@ -115,11 +151,11 @@ class ReceiptPrintSettings
     }
 
     /** Validate only the submitted receipt keys; no writes during preview. */
-    public static function overrides(array $input): array
+    public static function overrides(array $input, ReceiptTemplate $template = ReceiptTemplate::Modern): array
     {
         $values = [];
         $errors = [];
-        foreach (self::fields() as $key => $field) {
+        foreach (self::fields($template) as $key => $field) {
             $name = 'setting_'.self::PREFIX.$key;
             if (! array_key_exists($name, $input)) {
                 continue;
@@ -150,10 +186,10 @@ class ReceiptPrintSettings
         ]);
     }
     /** Intermédiaire : conserve la hiérarchie des tailles choisies, avant le dernier repli. */
-    public static function equilibre(array $values): array
+    public static function equilibre(array $values, ReceiptTemplate $template = ReceiptTemplate::Modern): array
     {
         $values = self::compact($values);
-        foreach (self::fields() as $key => $field) {
+        foreach (self::fields($template) as $key => $field) {
             if (str_starts_with($key, 'font_')) {
                 $values[$key] = max($field['min'], floor(($field['min'] + 0.6 * ($values[$key] - $field['min'])) * 2) / 2);
             }
@@ -162,10 +198,10 @@ class ReceiptPrintSettings
         return $values;
     }
 
-    public static function minimumLisible(array $values): array
+    public static function minimumLisible(array $values, ReceiptTemplate $template = ReceiptTemplate::Modern): array
     {
         $values = self::compact($values);
-        foreach (self::fields() as $key => $field) {
+        foreach (self::fields($template) as $key => $field) {
             if (str_starts_with($key, 'font_')) {
                 $values[$key] = $field['min'];
             }
