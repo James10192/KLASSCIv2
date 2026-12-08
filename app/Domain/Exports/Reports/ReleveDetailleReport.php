@@ -3,7 +3,11 @@
 namespace App\Domain\Exports\Reports;
 
 use App\Domain\Exports\ExportableReport;
+use App\Exports\FichesNotesExport;
+use App\Exports\Support\TexteSansFormule;
 use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 
 /**
  * Le relevé de notes détaillé d'une classe (document de travail du jury),
@@ -13,7 +17,8 @@ class ReleveDetailleReport extends ExportableReport
 {
     public const PDF_MAX_ETUDIANTS = 200;
 
-    public function __construct(private array $payload, private string $cle) {}
+    /** $fiches : l'Excel tient une feuille par étudiant au lieu d'une liste à plat. */
+    public function __construct(private array $payload, private string $cle, private bool $fiches = false) {}
 
     public function title(): string
     {
@@ -38,18 +43,21 @@ class ReleveDetailleReport extends ExportableReport
     /** Une ligne par note : la même matière, à plat, pour qui veut trier. */
     public function excelExport(): FromCollection
     {
+        if ($this->fiches) {
+            return new FichesNotesExport($this->payload);
+        }
         $lignes = collect([['Matricule', 'Étudiant', 'Code', 'Élément', 'Évaluation', 'Note /20', 'Moyenne']]);
         foreach ($this->payload['etudiants'] as $e) {
             foreach ($e['blocs'] as $bloc) {
                 foreach ($bloc['elements'] as $el) {
                     foreach ($el['notes'] ?: [['titre' => '', 'note' => null]] as $n) {
-                        $lignes->push([$e['matricule'], $e['nom'], $el['code'], $el['libelle'], $n['titre'], $n['note'], $el['moyenne']]);
+                        $lignes->push([$e['matricule'], $e['nom'], $el['code'], $el['libelle'], $n['titre'], $n['titre'] !== '' && $n['note'] === null ? 'absent' : $n['note'], $el['moyenne']]);
                     }
                 }
             }
         }
 
-        return new class($lignes) implements FromCollection {
+        return new class($lignes) extends TexteSansFormule implements FromCollection, WithCustomValueBinder, WithStrictNullComparison {
             public function __construct(private $lignes) {}
 
             public function collection()

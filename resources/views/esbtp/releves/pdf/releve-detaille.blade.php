@@ -27,6 +27,7 @@
     @forelse($payload['etudiants'] as $e)
         <div class="rd-page">
             <div class="rd-id">
+                @if(empty($payload['classe']))<b>{{ $e['classe'] ?? '' }} · {{ $e['periode'] ?? '' }}</b> &nbsp;·&nbsp; @endif
                 <b>{{ $e['nom'] }}</b> &nbsp;·&nbsp; Matricule : {{ $e['matricule'] ?: '—' }}
                 @if($e['naissance']) &nbsp;·&nbsp; Né(e) le {{ $e['naissance'] }} @endif
             </div>
@@ -37,7 +38,7 @@
                         <th style="width:28%">{{ $payload['systeme'] === 'LMD' ? 'Élément' : 'Matière' }}</th>
                         <th style="width:8%">{{ $payload['systeme'] === 'LMD' ? 'Crédits' : 'Coef.' }}</th>
                         <th>Notes des évaluations (sur 20)</th>
-                        <th style="width:10%">Moyenne</th>
+                        <th style="width:14%">Moyenne</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -57,12 +58,12 @@
                                 <td>{{ $el['poids'] !== null ? rtrim(rtrim(number_format((float) $el['poids'], 2, ',', ''), '0'), ',') : '' }}</td>
                                 <td class="rd-notes">
                                     @forelse($el['notes'] as $n)
-                                        <span>{{ $n['titre'] }} : <b>{{ $fmt($n['note']) }}</b>{{ $n['coefficient'] != 1 ? ' (coef. '.rtrim(rtrim(number_format($n['coefficient'], 2, ',', ''), '0'), ',').')' : '' }}{{ $loop->last ? '' : ' | ' }}</span>
+                                        <span>{{ $n['titre'] }} : <b>{{ $n['note'] === null ? 'absent' : $fmt($n['note']) }}</b>{{ $n['coefficient'] != 1 ? ' (coef. '.rtrim(rtrim(number_format($n['coefficient'], 2, ',', ''), '0'), ',').')' : '' }}{{ $loop->last ? '' : ' | ' }}</span>
                                     @empty
                                         Aucune note saisie
                                     @endforelse
                                 </td>
-                                <td class="moy">{{ $fmt($el['moyenne']) }}</td>
+                                <td class="moy">{{ $fmt($el['retenue'] ?? $el['moyenne']) }}@if(($el['rattrapage'] ?? null) !== null)<br><span style="font-weight:normal;font-size:7px;">SN {{ $fmt($el['moyenne']) }} · SR {{ $fmt($el['rattrapage']) }}</span>@endif</td>
                             </tr>
                         @endforeach
                     @endforeach

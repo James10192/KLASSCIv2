@@ -12,6 +12,11 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Préparer un jury LMD (7 décembre)
+- Jurys, bulletins et résultats LMD : « Préparer un jury » exporte en Excel ou en PDF toutes les notes d'une ou plusieurs classes, avant même la création du jury : un tableau par classe et semestre, au format des PV de l'USAT avec le logo et les couleurs de l'école, ou une fiche par étudiant avec chaque évaluation. Document de travail : note retenue après rattrapage, décision proposée, inscrits sans bulletin signalés ; aucune écriture (#1853)
+- PV détaillé du semestre : le PDF se coupe entre deux UE et garde des caractères de 7 pt ; l'Excel a ses filtres, ses en-têtes répétés à l'impression et des crédits numériques (#1853)
+- Exports de délibération (PV du semestre, PV annuel, relevé détaillé) : un texte qui commence par « = » n'est plus lu comme une formule, un matricule garde ses zéros (#1853)
+
 ### Prises en charge par organisme (7 décembre)
 - Mode « Prise en charge » avec choix de l'organisme dans le catalogue de l'école, sur tous les parcours : caisse PC et mobile, reliquats, inscription, préinscription, frais optionnels, admissions, modification et correction d'un versement. Il remplace les modes Mairie et Conseil régional à la saisie ; les versements existants ne changent pas (#1954).
 - Organismes financeurs : ajouter, modifier, archiver et consulter se font dans une fenêtre, sans quitter la liste ; sur téléphone, le bouton Retour ferme la fenêtre (#1954)

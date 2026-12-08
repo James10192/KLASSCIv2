@@ -3518,6 +3518,14 @@ Route::prefix('esbtp/lmd')->name('esbtp.lmd.')->middleware(['auth', 'permission:
     Route::get('resultats/etudiant/{etudiant}', [\App\Http\Controllers\ESBTPLMDResultatController::class, 'etudiant'])
         ->middleware('permission:lmd.resultats.view')->name('resultats.etudiant');
 
+    // --- Tableau de préparation du jury (document de travail, sans jury) ---
+    Route::middleware(['permission:lmd.bulletins.view', 'permission:lmd.bulletins.export.bulk'])->group(function () {
+        Route::get('preparation-jury', [\App\Http\Controllers\ESBTPLMDPreparationJuryController::class, 'perimetres'])
+            ->middleware('throttle:60,1')->name('preparation-jury.perimetres');
+        Route::get('preparation-jury/{format}', [\App\Http\Controllers\ESBTPLMDPreparationJuryController::class, 'exporter'])
+            ->whereIn('format', ['excel', 'pdf'])->middleware('throttle:15,1')->name('preparation-jury.exporter');
+    });
+
     // --- Bulletins ---
     Route::get('bulletins', [\App\Http\Controllers\ESBTPLMDBulletinController::class, 'index'])
         ->middleware('permission:lmd.bulletins.view')->name('bulletins.index');

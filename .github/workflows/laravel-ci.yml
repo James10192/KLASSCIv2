@@ -477,6 +477,10 @@ jobs:
         run: php artisan test tests/Feature/Bts/PreflightBulletinVideTest.php --stop-on-failure
       - name: Précontrôle LMD
         run: php artisan test tests/Feature/LMD/LiveResultsPreflightFlowTest.php --stop-on-failure
+      - name: Préparation du jury LMD et PV détaillé
+        run: |
+          php artisan test tests/Feature/LMD/PreparationJuryTest.php --stop-on-failure
+          php artisan test tests/Unit/Services/LMD/PvSemestreDetailleAssemblerTest.php --stop-on-failure
       - name: Rendez-vous et permissions
         run: php artisan test tests/Feature/RendezVous/RechercheRdvTest.php --stop-on-failure
       - name: Navigation et droits effectifs
