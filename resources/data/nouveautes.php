@@ -23,6 +23,28 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Préparer un jury LMD',
+            'icone' => 'fa-gavel',
+            'texte' => 'Dans LMD, Jurys de délibération, « Préparer un jury » exporte en Excel ou en PDF les notes d’une ou plusieurs classes, sans créer de jury : un tableau par classe et semestre, ou une fiche par étudiant avec chaque évaluation. Ce sont des documents de travail, le PV officiel ne change pas.',
+            'captures' => [
+                'apres' => 'images/nouveautes/2026-12/preparer-jury-apres.webp',
+                'format' => 'telephone',
+                'legende' => 'Cochez les semestres, puis choisissez PDF ou Excel.',
+            ],
+            'permissions' => ['lmd.bulletins.export.bulk'],
+        ],
+        [
+            'titre' => 'Choisissez votre modèle de reçu',
+            'icone' => 'fa-receipt',
+            'texte' => 'Dans Paramètres, Comptabilité / SAARI, choisissez le reçu moderne ou le reçu classique, et regardez le PDF avant d’enregistrer. Chaque modèle garde ses tailles de texte. Le moderne reste utilisé tant que vous ne changez rien.',
+            'captures' => [
+                'apres' => 'images/nouveautes/2026-12/modeles-recu-apres.webp',
+                'format' => 'bureau',
+                'legende' => 'Les deux modèles portent les mêmes informations.',
+            ],
+            'permissions' => ['settings.pdf.manage'],
+        ],
+        [
             'titre' => 'Prises en charge par vos organismes',
             'icone' => 'fa-hand-holding-dollar',
             'texte' => 'ONG, entreprise, fondation, mairie : créez vos organismes, puis choisissez « Prise en charge » à l’encaissement et l’organisme qui a payé. Le reçu porte son nom, et la situation financière montre combien chaque organisme a versé.',
