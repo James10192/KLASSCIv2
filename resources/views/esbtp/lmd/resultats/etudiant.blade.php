@@ -131,6 +131,11 @@
                     @if($bulletin)
                         <a href="{{ route('esbtp.lmd.bulletins.pdf-preview', $bulletin) }}" class="btn-acasi secondary" target="_blank">Aperçu</a>
                         <a href="{{ route('esbtp.lmd.bulletins.pdf', $bulletin) }}" class="btn-acasi primary">PDF</a>
+                        @if(auth()->user()?->can('lmd.bulletins.view') && auth()->user()?->can('lmd.bulletins.export.bulk'))
+                            @php $_fiche = ['annee_universitaire_id' => $bulletin->annee_universitaire_id, 'selection' => [$bulletin->classe_id.'-'.$resultat['semestre']], 'presentation' => 'fiches', 'etudiant_id' => $etudiant->id]; @endphp
+                            <a href="{{ route('esbtp.lmd.preparation-jury.exporter', ['format' => 'pdf', 'inline' => 1] + $_fiche) }}" class="btn-acasi secondary" target="_blank" rel="noopener">Fiche de notes PDF</a>
+                            <a href="{{ route('esbtp.lmd.preparation-jury.exporter', ['format' => 'excel'] + $_fiche) }}" class="btn-acasi secondary">Excel</a>
+                        @endif
                     @else
                         <span class="lmd-badge lmd-badge--muted">Bulletin a generer</span>
                     @endif

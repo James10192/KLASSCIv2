@@ -57,6 +57,7 @@
                     @can('system.manage')
                     <a href="#lmd-configuration" class="lb-hero-btn"><i class="fas fa-sliders-h"></i>Configuration</a>
                     @endcan
+                    @include('esbtp.lmd.partials.preparation-jury', ['bouton' => 'lb-hero-btn', 'annee' => $annees->firstWhere('id', (int) request('annee_universitaire_id')) ?? $annees->firstWhere('is_current', true) ?? $annees->first()])
                     <a href="{{ route('esbtp.lmd.resultats.index') }}" class="lb-hero-btn"><i class="fas fa-chart-bar"></i>Résultats live</a>
                     <a href="{{ route('esbtp.lmd.bulletins.select') }}" class="lb-hero-btn lb-hero-btn--solid"><i class="fas fa-plus"></i>Générer</a>
                 </div>

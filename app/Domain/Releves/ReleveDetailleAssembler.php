@@ -3,12 +3,15 @@
 namespace App\Domain\Releves;
 
 use App\Helpers\SettingsHelper;
+use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPBulletin;
 use App\Models\ESBTPClasse;
 use App\Models\ESBTPEvaluation;
 use App\Models\ESBTPLMDBulletin;
 use App\Models\ESBTPLMDJury;
 use App\Models\ESBTPNote;
+use App\Services\LMDBulletinService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -18,19 +21,34 @@ use Illuminate\Support\Collection;
  *
  * Document de travail pour le jury, sans valeur officielle. Il n'invente
  * aucune moyenne : elles viennent des bulletins (LMD ou BTS) déjà calculés.
- * Seules les notes d'évaluations non annulées sont listées, absences exclues.
+ * Seules les évaluations non annulées sont listées ; une absence est écrite
+ * « absent », jamais zéro.
  */
 class ReleveDetailleAssembler
 {
+    public function __construct(private LMDBulletinService $bulletins) {}
+
     public function pourJuryLmd(ESBTPLMDJury $jury): array
     {
-        $jury->loadMissing(['anneeUniversitaire', 'parcours', 'classe.niveau']);
-        $bulletins = ESBTPLMDBulletin::query()->forJury($jury)
+        return $this->lmd(ESBTPLMDBulletin::query()->forJury($jury), $jury->classe, $jury->anneeUniversitaire, (int) $jury->semestre);
+    }
+
+    /** Sans jury : la classe entière, ou un seul étudiant. */
+    public function pourClasseLmd(ESBTPClasse $classe, ESBTPAnneeUniversitaire $annee, int $semestre, ?int $etudiantId = null): array
+    {
+        return $this->lmd(ESBTPLMDBulletin::query()
+            ->where('classe_id', $classe->id)->where('annee_universitaire_id', $annee->id)->where('semestre', $semestre)
+            ->when($etudiantId, fn ($q, $id) => $q->where('etudiant_id', $id)), $classe, $annee, $semestre);
+    }
+
+    private function lmd(Builder $requete, ?ESBTPClasse $classe, ?ESBTPAnneeUniversitaire $annee, int $semestre): array
+    {
+        $bulletins = $requete
             ->with(['etudiant', 'resultatsUEs.uniteEnseignement', 'resultatsUEs.resultatsECUEs.matiere'])
             ->get();
 
         $matiereIds = $bulletins->flatMap(fn ($b) => $b->resultatsUEs->flatMap(fn ($ue) => $ue->resultatsECUEs->pluck('matiere_id')))->unique()->all();
-        $notes = $this->notes((int) $jury->classe_id, (int) $jury->annee_universitaire_id, $bulletins->pluck('etudiant_id')->all(), $matiereIds);
+        $notes = $this->notes((int) $classe?->id, (int) $annee?->id, $bulletins->pluck('etudiant_id')->all(), $matiereIds);
 
         $etudiants = $this->trier($bulletins)->map(function (ESBTPLMDBulletin $b) use ($notes) {
             $blocs = $b->resultatsUEs->sortBy(fn ($ue) => (string) $ue->uniteEnseignement?->code_affiche)->map(fn ($ue) => [
@@ -45,6 +63,8 @@ class ReleveDetailleAssembler
                     'poids' => $e->matiere?->credit_ecue ?? null,
                     'notes' => $notes[$b->etudiant_id.':'.$e->matiere_id] ?? [],
                     'moyenne' => $e->moyenne,
+                    'rattrapage' => $e->note_rattrapage,
+                    'retenue' => $this->bulletins->noteEffectiveECUE($e),
                 ])->values()->all(),
             ])->values()->all();
 
@@ -52,9 +72,9 @@ class ReleveDetailleAssembler
                 'Moyenne du semestre' => $b->moyenne_generale,
                 'Crédits' => (int) $b->credits_capitalises.' / '.(int) $b->credits_totaux,
             ]);
-        })->values()->all();
+        })->map(fn (array $e) => $e + ['classe' => $classe?->name, 'periode' => 'Semestre '.$semestre, 'semestre' => $semestre])->values()->all();
 
-        return $this->entete('LMD', $jury->classe, $jury->anneeUniversitaire?->name, 'Semestre '.$jury->semestre, $etudiants);
+        return $this->entete('LMD', $classe, $annee?->name, 'Semestre '.$semestre, $etudiants);
     }
 
     public function pourClasseBts(ESBTPClasse $classe, int $anneeId, string $periode): array
@@ -84,10 +104,10 @@ class ReleveDetailleAssembler
 
         $libelle = $periode === 'semestre1' ? 'Semestre 1' : ($periode === 'semestre2' ? 'Semestre 2' : ucfirst($periode));
 
-        return $this->entete('BTS', $classe, \App\Models\ESBTPAnneeUniversitaire::find($anneeId)?->name, $libelle, $etudiants);
+        return $this->entete('BTS', $classe, ESBTPAnneeUniversitaire::find($anneeId)?->name, $libelle, $etudiants);
     }
 
-    /** @return array<string, list<array{titre:string,type:?string,note:float,coefficient:float}>> */
+    /** @return array<string, list<array{titre:string,type:?string,note:?float,coefficient:float}>> */
     private function notes(int $classeId, int $anneeId, array $etudiantIds, array $matiereIds, ?string $periode = null): array
     {
         if ($etudiantIds === [] || $matiereIds === []) {
@@ -96,8 +116,7 @@ class ReleveDetailleAssembler
 
         return ESBTPNote::query()
             ->whereIn('etudiant_id', $etudiantIds)
-            ->where(fn ($q) => $q->whereNull('is_absent')->orWhere('is_absent', false))
-            ->whereNotNull('note')
+            ->where(fn ($q) => $q->whereNotNull('note')->orWhere('is_absent', true))
             ->whereHas('evaluation', fn ($q) => $q->where('classe_id', $classeId)
                 ->where('annee_universitaire_id', $anneeId)
                 ->whereIn('matiere_id', $matiereIds)
@@ -110,7 +129,7 @@ class ReleveDetailleAssembler
             ->map(fn (Collection $g) => $g->map(fn ($n) => [
                 'titre' => (string) $n->evaluation->titre,
                 'type' => $n->evaluation->type,
-                'note' => round((float) $n->note * 20 / max((float) ($n->evaluation->bareme ?: 20), 1), 2),
+                'note' => $n->is_absent ? null : round((float) $n->note * 20 / max((float) ($n->evaluation->bareme ?: 20), 1), 2),
                 'coefficient' => (float) ($n->evaluation->coefficient ?: 1),
             ])->values()->all())
             ->all();

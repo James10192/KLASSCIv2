@@ -12,6 +12,11 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Préparer un jury LMD (7 décembre)
+- Jurys, bulletins et résultats LMD : « Préparer un jury » exporte en Excel ou en PDF toutes les notes d'une ou plusieurs classes, avant même la création du jury : un tableau par classe et semestre, au format des PV de l'USAT avec le logo et les couleurs de l'école, ou une fiche par étudiant avec chaque évaluation. Document de travail : note retenue après rattrapage, décision proposée, inscrits sans bulletin signalés ; aucune écriture (#1853)
+- PV détaillé du semestre : le PDF se coupe entre deux UE et garde des caractères de 7 pt ; l'Excel a ses filtres, ses en-têtes répétés à l'impression et des crédits numériques (#1853)
+- Exports de délibération (PV du semestre, PV annuel, relevé détaillé) : un texte qui commence par « = » n'est plus lu comme une formule, un matricule garde ses zéros (#1853)
+
 ### Deux modèles de reçu (7 décembre)
 - Réglages, Comptabilité : choix du reçu classique ou moderne par établissement, avec aperçu. Chaque modèle garde ses préférences ; le classique borne les polices (7 pt au moins) et l'écran affiche les valeurs admises (#1836)
 - Le modèle classique reprend le dessin d'avant la refonte, avec les données actuelles (organisme financeur, ventilation rectifiée, horodatages) et le moteur commun : deux exemplaires répartis de part et d'autre de la découpe centrale (#1836)

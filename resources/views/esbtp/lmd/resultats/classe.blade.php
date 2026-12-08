@@ -107,6 +107,7 @@
                 <a href="{{ route('esbtp.lmd.resultats.index', ['annee_universitaire_id' => $anneeId]) }}" class="rc-btn">
                     <i class="fas fa-arrow-left"></i>Retour
                 </a>
+                @include('esbtp.lmd.partials.preparation-jury', ['bouton' => 'rc-btn', 'annee' => $annees->firstWhere('id', (int) $anneeId), 'choix' => $classe->id.'-'.$semestre])
                 <form id="rc-generate-form" method="POST" action="{{ route('esbtp.lmd.bulletins.generer-classe') }}" style="display:none;">
                     @csrf
                     <input type="hidden" name="classe_id" value="{{ $classe->id }}">

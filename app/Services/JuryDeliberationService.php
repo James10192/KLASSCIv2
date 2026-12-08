@@ -71,8 +71,18 @@ class JuryDeliberationService
         // et la mention gravés au procès-verbal venaient d'un semestre sur deux,
         // sans qu'aucune erreur ne soit levée, sur un document ensuite scellé,
         // empreinté et conservé cinq ans.
-        $bulletins = $this->resolveBulletins($etudiant, $jury);
+        return $this->proposerPour($this->resolveBulletins($etudiant, $jury));
+    }
 
+    /**
+     * La proposition de décision pour les bulletins d'un étudiant. Lecture
+     * seule : elle sert à la délibération et au tableau de préparation, qui se
+     * tire avant qu'un jury existe.
+     *
+     * @param Collection<int, ESBTPLMDBulletin> $bulletins
+     */
+    public function proposerPour(Collection $bulletins): array
+    {
         // Le bulletin de référence — le dernier semestre de la période — porte
         // l'identifiant gravé sur la décision. Les NOMBRES, eux, agrègent toute
         // la période délibérée.
@@ -227,7 +237,7 @@ class JuryDeliberationService
     }
 
     /** Pourquoi un dossier ne peut pas recevoir de décision automatique, ou null. */
-    private function raisonDIncompletude(array $calculation): ?string
+    public function raisonDIncompletude(array $calculation): ?string
     {
         if (($calculation['bulletin_id'] ?? null) === null) {
             return 'Aucun bulletin généré pour la période délibérée.';
@@ -257,7 +267,10 @@ class JuryDeliberationService
             return [false, null];
         }
 
-        $resultats = ESBTPLMDResultatECUE::whereIn('bulletin_id', $bulletins->pluck('id'))->get();
+        // Une classe entière arrive avec ses résultats déjà chargés : pas de lecture par étudiant.
+        $resultats = $bulletins->every(fn ($b) => $b->relationLoaded('resultatsUEs') && $b->resultatsUEs->every->relationLoaded('resultatsECUEs'))
+            ? $bulletins->flatMap(fn ($b) => $b->resultatsUEs->flatMap->resultatsECUEs)
+            : ESBTPLMDResultatECUE::whereIn('bulletin_id', $bulletins->pluck('id'))->get();
 
         foreach ($resultats as $r) {
             // La note retenue, pas celle de premiere session : un etudiant

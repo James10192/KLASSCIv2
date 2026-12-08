@@ -2,16 +2,19 @@
 
 namespace App\Exports;
 
+use App\Exports\Support\TexteSansFormule;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\MemoryDrawing;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
 
-class LmdPvAnnuelExport implements FromArray, WithTitle, ShouldAutoSize, WithEvents
+class LmdPvAnnuelExport extends TexteSansFormule implements FromArray, WithCustomValueBinder, WithStrictNullComparison, WithTitle, ShouldAutoSize, WithEvents
 {
     public function __construct(private array $payload) {}
 

@@ -52,7 +52,8 @@
                 <p>Année <strong>{{ $annee->display_name ?? '—' }}</strong> · workflow UEMOA + PV légal archivé 5 ans</p>
             </div>
         </div>
-        <div style="display:flex;gap:.5rem;">
+        <div style="display:flex;flex-wrap:wrap;gap:.5rem;">
+            @include('esbtp.lmd.partials.preparation-jury', ['bouton' => 'juy-btn juy-btn--glass'])
             @can('lmd.jury.preside')
             <button type="button" @click="modalCreate=true" class="juy-btn juy-btn--white">
                 <i class="fas fa-plus"></i> Nouveau jury

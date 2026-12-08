@@ -3,10 +3,15 @@
 namespace App\Services\LMD;
 
 use App\Helpers\SettingsHelper;
+use App\Models\ESBTPAnneeUniversitaire;
+use App\Models\ESBTPClasse;
+use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPLMDBulletin;
 use App\Models\ESBTPLMDJury;
 use App\Models\ESBTPLMDJuryDecision;
 use App\Models\ESBTPLMDResultatUE;
+use App\Services\JuryDeliberationService;
+use App\Services\LMDBulletinService;
 use Illuminate\Support\Collection;
 
 /**
@@ -19,42 +24,116 @@ use Illuminate\Support\Collection;
  * LMD que KLASSCI a calculés avec les règles de l'établissement (pondération,
  * compensation). Un tableur recalcule souvent autrement, et un PV qui
  * contredirait les bulletins serait pire que pas de PV.
+ *
+ * Deux usages : le PV d'un jury, et le tableau de préparation d'une classe,
+ * tiré avant tout jury. Le second est un document de travail : il montre la
+ * note retenue après rattrapage et une proposition de décision, et n'écrit rien.
  */
 class PvSemestreDetailleAssembler
 {
     public const SESSION_NORMALE = 'SN';
     public const SESSION_RATTRAPAGE = 'SR';
 
+    public function __construct(private LMDBulletinService $bulletins, private JuryDeliberationService $deliberation) {}
+
     public function forJury(ESBTPLMDJury $jury): array
     {
         $jury->loadMissing(['anneeUniversitaire', 'parcours', 'classe.filiere', 'classe.niveau']);
+        $decisions = ESBTPLMDJuryDecision::query()->where('jury_id', $jury->id)->pluck('decision', 'etudiant_id');
 
-        $bulletins = ESBTPLMDBulletin::query()
-            ->forJury($jury)
-            ->with(['etudiant', 'resultatsUEs.uniteEnseignement', 'resultatsUEs.resultatsECUEs.matiere'])
+        return $this->assembler(
+            $this->charger(ESBTPLMDBulletin::query()->forJury($jury)),
+            $jury->anneeUniversitaire,
+            fn (ESBTPLMDBulletin $b) => [$code = $decisions[$b->etudiant_id] ?? $b->decision_deliberation, ESBTPLMDJuryDecision::libelleDecision($code)],
+        ) + $this->cadre($jury->classe, $jury->parcours?->name, (int) $jury->semestre) + [
+            'travail' => false,
+            'date_jury' => optional($jury->date_jury)->format('d/m/Y'),
+        ];
+    }
+
+    /**
+     * Le tableau de préparation d'une classe pour un semestre. Les inscrits
+     * sans bulletin calculé y figurent aussi : le jury doit voir qui manque.
+     */
+    public function pourPreparation(ESBTPClasse $classe, ESBTPAnneeUniversitaire $annee, int $semestre): array
+    {
+        $classe->loadMissing(['filiere', 'niveau', 'parcours']);
+        $bulletins = $this->charger(ESBTPLMDBulletin::query()
+            ->where('classe_id', $classe->id)
+            ->where('annee_universitaire_id', $annee->id)
+            ->where('semestre', $semestre));
+        $sansBulletin = ESBTPEtudiant::query()
+            ->whereHas('inscriptions', fn ($q) => $q->where('classe_id', $classe->id)->where('annee_universitaire_id', $annee->id)->where('status', 'active'))
+            ->whereNotIn('id', $bulletins->pluck('etudiant_id'))
             ->get()
+            ->map(fn (ESBTPEtudiant $e) => (new ESBTPLMDBulletin(['etudiant_id' => $e->id]))
+                ->setRelation('etudiant', $e)->setRelation('resultatsUEs', collect()));
+
+        return $this->assembler(
+            $this->trier($bulletins->concat($sansBulletin)),
+            $annee,
+            fn (ESBTPLMDBulletin $b) => $this->decisionDePreparation($b),
+            retenues: true,
+        ) + $this->cadre($classe, $classe->parcours?->name, $semestre) + ['travail' => true, 'date_jury' => null];
+    }
+
+    /** @return array{0: ?string, 1: string} code et libellé */
+    private function decisionDePreparation(ESBTPLMDBulletin $bulletin): array
+    {
+        if (! $bulletin->exists) {
+            return [null, 'Bulletin non calculé'];
+        }
+        // Reportée sur le bulletin à la publication du jury : c'est la seule décision validée.
+        if ($code = $bulletin->decision_deliberation) {
+            return [$code, ESBTPLMDJuryDecision::libelleDecision($code).' (jury)'];
+        }
+        $calcul = $this->deliberation->proposerPour(collect([$bulletin]));
+        // Même règle que la délibération : une donnée manquante n'est pas une décision.
+        if ($this->deliberation->raisonDIncompletude($calcul) !== null) {
+            return [null, 'Dossier incomplet'];
+        }
+
+        return [$calcul['decision_auto'], 'Proposition : '.ESBTPLMDJuryDecision::libelleDecision($calcul['decision_auto'])];
+    }
+
+    private function charger($requete): Collection
+    {
+        return $this->trier($requete->with(['etudiant', 'resultatsUEs.uniteEnseignement', 'resultatsUEs.resultatsECUEs.matiere'])->get());
+    }
+
+    private function trier(Collection $bulletins): Collection
+    {
+        return $bulletins
             ->sortBy(fn ($b) => mb_strtoupper(($b->etudiant?->nom ?? '').' '.($b->etudiant?->prenoms ?? ''), 'UTF-8'))
             ->values();
+    }
 
-        $decisions = ESBTPLMDJuryDecision::query()->where('jury_id', $jury->id)->pluck('decision', 'etudiant_id');
-        $annee = $this->anneeCivile($jury->anneeUniversitaire);
-        $acquises = $this->anneesDAcquisitionAnterieures($jury, $bulletins, $annee);
+    private function cadre(?ESBTPClasse $classe, ?string $parcours, int $semestre): array
+    {
+        return [
+            'ecole' => SettingsHelper::getSchoolInfo(),
+            'departement' => $classe?->filiere?->name,
+            'parcours' => $parcours,
+            'niveau' => $classe?->niveau?->name,
+            'classe' => $classe?->name,
+            'semestre' => $semestre,
+        ];
+    }
+
+    /** @param callable(ESBTPLMDBulletin): array{0: ?string, 1: ?string} $decision code et libellé */
+    private function assembler(Collection $bulletins, $anneeUniversitaire, callable $decision, bool $retenues = false): array
+    {
+        $annee = $this->anneeCivile($anneeUniversitaire);
+        $acquises = $this->anneesDAcquisitionAnterieures((int) $anneeUniversitaire?->id, $bulletins, $annee);
         $ues = $this->colonnes($bulletins);
 
         $rows = [];
         foreach ($bulletins as $i => $bulletin) {
-            $rows[] = $this->ligne($i + 1, $bulletin, $ues, $decisions, $annee, $acquises);
+            $rows[] = $this->ligne($i + 1, $bulletin, $ues, $decision($bulletin), $annee, $acquises, $retenues);
         }
 
         return [
-            'ecole' => SettingsHelper::getSchoolInfo(),
-            'annee' => $jury->anneeUniversitaire?->name ?? $jury->anneeUniversitaire?->libelle,
-            'departement' => $jury->classe?->filiere?->name,
-            'parcours' => $jury->parcours?->name,
-            'niveau' => $jury->classe?->niveau?->name,
-            'classe' => $jury->classe?->name,
-            'semestre' => $jury->semestre,
-            'date_jury' => optional($jury->date_jury)->format('d/m/Y'),
+            'annee' => $anneeUniversitaire?->name ?? $anneeUniversitaire?->libelle,
             'ues' => $ues,
             'rows' => $rows,
             'statistiques' => $this->statistiques($rows),
@@ -99,7 +178,7 @@ class PvSemestreDetailleAssembler
         return $ues;
     }
 
-    private function ligne(int $ordre, ESBTPLMDBulletin $bulletin, array $ues, Collection $decisions, ?string $annee, array $acquises): array
+    private function ligne(int $ordre, ESBTPLMDBulletin $bulletin, array $ues, array $decision, ?string $annee, array $acquises, bool $retenues): array
     {
         $etudiant = $bulletin->etudiant;
         $parUe = $bulletin->resultatsUEs->keyBy('unite_enseignement_id');
@@ -111,14 +190,18 @@ class PvSemestreDetailleAssembler
             /** @var ESBTPLMDResultatUE|null $ue */
             $ue = $parUe->get($colonne['id']);
             $parEcue = $ue?->resultatsECUEs->keyBy('matiere_id') ?? collect();
-            $notes = [];
+            $notes = $rattrapages = [];
             foreach ($colonne['ecues'] as $ecue) {
                 $resultat = $parEcue->get($ecue['id']);
-                // La note que les bulletins LMD impriment (`moyenne`, session
+                // PV : la note que les bulletins LMD impriment (`moyenne`, session
                 // normale), jamais `note_finale` : le PV et le bulletin d'un
                 // étudiant passé au rattrapage ne doivent pas se contredire.
-                $note = $resultat?->moyenne;
+                // Préparation : la note retenue, celle qui fait la moyenne de
+                // l'UE, avec les deux sessions à côté.
+                $note = $retenues && $resultat ? $this->bulletins->noteEffectiveECUE($resultat) : $resultat?->moyenne;
                 $notes[] = $note;
+                $rattrapages[] = $retenues && $resultat?->note_rattrapage !== null
+                    ? ['normale' => $resultat->moyenne, 'rattrapage' => $resultat->note_rattrapage] : null;
                 $aDesNotes = $aDesNotes || $note !== null;
             }
             $session = $ue && $ue->resultatsECUEs->contains(fn ($e) => $e->note_rattrapage !== null)
@@ -126,14 +209,13 @@ class PvSemestreDetailleAssembler
             $rattrapage = $rattrapage || ($ue && $session === self::SESSION_RATTRAPAGE);
             $cellules[] = [
                 'notes' => $notes,
+                'rattrapages' => $rattrapages,
                 'moyenne' => $ue?->moyenne,
                 'validee' => (bool) $ue?->isValidee(),
                 'annee' => $ue?->isValidee() ? ($acquises[$bulletin->etudiant_id.':'.$colonne['id']] ?? $annee) : null,
                 'session' => $ue ? $session : null,
             ];
         }
-
-        $code = $decisions[$bulletin->etudiant_id] ?? $bulletin->decision_deliberation;
 
         return [
             'ordre' => $ordre,
@@ -146,17 +228,17 @@ class PvSemestreDetailleAssembler
             'nationalite' => $etudiant?->nationalite,
             'ues' => $cellules,
             'moyenne' => $bulletin->moyenne_generale,
-            'credits' => (int) $bulletin->credits_capitalises,
+            'credits' => $bulletin->exists ? (int) $bulletin->credits_capitalises : null,
             'credits_totaux' => (int) $bulletin->credits_totaux,
-            'decision_code' => $code,
-            'decision' => ESBTPLMDJuryDecision::libelleDecision($code),
+            'decision_code' => $decision[0],
+            'decision' => $decision[1],
             // Présent : une note d'élément saisie, ou une moyenne de semestre
             // calculée. Les notes seules ne suffisent pas : un bulletin peut
             // porter sa moyenne sans le détail des UE, et l'étudiant délibéré
             // apparaissait alors « absent » à côté de sa propre décision.
             'present' => $aDesNotes || $bulletin->moyenne_generale !== null,
-            'annee' => $annee,
-            'session' => $rattrapage ? self::SESSION_RATTRAPAGE : self::SESSION_NORMALE,
+            'annee' => $bulletin->exists ? $annee : null,
+            'session' => ! $bulletin->exists ? null : ($rattrapage ? self::SESSION_RATTRAPAGE : self::SESSION_NORMALE),
         ];
     }
 
@@ -165,12 +247,14 @@ class PvSemestreDetailleAssembler
     {
         $inscrits = count($rows);
         $presents = count(array_filter($rows, fn ($r) => $r['present']));
+        // Un inscrit sans bulletin n'est pas un absent : son résultat n'est pas calculé.
+        $absents = count(array_filter($rows, fn ($r) => ! $r['present'] && $r['credits'] !== null));
         $pct = fn (int $n) => $inscrits > 0 ? round($n * 100 / $inscrits, 1) : 0.0;
 
         $lignes = [
             ['libelle' => 'Inscrits', 'nombre' => $inscrits, 'pourcentage' => $inscrits > 0 ? 100.0 : 0.0],
             ['libelle' => 'Présents', 'nombre' => $presents, 'pourcentage' => $pct($presents)],
-            ['libelle' => 'Absents', 'nombre' => $inscrits - $presents, 'pourcentage' => $pct($inscrits - $presents)],
+            ['libelle' => 'Absents', 'nombre' => $absents, 'pourcentage' => $pct($absents)],
         ];
         $parDecision = [];
         foreach ($rows as $row) {
@@ -196,7 +280,7 @@ class PvSemestreDetailleAssembler
      *
      * @return array<string, string> « etudiant:ue » => année civile
      */
-    private function anneesDAcquisitionAnterieures(ESBTPLMDJury $jury, Collection $bulletins, ?string $anneeDuJury): array
+    private function anneesDAcquisitionAnterieures(int $anneeId, Collection $bulletins, ?string $anneeDuJury): array
     {
         $ueIds = $bulletins->flatMap(fn ($b) => $b->resultatsUEs->pluck('unite_enseignement_id'))->unique()->values();
         if ($ueIds->isEmpty()) {
@@ -209,7 +293,7 @@ class PvSemestreDetailleAssembler
             ->whereIn('statut', [ESBTPLMDResultatUE::STATUT_AQ, ESBTPLMDResultatUE::STATUT_APC])
             // Un bulletin publié seulement : un brouillon n'est pas une acquisition.
             ->whereHas('bulletin', fn ($q) => $q->where('is_published', true)
-                ->where('annee_universitaire_id', '!=', $jury->annee_universitaire_id))
+                ->where('annee_universitaire_id', '!=', $anneeId))
             ->with('bulletin.anneeUniversitaire')
             ->get();
 
