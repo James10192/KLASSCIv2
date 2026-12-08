@@ -44,7 +44,7 @@ class PvSemestreDetailleAssembler
         return $this->assembler(
             $this->charger(ESBTPLMDBulletin::query()->forJury($jury)),
             $jury->anneeUniversitaire,
-            fn (ESBTPLMDBulletin $b) => ESBTPLMDJuryDecision::libelleDecision($decisions[$b->etudiant_id] ?? $b->decision_deliberation),
+            fn (ESBTPLMDBulletin $b) => [$code = $decisions[$b->etudiant_id] ?? $b->decision_deliberation, ESBTPLMDJuryDecision::libelleDecision($code)],
         ) + $this->cadre($jury->classe, $jury->parcours?->name, (int) $jury->semestre) + [
             'travail' => false,
             'date_jury' => optional($jury->date_jury)->format('d/m/Y'),
@@ -77,17 +77,23 @@ class PvSemestreDetailleAssembler
         ) + $this->cadre($classe, $classe->parcours?->name, $semestre) + ['travail' => true, 'date_jury' => null];
     }
 
-    private function decisionDePreparation(ESBTPLMDBulletin $bulletin): string
+    /** @return array{0: ?string, 1: string} code et libellé */
+    private function decisionDePreparation(ESBTPLMDBulletin $bulletin): array
     {
         if (! $bulletin->exists) {
-            return 'Bulletin non calculé';
+            return [null, 'Bulletin non calculé'];
         }
         // Reportée sur le bulletin à la publication du jury : c'est la seule décision validée.
-        if ($bulletin->decision_deliberation) {
-            return ESBTPLMDJuryDecision::libelleDecision($bulletin->decision_deliberation).' (jury)';
+        if ($code = $bulletin->decision_deliberation) {
+            return [$code, ESBTPLMDJuryDecision::libelleDecision($code).' (jury)'];
+        }
+        $calcul = $this->deliberation->proposerPour(collect([$bulletin]));
+        // Même règle que la délibération : une donnée manquante n'est pas une décision.
+        if ($this->deliberation->raisonDIncompletude($calcul) !== null) {
+            return [null, 'Dossier incomplet'];
         }
 
-        return 'Proposition : '.ESBTPLMDJuryDecision::libelleDecision($this->deliberation->proposerPour(collect([$bulletin]))['decision_auto']);
+        return [$calcul['decision_auto'], 'Proposition : '.ESBTPLMDJuryDecision::libelleDecision($calcul['decision_auto'])];
     }
 
     private function charger($requete): Collection
@@ -114,7 +120,7 @@ class PvSemestreDetailleAssembler
         ];
     }
 
-    /** @param callable(ESBTPLMDBulletin): ?string $decision */
+    /** @param callable(ESBTPLMDBulletin): array{0: ?string, 1: ?string} $decision code et libellé */
     private function assembler(Collection $bulletins, $anneeUniversitaire, callable $decision, bool $retenues = false): array
     {
         $annee = $this->anneeCivile($anneeUniversitaire);
@@ -172,7 +178,7 @@ class PvSemestreDetailleAssembler
         return $ues;
     }
 
-    private function ligne(int $ordre, ESBTPLMDBulletin $bulletin, array $ues, ?string $decision, ?string $annee, array $acquises, bool $retenues): array
+    private function ligne(int $ordre, ESBTPLMDBulletin $bulletin, array $ues, array $decision, ?string $annee, array $acquises, bool $retenues): array
     {
         $etudiant = $bulletin->etudiant;
         $parUe = $bulletin->resultatsUEs->keyBy('unite_enseignement_id');
@@ -224,7 +230,8 @@ class PvSemestreDetailleAssembler
             'moyenne' => $bulletin->moyenne_generale,
             'credits' => $bulletin->exists ? (int) $bulletin->credits_capitalises : null,
             'credits_totaux' => (int) $bulletin->credits_totaux,
-            'decision' => $decision,
+            'decision_code' => $decision[0],
+            'decision' => $decision[1],
             // Présent : une note d'élément saisie, ou une moyenne de semestre
             // calculée. Les notes seules ne suffisent pas : un bulletin peut
             // porter sa moyenne sans le détail des UE, et l'étudiant délibéré

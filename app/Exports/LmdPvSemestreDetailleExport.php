@@ -213,7 +213,7 @@ class LmdPvSemestreDetailleExport extends TexteSansFormule implements FromCollec
             $sheet->getColumnDimension(self::col($col + $i))->setWidth($largeur);
         }
         foreach ($this->payload['rows'] as $i => $row) {
-            if (! preg_match('/(^|: )Admis( \(jury\))?$/u', (string) $row['decision'])) {
+            if (! in_array($row['decision_code'], [null, 'admis'], true)) {
                 $cellule = $sheet->getStyle(self::col($col + 2).($premiere + $i));
                 $cellule->getFont()->getColor()->setRGB('9C0006');
                 $cellule->getFill()->setFillType('solid')->getStartColor()->setRGB('FFC7CE');

@@ -237,7 +237,7 @@ class JuryDeliberationService
     }
 
     /** Pourquoi un dossier ne peut pas recevoir de décision automatique, ou null. */
-    private function raisonDIncompletude(array $calculation): ?string
+    public function raisonDIncompletude(array $calculation): ?string
     {
         if (($calculation['bulletin_id'] ?? null) === null) {
             return 'Aucun bulletin généré pour la période délibérée.';

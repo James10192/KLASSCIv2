@@ -34,9 +34,7 @@ class ESBTPLMDPreparationJuryController extends Controller
         $annee = $this->annee($request);
         $perimetres = $this->effectifs($annee->id)->toBase()->get();
         $classes = ESBTPClasse::with(['filiere:id,name', 'niveau:id,name'])->whereKey($perimetres->pluck('classe_id')->unique())->get()->keyBy('id');
-        $inscrits = ESBTPInscription::query()
-            ->where('annee_universitaire_id', $annee->id)->where('status', 'active')->whereIn('classe_id', $classes->keys())
-            ->groupBy('classe_id')->selectRaw('classe_id, count(distinct etudiant_id) as total')->toBase()->pluck('total', 'classe_id');
+        $inscrits = $this->inscrits($annee->id, $classes->keys());
 
         return response()->view('esbtp.lmd.partials.preparation-jury-perimetres', [
             'groupes' => $perimetres->filter(fn ($p) => $classes->has($p->classe_id))
@@ -64,7 +62,9 @@ class ESBTPLMDPreparationJuryController extends Controller
         abort_if($choix->contains(fn ($c) => ! $effectifs->has(implode('-', $c))), 422, 'Un des semestres choisis n’a aucun bulletin calculé.');
         $fiches = ($valide['presentation'] ?? 'tableau') === 'fiches';
         $etudiantId = $fiches ? (int) ($valide['etudiant_id'] ?? 0) ?: null : null;
-        $total = $etudiantId ? $choix->count() : $choix->sum(fn ($c) => $effectifs[implode('-', $c)]->total);
+        // Le tableau porte aussi les inscrits sans bulletin : ils comptent dans le plafond.
+        $inscrits = $fiches ? collect() : $this->inscrits($annee->id, $classes->keys());
+        $total = $etudiantId ? $choix->count() : $choix->sum(fn ($c) => max($effectifs[implode('-', $c)]->total, $inscrits[$c[0]] ?? 0));
         [$maximum, $refus] = match (true) {
             $fiches => [self::FICHES_MAX, 'Plus de %d fiches : choisissez moins de classes.'],
             $format === 'pdf' => [self::PDF_MAX_LIGNES, 'Plus de %d lignes : choisissez moins de classes, ou téléchargez en Excel.'],
@@ -92,6 +92,13 @@ class ESBTPLMDPreparationJuryController extends Controller
         $payload = array_replace($payloads[0], ['etudiants' => $etudiants], $payloads->count() > 1 ? ['classe' => null, 'periode' => null] : []);
 
         return new ReleveDetailleReport($payload, 'fiches-'.Str::slug(count($etudiants) === 1 ? $etudiants[0]['nom'] : ($payload['classe'] ?? $payloads->count().'-classes')), fiches: true);
+    }
+
+    private function inscrits(int $anneeId, Collection $classeIds): Collection
+    {
+        return ESBTPInscription::query()
+            ->where('annee_universitaire_id', $anneeId)->where('status', 'active')->whereIn('classe_id', $classeIds)
+            ->groupBy('classe_id')->selectRaw('classe_id, count(distinct etudiant_id) as total')->toBase()->pluck('total', 'classe_id');
     }
 
     private function effectifs(int $anneeId)

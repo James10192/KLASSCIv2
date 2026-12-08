@@ -79,6 +79,17 @@ final class PreparationJuryTest extends TestCase
         $this->assertStringNotContainsString('Proposition', $tableau['rows'][0]['decision']);
     }
 
+    public function test_une_donnee_manquante_ne_devient_pas_une_decision(): void
+    {
+        $classe = $this->classe('L1 Chimie');
+        $this->bulletin($classe, 1, 'KOFFI', [['CHI', [14]]], 14, 30, ['moyenne_generale' => null]);
+        $this->bulletin($classe, 1, 'YAO', [['CHI', [14]]], 14, 30);
+
+        $tableau = app(PvSemestreDetailleAssembler::class)->pourPreparation($classe, $this->annee, 1);
+
+        $this->assertSame(['Dossier incomplet', 'Proposition : Admis'], array_column($tableau['rows'], 'decision'));
+    }
+
     public function test_le_classeur_a_une_feuille_par_classe_et_semestre_sans_rien_ecrire(): void
     {
         $a = $this->classe('L1 Sciences: économie/gestion [groupe A] 2025');
@@ -162,9 +173,10 @@ final class PreparationJuryTest extends TestCase
         foreach ([[], ['DROP'], [$classe->id.'-11'], [$classe->id.'-2'], [$bts->id.'-1']] as $selection) {
             $this->getJson($this->url('excel', $selection))->assertStatus(422);
         }
-        DB::table('esbtp_lmd_bulletins')->insert(collect(range(1, ESBTPLMDPreparationJuryController::PDF_MAX_LIGNES))->map(fn ($i) => [
-            'etudiant_id' => $this->inscrire($classe, 'N'.$i)->id, 'classe_id' => $classe->id, 'annee_universitaire_id' => $this->annee->id, 'semestre' => 1, 'created_at' => now(), 'updated_at' => now(),
-        ])->all());
+        // Des inscrits sans bulletin : ils occupent des lignes, donc ils comptent.
+        for ($i = 0; $i < ESBTPLMDPreparationJuryController::PDF_MAX_LIGNES; $i++) {
+            $this->inscrire($classe, 'N'.$i);
+        }
         $this->getJson($this->url('pdf', [$classe->id.'-1']))->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'Excel'));
 
         $this->actingAs($this->utilisateur(['lmd.bulletins.view']));
