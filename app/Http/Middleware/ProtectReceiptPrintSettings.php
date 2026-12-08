@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Setting;
 use App\Models\SettingsBackup;
+use App\Support\ReceiptPrintProfile;
 use App\Support\ReceiptPrintSettings;
 use Closure;
 use Illuminate\Http\Request;
@@ -45,7 +46,7 @@ final class ProtectReceiptPrintSettings
         }
         foreach ($profils as $row) {
             abort_unless(mb_strtolower(trim($row['key'])) === ReceiptPrintSettings::PROFILE
-                && ReceiptPrintSettings::decode($row['value'] ?? null) !== null
+                && ReceiptPrintProfile::decode($row['value'] ?? null) !== null
                 && ($row['type'] ?? null) === 'json', 422, 'Profil reçu A4 invalide dans la sauvegarde.');
         }
         abort_if($profils->count() > 1, 422, 'Plusieurs profils de reçu dans la sauvegarde.');

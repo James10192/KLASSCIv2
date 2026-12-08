@@ -49,7 +49,8 @@ class EtatRecuPaiementTest extends TestCase
 
     public function test_le_gabarit_du_recu_porte_affectation_nature_et_historique(): void
     {
-        $source = file_get_contents(resource_path('views/esbtp/paiements/partials/recu-exemplaire.blade.php'));
+        $source = file_get_contents(resource_path('views/esbtp/paiements/partials/recu-exemplaire.blade.php'))
+            .file_get_contents(resource_path('views/esbtp/paiements/recu/modern/identite.blade.php'));
 
         $this->assertStringContainsString("Statut d'affectation", $source);
         $this->assertStringContainsString('reçu en nature', $source);

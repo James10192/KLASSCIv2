@@ -17,6 +17,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - PV détaillé du semestre : le PDF se coupe entre deux UE et garde des caractères de 7 pt ; l'Excel a ses filtres, ses en-têtes répétés à l'impression et des crédits numériques (#1853)
 - Exports de délibération (PV du semestre, PV annuel, relevé détaillé) : un texte qui commence par « = » n'est plus lu comme une formule, un matricule garde ses zéros (#1853)
 
+### Deux modèles de reçu (7 décembre)
+- Réglages, Comptabilité : choix du reçu classique ou moderne par établissement, avec aperçu. Chaque modèle garde ses préférences ; le classique borne les polices (7 pt au moins) et l'écran affiche les valeurs admises (#1836)
+- Le modèle classique reprend le dessin d'avant la refonte, avec les données actuelles (organisme financeur, ventilation rectifiée, horodatages) et le moteur commun : deux exemplaires répartis de part et d'autre de la découpe centrale (#1836)
+
 ### Prises en charge par organisme (7 décembre)
 - Mode « Prise en charge » avec choix de l'organisme dans le catalogue de l'école, sur tous les parcours : caisse PC et mobile, reliquats, inscription, préinscription, frais optionnels, admissions, modification et correction d'un versement. Il remplace les modes Mairie et Conseil régional à la saisie ; les versements existants ne changent pas (#1954).
 - Organismes financeurs : ajouter, modifier, archiver et consulter se font dans une fenêtre, sans quitter la liste ; sur téléphone, le bouton Retour ferme la fenêtre (#1954)
