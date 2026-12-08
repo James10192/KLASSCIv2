@@ -2918,7 +2918,7 @@
                              data-rappels='@json($rappelsDuGabarit)'></div>
                     @endif
 
-                    @include('layouts.partials.nouveautes', ['cleVersion' => 'whatsNew.v2026_12_07'])
+                    @include('layouts.partials.nouveautes', ['cleVersion' => 'whatsNew.v2026_12_08'])
                 @endauth
 
             {{-- Alerte expiration mot de passe --}}
