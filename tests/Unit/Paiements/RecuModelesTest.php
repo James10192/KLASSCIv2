@@ -36,6 +36,8 @@ final class RecuModelesTest extends TestCase
             'classique court' => [ReceiptTemplate::Classic, 'court', 0],
             'classique normal' => [ReceiptTemplate::Classic, 'normal', 0],
             'classique chargé' => [ReceiptTemplate::Classic, 'charge', 3],
+            'classique très ventilé' => [ReceiptTemplate::Classic, 'ventile', 3],
+            'moderne très ventilé' => [ReceiptTemplate::Modern, 'ventile', 3],
             'classique polices maximales' => [ReceiptTemplate::Classic, 'grand', 1],
             'moderne court' => [ReceiptTemplate::Modern, 'court', 0],
             'moderne normal' => [ReceiptTemplate::Modern, 'normal', 0],
@@ -176,6 +178,9 @@ final class RecuModelesTest extends TestCase
             $data['paiement']->reference_paiement = null;
             $data['paiement']->tranche = null;
             $data['versementsAvant'] = collect();
+        }
+        if ($cas === 'ventile') {
+            $data['recuVentilation'] = collect(range(1, 8))->map(fn ($i) => ['nom' => 'Frais de démonstration '.$i, 'montant' => 7500]);
         }
         if ($cas === 'charge') {
             $data['paiement']->ventilation_rectifiee_le = Carbon::parse('2026-11-01');

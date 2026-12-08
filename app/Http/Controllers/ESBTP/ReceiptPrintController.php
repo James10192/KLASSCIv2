@@ -48,8 +48,14 @@ final class ReceiptPrintController extends Controller
 
     private function template(Request $request): ReceiptTemplate
     {
-        $request->validate(['receipt_template' => ['sometimes', 'required', Rule::enum(ReceiptTemplate::class)]], [], ['receipt_template' => 'modèle de reçu']);
+        // Obligatoire : une page restée ouverte avant la mise à jour ne dit pas son
+        // modèle, et remettrait le moderne sans que personne l'ait choisi.
+        $request->validate(
+            ['receipt_template' => ['required', Rule::enum(ReceiptTemplate::class)]],
+            ['receipt_template.required' => 'Rechargez la page, puis choisissez le modèle de reçu.'],
+            ['receipt_template' => 'modèle de reçu'],
+        );
 
-        return ReceiptTemplate::from($request->input('receipt_template', ReceiptTemplate::Modern->value));
+        return ReceiptTemplate::from($request->input('receipt_template'));
     }
 }

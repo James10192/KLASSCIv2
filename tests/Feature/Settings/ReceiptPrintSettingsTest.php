@@ -34,7 +34,8 @@ final class ReceiptPrintSettingsTest extends TestCase
         $this->assertDatabaseMissing('settings', ['key' => ReceiptPrintSettings::PROFILE]);
 
         $values = ReceiptPrintSettings::minimumLisible(ReceiptPrintSettings::defaults());
-        $payload = [];
+        $this->actingAs($user)->postJson(route('esbtp.settings.receipt-print'), [])->assertJsonValidationErrors('receipt_template');
+        $payload = ['receipt_template' => 'modern'];
         foreach ($values as $key => $value) {
             $payload['setting_receipt_print_'.$key] = $value;
         }
@@ -98,10 +99,11 @@ final class ReceiptPrintSettingsTest extends TestCase
         $this->assertSame(ReceiptTemplate::Modern, $this->profil()->active);
         $this->assertSame(9.0, $this->profil()->valeurs(ReceiptTemplate::Classic)['font_student']);
 
-        // La sauvegarde prise avant ce dernier enregistrement rend le classique actif.
+        // La sauvegarde prise avant ce dernier enregistrement rendrait le classique
+        // actif. Restaurer ici viderait la table par TRUNCATE, hors transaction.
         $backup = \App\Models\SettingsBackup::where('created_by', $user->id)->latest('id')->firstOrFail();
-        $this->post(route('esbtp.settings.restore', $backup->id))->assertRedirect();
-        $this->assertSame(ReceiptTemplate::Classic, $this->profil()->active);
+        $sauvegarde = ReceiptPrintProfile::decode(collect($backup->settings_data)->firstWhere('key', ReceiptPrintSettings::PROFILE)['value']);
+        $this->assertSame(ReceiptTemplate::Classic, $sauvegarde->active);
     }
 
     private function profil(): ReceiptPrintProfile

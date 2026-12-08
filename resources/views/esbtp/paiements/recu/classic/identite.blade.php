@@ -43,11 +43,22 @@
             </div>
         </td>
     </tr>
+    {{-- Un versement réparti sur plusieurs frais prend toute la largeur : dans une
+         seule case, huit frais feraient refuser le reçu. --}}
+    @php $ventile = $recuVentilation->count() > 1; @endphp
+    @if($ventile)
+    <tr>
+        <td colspan="4" style="width: 100%;">
+            <span class="lbl">Catégorie de frais : </span>
+            <span class="val rf-category">{{ $categoryName }}</span>
+        </td>
+    </tr>
+    @endif
     @if($categoryName || $paiement->fraisCategory?->accepts_in_kind || $paiement->tranche || $paiement->reference_paiement || $paiement->ventilation_rectifiee_le)
     <tr>
         <td>
             <div class="lbl">Catégorie de frais</div>
-            <div class="val rf-category">{{ $categoryName ?? '—' }}</div>
+            <div class="val rf-category">{{ $ventile ? 'Voir ci-dessus' : ($categoryName ?? '—') }}</div>
             @if($paiement->ventilation_rectifiee_le)
                 <div class="rf-fee_note" style="color: #92400e;">
                     Ventilation rectifiée le {{ $paiement->ventilation_rectifiee_le->format('d/m/Y') }}
