@@ -25,7 +25,7 @@ return [
         [
             'titre' => 'Saisie groupée des moyennes : coefficients préservés',
             'icone' => 'fa-calculator',
-            'texte' => 'La saisie groupée conserve les coefficients déjà enregistrés et utilise la maquette pour les nouvelles moyennes. Un coefficient manquant ou une saisie en double est signalé avant toute validation.',
+            'texte' => 'La saisie groupée conserve les coefficients déjà enregistrés et utilise la maquette pour les nouvelles moyennes. Un coefficient manquant ou une saisie en double est signalé avant toute validation. Les résultats des étudiants et matières non sélectionnés ne sont plus chargés inutilement.',
             'permissions' => ['bulletins.edit'],
         ],
         [

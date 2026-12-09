@@ -1969,8 +1969,15 @@ class ESBTPResultatController extends Controller
                     ->where('classe_id', $request->classe_id)
                     ->where('annee_universitaire_id', $request->annee_universitaire_id)
                     ->where('periode', $periode)
-                    ->whereIn('etudiant_id', $lot->pluck('etudiant_id')->unique()->values())
-                    ->whereIn('matiere_id', $lot->pluck('matiere_id')->unique()->values())
+                    // Deux IN indépendants lisent le produit cartésien des
+                    // identifiants. Borner aux couples réellement soumis.
+                    ->where(function ($query) use ($lot) {
+                        foreach ($lot->groupBy('etudiant_id') as $etudiantId => $lignes) {
+                            $query->orWhere(fn ($couple) => $couple
+                                ->where('etudiant_id', $etudiantId)
+                                ->whereIn('matiere_id', $lignes->pluck('matiere_id')->unique()->values()));
+                        }
+                    })
                     ->orderBy('id')
                     ->lockForUpdate()
                     ->get()

@@ -1650,4 +1650,43 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
         self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
     }
 
+
+    public function test_la_saisie_groupee_ne_charge_pas_les_couples_non_demandes(): void
+    {
+        $this->monterLaClasse();
+        $a = $this->etudiantInscrit();
+        $b = $this->etudiantInscrit();
+        $m1 = $this->matiereConfiguree();
+        $m2 = $this->matiereConfiguree();
+        $base = [
+            'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre1', 'moyenne' => 12, 'coefficient' => 2,
+        ];
+        $viseeA = ESBTPResultat::create($base + ['etudiant_id' => $a->id, 'matiere_id' => $m1->id]);
+        $viseeB = ESBTPResultat::create($base + ['etudiant_id' => $b->id, 'matiere_id' => $m2->id]);
+        $horsLot = ESBTPResultat::create($base + ['etudiant_id' => $a->id, 'matiere_id' => $m2->id]);
+        $lus = [];
+        ESBTPResultat::retrieved(function ($resultat) use (&$lus) {
+            $lus[] = (int) $resultat->id;
+        });
+
+        $this->actingAs($this->unSuperAdmin())->postJson('/esbtp-special/resultats/bulk-update-moyennes', [
+            'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id,
+            'semestre' => 1,
+            'moyennes' => [
+                ['etudiant_id' => $a->id, 'matiere_id' => $m1->id, 'moyenne' => 0],
+                ['etudiant_id' => $b->id, 'matiere_id' => $m2->id, 'moyenne' => 17],
+            ],
+        ])->assertOk()->assertJsonPath('stats.updated', 2);
+
+        self::assertContains((int) $viseeA->id, $lus);
+        self::assertContains((int) $viseeB->id, $lus);
+        self::assertNotContains((int) $horsLot->id, $lus);
+        self::assertEquals(0, (float) $viseeA->refresh()->moyenne);
+        self::assertEquals(17, (float) $viseeB->refresh()->moyenne);
+        self::assertEquals(12, (float) $horsLot->refresh()->moyenne);
+    }
+
 }
