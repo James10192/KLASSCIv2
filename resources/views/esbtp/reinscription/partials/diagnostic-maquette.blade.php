@@ -34,6 +34,7 @@
                                     @if($matiere['moyenne'] !== null) · {{ $fmtMoyenne($matiere['moyenne']) }}/20 @endif
                                     @if($matiere['source'] === 'manuelle') · Moyenne manuelle
                                     @elseif($matiere['source'] === 'bulletin_publie') · Bulletin publié
+                                    @elseif($matiere['source'] === 'calcul_lmd_regles_conservees') · Calcul non publié, pondération et rattrapage conservés
                                     @elseif($matiere['source'] === 'calcul_lmd_courant') · Calcul courant (non publié)
                                     @endif
                                 </summary>

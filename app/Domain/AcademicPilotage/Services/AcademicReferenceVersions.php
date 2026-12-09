@@ -49,7 +49,7 @@ final class AcademicReferenceVersions
             if (! in_array($semestre, array_map('intval', $semestres), true)) {
                 throw new InvalidArgumentException('Semestre hors du cursus de la classe.');
             }
-            $attendu = $this->expected->forClasse($classe, $periode);
+            $attendu = $this->expected->forClasse($classe, $periode, true);
             if (! $attendu['maquette_renseignee'] || $attendu['subjects']->isEmpty()) {
                 throw new RuntimeException('Maquette absente, partielle ou vide : capture refusée.');
             }
@@ -59,7 +59,7 @@ final class AcademicReferenceVersions
                 'subjects' => $attendu['subjects']->map(fn (ESBTPMatiere $m) => [
                     'id' => (int) $m->id, 'name' => (string) $m->name, 'code' => $m->code,
                     'ue_libelle' => $m->getAttribute('ue_libelle'),
-                ])->sortBy('id')->values()->all(),
+                ] + ($systeme === AcademicSystemNormalizer::LMD ? ['reference_lmd' => $m->getAttribute('reference_lmd')] : []))->sortBy('id')->values()->all(),
                 'regles_observees' => $this->regles($classe, $systeme),
             ];
             $json = json_encode($contenu, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
@@ -107,7 +107,23 @@ final class AcademicReferenceVersions
             'semestre' => $semestre, 'systeme' => $systeme,
             'reference_id' => (int) $reference->id,
             'reference_capturee_le' => $reference->capturee_le,
+            'regles_lmd_conservees' => $systeme === AcademicSystemNormalizer::LMD
+                ? self::reglesLmdPourCalcul($contenu['regles_observees'] ?? []) : null,
         ];
+    }
+
+    /** Un ancien instantané partiel ne doit pas mélanger règles anciennes et actuelles. */
+    private static function reglesLmdPourCalcul(array $regles): ?array
+    {
+        if (! array_key_exists('ponderation', $regles) || ! is_bool($regles['rattrapage_replace'] ?? null)) {
+            return null;
+        }
+        $poids = $regles['ponderation'];
+        if ($poids !== null && (! is_array($poids) || ! is_numeric($poids['cc'] ?? null) || ! is_numeric($poids['examen'] ?? null))) {
+            throw new RuntimeException('Pondération LMD conservée invalide.');
+        }
+
+        return ['ponderation' => $poids, 'rattrapage_replace' => $regles['rattrapage_replace']];
     }
 
     private function regles(ESBTPClasse $classe, string $systeme): array
@@ -121,6 +137,7 @@ final class AcademicReferenceVersions
                 'compensation_intra_ue' => $this->lmd->intraUeCompensationEnabled(),
                 'ponderation' => $this->lmd->ponderationGravee(),
                 'rattrapage' => $this->lmd->rattrapageScope(),
+                'rattrapage_replace' => (bool) SettingsHelper::get('lmd_rattrapage_replace', false),
                 'credits_semestre' => $this->lmd->expectedCreditsPerSemester(),
             ];
         }

@@ -7,6 +7,7 @@ namespace App\Services\Reinscription;
 use App\Models\ESBTPLMDBulletin;
 use App\Models\ESBTPLMDResultatECUE;
 use App\Services\LMDBulletinService;
+use App\Services\LMD\LmdAcademicRuleProfile;
 use Illuminate\Support\Collection;
 
 /** Projection individuelle en lecture seule. Ne jamais générer un bulletin ici. */
@@ -15,7 +16,7 @@ final class MoyennesEcueReinscription
     public function __construct(private readonly LMDBulletinService $bulletins) {}
 
     /** @param list<array<string, mixed>> $matieres */
-    public function pour(int $etudiant, int $classe, int $annee, int $semestre, array $matieres): Collection
+    public function pour(int $etudiant, int $classe, int $annee, int $semestre, array $matieres, ?array $reglesConservees = null): Collection
     {
         $bulletin = ESBTPLMDBulletin::query()
             ->where('etudiant_id', $etudiant)
@@ -49,20 +50,30 @@ final class MoyennesEcueReinscription
         }
 
         $notes = $this->bulletins->notesDuSemestreParEcue($etudiant, $classe, $semestre, $annee);
+        $profil = null;
+        if ($reglesConservees !== null) {
+            $poids = $reglesConservees['ponderation'];
+            $parametres = [
+                LmdAcademicRuleProfile::REGLAGE_PONDERATION_ACTIVE => $poids !== null,
+                'lmd_cc_weight' => $poids['cc'] ?? null,
+                'lmd_exam_weight' => $poids['examen'] ?? null,
+            ];
+            $profil = new LmdAcademicRuleProfile(static fn (string $cle, mixed $defaut = null) => $parametres[$cle] ?? $defaut);
+        }
 
         return collect($matieres)->filter(fn ($m) => ! empty($m['id']))
-            ->mapWithKeys(function (array $m) use ($notes, $resultats, $etudiant, $classe, $annee, $semestre): array {
+            ->mapWithKeys(function (array $m) use ($notes, $resultats, $etudiant, $classe, $annee, $semestre, $profil, $reglesConservees): array {
                 $id = (int) $m['id'];
-                $normale = $this->bulletins->calculerMoyenneECUE($etudiant, $id, $classe, $semestre, $annee, $notes->get($id, collect()));
+                $normale = $this->bulletins->calculerMoyenneECUE($etudiant, $id, $classe, $semestre, $annee, $notes->get($id, collect()), $profil);
                 $rattrapage = $resultats->get($id)?->note_rattrapage;
                 $rattrapage = $rattrapage === null ? null : (float) $rattrapage;
-                $finale = $rattrapage === null ? $normale : $this->bulletins->noteFinaleApresRattrapage($normale, $rattrapage);
+                $finale = $rattrapage === null ? $normale : $this->bulletins->noteFinaleApresRattrapage($normale, $rattrapage, $reglesConservees['rattrapage_replace'] ?? null);
 
                 return [$id => [
                     'matiere_id' => $id,
                     'matiere' => $m['name'],
                     'moyenne' => $finale,
-                    'source' => 'calcul_lmd_courant',
+                    'source' => $profil ? 'calcul_lmd_regles_conservees' : 'calcul_lmd_courant',
                     'session_normale' => $normale,
                     'rattrapage' => $rattrapage,
                 ]];

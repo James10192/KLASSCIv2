@@ -657,13 +657,13 @@ class LMDBulletinService
      *
      * Un zero est une note : seul `null` signifie « pas de note ».
      */
-    public function noteFinaleApresRattrapage(?float $noteSessionNormale, ?float $noteRattrapage): ?float
+    public function noteFinaleApresRattrapage(?float $noteSessionNormale, ?float $noteRattrapage, ?bool $remplacer = null): ?float
     {
         if ($noteRattrapage === null) {
             return null;
         }
 
-        if ((bool) $this->getSetting('lmd_rattrapage_replace', false)) {
+        if ($remplacer ?? (bool) $this->getSetting('lmd_rattrapage_replace', false)) {
             return $noteRattrapage;
         }
 
@@ -718,7 +718,8 @@ class LMDBulletinService
         int $classeId,
         int $semestre,
         int $anneeUniversitaireId,
-        ?\Illuminate\Support\Collection $preloadedNotes = null
+        ?\Illuminate\Support\Collection $preloadedNotes = null,
+        ?LmdAcademicRuleProfile $profilConserve = null
     ): ?float {
         if ($preloadedNotes !== null) {
             $notes = $preloadedNotes;
@@ -739,7 +740,8 @@ class LMDBulletinService
         if ($notes->isEmpty()) return null;
 
         $notes = $notes->filter(fn ($note) => $note->evaluation !== null);
-        if (! $this->rules->ponderationAppliquee()) {
+        $profil = $profilConserve ?? $this->rules;
+        if (! $profil->ponderationAppliquee()) {
             $moyenne = $this->moyenneParCoefficient($notes);
 
             return $moyenne === null ? null : round($moyenne, 2);
@@ -747,8 +749,8 @@ class LMDBulletinService
 
         [$examens, $controles] = $notes->partition(fn ($note) => $note->evaluation->type === ESBTPEvaluation::TYPE_EXAMEN);
         $parties = array_filter([
-            [$this->moyenneParCoefficient($controles), max(0.0, $this->rules->continuousAssessmentWeight())],
-            [$this->moyenneParCoefficient($examens), max(0.0, $this->rules->finalExamWeight())],
+            [$this->moyenneParCoefficient($controles), max(0.0, $profil->continuousAssessmentWeight())],
+            [$this->moyenneParCoefficient($examens), max(0.0, $profil->finalExamWeight())],
         ], fn (array $partie) => $partie[0] !== null);
         $poids = array_sum(array_column($parties, 1));
         if ($parties === []) {

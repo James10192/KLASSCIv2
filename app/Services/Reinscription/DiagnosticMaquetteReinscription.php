@@ -88,7 +88,7 @@ final class DiagnosticMaquetteReinscription
                     if ($avecMoyennes) {
                         $moyennes = $bts
                         ? collect($this->snapshots->getSemesterSnapshot((int) $inscription->etudiant_id, $classeId, $annee, $periode)['subjects'] ?? [])->keyBy('matiere_id')
-                        : $this->moyennesLmd->pour((int) $inscription->etudiant_id, $classeId, $annee, $numero, $payload['subjects']);
+                        : $this->moyennesLmd->pour((int) $inscription->etudiant_id, $classeId, $annee, $numero, $payload['subjects'], $payload['maquette']['regles_lmd_conservees'] ?? null);
                         $moyennesDisponibles = true;
                     }
                 } catch (\Throwable $e) {
