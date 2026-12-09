@@ -17,6 +17,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - PV détaillé du semestre : le PDF se coupe entre deux UE et garde des caractères de 7 pt ; l'Excel a ses filtres, ses en-têtes répétés à l'impression et des crédits numériques (#1853)
 - Exports de délibération (PV du semestre, PV annuel, relevé détaillé) : un texte qui commence par « = » n'est plus lu comme une formule, un matricule garde ses zéros (#1853)
 
+### Certificats et attestations (9 décembre)
+- Cartouche étudiant commun avec photo ou avatar des bulletins, images bornées, lieu de signature issu du paramétrage et logo réutilisé sans deuxième lecture. (#771)
+
 ### Deux modèles de reçu (7 décembre)
 - Réglages, Comptabilité : choix du reçu classique ou moderne par établissement, avec aperçu. Chaque modèle garde ses préférences ; le classique borne les polices (7 pt au moins) et l'écran affiche les valeurs admises (#1836)
 - Le modèle classique reprend le dessin d'avant la refonte, avec les données actuelles (organisme financeur, ventilation rectifiée, horodatages) et le moteur commun : deux exemplaires répartis de part et d'autre de la découpe centrale (#1836)

@@ -18,3 +18,5 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 Les 28 annonces de décembre 2026 ont été regroupées dans la fenêtre Nouveautés et le changelog public FR/EN. Le solde documentaire est effectué avec l'accord du mainteneur de poursuivre avec les captures déjà reçues. Le complément de recette visuelle reste ouvert séparément : voir [le dossier de recette](runbooks/recette-livraison-decembre-2026.md). Cette décision ponctuelle ne modifie pas les règles générales de livraison.
 
 Changelog public : 7106fb55556b1f0653236e479385306d06115dc6.
+
+- 2026-12-09 · #771 · Certificat et attestation : cartouche identité avec photo ou avatar, lieu de signature et logo de l'établissement.
