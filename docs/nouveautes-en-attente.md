@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-09 · #2000 · Réinscription : détail repliable de la maquette, des évaluations et des notes de l'année quittée, avec distinction des zéros et des résultats manquants.
+
 - 2026-12-09 · #1999 · Attestation de fréquentation : préparation distincte et PDF réservé aux inscriptions actives finalisées ; suivi des notes accessible sans ouvrir le tableau de bord de pilotage.
 
 - 2026-12-09 · #1992 · Moyennes BTS : les zéros saisis restent distincts des moyennes absentes.

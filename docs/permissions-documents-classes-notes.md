@@ -50,6 +50,8 @@ route et, pour les documents sensibles, le contrôleur vérifient le droit.
 - Les écrans de notes nécessitent aussi le toggle métier correspondant :
   `module.notes_evaluations.access` pour BTS et `module.lmd.access` pour LMD.
 
+Le détail individuel de réinscription exige `academic_health.view` et vérifie le périmètre académique de chaque classe semestrielle. Il ne charge que les notes du dossier sélectionné et n'exige pas le droit de recalcul.
+
 ## Activation sur une instance existante
 
 1. Déployer sur une instance de présentation d'abord. Conserver une sauvegarde

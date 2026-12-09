@@ -47,6 +47,7 @@ final class AcademicNoteCoverageService
         ?string $system,
         ?int $classId,
         ?Collection $allowedClassIds = null,
+        ?ESBTPInscription $inscription = null,
     ): array {
         if ($refus = $this->refusAvantLaClasse($yearId, $classId, $allowedClassIds)) {
             return $refus;
@@ -66,12 +67,23 @@ final class AcademicNoteCoverageService
 
         $attendu = $this->expectedSubjects->forClasse($classe, $period);
         $subjects = $attendu['subjects'];
-        $students = $this->activeStudents($yearId, $classId, $period, $classe);
-        $evaluations = $this->evaluations($yearId, $period, $classId);
+        // Le dossier individuel reçoit l'inscription historique déjà élue
+        // par son appelant autorisé. Ne pas charger une cohorte entière.
+        if ($inscription !== null && ((int) $inscription->annee_universitaire_id !== $yearId
+            || $attendu['semestre'] === null || ! $inscription->etudiant_id)) {
+            return $this->empty('Inscription ou période individuelle incohérente.');
+        }
+        $studentId = $inscription ? (int) $inscription->etudiant_id : null;
+        $students = $inscription !== null
+            ? collect([$inscription->loadMissing('etudiant')])->filter(fn ($i) => $i->etudiant !== null)
+            : $this->activeStudents($yearId, $classId, $period, $classe);
+        $evaluations = $this->evaluations($yearId, $period, $classId, $studentId);
         $futureEvaluations = $this->futureEvaluations($yearId, $period, $classId);
-        $entries = $this->resolvedEntries($evaluations->pluck('id'));
+        $entries = $this->resolvedEntries($evaluations->pluck('id'), $studentId);
 
-        $enseignants = $this->contacts->pourLaClasse($classe, $yearId, $attendu['semestre'], $subjects);
+        $enseignants = $inscription === null
+            ? $this->contacts->pourLaClasse($classe, $yearId, $attendu['semestre'], $subjects)
+            : [];
 
         return $this->buildPayload(
             $classe,
@@ -334,7 +346,7 @@ final class AcademicNoteCoverageService
         ];
     }
 
-    private function evaluations(int $yearId, string $period, int $classId): Collection
+    private function evaluations(int $yearId, string $period, int $classId, ?int $studentId = null): Collection
     {
         return ESBTPEvaluation::query()
             ->where('classe_id', $classId)
@@ -370,6 +382,7 @@ final class AcademicNoteCoverageService
                 'matiere' => fn ($query) => $query->withTrashed()->select('id', 'name', 'code'),
                 'notes' => fn ($query) => $query
                     ->whereNull('archived_at')
+                    ->when($studentId !== null, fn ($q) => $q->where('etudiant_id', $studentId))
                     ->with(['createdBy:id,name', 'updatedBy:id,name']),
             ])
             ->orderBy('matiere_id')
@@ -403,7 +416,7 @@ final class AcademicNoteCoverageService
             ->get();
     }
 
-    private function resolvedEntries(Collection $evaluationIds): Collection
+    private function resolvedEntries(Collection $evaluationIds, ?int $studentId = null): Collection
     {
         if ($evaluationIds->isEmpty() || ! Schema::hasTable('esbtp_grade_sheets') || ! Schema::hasTable('esbtp_grade_sheet_entries')) {
             return collect();
@@ -412,6 +425,7 @@ final class AcademicNoteCoverageService
         return DB::table('esbtp_grade_sheet_entries as entries')
             ->join('esbtp_grade_sheets as sheets', 'sheets.id', '=', 'entries.grade_sheet_id')
             ->whereIn('sheets.evaluation_id', $evaluationIds)
+            ->when($studentId !== null, fn ($q) => $q->where('entries.etudiant_id', $studentId))
             ->whereNull('sheets.deleted_at')
             ->whereIn('entries.status', [
                 GradeSheetEntryStatus::ENTERED->value,
@@ -695,6 +709,7 @@ final class AcademicNoteCoverageService
             'id' => (int) $evaluation->id,
             'title' => $evaluation->titre ?: ($evaluation->type ?: 'Évaluation'),
             'type' => $evaluation->type,
+            'bareme' => $evaluation->bareme,
             'date' => optional($evaluation->date_evaluation)->toDateString(),
             'expected_count' => $students->count(),
             'treated_count' => $treated->count(),

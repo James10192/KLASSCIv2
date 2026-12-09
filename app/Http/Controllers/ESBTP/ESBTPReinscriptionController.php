@@ -311,6 +311,7 @@ class ESBTPReinscriptionController extends Controller
                 ->withErrors(['error' => "L'analyse de ce dossier a échoué. Le détail est dans le journal du serveur."]);
         }
         $analyse['inscription'] = $inscription;
+        $analyse['diagnostic_maquette'] = app(\App\Services\Reinscription\DiagnosticMaquetteReinscription::class)->pour($inscription, $request->user());
 
         // Les mêmes propriétés que lisent les autres écrans (liste, finalisation).
         $etudiant = $analyse['etudiant'];
@@ -415,6 +416,7 @@ class ESBTPReinscriptionController extends Controller
             $anneeUniversitairesFutures = $this->getAnneesUniversitairesFutures();
 
             $analyse['inscription'] = $inscription;
+            $analyse['diagnostic_maquette'] = app(\App\Services\Reinscription\DiagnosticMaquetteReinscription::class)->pour($inscription, $request->user());
             // Le statut d'affectation suit l'etudiant : on le reprend de
             // l'inscription quittee, sous la forme des options du formulaire.
             $affectationActuelle = \App\Models\ESBTPEcheancierRule::normalizeStatus($inscription->affectation_status ?: \App\Models\ESBTPInscription::DEFAULT_AFFECTATION_STATUS);

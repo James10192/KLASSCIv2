@@ -161,6 +161,35 @@ class CouvertureEndpointTest extends TestCase
         $this->demander()->assertOk();
     }
 
+    public function test_la_couverture_individuelle_ne_lit_pas_les_notes_des_autres_et_conserve_zero(): void
+    {
+        $matiere = $this->matiereConfiguree();
+        ESBTPMatiereFilierNiveau::create([
+            'matiere_id' => $matiere->id, 'filiere_id' => $this->filiere->id, 'niveau_etude_id' => $this->niveau->id,
+        ]);
+        $etudiant = $this->etudiantInscrit();
+        $autre = $this->etudiantInscrit();
+        $evaluation = $this->evaluationDe($matiere);
+        $evaluation->forceFill(['date_evaluation' => now()->subDay()])->save();
+        $this->noter($etudiant, $evaluation, 0);
+        $this->noter($autre, $evaluation, 17);
+        $inscription = \App\Models\ESBTPInscription::where('etudiant_id', $etudiant->id)->firstOrFail();
+        $service = app(\App\Domain\AcademicPilotage\Services\AcademicNoteCoverageService::class);
+        $payload = $service->summarize((int) $this->annee->id, 'semestre1', null, (int) $this->classe->id, null, $inscription);
+
+        self::assertTrue($payload['ok']);
+        self::assertSame(1, $payload['summary']['students_expected']);
+        $ligne = collect($payload['subjects'])->firstWhere('id', $matiere->id);
+        self::assertCount(1, $ligne['evaluations'][0]['students']);
+        $note = $ligne['evaluations'][0]['students'][0];
+        self::assertSame((int) $etudiant->id, $note['student']['id']);
+        self::assertSame('numeric', $note['status']);
+        self::assertSame(0.0, (float) $note['note']);
+
+        $this->acteur->revokePermissionTo('academic_health.view');
+        self::assertNull(app(\App\Services\Reinscription\DiagnosticMaquetteReinscription::class)->pour($inscription, $this->acteur));
+    }
+
     public function test_une_note_enregistree_fait_oublier_le_cache(): void
     {
         $this->demander()->assertOk();
