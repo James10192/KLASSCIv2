@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-09 · #2000 · Historique des modifications de règles académiques et des justifications de réinscription ; saisie des moyennes annuelles historiques sérialisée avec relecture du dossier.
+
 - 2026-12-09 · #2000 · Fiche étudiant : préparation des certificats et attestations dans une fenêtre intégrée, chargée à la demande ; approbation et moyenne historique sans rechargement.
 
 - 2026-12-09 · #2000 · Réinscriptions groupées : compteurs de couverture académique par étudiant, lus par classe et semestre, sans exposer les notes individuelles.

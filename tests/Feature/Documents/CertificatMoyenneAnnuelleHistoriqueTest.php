@@ -47,6 +47,26 @@ class CertificatMoyenneAnnuelleHistoriqueTest extends TestCase
         $this->assertTrue($inscription->moyenne_historique_saisissable);
     }
 
+    public function test_deux_saisies_historiques_reutilisent_la_meme_ligne_et_relisent_le_statut(): void
+    {
+        [$user, $etudiant, $inscription] = $this->contexte();
+        $service = app(MoyennesAnnuellesDuCertificat::class);
+        $premier = $service->enregistrerHistorique($inscription, 0.0, $user);
+        $second = $service->enregistrerHistorique($inscription, 14.0, $user);
+        $this->assertSame($premier->id, $second->id);
+        $this->assertSame(14.0, $second->moyenne_generale);
+        $this->assertSame(1, ESBTPBulletin::where('etudiant_id', $etudiant->id)->where('periode', 'annuel')->count());
+        $second->update(['is_published' => true]);
+
+        try {
+            $service->enregistrerHistorique($inscription, 8.0, $user);
+            $this->fail('Une moyenne publiée ne doit plus être modifiable.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('moyenne', $e->errors());
+        }
+        $this->assertSame(14.0, $second->fresh()->moyenne_generale);
+    }
+
     public function test_s1_s2_redeviennent_prioritaires_et_bloquent_l_override_manuel(): void
     {
         [$user, $etudiant, $inscription] = $this->contexte();

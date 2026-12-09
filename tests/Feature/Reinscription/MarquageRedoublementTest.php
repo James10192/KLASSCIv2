@@ -167,6 +167,28 @@ class MarquageRedoublementTest extends TestCase
         $this->assertTrue((bool) $this->derniereInscription($etudiant)->is_redoublant);
     }
 
+    public function test_les_modifications_de_regle_academique_conservent_les_valeurs_precedentes(): void
+    {
+        config(['audit.enabled' => true, 'audit.console' => true, 'audit.queue.enable' => false]);
+        $regle = ESBTPRegleAcademique::create([
+            'niveau' => $this->premiereAnnee->name,
+            'filiere' => $this->filiere->name,
+            'moyenne_passage' => 10,
+            'moyenne_rattrapage' => 8,
+            'max_matieres_rattrapage' => 3,
+            'autoriser_redoublement' => true,
+            'max_redoublements' => 2,
+            'actif' => true,
+        ]);
+        $regle->update(['moyenne_passage' => 12, 'max_matieres_rattrapage' => 2]);
+        $audit = $regle->audits()->where('event', 'updated')->latest('id')->firstOrFail();
+        $this->assertSame(10.0, (float) $audit->old_values['moyenne_passage']);
+        $this->assertSame(12.0, (float) $audit->new_values['moyenne_passage']);
+        $this->assertSame(3, (int) $audit->old_values['max_matieres_rattrapage']);
+        $this->assertSame(2, (int) $audit->new_values['max_matieres_rattrapage']);
+        $this->assertSame(1, (int) $audit->user_id);
+    }
+
     public function test_analyser_une_situation_ne_cree_aucune_regle_en_base(): void
     {
         // Consulter la situation d'un etudiant est une lecture. Le service
