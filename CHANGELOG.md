@@ -12,6 +12,12 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Fenêtres étudiants sur téléphone (9 décembre)
+- Nouvelle inscription : sélection de classe en cartes sur téléphone, capacité visible, confirmation de transfert et vérification des doublons adaptées ; tableau conservé sur ordinateur (#2005).
+- Édition rapide : formulaire étudiant et inscriptions chargés à la demande, sans iframe ; enregistrement AJAX et accès direct sur téléphone (#2007).
+- Export et réinscription groupée : fenêtres adaptées au téléphone, recherche des filières et actions tactiles ; rendu bureau conservé (#2009).
+- Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
+
 ### Préparer un jury LMD (7 décembre)
 - Jurys, bulletins et résultats LMD : « Préparer un jury » exporte en Excel ou en PDF toutes les notes d'une ou plusieurs classes, avant même la création du jury : un tableau par classe et semestre, au format des PV de l'USAT avec le logo et les couleurs de l'école, ou une fiche par étudiant avec chaque évaluation. Document de travail : note retenue après rattrapage, décision proposée, inscrits sans bulletin signalés ; aucune écriture (#1853)
 - PV détaillé du semestre : le PDF se coupe entre deux UE et garde des caractères de 7 pt ; l'Excel a ses filtres, ses en-têtes répétés à l'impression et des crédits numériques (#1853)

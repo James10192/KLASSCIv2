@@ -266,12 +266,6 @@
         const resultsContainer = document.getElementById('etudiants-results');
         const submitButton = form.querySelector('button[type="submit"]');
         const filterInputs = form.querySelectorAll('select');
-        const modalElement = document.getElementById('etudiantEditModal');
-        const inscriptionsContainer = document.getElementById('inscriptions-accordion-container');
-        const studentFrame = document.getElementById('student-edit-frame');
-        const studentEditLoader = document.getElementById('student-edit-loader');
-        let editModal = null;
-
         function setLoading(isLoading) {
             if (submitButton) {
                 submitButton.disabled = isLoading;
@@ -438,225 +432,6 @@
                     // Faire l'appel AJAX pour récupérer les résultats triés
                     window.fetchResultsGlobal(newUrl, { pushState: true });
                 }, { once: false });
-            });
-        }
-
-        function formatStatusLabel(status) {
-            if (!status) {
-                return '';
-            }
-            const normalized = status.replace(/_/g, ' ');
-            const classes = {
-                'active': 'bg-success',
-                'en attente': 'bg-warning text-dark',
-                'en_attente': 'bg-warning text-dark',
-                'annulée': 'bg-danger',
-                'terminée': 'bg-secondary',
-            };
-            const key = status.toLowerCase();
-            const badgeClass = classes[key] || 'bg-primary';
-            return `<span class="badge ${badgeClass} text-uppercase">${normalized}</span>`;
-        }
-
-        function attachAccordionListeners(container) {
-            if (!container) {
-                return;
-            }
-            function loadIframeWithLoader(iframe) {
-                if (!iframe || iframe.src) return;
-                const loader = iframe.closest('.modal-iframe-wrapper')?.querySelector('.inscription-loader');
-                if (loader) loader.classList.remove('hidden');
-                const separator = iframe.dataset.src.includes('?') ? '&' : '?';
-                iframe.src = `${iframe.dataset.src}${separator}_=${Date.now()}`;
-                iframe.addEventListener('load', function h() {
-                    if (loader) loader.classList.add('hidden');
-                    iframe.removeEventListener('load', h);
-                });
-            }
-
-            container.querySelectorAll('.accordion-collapse').forEach((collapseEl) => {
-                collapseEl.addEventListener('show.bs.collapse', function () {
-                    loadIframeWithLoader(this.querySelector('iframe[data-src]'));
-                }, { once: true });
-            });
-
-            const firstVisible = container.querySelector('.accordion-collapse.show');
-            if (firstVisible) {
-                const iframe = firstVisible.querySelector('iframe[data-src]');
-                if (iframe && !iframe.src) {
-                    loadIframeWithLoader(iframe);
-                }
-            }
-        }
-
-        function formatWorkflowStepBadge(workflowStep) {
-            if (!workflowStep) {
-                return '';
-            }
-
-            const workflowSteps = {
-                'prospect': { label: 'Prospect', class: 'bg-secondary', icon: 'fa-user-plus' },
-                'documents_complets': { label: 'Documents complets', class: 'bg-info', icon: 'fa-file-check' },
-                'en_validation': { label: 'En validation', class: 'bg-warning', icon: 'fa-hourglass-half' },
-                'valide': { label: 'Validé', class: 'bg-success', icon: 'fa-check' },
-                'etudiant_cree': { label: 'Étudiant créé', class: 'bg-primary', icon: 'fa-graduation-cap' }
-            };
-
-            const step = workflowSteps[workflowStep];
-            if (step) {
-                return `<span class="badge ${step.class} ms-2"><i class="fas ${step.icon} me-1"></i>${step.label}</span>`;
-            }
-
-            return `<span class="badge bg-light text-dark ms-2">${workflowStep}</span>`;
-        }
-
-        function renderInscriptionsAccordion(payload) {
-            if (!inscriptionsContainer) {
-                return;
-            }
-
-            const inscriptions = payload?.inscriptions ?? [];
-            if (!inscriptions.length) {
-                inscriptionsContainer.innerHTML = '<div class="alert alert-info mb-0">Aucune inscription disponible pour cet étudiant.</div>';
-                return;
-            }
-
-            const accordionId = 'inscriptionsAccordion';
-            const items = inscriptions.map((inscription, index) => {
-                const collapseId = `inscription-collapse-${inscription.id}`;
-                const headingId = `inscription-heading-${inscription.id}`;
-                const affectation = inscription.affectation_status ? `<span class="badge bg-secondary ms-2 text-uppercase">${inscription.affectation_status}</span>` : '';
-                const statusBadge = formatStatusLabel(inscription.status);
-                const typeBadge = inscription.type ? `<span class="badge bg-info text-dark text-uppercase ms-2">${inscription.type}</span>` : '';
-                const currentYearBadge = inscription.is_current_year ? `<span class="badge bg-primary text-white ms-2">Année courante</span>` : '';
-                const dateChip = inscription.date_label ? `<span class="badge bg-light text-dark border ms-2"><i class="far fa-calendar-alt me-1"></i>${inscription.date_label}</span>` : '';
-                const workflowBadge = formatWorkflowStepBadge(inscription.workflow_step);
-
-                return `
-<div class="accordion-item mb-2">
-    <h2 class="accordion-header" id="${headingId}">
-        <button class="accordion-button ${index === 0 ? '' : 'collapsed'}" type="button" data-bs-toggle="collapse" data-bs-target="#${collapseId}" aria-expanded="${index === 0}" aria-controls="${collapseId}">
-            <div class="d-flex flex-column flex-md-row w-100 justify-content-between">
-                <div>
-                    <strong>${inscription.annee}</strong> ${currentYearBadge} — ${inscription.classe}
-                    ${dateChip}
-                </div>
-                <div>
-                    ${statusBadge || ''}
-                    ${workflowBadge}
-                    ${affectation}
-                    ${typeBadge}
-                </div>
-            </div>
-        </button>
-    </h2>
-    <div id="${collapseId}" class="accordion-collapse collapse ${index === 0 ? 'show' : ''}" data-bs-parent="#${accordionId}">
-        <div class="accordion-body">
-            <div class="mb-3 row g-3 text-muted small">
-                ${inscription.filiere ? `<div class=\"col-md-4\"><i class=\"fas fa-book me-2 text-primary\"></i>${inscription.filiere}</div>` : ''}
-                ${inscription.niveau ? `<div class=\"col-md-4\"><i class=\"fas fa-layer-group me-2 text-primary\"></i>${inscription.niveau}</div>` : ''}
-                ${inscription.affectation_status ? `<div class=\"col-md-4\"><i class=\"fas fa-map-marker-alt me-2 text-primary\"></i>${inscription.affectation_status}</div>` : ''}
-            </div>
-            <div class="mb-3">
-                <a href="/esbtp/inscriptions/${inscription.id}" target="_blank" class="btn btn-info btn-sm">
-                    <i class="fas fa-eye me-1"></i>Voir l'inscription
-                </a>
-            </div>
-            <div class="modal-iframe-wrapper" style="position:relative;">
-                <div class="iframe-loader inscription-loader">
-                    <div class="spinner-border text-primary" role="status" style="width:1.5rem;height:1.5rem;"></div>
-                    <span style="font-size:0.8rem;color:#64748b;margin-top:0.4rem;">Chargement...</span>
-                </div>
-                <iframe class="border-0 inscription-frame" data-src="${inscription.edit_url}" title="Inscription #${inscription.id}" loading="eager"></iframe>
-            </div>
-        </div>
-    </div>
-</div>`;
-            }).join('');
-
-            inscriptionsContainer.innerHTML = `<div class="accordion accordion-modern" id="${accordionId}">${items}</div>`;
-            attachAccordionListeners(inscriptionsContainer);
-        }
-
-        function openEditModal(datasetString) {
-            if (!modalElement || !datasetString) {
-                return;
-            }
-            if (!editModal) {
-                editModal = new bootstrap.Modal(modalElement);
-                modalElement.addEventListener('hidden.bs.modal', () => {
-                    if (studentFrame) {
-                        studentFrame.src = 'about:blank';
-                        if (studentEditLoader) { studentEditLoader.classList.remove('hidden'); }
-                    }
-                    if (inscriptionsContainer) {
-                        inscriptionsContainer.innerHTML = '<div class="text-muted">Sélectionnez un étudiant pour afficher ses inscriptions.</div>';
-                    }
-                });
-            }
-
-            let payload;
-            try {
-                payload = JSON.parse(datasetString);
-            } catch (error) {
-                debugError('Impossible de parser les données de l\'étudiant', error);
-                return;
-            }
-
-            const modalTitle = document.getElementById('etudiantEditModalLabel');
-            if (modalTitle) {
-                const identifiant = payload.matricule ? ` (#${payload.matricule})` : '';
-                modalTitle.textContent = `Modifier ${payload.name ?? 'l\'étudiant'}${identifiant}`;
-            }
-
-            if (studentFrame && payload.edit_url) {
-                if (studentEditLoader) { studentEditLoader.classList.remove('hidden'); }
-                const separator = payload.edit_url.includes('?') ? '&' : '?';
-                studentFrame.src = `${payload.edit_url}${separator}_=${Date.now()}`;
-                studentFrame.addEventListener('load', function handleLoad() {
-                    if (studentEditLoader) { studentEditLoader.classList.add('hidden'); }
-                    studentFrame.removeEventListener('load', handleLoad);
-                });
-            }
-
-            // Charger TOUTES les inscriptions via AJAX (pas seulement l'année courante)
-            fetch(`/esbtp/etudiants/${payload.id}/all-inscriptions`, {
-                headers: {
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'Accept': 'application/json'
-                },
-                credentials: 'same-origin'
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success && data.inscriptions) {
-                    // Remplacer les inscriptions dans le payload avec toutes les inscriptions
-                    payload.inscriptions = data.inscriptions;
-                }
-                renderInscriptionsAccordion(payload);
-            })
-            .catch(error => {
-                debugError('Erreur chargement inscriptions:', error);
-                // Afficher quand même avec les inscriptions par défaut (année courante)
-                renderInscriptionsAccordion(payload);
-            });
-
-            const studentTab = document.getElementById('tab-etudiant-link');
-            if (studentTab) {
-                const tabInstance = bootstrap.Tab.getOrCreateInstance(studentTab);
-                tabInstance.show();
-            }
-            editModal.show();
-        }
-
-        if (resultsContainer) {
-            resultsContainer.addEventListener('click', function (event) {
-                const trigger = event.target.closest('.btn-open-edit-modal');
-                if (!trigger) {
-                    return;
-                }
-                event.preventDefault();
-                openEditModal(trigger.getAttribute('data-student'));
             });
         }
 
@@ -989,7 +764,7 @@
         // qui ne sont PAS captés par filterInputs (qui ne sélectionne que les <select>).
         // Custom event 'mention:changed' (cf composant) + input event natif sur hidden.
         const triggerLmdRefresh = () => {
-            if (!form) return;
+            if (!form || document.getElementById('etudiantEditModal')?.classList.contains('show')) return;
             const formData = new FormData(form);
             const params = new URLSearchParams(formData);
             const targetUrl = `${form.action}?${params.toString()}`;
@@ -1024,6 +799,11 @@
         return {
             exportGroupBy: '',
             classSearch: '',
+            filiereSearch: '',
+            matchesFiliere(label) {
+                const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+                return normalize(label).includes(normalize(this.filiereSearch));
+            },
 
             // Data arrays
             allFilieres: (window.etuIndexConfig.exportFilieres || []).slice(),
@@ -1240,6 +1020,7 @@
 
             // Export action
             doExport(format) {
+                if (this.allClasses.length > 0 && this.selectedClassIds.length === 0) return;
                 var params = new URLSearchParams();
 
                 var urlParams = new URLSearchParams(window.location.search);

@@ -2645,14 +2645,6 @@
 .eqe-tab { display: inline-flex; align-items: center; gap: .4rem; padding: .55rem 1rem; border-radius: 9px 9px 0 0; background: transparent; color: #475569; border: none; border-bottom: 2px solid transparent; font-size: .82rem; font-weight: 600; cursor: pointer; transition: all .12s ease; }
 .eqe-tab:hover { color: #0453cb; background: rgba(4,83,203,.05); }
 .eqe-tab.active { color: #0453cb; border-bottom-color: #0453cb; background: rgba(4,83,203,.05); }
-.eqe-tab-content { padding: 0; min-height: 480px; }
-.eqe-pane { display: none; padding: 0; }
-.eqe-pane.active { display: block; }
-.eqe-iframe-wrap { position: relative; min-height: 520px; }
-.eqe-iframe-loader { position: absolute; inset: 0; background: rgba(255,255,255,.95); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 5; color: #475569; font-size: .82rem; gap: .5rem; transition: opacity .25s ease; }
-.eqe-iframe-loader.hidden { opacity: 0; pointer-events: none; }
-.eqe-iframe-loader .spinner-border { color: #0453cb; }
-.eqe-iframe-wrap iframe { width: 100%; min-height: 520px; border: none; background: #fff; }
 .eqe-inscriptions { padding: 1.25rem; background: #fff; }
 
 /* Grille de cartes non rendue (shell mobile actif, cf. partial results) : le
@@ -2662,4 +2654,27 @@
     .desktop-view.eu-vue-unique {
         display: block;
     }
+}
+
+/* Export : conserver le design de référence sur bureau, une surface de travail sur téléphone. */
+.export-filiere-list { display:flex; flex-direction:column; gap:10px; max-height:340px; overflow-y:auto; padding-right:4px; }
+.export-mobile-search { display:none; }
+#exportModal .export-toggle-inline { border:0; background:transparent; }
+#exportModal button:focus-visible { outline:2px solid #0453cb; outline-offset:2px; }
+#exportModal .export-btn:disabled { opacity:.5; cursor:not-allowed; }
+@media (max-width:767.98px) {
+    #exportModal.modal.show { padding:0 !important; align-items:stretch !important; }
+    #exportModal .modal-dialog.modal-dialog-centered { margin:0 !important; max-width:none; width:100%; min-height:0; height:100vh; height:100dvh; max-height:none; }
+    #exportModal .export-modal-content { height:100%; max-height:none; border-radius:0; }
+    #exportModal .export-modal-header { padding: max(12px,env(safe-area-inset-top)) 16px 12px; flex-shrink:0; }
+    #exportModal .export-modal-close { width:44px; height:44px; }
+    #exportModal .export-modal-body { flex:1 1 auto; min-height:0; max-height:none; padding:16px; overflow:auto; overscroll-behavior:contain; }
+    #exportModal .export-filiere-list { max-height:none; overflow:visible; padding:0; }
+    #exportModal .export-mobile-search { display:grid; gap:6px; margin-bottom:12px; color:#475569; font-size:.82rem; font-weight:600; }
+    #exportModal .export-mobile-search input { min-height:44px; font-size:16px; }
+    #exportModal .export-niveau-pill, #exportModal .export-class-tag, #exportModal .export-toggle-inline, #exportModal .export-radio { min-height:44px; }
+    #exportModal .export-group-options { display:grid; grid-template-columns:1fr 1fr; }
+    #exportModal .export-modal-footer { flex-shrink:0; padding:12px 16px max(12px,env(safe-area-inset-bottom)); }
+    #exportModal .export-format-buttons { display:grid; grid-template-columns:1fr 1fr; width:100%; gap:8px; }
+    #exportModal .export-format-buttons .export-btn { min-height:48px; width:100%; }
 }

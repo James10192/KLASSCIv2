@@ -1,0 +1,46 @@
+/* KLASSCI: visual language of Export des étudiants. Scoped, opt-in. */
+.km-modal .modal-content { border: 0; border-radius: 16px; overflow: hidden; background: #fff; }
+.km-modal .km-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:20px 24px 16px; background:linear-gradient(135deg,#f8faff 0%,#f0f4ff 100%); border-bottom:1px solid #e2e8f0; flex-shrink:0; }
+.km-heading { display:flex; align-items:center; gap:12px; min-width:0; }
+.km-heading > div { min-width:0; }
+.km-modal .km-heading h5 { margin:0; font-size:1.05rem; font-weight:700; color:#1e293b; }
+.km-icon { display:grid; place-items:center; width:42px; height:42px; flex:0 0 42px; border-radius:10px; background:var(--primary,#0453cb); color:#fff; }
+.km-subtitle { margin:3px 0 0; font-size:.82rem; color:#64748b; }
+.km-close { display:grid; place-items:center; flex:0 0 44px; height:44px; border:1px solid #e2e8f0; border-radius:8px; background:#fff; color:#334155; }
+.km-close:focus-visible,.km-modal button:focus-visible { outline:2px solid #0453cb; outline-offset:2px; }
+.km-modal .modal-body { padding:20px 24px; min-height:0; }
+.km-modal .modal-footer { border-top:1px solid #e2e8f0; background:#fff; flex-shrink:0; }
+.km-class-trigger { display:flex; align-items:stretch; gap:10px; }
+.km-class-trigger input { min-width:0; }
+.km-class-trigger button { flex-shrink:0; }
+.km-class-card { border:1.5px solid #e2e8f0; border-radius:10px; padding:12px 14px; background:#fafbfc; }
+.km-class-card p { margin:4px 0 12px; color:#64748b; overflow-wrap:anywhere; }
+.km-class-card strong { overflow-wrap:anywhere; }
+.km-class-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.km-class-mobile:not([hidden]) { display:grid; gap:10px; }
+.km-list-status { margin-bottom:10px; color:#64748b; font-size:.85rem; }
+.km-class-table td { vertical-align:middle; }
+.km-class-table .sortable { cursor:pointer; user-select:none; }
+#classeSelectorModal.km-modal .modal-dialog { margin:auto !important; }
+#duplicateModal.km-modal .km-header { background:linear-gradient(135deg,#f8faff 0%,#f0f4ff 100%); color:#1e293b; }
+#duplicateModal.km-modal .km-heading h5 { color:#1e293b; }
+@media(max-width:767.98px) {
+  .km-class-trigger { flex-direction:column; }
+  .km-class-trigger button { min-height:44px; width:100%; }
+  .km-class-desktop { display:none; }
+  .km-modal.modal.show { padding:0 !important; }
+  .km-modal .modal-dialog.modal-dialog-centered { width:100%; max-width:none; min-height:0; }
+  .km-modal.km-fullscreen.modal.show { align-items:stretch !important; }
+  .km-modal.km-fullscreen .modal-dialog.modal-dialog-centered,#classeSelectorModal.km-fullscreen .modal-dialog.modal-dialog-centered { margin:0 !important; height:100vh; height:100dvh; max-height:none; }
+  .km-modal.km-fullscreen .modal-content { height:100%; max-height:none; border-radius:0; }
+  .km-modal.km-sheet.modal.show { align-items:flex-end !important; }
+  .km-modal.km-sheet .modal-dialog.modal-dialog-centered { margin:0 !important; max-height:100%; }
+  .km-modal.km-sheet .modal-content { border-radius:16px 16px 0 0; max-height:90vh; max-height:90dvh; }
+  .km-modal .km-header { padding:12px 16px; padding-top:max(12px,env(safe-area-inset-top)); }
+  .km-modal .modal-body { flex:1 1 auto; min-height:0; max-height:none; overflow:auto; overscroll-behavior:contain; padding:16px; }
+  .km-modal .modal-footer { padding:12px 16px max(12px,env(safe-area-inset-bottom)); display:grid; gap:8px; }
+  .km-modal .modal-footer .btn,.km-class-actions .btn { min-height:44px; margin:0; white-space:normal; }
+  .km-modal input:not([type=radio]):not([type=checkbox]),.km-modal select { min-height:44px; font-size:16px; }
+  .km-modal .form-check { min-height:44px; }
+  .km-class-filters > div { width:100%; }
+}

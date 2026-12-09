@@ -85,6 +85,87 @@ class PoidsListeEtudiantsTest extends TestCase
         return $n;
     }
 
+    public function test_edition_embarquee_ne_charge_pas_les_referentiels_inutilises(): void
+    {
+        $etudiant = ESBTPEtudiant::factory()->create();
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $view = app(\App\Http\Controllers\ESBTPStudentController::class)->edit(
+                \Illuminate\Http\Request::create('/edit', 'GET', ['embedded' => 1]),
+                $etudiant
+            );
+            $queries = collect(DB::getQueryLog())->pluck('query')->implode("\n");
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->assertSame('esbtp.etudiants.embed.edit', $view->name());
+        $this->assertFalse($etudiant->relationLoaded('inscriptions'));
+        foreach (['esbtp_filieres', 'esbtp_niveau_etudes', 'esbtp_classes', 'esbtp_annee_universitaires'] as $table) {
+            $this->assertStringNotContainsString($table, $queries);
+        }
+    }
+
+    public function test_fragment_et_page_embarquee_partagent_le_formulaire_et_les_permissions(): void
+    {
+        $etudiant = ESBTPEtudiant::factory()->create();
+        $url = route('esbtp.etudiants.edit', ['etudiant' => $etudiant->id, 'fragment' => 1]);
+        $headers = ['X-Requested-With' => 'XMLHttpRequest'];
+        $this->get($url, $headers)->assertForbidden();
+
+        Permission::findOrCreate('students.edit', 'web');
+        auth()->user()->givePermissionTo('students.edit');
+
+        $fragment = $this->get($url, $headers)->assertOk()
+            ->assertSee('data-quick-edit-form', false)->getContent();
+        $embedded = $this->get(route('esbtp.etudiants.edit', ['etudiant' => $etudiant->id, 'embedded' => 1]))
+            ->assertOk()->getContent();
+
+        $contract = function (string $html): array {
+            $dom = new \DOMDocument();
+            @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+            $xpath = new \DOMXPath($dom);
+            $result = [];
+            foreach ($xpath->query('//*[@data-quick-edit-form]//form') as $form) {
+                $fields = [];
+                foreach ($xpath->query('.//input[@name]|.//select[@name]|.//textarea[@name]|.//button[@name]', $form) as $field) {
+                    $fields[] = [$field->tagName, $field->getAttribute('name'), $field->getAttribute('type'), $field->hasAttribute('required'), $field->hasAttribute('disabled'), $field->hasAttribute('readonly')];
+                }
+                $result[] = [$form->getAttribute('action'), $fields];
+            }
+
+            return $result;
+        };
+
+        $this->assertNotEmpty($contract($fragment));
+        $this->assertSame($contract($embedded), $contract($fragment));
+        $this->assertStringNotContainsString('<iframe', $fragment);
+        $this->assertStringNotContainsString('<html', $fragment);
+    }
+
+    public function test_edition_rapide_validation_json_et_aucune_iframe_dans_le_modal(): void
+    {
+        $etudiant = ESBTPEtudiant::factory()->create();
+        $url = route('esbtp.etudiants.update', $etudiant);
+        $this->putJson($url, ['quick_edit' => 1])->assertForbidden();
+
+        Permission::findOrCreate('students.edit', 'web');
+        auth()->user()->givePermissionTo('students.edit');
+
+        $this->putJson($url, ['quick_edit' => 1, 'statut' => 'invalide', 'form_submit_token' => 'test-quick-edit'])
+            ->assertUnprocessable()->assertJsonValidationErrors('statut');
+        $this->assertNull(session('form_submit_token'));
+
+        $html = $this->get(route('esbtp.etudiants.index'))->assertOk()->getContent();
+        $dom = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+        $xpath = new \DOMXPath($dom);
+        $this->assertSame(1, $xpath->query('//*[@id="quick-edit-form-host"]')->length);
+        $this->assertSame(0, $xpath->query('//*[@id="etudiantEditModal"]//iframe')->length);
+        $this->assertStringContainsString('js/quick-edit-student.js?v=', $html);
+    }
+
     public function test_la_page_charge_sa_feuille_et_ses_scripts_au_lieu_de_les_recopier(): void
     {
         $html = $this->get(route('esbtp.etudiants.index'))->assertOk()->getContent();

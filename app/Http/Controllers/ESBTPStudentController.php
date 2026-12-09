@@ -737,13 +737,10 @@ class ESBTPStudentController extends Controller
     public function edit(Request $request, ESBTPEtudiant $etudiant)
     {
         // Charger les relations nécessaires
-        $etudiant->load(['user', 'parents', 'inscriptions.filiere', 'inscriptions.niveau', 'inscriptions.classe']);
-
-        // Récupérer les données pour les selects
-        $filieres = ESBTPFiliere::where('is_active', true)->get();
-        $niveaux = ESBTPNiveauEtude::where('is_active', true)->get();
-        $classes = ESBTPClasse::where('is_active', true)->get();
-        $annees = ESBTPAnneeUniversitaire::orderBy('start_date', 'desc')->get();
+        // La fiche embarquée ne consomme pas l'historique : seule l'inscription de référence est nécessaire.
+        $fragment = $request->ajax() && $request->boolean('fragment');
+        $embedded = $fragment || $request->boolean('embedded');
+        $etudiant->load($embedded ? ['user', 'parents'] : ['user', 'parents', 'inscriptions.filiere', 'inscriptions.niveau', 'inscriptions.classe']);
 
         // Récupérer l'inscription la plus récente pour la génération de matricule
         // Le JS edit-form-scripts.blade.php en a besoin pour appeler /matricule-config/generate
@@ -762,11 +759,22 @@ class ESBTPStudentController extends Controller
             $filiereIdForMatricule = $inscriptionRecente->filiere_id;
         }
 
-        if ($request->boolean('embedded')) {
-            return view('esbtp.etudiants.embed.edit', compact(
-                'etudiant', 'niveauEtudeCode', 'filiereIdForMatricule', 'inscriptionRecente'
-            ));
+        if ($embedded) {
+            $data = compact('etudiant', 'niveauEtudeCode', 'filiereIdForMatricule', 'inscriptionRecente');
+
+            if ($fragment) {
+                return response()->view('esbtp.etudiants.embed.fragment', $data)
+                    ->header('Cache-Control', 'private, no-store');
+            }
+
+            return view('esbtp.etudiants.embed.edit', $data);
         }
+
+        // Récupérer les données pour les selects
+        $filieres = ESBTPFiliere::where('is_active', true)->get();
+        $niveaux = ESBTPNiveauEtude::where('is_active', true)->get();
+        $classes = ESBTPClasse::where('is_active', true)->get();
+        $annees = ESBTPAnneeUniversitaire::orderBy('start_date', 'desc')->get();
 
         return view('esbtp.etudiants.edit', compact(
             'etudiant',
@@ -949,12 +957,13 @@ class ESBTPStudentController extends Controller
     {
         $anneeCourante = ESBTPAnneeUniversitaire::where('is_current', true)->first();
         $currentYearId = $anneeCourante->id ?? null;
+        $canEditInscriptions = $request->user()->can('inscriptions.edit');
 
         $inscriptions = $etudiant->inscriptions()
             ->with(['filiere', 'niveau', 'classe', 'anneeUniversitaire'])
             ->orderByDesc('created_at')
             ->get()
-            ->map(function ($inscription) use ($currentYearId) {
+            ->map(function ($inscription) use ($currentYearId, $canEditInscriptions) {
                 $anneeLabel = $inscription->anneeUniversitaire->name
                     ?? $inscription->anneeUniversitaire->libelle
                     ?? 'Année non renseignée';
@@ -973,7 +982,7 @@ class ESBTPStudentController extends Controller
                     'date_value' => optional($inscription->date_inscription)->format('Y-m-d'),
                     'workflow_step' => $inscription->workflow_step,
                     'paiement_validation_id' => $inscription->paiement_validation_id,
-                    'edit_url' => route('esbtp.inscriptions.edit', ['inscription' => $inscription->id, 'embedded' => 1]),
+                    'edit_url' => $canEditInscriptions ? route('esbtp.inscriptions.edit', ['inscription' => $inscription->id, 'embedded' => 1]) : null,
                     'validate_url' => route('esbtp.inscriptions.valider-definitivement', ['inscription' => $inscription->id]),
                 ];
             });

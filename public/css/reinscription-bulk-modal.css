@@ -232,3 +232,27 @@
 .brm-exec-error-body { flex: 1; min-width: 0; }
 .brm-exec-error-name { font-size: .78rem; font-weight: 700; color: #0f172a; }
 .brm-exec-error-msg { font-size: .72rem; color: #b91c1c; margin-top: .15rem; word-break: break-word; }
+
+/* Le modal de référence garde son rendu bureau ; parcours natif en plein écran mobile. */
+@media (max-width:767.98px) {
+    .brm-adaptive.modal.show { padding:0 !important; align-items:stretch !important; }
+    .brm-adaptive .modal-dialog.modal-dialog-centered { width:100%; max-width:none; margin:0 !important; min-height:0; height:100vh; height:100dvh; max-height:none; }
+    .brm-adaptive .brm-modal { height:100%; max-height:none; border-radius:0; border:0; }
+    .brm-adaptive .brm-modal-header { padding:max(12px,env(safe-area-inset-top)) 16px 12px; flex-shrink:0; }
+    .brm-adaptive .brm-close-btn { width:44px; height:44px; flex-shrink:0; }
+    .brm-adaptive .brm-modal-body { flex:1 1 auto; min-height:0; max-height:none; overflow:auto; overscroll-behavior:contain; padding:12px 16px; }
+    .brm-adaptive .brm-students-list { max-height:none; overflow:visible; }
+    .brm-adaptive .brm-student-row { min-height:60px; }
+    .brm-adaptive .brm-search { flex:1 1 100%; min-width:0; min-height:44px; font-size:16px; }
+    .brm-adaptive .brm-stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .brm-adaptive .brm-results-grid,.brm-adaptive .brm-result-config { grid-template-columns:minmax(0,1fr); }
+    .brm-adaptive .brm-result-name,.brm-adaptive .brm-result-meta { overflow-wrap:anywhere; }
+    .brm-adaptive .brm-dd-menu { position:static; margin-top:4px; box-shadow:none; }
+    .brm-adaptive .brm-dd-trigger,.brm-adaptive .brm-dd-item,.brm-adaptive .brm-btn { min-height:44px; }
+    .brm-adaptive .brm-config-input { min-height:44px; font-size:16px; }
+    .brm-adaptive .brm-modal-footer { display:grid; grid-template-columns:1fr; gap:8px; flex-shrink:0; padding:12px 16px max(12px,env(safe-area-inset-bottom)); }
+    .brm-adaptive .brm-modal-footer .brm-btn { justify-content:center; margin:0; }
+    .brm-adaptive .brm-confirm-overlay { align-items:flex-end; padding:0; border-radius:0; }
+    .brm-adaptive .brm-confirm-dialog { max-width:none; border-radius:16px 16px 0 0; padding-bottom:max(16px,env(safe-area-inset-bottom)); }
+    .brm-adaptive .brm-confirm-actions { flex-direction:column-reverse; }
+}
