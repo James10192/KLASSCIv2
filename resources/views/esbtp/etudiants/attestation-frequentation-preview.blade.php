@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Prévisualisation Attestation de Fréquentation - ' . $etudiant->nom . ' ' . $etudiant->prenoms)
+@section('title', 'Préparation Attestation de Fréquentation - ' . $etudiant->nom . ' ' . $etudiant->prenoms)
 
 @section('styles')
 <link rel="stylesheet" href="{{ asset('css/dashboard-moderne.css') }}?v={{ @filemtime(public_path('css/dashboard-moderne.css')) ?: '1' }}">
@@ -160,9 +160,11 @@
         <div class="doc-toolbar-sub">{{ $etudiant->nom }} {{ $etudiant->prenoms }} — {{ $etudiant->matricule }}</div>
     </div>
     <div class="doc-toolbar-btns">
+        @can('students.view')
         <a href="{{ route('esbtp.etudiants.show', $etudiant->id) }}" class="btn-acasi secondary">
             <i class="fas fa-arrow-left me-1"></i>Retour
         </a>
+        @endcan
         <a href="{{ route('esbtp.etudiants.certificat.preview', $etudiant->id) }}" class="btn-acasi info">
             <i class="fas fa-certificate me-1"></i>Certificat
         </a>
@@ -186,128 +188,21 @@
     </div>
 </div>
 
-<div class="doc-page-wrap">
-<div class="doc-paper">
-    @if(!empty($settings['logo_base64']))
-    <div class="doc-watermark"><img src="{{ $settings['logo_base64'] }}" alt=""></div>
+<section class="main-card p-3 p-md-4">
+    <h2 class="h5">Inscription retenue</h2>
+    <p class="text-muted">Cette page prépare la demande et l'approbation. Seul le PDF autorisé constitue le document imprimable.</p>
+    @if(!empty($alerteWorkflow) && !empty($hasFutureSousReserve))
+        <div class="alert alert-info">Pré-inscription sous réserve pour une année future : vérifier le dossier avant émission.</div>
+    @elseif(!empty($alerteWorkflow))
+        <div class="alert alert-warning">Aucune inscription active et finalisée trouvée. Vérifiez le dossier avant émission.</div>
     @endif
-
-    <div class="doc-inner">
-        <div class="doc-header">
-            @if(!empty($settings['show_logo']) && !empty($settings['logo_base64']))
-            <div class="doc-header-logo"><img src="{{ $settings['logo_base64'] }}" alt="Logo"></div>
-            @endif
-            <div class="doc-header-info">
-                <div class="doc-school-name">{{ $settings['name'] ?? '' }}</div>
-                <div class="doc-school-meta">
-                    @if(!empty($settings['address'])){{ $settings['address'] }}@endif
-                    @if(!empty($settings['phone'])) &nbsp;·&nbsp; Tél: {{ $settings['phone'] }}@endif
-                    @if(!empty($settings['email'])) &nbsp;·&nbsp; {{ $settings['email'] }}@endif
-                </div>
-            </div>
-        </div>
-
-        <div class="doc-divider"></div>
-
-        <div class="doc-title-wrap">
-            <span class="doc-title">Attestation de Fréquentation</span>
-        </div>
-
-        {{-- Alerte workflow si inscription non finalisée --}}
-        @if(!empty($alerteWorkflow) && !empty($hasFutureSousReserve))
-        <div class="doc-alert" style="background:rgba(59,130,246,.08); border-color:#3b82f6; color:#1e40af;">
-            <strong><i class="fas fa-info-circle me-1"></i> Information :</strong>
-            Cet étudiant a une pré-inscription sous réserve pour une année future.
-            L'attestation ci-dessous est générée à titre indicatif.
-        </div>
-        @elseif(!empty($alerteWorkflow))
-        <div class="doc-alert">
-            <strong><i class="fas fa-exclamation-triangle me-1"></i> Attention :</strong> Aucune inscription active et finalisée trouvée pour cet étudiant.
-            Veuillez <a href="{{ route('esbtp.etudiants.show', $etudiant->id) }}" style="color:var(--doc-accent);">valider et finaliser l'inscription</a>
-            (étape "Étudiant créé") avant de générer l'attestation.
-        </div>
-        @endif
-
-        <div class="doc-body">
-            <p>Je soussigné(e), {{ $settings['director_title'] ?? '' }} de {{ $settings['name'] ?? '' }}, atteste que&nbsp;:</p>
-
-            <p>
-                {{ $etudiant->sexe === 'F' ? 'Mme / M. / Mlle' : 'M.' }}
-                <span class="doc-hl">{{ strtoupper($etudiant->nom) }} {{ strtoupper($etudiant->prenoms) }}</span>
-            </p>
-
-            @if($etudiant->date_naissance)
-            <p>
-                Né(e) le <span class="doc-hl">{{ $etudiant->date_naissance->format('d/m/Y') }}</span>
-                @if($etudiant->lieu_naissance) à <span class="doc-hl">{{ strtoupper($etudiant->lieu_naissance) }}</span>@endif
-            </p>
-            @endif
-
-            <p>
-                @php
-                    $anneeText = $inscription->anneeUniversitaire->name
-                        ?? $inscription->anneeUniversitaire->nom
-                        ?? $inscription->anneeUniversitaire->display_name ?? '';
-                    $anneeFormatted = preg_match('/(\d{4}-\d{4})/', $anneeText, $m) ? $m[1] : $anneeText;
-                @endphp
-                Est régulièrement inscrit(e) au titre de l'année universitaire
-                <span class="doc-hl">{{ $anneeFormatted }}</span>
-                @if($inscription->is_sous_reserve)
-                sous réserve de son <span class="doc-hl">{{ $inscription->condition_reserve ?? 'diplôme' }}</span>
-                @endif
-            </p>
-
-            <div class="doc-student-block">
-                <div class="doc-student-row">
-                    <span class="doc-student-lbl">En classe de&nbsp;:</span>
-                    <span class="doc-student-val">{{ $inscription->classe->name ?? ($inscription->niveauEtude->name ?? 'Non renseigné') }}</span>
-                </div>
-                <div class="doc-student-row">
-                    <span class="doc-student-lbl">Filière&nbsp;:</span>
-                    <span class="doc-student-val">{{ strtoupper($inscription->filiere->name ?? 'Non renseigné') }}</span>
-                </div>
-                <div class="doc-student-row">
-                    <span class="doc-student-lbl">Sous le numéro Matricule&nbsp;:</span>
-                    <span class="doc-student-val">{{ $etudiant->numero_etudiant ?? $etudiant->matricule }}</span>
-                </div>
-            </div>
-
-            <div class="doc-status-block">
-                <strong>Statut* :</strong> Affecté / Non affecté
-                &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-                <strong>Boursier* :</strong> Oui / Non
-            </div>
-
-            <p>En foi de quoi, la présente attestation lui est délivrée pour servir et valoir ce que de droit.</p>
-        </div>
-
-        <div class="doc-footer">
-            <div class="doc-date">Fait à {{ $settings['city'] ?? '' }}, le {{ now()->format('d/m/Y') }}</div>
-            <div class="doc-signature">
-                <div class="doc-sig-title">{{ $settings['director_title'] ?? '' }}</div>
-                @if(!empty($settings['director_name']))
-                <div class="doc-sig-name">{{ $settings['director_name'] }}</div>
-                @endif
-            </div>
-        </div>
-
-        <div class="doc-sig-note">*Rayer la mention inutile</div>
-
-        <div class="doc-note">
-            Ce document est un certificat officiel. Toute falsification constitue un délit passible de poursuites judiciaires.
-        </div>
-    </div>
-</div>
-</div>
+    <dl class="row mb-0">
+        <dt class="col-sm-4">Année universitaire</dt><dd class="col-sm-8">{{ $inscription->anneeUniversitaire?->display_name ?? $inscription->anneeUniversitaire?->name ?? '—' }}</dd>
+        <dt class="col-sm-4">Classe</dt><dd class="col-sm-8">{{ $inscription->classe?->name ?? '—' }}</dd>
+        <dt class="col-sm-4">Filière</dt><dd class="col-sm-8">{{ $inscription->filiere?->name ?? '—' }}</dd>
+    </dl>
+</section>
 
 </div>
 </div>
 @endsection
-
-@push('scripts')
-<script>
-window.addEventListener('beforeprint', () => document.body.classList.add('printing'));
-window.addEventListener('afterprint',  () => document.body.classList.remove('printing'));
-</script>
-@endpush
-
