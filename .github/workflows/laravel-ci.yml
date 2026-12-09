@@ -492,7 +492,9 @@ jobs:
       - name: Restauration académique et retour de classe
         run: php artisan test tests/Feature/Bts/RestaurationResultatsTest.php --stop-on-failure
       - name: Diagnostic des doublons de résultats
-        run: php artisan test tests/Feature/Console/ResultatsUniciteAuditTest.php --stop-on-failure
+        run: |
+          php artisan test tests/Feature/Console/ResultatsUniciteAuditTest.php --stop-on-failure
+          php artisan test tests/Feature/Console/ResultatsNormaliserPeriodesTest.php --stop-on-failure
       - name: Contrainte SQL des résultats actifs
         run: php artisan test tests/Feature/Bts/ResultatsContrainteActiveTest.php --stop-on-failure
       - name: Recalcul BTS — unicité et réutilisation de ligne

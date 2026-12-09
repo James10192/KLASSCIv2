@@ -1638,6 +1638,35 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
         ]);
     }
 
+    public function test_la_saisie_groupee_et_individuelle_refusent_alias_actif_sans_mutation(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $autre = $this->matiereConfiguree();
+        $eleve = $this->etudiantInscrit();
+        $coordonnees = ['etudiant_id' => $eleve->id, 'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre1'];
+        $id = DB::table('esbtp_resultats')->insertGetId(array_replace($coordonnees, [
+            'matiere_id' => $matiere->id, 'periode' => '1', 'moyenne' => 0, 'coefficient' => 2,
+        ]));
+        $avant = DB::table('esbtp_resultats')->orderBy('id')->get()->toArray();
+        $this->actingAs($this->unSuperAdmin());
+        $this->post(route('esbtp.bulletins.moyennes-update'), $coordonnees + ['resultats' => [
+            ['matiere_id' => $autre->id, 'moyenne' => 14, 'coefficient' => 2],
+            ['id' => $id, 'matiere_id' => $matiere->id, 'moyenne' => 12, 'coefficient' => 2],
+        ]])->assertSessionHasErrors('resultats');
+        $this->postJson(route('esbtp.resultats.bulk-update-moyennes'), [
+            'classe_id' => $this->classe->id, 'annee_universitaire_id' => $this->annee->id, 'semestre' => 1,
+            'moyennes' => [
+                ['etudiant_id' => $eleve->id, 'matiere_id' => $autre->id, 'moyenne' => 14],
+                ['etudiant_id' => $eleve->id, 'matiere_id' => $matiere->id, 'moyenne' => 12],
+            ],
+        ])->assertStatus(422)->assertJsonValidationErrors('moyennes');
+        $this->delete(route('esbtp.bulletins.moyennes-delete'), $coordonnees + ['matiere_id' => $matiere->id])
+            ->assertSessionHas('error');
+        self::assertEquals($avant, DB::table('esbtp_resultats')->orderBy('id')->get()->toArray());
+    }
+
     public function test_la_saisie_groupee_refuse_les_doublons_et_le_coefficient_manquant(): void
     {
         $this->monterLaClasse();

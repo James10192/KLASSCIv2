@@ -32,3 +32,19 @@ Mode volontairement distinct : la commande sans `--periodes` conserve son contra
 ### Écritures protégées contre les alias
 
 La saisie individuelle/groupée, la suppression manuelle, la CLI et Nanan, le recalcul et la persistance de bulletin réutilisent la projection de période métier dans leur lecture verrouillée. Une ligne active non canonique bloque le geste concerné (recalcul journalisé et non rejoué) ; les doublons sont refusés. Aucun changement automatique de période et aucun effacement. Les soft-deletes non canoniques ne sont pas réactivés lors de la génération. La lecture reste bornée aux dossiers et matières concernés, sans requête supplémentaire ; l'expression sur la période réduit cependant les possibilités d'utilisation de l'index exact, EXPLAIN et durée LWS à mesurer. L'index ne garantit toujours que l'unicité exacte, et les autres writers, valeurs inconnues et la correction des données historiques restent à traiter avant propagation.
+
+### Régularisation locale d'un dossier (simulation obligatoire)
+
+Sur une copie de recette, après sauvegarde, et après audit global, simuler un seul dossier :
+
+```bash
+php artisan resultats:normaliser-periodes --etudiant=ID --classe=ID --annee=ID
+```
+
+La sortie JSON ne contient que les compteurs, le statut et l'empreinte SHA-256 de l'état actif. La simulation ne modifie rien. Une période inconnue ou un groupe normalisé de plusieurs lignes bloque tout le dossier, même si les moyennes sont égales. Après revue explicite et fenêtre de maintenance sans écritures concurrentes, l'opérateur autorisé SSH peut appliquer le plan :
+
+```bash
+php artisan resultats:normaliser-periodes --etudiant=ID --classe=ID --annee=ID --appliquer --empreinte=EMPREINTE_SIMULEE --acteur=ID_SUPERADMIN --motif='Référence du dossier de régularisation validé'
+```
+
+L'identité superAdmin est déclarée par l'opérateur SSH et vérifiée comme rôle existant ; elle ne constitue pas une authentification Maker-Checker. Le verrou étudiant et les résultats actifs sont relus avant comparaison de l'empreinte. Aucun conflit ni plan périmé n'est appliqué. Une seule lecture groupée, au plus 500 lignes actives par dossier (501 entraîne un refus), écritures Eloquent seulement pour les alias isolés ; seules période, updated_by et horodatage technique sont modifiés, événements conservés et journal de motif après transaction. Les résultats archivés/supprimés et autres années restent intacts. Les bulletins et documents publiés ne sont ni recalculés ni modifiés par la commande : vérifier séparément les conséquences métier avant toute régularisation réelle. Ce n'est pas une commande de masse, ni un arbitrage de valeurs contradictoires, ni une preuve de l'absence de nouveaux alias. Ne jamais exécuter sur une école sans autorisation, sauvegarde et précontrôle. L'index inter-alias et l'audit des autres writers restent à livrer.
