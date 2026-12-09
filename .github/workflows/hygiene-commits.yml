@@ -791,5 +791,6 @@ jobs:
           php artisan test tests/Feature/Bts/PersistResultatsCleUniqueTest.php --stop-on-failure
           php artisan test tests/Feature/Console/ResultatsUniciteAuditTest.php --stop-on-failure
           php artisan test tests/Feature/Notes/SaisieDeMoyennesCliTest.php --stop-on-failure
+          php artisan test tests/Feature/Bts/RestaurationResultatsTest.php --stop-on-failure
           php artisan test tests/Feature/Bts/AcademicReferenceVersionsTest.php --stop-on-failure
           php artisan test tests/Feature/LMD/AcademicReferenceLmdTest.php --stop-on-failure

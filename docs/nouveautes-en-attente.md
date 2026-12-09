@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-09 · #2003 · Retour en classe : restauration des moyennes non ambiguës de l’année concernée ; en cas de conflit, dossier à vérifier sans effacement historique. Recette avant annonce.
+
 - 2026-12-09 · #2003 · Saisie de moyennes BTS via CLI et assistant : coefficient manquant signalé, refus d’une proposition devenue périmée et sauvegarde atomique. Recette avant annonce.
 
 - 2026-12-09 · #2003 · Diagnostic de réinscription : numéro de la version conservée et distinction dernière composition observée / historique non figé. Recette avant annonce.

@@ -16,3 +16,7 @@ Les fixtures de doublons utilisent une table temporaire legacy isolée sur la co
 ### Concurrence SQL sur les deux moteurs
 
 `ResultatsConcurrenceSqlTest` copie le schéma exact de `esbtp_resultats` avec `CREATE TABLE ... LIKE` dans une table de test distincte, sans FK ni données réelles. Deux connexions indépendantes vérifient qu'une insertion non validée verrouille la clé, qu'une deuxième insertion reçoit 1205 (attente bornée), puis 1062 après commit du premier, et qu'un rollback libère la clé. La table est supprimée en `finally`. Ce test prouve le comportement de l'index sous concurrence InnoDB, pas l'absence de deadlocks des parcours Laravel complets. Il est exécuté sur la matrice MariaDB 10.11 / MySQL 8.0.
+
+### Retour de classe
+
+Les chemins d'affectation de classe et de changement rapide prennent le verrou étudiant avant l'inscription. La restauration des résultats porte sur l'année du dossier et refuse avant mutation toute clé à restaurer qui possède plusieurs lignes non supprimées (archives entre elles ou ligne active), y compris les alias reconnus de période. Aucun choix de moyenne, aucune normalisation destructive ni réactivation de soft-delete. Lecture groupée des lignes d'un dossier, mise à jour par lots de 100 identifiants, transaction appelante obligatoire. Les autres politiques de notes/bulletins et le transfert direct sans retour restent inchangés ; l'ordre des verrous de tous les autres appelants et le coût réel LWS restent à auditer.

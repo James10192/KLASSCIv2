@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Retour de classe : restauration des résultats de l’année sous verrou étudiant, conflits entre moyennes archivées/vivantes ou alias signalés sans choisir ni écraser une valeur.
 - Saisie distante BTS (CLI et assistant) : verrou étudiant, lectures groupées, coefficient manquant refusé, contrôle de l'état présenté avant mutation ; aucune suppression des historiques.
 - Résultats BTS : verrou dossier pour la suppression de moyenne et le seed CLI ; la suppression explicite cible uniquement la ligne active et préserve les historiques.
 - Référentiel : révisions explicites ajoutées sans écrasement, référence précédente attendue, justificatif externe déclaré et provenance de la dernière version dans le diagnostic.
