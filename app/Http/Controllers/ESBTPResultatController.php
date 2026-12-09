@@ -1949,34 +1949,73 @@ class ESBTPResultatController extends Controller
             // Convertir semestre en periode
             $periode = 'semestre'.$request->semestre;
 
-            foreach ($request->moyennes as $moyenneData) {
-                if (! isset($moyenneData['moyenne']) || $moyenneData['moyenne'] === null || $moyenneData['moyenne'] === '') {
-                    continue;
-                }
+            // Le formulaire de saisie des notes ne modifie pas les coefficients.
+            // Les lignes existantes conservent leur coefficient ; une création
+            // utilise la même résolution de maquette que la saisie individuelle.
+            $saisies = collect($request->moyennes)->filter(fn ($ligne) =>
+                isset($ligne['moyenne']) && $ligne['moyenne'] !== '');
+            $cle = fn ($ligne) => (int) data_get($ligne, 'etudiant_id').':'.(int) data_get($ligne, 'matiere_id');
 
-                // Construire les conditions de recherche (toujours avec periode)
-                $conditions = [
-                    'etudiant_id' => $moyenneData['etudiant_id'],
-                    'classe_id' => $request->classe_id,
-                    'matiere_id' => $moyenneData['matiere_id'],
-                    'periode' => $periode,
-                    'annee_universitaire_id' => $request->annee_universitaire_id,
-                ];
+            if ($saisies->count() !== $saisies->unique($cle)->count()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'moyennes' => 'Une moyenne est présente plusieurs fois dans la saisie.',
+                ]);
+            }
 
-                // Pas besoin de champ 'type' - la présence dans esbtp_resultats suffit
-                // Le système détecte automatiquement "manuel" si le résultat existe en BDD
-                $resultat = \App\Models\ESBTPResultat::updateOrCreate(
-                    $conditions,
-                    [
+            // Une lecture des résultats existants par lot, pas une recherche
+            // updateOrCreate par cellule. Garder les événements Eloquent.
+            foreach ($saisies->chunk(100) as $lot) {
+                $existantes = ESBTPResultat::query()
+                    ->where('classe_id', $request->classe_id)
+                    ->where('annee_universitaire_id', $request->annee_universitaire_id)
+                    ->where('periode', $periode)
+                    ->whereIn('etudiant_id', $lot->pluck('etudiant_id')->unique()->values())
+                    ->whereIn('matiere_id', $lot->pluck('matiere_id')->unique()->values())
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->groupBy($cle);
+
+                foreach ($lot as $moyenneData) {
+                    $lignes = $existantes->get($cle($moyenneData), collect());
+                    if ($lignes->count() > 1) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'moyennes' => 'Des résultats en double existent pour ce dossier. Faites vérifier les données avant de réessayer.',
+                        ]);
+                    }
+
+                    $resultat = $lignes->first();
+                    if ($resultat) {
+                        $resultat->update(['moyenne' => $moyenneData['moyenne']]);
+                        $updated++;
+
+                        continue;
+                    }
+
+                    try {
+                        $coefficient = $this->bulletinService->getCoefficientForCombination(
+                            (int) $moyenneData['matiere_id'],
+                            (int) $request->classe_id,
+                            (int) $request->annee_universitaire_id,
+                            $periode,
+                            (int) $moyenneData['etudiant_id']
+                        );
+                    } catch (CoefficientMissingException $exception) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'moyennes' => 'Coefficient manquant pour une matière. Configurez-le avant de saisir les moyennes.',
+                        ]);
+                    }
+
+                    ESBTPResultat::create([
+                        'etudiant_id' => $moyenneData['etudiant_id'],
+                        'classe_id' => $request->classe_id,
+                        'matiere_id' => $moyenneData['matiere_id'],
+                        'periode' => $periode,
+                        'annee_universitaire_id' => $request->annee_universitaire_id,
                         'moyenne' => $moyenneData['moyenne'],
-                        'coefficient' => $moyenneData['coefficient'] ?? 1,
-                    ]
-                );
-
-                if ($resultat->wasRecentlyCreated) {
+                        'coefficient' => $coefficient,
+                    ]);
                     $created++;
-                } else {
-                    $updated++;
                 }
             }
 

@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Saisie groupée BTS : conservation des coefficients existants, résolution de la maquette pour les nouvelles lignes, refus des doublons et rollback si coefficient manquant ; lecture groupée des résultats existants.
 - Journal d'audit des modifications de règles et des justifications ; transaction et verrou d'étudiant pour les saisies historiques concurrentes, relecture du statut avant mutation.
 - Préparation documentaire intégrée à la fiche étudiant : fragments privés à la demande, formulaires AJAX et garde PDF inchangée ; page dédiée conservée.
 - Couverture groupée : lecture par classe et semestre pour les dossiers sélectionnés, compteurs individuels et respect du périmètre académique.

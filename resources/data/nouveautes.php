@@ -23,6 +23,12 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Saisie groupée des moyennes : coefficients préservés',
+            'icone' => 'fa-calculator',
+            'texte' => 'La saisie groupée conserve les coefficients déjà enregistrés et utilise la maquette pour les nouvelles moyennes. Un coefficient manquant ou une saisie en double est signalé avant toute validation.',
+            'permissions' => ['bulletins.edit'],
+        ],
+        [
             'titre' => 'Préparer un jury LMD',
             'icone' => 'fa-gavel',
             'texte' => 'Dans LMD, Jurys de délibération, « Préparer un jury » exporte en Excel ou en PDF les notes d’une ou plusieurs classes, sans créer de jury : un tableau par classe et semestre, ou une fiche par étudiant avec chaque évaluation. Ce sont des documents de travail, le PV officiel ne change pas.',

@@ -1084,8 +1084,7 @@
                     moyennes.push({
                         etudiant_id: $(this).data('student-id'),
                         matiere_id: $(this).data('matiere-id'),
-                        moyenne: parseFloat(value),
-                        coefficient: 1
+                        moyenne: parseFloat(value)
                     });
                 }
             });
@@ -1096,8 +1095,7 @@
                     moyennes.push({
                         etudiant_id: $(this).data('student-id'),
                         matiere_id: $(this).data('matiere-id'),
-                        moyenne: parseFloat(value),
-                        coefficient: 1
+                        moyenne: parseFloat(value)
                     });
                 }
             });

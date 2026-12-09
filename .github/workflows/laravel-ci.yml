@@ -482,7 +482,7 @@ jobs:
       - name: Parité de l'accueil comptable et de l'analyse financière
         run: php artisan test tests/Feature/Dashboard/ComptableAccueilTest.php --stop-on-failure
       - name: Intégrité des moyennes individuelles BTS et périmètre
-        run: php artisan test tests/Feature/Bts/EcueLmdHorsDuBulletinNoteTest.php --filter 'test_un_identifiant_de_moyenne|test_une_ligne_existante_est_modifiee|test_l_enregistrement_des_moyennes|test_les_droits_de_moyennes|test_un_coefficient_manquant_ne_devient_pas|test_une_matiere_supplementaire_deja_saisie|test_une_matiere_creee_en_s2|test_une_creation_de_matiere' --stop-on-failure
+        run: php artisan test tests/Feature/Bts/EcueLmdHorsDuBulletinNoteTest.php --filter 'test_un_identifiant_de_moyenne|test_une_ligne_existante_est_modifiee|test_l_enregistrement_des_moyennes|test_les_droits_de_moyennes|test_un_coefficient_manquant_ne_devient_pas|test_une_matiere_supplementaire_deja_saisie|test_une_matiere_creee_en_s2|test_une_creation_de_matiere|test_la_saisie_groupee_' --stop-on-failure
       - name: Parité annuelle BTS et certificat historique
         run: |
           php artisan test tests/Feature/Documents/CertificatMoyenneAnnuelleHistoriqueTest.php --stop-on-failure
