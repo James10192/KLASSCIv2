@@ -1592,4 +1592,101 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
 
         $this->assertSame(12.0, (float) $ligne->fresh()->moyenne);
     }
+
+    public function test_la_saisie_groupee_preserve_le_coefficient_et_resout_la_maquette(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $ancien = $this->etudiantInscrit();
+        $nouveau = $this->etudiantInscrit();
+        $ligne = ESBTPResultat::create([
+            'etudiant_id' => $ancien->id,
+            'classe_id' => $this->classe->id,
+            'matiere_id' => $matiere->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+            'moyenne' => 12,
+            'coefficient' => 3,
+        ]);
+
+        $this->actingAs($this->unSuperAdmin())->postJson(route('esbtp.resultats.bulk-update-moyennes'), [
+            'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id,
+            'semestre' => 1,
+            'moyennes' => [
+                ['etudiant_id' => $ancien->id, 'matiere_id' => $matiere->id, 'moyenne' => 0, 'coefficient' => 1],
+                ['etudiant_id' => $nouveau->id, 'matiere_id' => $matiere->id, 'moyenne' => 14, 'coefficient' => 1],
+            ],
+        ])->assertOk()->assertJsonPath('stats.created', 1)->assertJsonPath('stats.updated', 1);
+
+        self::assertEquals(0, (float) $ligne->refresh()->moyenne);
+        self::assertEquals(3, (float) $ligne->coefficient);
+        $this->assertDatabaseHas('esbtp_resultats', [
+            'etudiant_id' => $nouveau->id, 'matiere_id' => $matiere->id,
+            'moyenne' => 14, 'coefficient' => 2, 'periode' => 'semestre1',
+        ]);
+    }
+
+    public function test_la_saisie_groupee_refuse_les_doublons_et_le_coefficient_manquant(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $sansCoefficient = ESBTPMatiere::factory()->create(['unite_enseignement_id' => null]);
+        $etudiant = $this->etudiantInscrit();
+        $payload = [
+            'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id,
+            'semestre' => 1,
+        ];
+        $saisie = ['etudiant_id' => $etudiant->id, 'matiere_id' => $matiere->id, 'moyenne' => 12];
+        $this->actingAs($this->unSuperAdmin());
+        $this->postJson(route('esbtp.resultats.bulk-update-moyennes'), $payload + [
+            'moyennes' => [$saisie, $saisie],
+        ])->assertStatus(422)->assertJsonValidationErrors('moyennes');
+        $this->postJson(route('esbtp.resultats.bulk-update-moyennes'), $payload + [
+            'moyennes' => [$saisie, array_replace($saisie, ['matiere_id' => $sansCoefficient->id])],
+        ])->assertStatus(422)->assertJsonValidationErrors('moyennes');
+
+        self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+    }
+
+
+    public function test_la_saisie_groupee_ne_charge_pas_les_couples_non_demandes(): void
+    {
+        $this->monterLaClasse();
+        $a = $this->etudiantInscrit();
+        $b = $this->etudiantInscrit();
+        $m1 = $this->matiereConfiguree();
+        $m2 = $this->matiereConfiguree();
+        $base = [
+            'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre1', 'moyenne' => 12, 'coefficient' => 2,
+        ];
+        $viseeA = ESBTPResultat::create($base + ['etudiant_id' => $a->id, 'matiere_id' => $m1->id]);
+        $viseeB = ESBTPResultat::create($base + ['etudiant_id' => $b->id, 'matiere_id' => $m2->id]);
+        $horsLot = ESBTPResultat::create($base + ['etudiant_id' => $a->id, 'matiere_id' => $m2->id]);
+        $lus = [];
+        ESBTPResultat::retrieved(function ($resultat) use (&$lus) {
+            $lus[] = (int) $resultat->id;
+        });
+
+        $this->actingAs($this->unSuperAdmin())->postJson(route('esbtp.resultats.bulk-update-moyennes'), [
+            'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id,
+            'semestre' => 1,
+            'moyennes' => [
+                ['etudiant_id' => $a->id, 'matiere_id' => $m1->id, 'moyenne' => 0],
+                ['etudiant_id' => $b->id, 'matiere_id' => $m2->id, 'moyenne' => 17],
+            ],
+        ])->assertOk()->assertJsonPath('stats.updated', 2);
+
+        self::assertContains((int) $viseeA->id, $lus);
+        self::assertContains((int) $viseeB->id, $lus);
+        self::assertNotContains((int) $horsLot->id, $lus);
+        self::assertEquals(0, (float) $viseeA->refresh()->moyenne);
+        self::assertEquals(17, (float) $viseeB->refresh()->moyenne);
+        self::assertEquals(12, (float) $horsLot->refresh()->moyenne);
+    }
+
 }
