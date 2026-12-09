@@ -738,7 +738,8 @@ class ESBTPStudentController extends Controller
     {
         // Charger les relations nécessaires
         // La fiche embarquée ne consomme pas l'historique : seule l'inscription de référence est nécessaire.
-        $embedded = $request->boolean('embedded');
+        $fragment = $request->ajax() && $request->boolean('fragment');
+        $embedded = $fragment || $request->boolean('embedded');
         $etudiant->load($embedded ? ['user', 'parents'] : ['user', 'parents', 'inscriptions.filiere', 'inscriptions.niveau', 'inscriptions.classe']);
 
         // Récupérer l'inscription la plus récente pour la génération de matricule
@@ -759,9 +760,14 @@ class ESBTPStudentController extends Controller
         }
 
         if ($embedded) {
-            return view('esbtp.etudiants.embed.edit', compact(
-                'etudiant', 'niveauEtudeCode', 'filiereIdForMatricule', 'inscriptionRecente'
-            ));
+            $data = compact('etudiant', 'niveauEtudeCode', 'filiereIdForMatricule', 'inscriptionRecente');
+
+            if ($fragment) {
+                return response()->view('esbtp.etudiants.embed.fragment', $data)
+                    ->header('Cache-Control', 'private, no-store');
+            }
+
+            return view('esbtp.etudiants.embed.edit', $data);
         }
 
         // Récupérer les données pour les selects

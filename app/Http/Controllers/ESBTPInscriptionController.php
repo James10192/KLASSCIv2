@@ -1137,19 +1137,19 @@ class ESBTPInscriptionController extends Controller
 
         $annees = ESBTPAnneeUniversitaire::orderBy("start_date", "desc")->get();
 
-        if ($request->boolean("embedded")) {
-            return view(
-                "esbtp.inscriptions.embed.edit",
-                compact(
-                    "inscription",
-                    "filieres",
-                    "niveaux",
-                    "classes",
-                    "annees",
-                    "mentions",
-                    "parcours",
-                ),
-            );
+        $fragment = $request->ajax() && $request->boolean('fragment');
+        if ($fragment || $request->boolean("embedded")) {
+            $data = compact("inscription", "filieres", "niveaux", "classes", "annees", "mentions", "parcours") + [
+                "hideAmounts" => app(EnrollmentAmountVisibility::class)->hideAmounts(auth()->user()),
+                "confirmerStatutEtablissement" => app(\App\Services\TenantScolariteSettings::class)->confirmerStatutEtablissement(),
+            ];
+
+            if ($fragment) {
+                return response()->view('esbtp.inscriptions.embed.fragment', $data)
+                    ->header('Cache-Control', 'private, no-store');
+            }
+
+            return view("esbtp.inscriptions.embed.edit", $data);
         }
 
         return view(

@@ -107,6 +107,43 @@ class PoidsListeEtudiantsTest extends TestCase
         }
     }
 
+    public function test_fragment_et_page_embarquee_partagent_le_formulaire_et_les_permissions(): void
+    {
+        $etudiant = ESBTPEtudiant::factory()->create();
+        $url = route('esbtp.etudiants.edit', ['etudiant' => $etudiant->id, 'fragment' => 1]);
+        $headers = ['X-Requested-With' => 'XMLHttpRequest'];
+        $this->get($url, $headers)->assertForbidden();
+
+        Permission::findOrCreate('students.edit', 'web');
+        auth()->user()->givePermissionTo('students.edit');
+
+        $fragment = $this->get($url, $headers)->assertOk()
+            ->assertSee('data-quick-edit-form', false)->getContent();
+        $embedded = $this->get(route('esbtp.etudiants.edit', ['etudiant' => $etudiant->id, 'embedded' => 1]))
+            ->assertOk()->getContent();
+
+        $contract = function (string $html): array {
+            $dom = new \DOMDocument();
+            @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+            $xpath = new \DOMXPath($dom);
+            $result = [];
+            foreach ($xpath->query('//*[@data-quick-edit-form]//form') as $form) {
+                $fields = [];
+                foreach ($xpath->query('.//input[@name]|.//select[@name]|.//textarea[@name]|.//button[@name]', $form) as $field) {
+                    $fields[] = [$field->tagName, $field->getAttribute('name'), $field->getAttribute('type'), $field->hasAttribute('required'), $field->hasAttribute('disabled'), $field->hasAttribute('readonly')];
+                }
+                $result[] = [$form->getAttribute('action'), $fields];
+            }
+
+            return $result;
+        };
+
+        $this->assertNotEmpty($contract($fragment));
+        $this->assertSame($contract($embedded), $contract($fragment));
+        $this->assertStringNotContainsString('<iframe', $fragment);
+        $this->assertStringNotContainsString('<html', $fragment);
+    }
+
     public function test_la_page_charge_sa_feuille_et_ses_scripts_au_lieu_de_les_recopier(): void
     {
         $html = $this->get(route('esbtp.etudiants.index'))->assertOk()->getContent();
