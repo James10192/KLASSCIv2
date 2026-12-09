@@ -1,8 +1,19 @@
 <script>
-    $(document).ready(function() {
+(function () {
+    const quickHost = document.currentScript?.closest('#quick-edit-form-host');
+    const root = quickHost?.querySelector('[data-quick-edit-form]') || document;
+    jQuery(function() {
+        if (quickHost && !root.isConnected) return;
+        const $ = (selector, ...args) => typeof selector === 'string' && !selector.startsWith('<')
+            ? jQuery(selector, root) : jQuery(selector, ...args);
+        $.fn = jQuery.fn;
+        const byId = id => root.querySelector('#' + CSS.escape(id));
+        const lifecycle = new AbortController();
+        if (quickHost) root.addEventListener('quick-edit:dispose', () => lifecycle.abort(), {once:true});
+
         let formSubmitted = false;
         const form = $('#editEtudiantForm');
-        form.on('submit', function(e) {
+        if (!quickHost) form.on('submit', function(e) {
             if (formSubmitted) {
                 e.preventDefault();
                 return false;
@@ -20,8 +31,11 @@
         });
 
         if (typeof $.fn.select2 !== 'undefined') {
+            const dropdownParent = quickHost ? jQuery(quickHost.closest('.modal')) : jQuery(document.body);
+            if (quickHost) root.addEventListener('quick-edit:dispose', () => jQuery(root).find('select.select2-hidden-accessible').each(function () { jQuery(this).select2('destroy'); }), {once:true});
             $('#sexe, #statut').select2({
                 theme: 'bootstrap4',
+                    dropdownParent,
                 minimumResultsForSearch: Infinity
             });
 
@@ -31,6 +45,7 @@
                 nationaliteSelect.prop('disabled', false);
                 nationaliteSelect.select2({
                     theme: 'bootstrap4',
+                    dropdownParent,
                     placeholder: 'Sélectionner une nationalité',
                     allowClear: true
                 });
@@ -40,6 +55,9 @@
             }
         }
 
+        const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+        const debugLog = () => {};
+        const debugError = (...args) => console.error(...args);
         const maxParents = 2;
         const parentsContainer = $('#parents-container');
         const addParentGroup = $('#add-parent-group');
@@ -83,7 +101,7 @@
             recalculateParentCount();
         });
 
-        $(document).on('click', '.remove-parent', function() {
+        $(root).on('click', '.remove-parent', function() {
             const parentId = $(this).data('parent-id');
             const card = $(this).closest('.parent-card');
 
@@ -101,7 +119,7 @@
         });
 
         // Ajouter un parent existant
-        $(document).on('click', '.add-existing-parent-btn', function() {
+        $(root).on('click', '.add-existing-parent-btn', function() {
             if (parentsContainer.find('.parent-card').length >= maxParents) {
                 alert('Vous ne pouvez ajouter que 2 parents maximum.');
                 return;
@@ -132,7 +150,7 @@
             <h6 class="mb-1 text-primary" style="font-weight: 600;">
                 <i class="fas fa-user-friends me-2"></i>Parent / Tuteur #${newIndex + 1}
             </h6>
-            <small class="text-muted">${parentData.prenoms} ${parentData.nom}</small>
+            <small class="text-muted">${escapeHtml(parentData.prenoms)} ${escapeHtml(parentData.nom)}</small>
         </div>
         <div class="d-flex align-items-center gap-2">
             <span class="badge bg-success">Existant</span>
@@ -148,11 +166,11 @@
         <div class="row g-3">
             <div class="col-md-6">
                 <label class="form-label">Nom</label>
-                <input type="text" class="form-control" value="${parentData.nom}" readonly>
+                <input type="text" class="form-control" value="${escapeHtml(parentData.nom)}" readonly>
             </div>
             <div class="col-md-6">
                 <label class="form-label">Prénom(s)</label>
-                <input type="text" class="form-control" value="${parentData.prenoms}" readonly>
+                <input type="text" class="form-control" value="${escapeHtml(parentData.prenoms)}" readonly>
             </div>
             <div class="col-md-4">
                 <label class="form-label">Relation <span class="text-danger">*</span></label>
@@ -165,19 +183,19 @@
             </div>
             <div class="col-md-4">
                 <label class="form-label">Téléphone</label>
-                <input type="text" class="form-control" value="${parentData.telephone}" readonly>
+                <input type="text" class="form-control" value="${escapeHtml(parentData.telephone)}" readonly>
             </div>
             <div class="col-md-4">
                 <label class="form-label">Email</label>
-                <input type="email" class="form-control" value="${parentData.email}" readonly>
+                <input type="email" class="form-control" value="${escapeHtml(parentData.email)}" readonly>
             </div>
             <div class="col-md-6">
                 <label class="form-label">Profession</label>
-                <input type="text" class="form-control" value="${parentData.profession}" readonly>
+                <input type="text" class="form-control" value="${escapeHtml(parentData.profession)}" readonly>
             </div>
             <div class="col-md-6">
                 <label class="form-label">Adresse</label>
-                <textarea class="form-control" rows="1" readonly>${parentData.adresse}</textarea>
+                <textarea class="form-control" rows="1" readonly>${escapeHtml(parentData.adresse)}</textarea>
             </div>
         </div>
     </div>
@@ -188,17 +206,19 @@
             recalculateParentCount();
 
             // Fermer le panel
-            document.getElementById('searchParentModal').classList.remove('open');
+            byId('searchParentModal')?.classList.remove('open');
+            const standaloneParent = byId('parentSearchBootstrapModal');
+            if (standaloneParent) bootstrap.Modal.getInstance(standaloneParent)?.hide();
 
             // Réinitialiser les champs de recherche
-            document.getElementById('parent_search_query').value = '';
-            document.getElementById('parent_search_filter').value = 'all';
+            byId('parent_search_query').value = '';
+            byId('parent_search_filter').value = 'all';
 
             debugLog('Parent existant ajouté:', parentData);
         });
 
         // Mettre à jour la relation dans le input hidden quand le select change
-        $(document).on('change', '.parent-relation-select', function() {
+        $(root).on('change', '.parent-relation-select', function() {
             const parentId = $(this).data('parent-id');
             const relation = $(this).val();
             $(this).closest('.parent-card').find('.parent-relation-input').val(relation);
@@ -268,10 +288,10 @@
 
         // Fonction pour charger tous les parents
         function loadParents() {
-            const tableBody = document.getElementById('parents-table-body');
+            const tableBody = byId('parents-table-body');
             tableBody.innerHTML = '<tr><td colspan="5" class="text-center">Chargement...</td></tr>';
 
-            fetch('{{ route("esbtp.parents.search") }}?q=&etudiant_id={{ $etudiant->id }}')
+            fetch('{{ route("esbtp.parents.search") }}?q=&etudiant_id={{ $etudiant->id }}', {signal:lifecycle.signal})
                 .then(response => response.json())
                 .then(parents => {
                     allParents = parents;
@@ -285,7 +305,7 @@
 
         // Fonction pour afficher les parents dans le tableau
         function displayParentsTable(parents) {
-            const tableBody = document.getElementById('parents-table-body');
+            const tableBody = byId('parents-table-body');
             tableBody.innerHTML = '';
 
             if (parents.length === 0) {
@@ -295,23 +315,23 @@
 
             parents.forEach(parent => {
                 const enfants = parent.etudiants && parent.etudiants.length > 0
-                    ? parent.etudiants.map(e => `${e.prenoms} ${e.nom}`).join(', ')
+                    ? parent.etudiants.map(e => `${escapeHtml(e.prenoms)} ${escapeHtml(e.nom)}`).join(', ')
                     : '<em class="text-muted">Aucun</em>';
 
                 tableBody.innerHTML += `<tr>
-                    <td>${parent.nom || ''}</td>
-                    <td>${parent.prenoms || ''}</td>
-                    <td>${parent.telephone || 'Non renseigné'}</td>
+                    <td>${escapeHtml(parent.nom || '')}</td>
+                    <td>${escapeHtml(parent.prenoms || '')}</td>
+                    <td>${escapeHtml(parent.telephone || 'Non renseigné')}</td>
                     <td>${enfants}</td>
                     <td>
                         <button type="button" class="btn btn-sm btn-primary add-existing-parent-btn"
                                 data-parent-id="${parent.id}"
-                                data-parent-nom="${parent.nom || ''}"
-                                data-parent-prenoms="${parent.prenoms || ''}"
-                                data-parent-telephone="${parent.telephone || ''}"
-                                data-parent-email="${parent.email || ''}"
-                                data-parent-profession="${parent.profession || ''}"
-                                data-parent-adresse="${parent.adresse || ''}">
+                                data-parent-nom="${escapeHtml(parent.nom || '')}"
+                                data-parent-prenoms="${escapeHtml(parent.prenoms || '')}"
+                                data-parent-telephone="${escapeHtml(parent.telephone || '')}"
+                                data-parent-email="${escapeHtml(parent.email || '')}"
+                                data-parent-profession="${escapeHtml(parent.profession || '')}"
+                                data-parent-adresse="${escapeHtml(parent.adresse || '')}">
                             Sélectionner
                         </button>
                     </td>
@@ -321,8 +341,8 @@
 
         // Fonction pour filtrer les parents
         function filterParents() {
-            const filterType = document.getElementById('parent_search_filter').value;
-            const query = document.getElementById('parent_search_query').value.toLowerCase();
+            const filterType = byId('parent_search_filter').value;
+            const query = byId('parent_search_query').value.toLowerCase();
 
             let filteredParents = allParents;
 
@@ -369,11 +389,11 @@
 
         // Fonction pour mettre à jour les icônes de tri
         function updateParentSortIcons(activeColumn, direction) {
-            document.querySelectorAll('.sortable-parent i').forEach(icon => {
+            root.querySelectorAll('.sortable-parent i').forEach(icon => {
                 icon.className = 'fas fa-sort text-muted';
             });
 
-            const activeHeader = document.querySelector(`[data-column="${activeColumn}"] i`);
+            const activeHeader = root.querySelector(`[data-column="${activeColumn}"] i`);
             if (activeHeader) {
                 if (direction === 'asc') {
                     activeHeader.className = 'fas fa-sort-up text-primary';
@@ -384,11 +404,11 @@
         }
 
         // Event listeners pour les filtres et la recherche
-        document.getElementById('parent_search_query').addEventListener('input', filterParents);
-        document.getElementById('parent_search_filter').addEventListener('change', filterParents);
+        byId('parent_search_query').addEventListener('input', filterParents);
+        byId('parent_search_filter').addEventListener('change', filterParents);
 
         // Event listeners pour le tri
-        document.querySelectorAll('.sortable-parent').forEach(header => {
+        root.querySelectorAll('.sortable-parent').forEach(header => {
             header.addEventListener('click', function() {
                 const column = this.getAttribute('data-column');
                 let direction = 'asc';
@@ -399,8 +419,8 @@
 
                 currentParentSort = { column, direction };
 
-                const filterType = document.getElementById('parent_search_filter').value;
-                const query = document.getElementById('parent_search_query').value.toLowerCase();
+                const filterType = byId('parent_search_filter').value;
+                const query = byId('parent_search_query').value.toLowerCase();
 
                 let filteredParents = allParents;
 
@@ -426,7 +446,7 @@
         });
 
         // Charger les parents quand le panel s'ouvre
-        var existingBtn = document.getElementById('add-existing-parent');
+        var existingBtn = byId('add-existing-parent');
         if (existingBtn) {
             existingBtn.addEventListener('click', function() {
                 loadParents();
@@ -450,14 +470,14 @@
         // GESTION DES MATRICULES
         // ========================
 
-        const matriculeInput = document.getElementById('matriculeInput');
-        const matriculeContainer = document.getElementById('matriculeContainer');
-        const generateBtn = document.getElementById('generateMatriculeBtn');
-        const checkBtn = document.getElementById('checkMatriculeBtn');
-        const matriculeStatus = document.getElementById('matriculeStatus');
-        const matriculeMode = document.getElementById('matriculeMode');
-        const matriculeHelp = document.getElementById('matriculeHelp');
-        const genreSelect = document.getElementById('sexe');
+        const matriculeInput = byId('matriculeInput');
+        const matriculeContainer = byId('matriculeContainer');
+        const generateBtn = byId('generateMatriculeBtn');
+        const checkBtn = byId('checkMatriculeBtn');
+        const matriculeStatus = byId('matriculeStatus');
+        const matriculeMode = byId('matriculeMode');
+        const matriculeHelp = byId('matriculeHelp');
+        const genreSelect = byId('sexe');
         const initialGenre = genreSelect ? genreSelect.value : null;
 
         // Charger le mode de génération des matricules
@@ -565,6 +585,7 @@
                 .then(data => {
                     if (data.success) {
                         matriculeInput.value = data.matricule;
+                        if (quickHost) matriculeInput.dispatchEvent(new Event('change', {bubbles:true}));
                         showMatriculeStatus('Matricule généré avec succès', 'success');
                     } else {
                         showMatriculeStatus(data.message || 'Erreur lors de la génération', 'danger');
@@ -585,11 +606,11 @@
             checkBtn.addEventListener('click', checkMatriculeManuel);
 
             // Vérification en temps réel pour le mode manuel
-            if (currentMatriculeMode === 'manuel') {
+            {
                 let checkTimeout;
                 matriculeInput.addEventListener('input', function() {
                     clearTimeout(checkTimeout);
-                    if (this.value.length >= 3) {
+                    if (currentMatriculeMode === 'manuel' && this.value.length >= 3) {
                         checkTimeout = setTimeout(checkMatriculeManuel, 500);
                     }
                 });
@@ -597,6 +618,7 @@
         }
 
         function checkMatriculeManuel() {
+            if (lifecycle.signal.aborted) return;
             const matricule = matriculeInput.value.trim();
 
             if (!matricule) {
@@ -649,7 +671,10 @@
                 'info': 'alert-info'
             }[type] || 'alert-info';
 
-            matriculeStatus.innerHTML = `<small class="alert ${alertClass} p-1 m-0">${message}</small>`;
+            const status = document.createElement('small');
+            status.className = 'alert ' + alertClass + ' p-1 m-0';
+            status.textContent = message;
+            matriculeStatus.replaceChildren(status);
         }
 
         // Vérifier si le niveau est configuré pour la génération automatique
@@ -712,6 +737,7 @@
         }
 
         async function generateMatriculeAuto() {
+            if (lifecycle.signal.aborted || (quickHost && !root.isConnected)) return null;
             const genre = genreSelect ? genreSelect.value : null;
 
             if (!genre) {
@@ -744,6 +770,7 @@
                 if (data.success && data.matricule) {
                     debugLog('Matricule généré avec succès:', data.matricule);
                     matriculeInput.value = data.matricule;
+                        if (quickHost) matriculeInput.dispatchEvent(new Event('change', {bubbles:true}));
                     showMatriculeStatus('Matricule généré avec succès', 'success');
                     return data.matricule;
                 } else {
@@ -774,5 +801,6 @@
             }
         });
 
-    }); // FIN du $(document).ready()
+    });
+})();
 </script>

@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fenêtres étudiants sur téléphone (9 décembre)
+- Édition rapide : formulaire étudiant et inscriptions chargés à la demande, sans iframe ; enregistrement AJAX et accès direct sur téléphone (#2007).
 - Export et réinscription groupée : fenêtres adaptées au téléphone, recherche des filières et actions tactiles ; rendu bureau conservé (#2009).
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 

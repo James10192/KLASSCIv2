@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-09 · #2009 · Édition rapide étudiant et inscriptions sans iframe, accès direct sur téléphone et enregistrement AJAX.
+
 - 2026-12-09 · #2009 · Export et réinscription groupée adaptés au téléphone, recherche des filières et actions tactiles ; bureau conservé.
 
 

@@ -5,6 +5,10 @@
 @section('styles')
 <link rel="stylesheet" href="{{ asset('css/dashboard-moderne.css') }}?v={{ @filemtime(public_path('css/dashboard-moderne.css')) ?: '1' }}">
 <link rel="stylesheet" href="{{ asset('css/etudiants-index.css') }}?v={{ @filemtime(public_path('css/etudiants-index.css')) ?: '1' }}">
+@can('students.edit')
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
+<link rel="stylesheet" href="{{ asset('css/quick-edit-student.css') }}?v={{ @filemtime(public_path('css/quick-edit-student.css')) ?: '1' }}">
+@endcan
 @endsection
 
 @section('content')
@@ -696,48 +700,35 @@
 </div>
 </div>
 
+@can('students.edit')
 <div class="modal fade eqe-modal" id="etudiantEditModal" tabindex="-1" aria-labelledby="etudiantEditModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header eqe-header">
-                <div class="eqe-header-icon"><i class="fas fa-user-pen"></i></div>
-                <div class="eqe-header-text">
-                    <p class="eqe-header-eyebrow">Édition rapide</p>
-                    <h5 class="eqe-header-title" id="etudiantEditModalLabel">Modifier l'étudiant</h5>
+        <div class="modal-content export-modal-content">
+            <div class="export-modal-header">
+                <div class="export-modal-title">
+                    <div class="export-modal-icon"><i class="fas fa-user-pen" aria-hidden="true"></i></div>
+                    <div><h5 id="etudiantEditModalLabel">Modifier l'étudiant</h5><p class="export-modal-subtitle">Édition rapide · dossier et inscriptions</p></div>
                 </div>
-                <button type="button" class="eqe-close" data-bs-dismiss="modal" aria-label="Fermer">
-                    <i class="fas fa-xmark"></i>
-                </button>
+                <button type="button" class="export-modal-close" data-bs-dismiss="modal" aria-label="Fermer"><i class="fas fa-xmark" aria-hidden="true"></i></button>
             </div>
+            <div class="eqe-tabs" aria-label="Sections de l’édition rapide">
+                <button type="button" class="eqe-tab active" data-quick-section="student" aria-pressed="true"><i class="fas fa-user-edit"></i> Étudiant</button>
+                <button type="button" class="eqe-tab" data-quick-section="inscriptions" aria-pressed="false"><i class="fas fa-graduation-cap"></i> Inscriptions</button>
+            </div>
+            <div class="eqe-notice" role="status" aria-live="polite" id="quick-edit-status" hidden></div>
             <div class="modal-body eqe-body">
-                <div class="eqe-tabs" role="tablist">
-                    <button type="button" class="eqe-tab active" id="tab-etudiant-link" data-bs-toggle="tab" data-bs-target="#tab-etudiant" role="tab">
-                        <i class="fas fa-user-edit"></i>Étudiant
-                    </button>
-                    <button type="button" class="eqe-tab" id="tab-inscriptions-link" data-bs-toggle="tab" data-bs-target="#tab-inscriptions" role="tab">
-                        <i class="fas fa-graduation-cap"></i>Inscriptions
-                    </button>
-                </div>
-                <div class="tab-content eqe-tab-content" id="editStudentTabContent">
-                    <div class="tab-pane fade show active eqe-pane active" id="tab-etudiant" role="tabpanel">
-                        <div class="eqe-iframe-wrap">
-                            <div id="student-edit-loader" class="eqe-iframe-loader">
-                                <div class="spinner-border" role="status" style="width:2rem;height:2rem;"></div>
-                                <span>Chargement du formulaire...</span>
-                            </div>
-                            <iframe id="student-edit-frame" src="about:blank" title="Édition étudiant" loading="eager"></iframe>
-                        </div>
-                    </div>
-                    <div class="tab-pane fade eqe-pane" id="tab-inscriptions" role="tabpanel">
-                        <div id="inscriptions-accordion-container" class="eqe-inscriptions">
-                            <p style="color:#94a3b8; font-size:.82rem; margin:0;">Sélectionnez un étudiant pour afficher ses inscriptions.</p>
-                        </div>
-                    </div>
-                </div>
+                <div id="quick-edit-form-host"></div>
+            </div>
+            <div class="modal-footer eqe-footer">
+                <a class="btn btn-outline-secondary" id="quick-edit-full-page" href="#" hidden>Ouvrir la page complète</a>
+                <button type="button" class="btn btn-outline-secondary" id="quick-edit-discard" hidden>Abandonner les modifications</button>
+                <button type="button" class="btn btn-primary" id="quick-edit-save" hidden>Enregistrer</button>
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Fermer</button>
             </div>
         </div>
     </div>
 </div>
+@endcan
 
 {{-- Étudiants éligibles chargés à l'ouverture du modal, pas à chaque affichage de la liste. --}}
 <x-reinscription-bulk-modal :students-url="route('esbtp.etudiants.reinscription-eligibles')" modal-id="bulkReinscriptionModal" />
@@ -780,4 +771,8 @@
 <script>window.etuIndexConfig = @json($etuIndexConfig);</script>
 <script src="{{ asset('js/inscriptions/common.js') }}?v={{ @filemtime(public_path('js/inscriptions/common.js')) ?: '1' }}"></script>
 <script src="{{ asset('js/etudiants-index.js') }}?v={{ @filemtime(public_path('js/etudiants-index.js')) ?: '1' }}"></script>
+@can('students.edit')
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script src="{{ asset('js/quick-edit-student.js') }}?v={{ @filemtime(public_path('js/quick-edit-student.js')) ?: '1' }}"></script>
+@endcan
 @endpush
