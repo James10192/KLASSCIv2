@@ -165,9 +165,11 @@
             <i class="fas fa-arrow-left me-1"></i>Retour
         </a>
         @endcan
+        @if(\App\Services\DocumentPrintGuard::peutPreparer(auth()->user(), 'attestation'))
         <a href="{{ route('esbtp.etudiants.attestation-frequentation.preview', $etudiant->id) }}" class="btn-acasi info">
             <i class="fas fa-file-contract me-1"></i>Attestation
         </a>
+        @endif
         @php $printDecision = app(\App\Services\DocumentPrintGuard::class)->decide(auth()->user(), 'certificat', (int) $etudiant->id); $printAllowed = $printDecision->allowed; @endphp
         @include('esbtp.documents._request-approval', [
             'documentType' => 'certificat',

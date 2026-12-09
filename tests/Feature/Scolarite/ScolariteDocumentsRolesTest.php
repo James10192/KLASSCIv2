@@ -233,6 +233,38 @@ class ScolariteDocumentsRolesTest extends TestCase
             ->assertOk()->assertSee("Demander l'approbation", false);
     }
 
+    public function test_un_droit_specifique_ne_donne_pas_acces_a_l_autre_document(): void
+    {
+        foreach (['certificates.view', 'certificates.print', 'attestations.view', 'attestations.print'] as $permission) {
+            Permission::findOrCreate($permission, 'web');
+        }
+        $agent = User::factory()->create();
+        $agent->givePermissionTo('certificates.view');
+        $this->actingAs($agent)->get(route('esbtp.etudiants.certificat.preview', $this->etudiantId))
+            ->assertOk()->assertDontSee('Générer PDF', false);
+        $this->getJson(route('esbtp.etudiants.certificat.preview-pdf', $this->etudiantId))->assertForbidden();
+        $this->getJson(route('esbtp.etudiants.attestation-frequentation.preview', $this->etudiantId))->assertForbidden();
+        $this->postJson(route('esbtp.documents.approvals.store'), [
+            'document_type' => 'attestation', 'etudiant_id' => $this->etudiantId,
+        ])->assertForbidden();
+
+        $agent->givePermissionTo('certificates.print');
+        $this->actingAs($agent->fresh())->get(route('esbtp.etudiants.certificat.preview', $this->etudiantId))
+            ->assertOk()->assertSee("Demander l'approbation", false);
+        $this->accorder('certificat');
+        $this->accorder('attestation');
+        $guard = app(DocumentPrintGuard::class);
+        $this->assertTrue($guard->decide($agent, 'certificat', $this->etudiantId)->allowed);
+        $this->assertSame(PrintDecision::PERMISSION, $guard->decide($agent, 'attestation', $this->etudiantId)->reason);
+        $this->getJson(route('esbtp.etudiants.attestation-frequentation.preview-pdf', $this->etudiantId))->assertForbidden();
+
+        $autre = User::factory()->create();
+        $autre->givePermissionTo('attestations.print');
+        $this->actingAs($autre)->get(route('esbtp.etudiants.attestation-frequentation.preview', $this->etudiantId))->assertOk();
+        $this->getJson(route('esbtp.etudiants.certificat.preview', $this->etudiantId))->assertForbidden();
+        $this->assertTrue($guard->decide($autre, 'attestation', $this->etudiantId)->allowed);
+    }
+
     public function test_consulter_les_etudiants_ne_donne_aucun_droit_sur_les_documents(): void
     {
         $lecteur = User::factory()->create();

@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Permissions spécifiques de préparation et PDF pour certificat et attestation, contrôles serveur et liens cohérents, compatibilité des droits globaux.
 - Réinscriptions groupées : provenance des moyennes issue du calcul groupé, distinction annuelle/décision, contrôle des décisions exécutables et lecture groupée des identités.
 - LMD : diagnostic de réinscription des ECUE avec moyennes courantes ou publiées, rattrapage et distinction entre note non renseignée et zéro réel.
 - Réinscription : diagnostic de maquette individuel à la demande, compteurs de matières et notes manquantes, périmètre par semestre et contrôle du dossier source.

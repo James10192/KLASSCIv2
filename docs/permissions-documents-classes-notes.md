@@ -72,3 +72,10 @@ Le détail individuel de réinscription exige `academic_health.view` et vérifie
 **Attention :** ne pas substituer `migrate:rollback` à la synchronisation de
 permissions. Une marche arrière de code et un retour de données sont deux
 opérations différentes et demandent une vérification de compatibilité.
+
+
+### Droits spécifiques des documents individuels
+
+- certificates.view / certificates.print : préparation / PDF du certificat uniquement.
+- attestations.view / attestations.print : préparation / PDF de l'attestation uniquement.
+- documents.view / documents.print / documents.approve : droits globaux historiques conservés. Un rôle à restreindre doit perdre le droit global correspondant, puis recevoir les seuls droits spécifiques souhaités. Aucun rôle existant n'est modifié automatiquement. L'accord et le solde restent requis selon le réglage de l'instance ; l'approbation reste documents.approve. Les liens et la demande d'accord vérifient également le type de document. Synchroniser le registre via la procédure de déploiement habituelle.

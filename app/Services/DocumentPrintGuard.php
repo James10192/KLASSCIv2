@@ -103,10 +103,31 @@ class DocumentPrintGuard
         ];
     }
 
-    private function aDroitImpression(User $user, string $documentType, bool $lmd): bool
+    public static function peutPreparer(User $user, string $documentType): bool
     {
-        if (in_array($documentType, ['certificat', 'attestation'], true)) {
-            return $user->can('documents.print');
+        $droits = ['documents.view', 'documents.print', 'documents.approve'];
+        $prefixe = self::prefixeDocument($documentType);
+        if ($prefixe !== null) {
+            $droits[] = $prefixe.'.view';
+            $droits[] = $prefixe.'.print';
+        }
+
+        return $user->canAny($droits);
+    }
+
+    private static function prefixeDocument(string $documentType): ?string
+    {
+        return match ($documentType) {
+            'certificat' => 'certificates',
+            'attestation' => 'attestations',
+            default => null,
+        };
+    }
+
+    public function aDroitImpression(User $user, string $documentType, bool $lmd = false): bool
+    {
+        if (($prefixe = self::prefixeDocument($documentType)) !== null) {
+            return $user->canAny(['documents.print', $prefixe.'.print']);
         }
 
         return $user->can('documents.print')

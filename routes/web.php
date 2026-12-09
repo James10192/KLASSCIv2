@@ -570,24 +570,24 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
         Route::middleware(['auth', 'paywall'])->group(function () {
             Route::get('/etudiants/{etudiant}/certificat-preview', [ESBTPEtudiantController::class, 'previewCertificat'])
                 ->name('etudiants.certificat.preview')
-                ->middleware(['permission:documents.view|documents.print|documents.approve']);
+                ->middleware(['permission:documents.view|documents.print|documents.approve|certificates.view|certificates.print']);
             Route::get('/etudiants/{etudiant}/certificat', [ESBTPEtudiantController::class, 'genererCertificat'])
                 ->name('etudiants.certificat')
-                ->middleware(['permission:documents.print', 'throttle:60,1']);
+                ->middleware(['permission:documents.print|certificates.print', 'throttle:60,1']);
             Route::get('/etudiants/{etudiant}/certificat/preview-pdf', [ESBTPEtudiantController::class, 'previewCertificatPdf'])
                 ->name('etudiants.certificat.preview-pdf')
-                ->middleware(['permission:documents.print', 'throttle:60,1']);
-            Route::patch('/etudiants/{etudiant}/certificat/moyenne-historique/{inscription}', [ESBTPEtudiantController::class, 'enregistrerMoyenneAnnuelleHistorique'])->name('etudiants.certificat.moyenne-historique')->middleware(['permission:documents.view|documents.print|documents.approve', 'permission:students.view', 'permission:bulletins.edit']);
+                ->middleware(['permission:documents.print|certificates.print', 'throttle:60,1']);
+            Route::patch('/etudiants/{etudiant}/certificat/moyenne-historique/{inscription}', [ESBTPEtudiantController::class, 'enregistrerMoyenneAnnuelleHistorique'])->name('etudiants.certificat.moyenne-historique')->middleware(['permission:documents.view|documents.print|documents.approve|certificates.view|certificates.print', 'permission:students.view', 'permission:bulletins.edit']);
             // Routes pour les attestations de frÃ©quentation
             Route::get('/etudiants/{etudiant}/attestation-frequentation-preview', [ESBTPEtudiantController::class, 'previewAttestationFrequentation'])
                 ->name('etudiants.attestation-frequentation.preview')
-                ->middleware(['permission:documents.view|documents.print|documents.approve']);
+                ->middleware(['permission:documents.view|documents.print|documents.approve|attestations.view|attestations.print']);
             Route::get('/etudiants/{etudiant}/attestation-frequentation', [ESBTPEtudiantController::class, 'genererAttestationFrequentation'])
                 ->name('etudiants.attestation-frequentation')
-                ->middleware(['permission:documents.print', 'throttle:60,1']);
+                ->middleware(['permission:documents.print|attestations.print', 'throttle:60,1']);
             Route::get('/etudiants/{etudiant}/attestation-frequentation/preview-pdf', [ESBTPEtudiantController::class, 'previewAttestationFrequentationPdf'])
                 ->name('etudiants.attestation-frequentation.preview-pdf')
-                ->middleware(['permission:documents.print', 'throttle:60,1']);
+                ->middleware(['permission:documents.print|attestations.print', 'throttle:60,1']);
 
         });
 

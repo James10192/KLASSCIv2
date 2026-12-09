@@ -2066,6 +2066,26 @@ return [
             'group' => 'Documents',
             'icon' => 'fa-print',
         ],
+        'certificates.view' => [
+            'label' => 'Préparer les certificats de scolarité',
+            'group' => 'Documents',
+            'icon' => 'fa-file-alt',
+        ],
+        'certificates.print' => [
+            'label' => 'Imprimer les certificats de scolarité',
+            'group' => 'Documents',
+            'icon' => 'fa-print',
+        ],
+        'attestations.view' => [
+            'label' => 'Préparer les attestations de fréquentation',
+            'group' => 'Documents',
+            'icon' => 'fa-file-alt',
+        ],
+        'attestations.print' => [
+            'label' => 'Imprimer les attestations de fréquentation',
+            'group' => 'Documents',
+            'icon' => 'fa-print',
+        ],
         'pieces_dossier.view' => [
             'label' => 'Voir le catalogue des pieces a fournir a l inscription',
             'description' => 'Lecture seule : quelles pieces l ecole reclame, en combien d exemplaires, a quelles filieres et a quels niveaux.',

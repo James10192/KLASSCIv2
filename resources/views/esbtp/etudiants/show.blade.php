@@ -2414,7 +2414,11 @@
                 @endcan
 
                 {{-- Dropdown Documents — visible dès qu'il y a au moins une inscription --}}
-                @if($etudiant->inscriptions->isNotEmpty() && auth()->user()->canAny(['documents.view', 'documents.print', 'documents.approve']))
+                @php
+                    $peutCertificat = \App\Services\DocumentPrintGuard::peutPreparer(auth()->user(), 'certificat');
+                    $peutAttestation = \App\Services\DocumentPrintGuard::peutPreparer(auth()->user(), 'attestation');
+                @endphp
+                @if($etudiant->inscriptions->isNotEmpty() && ($peutCertificat || $peutAttestation))
                 <div class="dropdown">
                     <button class="hero-btn ghost dropdown-toggle" type="button"
                             data-bs-toggle="dropdown" aria-expanded="false"
@@ -2423,13 +2427,14 @@
                         <span class="d-none d-sm-inline">Documents</span>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end" style="min-width:250px;">
+                        @if($peutCertificat)
                         <li><h6 class="dropdown-header" style="font-size:.72rem; letter-spacing:.04em;">CERTIFICAT DE SCOLARITÉ</h6></li>
                         <li>
                             <a class="dropdown-item" href="{{ route('esbtp.etudiants.certificat.preview', $etudiant) }}" target="_blank">
                                 <i class="fas fa-window-restore fa-fw me-2 text-muted"></i>Préparer le document
                             </a>
                         </li>
-                        @can('documents.print')
+                        @canany(['documents.print', 'certificates.print'])
                         <li>
                             <a class="dropdown-item" href="{{ route('esbtp.etudiants.certificat.preview-pdf', $etudiant) }}" target="_blank">
                                 <i class="fas fa-eye fa-fw me-2 text-muted"></i>Aperçu PDF
@@ -2440,8 +2445,12 @@
                                 <i class="fas fa-download fa-fw me-2 text-muted"></i>Télécharger PDF
                             </a>
                         </li>
-                        @endcan
+                        @endcanany
+                        @endif
+                        @if($peutCertificat && $peutAttestation)
                         <li><hr class="dropdown-divider"></li>
+                        @endif
+                        @if($peutAttestation)
                         <li><h6 class="dropdown-header" style="font-size:.72rem; letter-spacing:.04em;">ATTESTATION DE FRÉQUENTATION</h6></li>
                         <li>
                             @if($estInscritCetteAnnee)
@@ -2455,7 +2464,7 @@
                             </a>
                             @endif
                         </li>
-                        @can('documents.print')
+                        @canany(['documents.print', 'attestations.print'])
                         <li>
                             @if($estInscritCetteAnnee)
                             <a class="dropdown-item" href="{{ route('esbtp.etudiants.attestation-frequentation.preview-pdf', $etudiant) }}" target="_blank">
@@ -2480,7 +2489,8 @@
                             </a>
                             @endif
                         </li>
-                        @endcan
+                        @endcanany
+                        @endif
                     </ul>
                 </div>
                 @endif

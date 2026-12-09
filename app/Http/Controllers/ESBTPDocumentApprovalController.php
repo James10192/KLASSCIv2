@@ -13,7 +13,7 @@ class ESBTPDocumentApprovalController extends Controller
     {
         $this->middleware('auth');
         $this->middleware('permission:documents.approve')->only(['approve', 'reject']);
-        $this->middleware('permission:documents.view|documents.approve|documents.print')->only(['store']);
+        $this->middleware('permission:documents.view|documents.approve|documents.print|certificates.view|certificates.print|attestations.view|attestations.print')->only(['store']);
     }
 
     public function store(Request $request): RedirectResponse
@@ -23,6 +23,8 @@ class ESBTPDocumentApprovalController extends Controller
             'etudiant_id' => 'required|exists:esbtp_etudiants,id',
             'document_id' => 'nullable|integer',
         ]);
+
+        abort_unless(DocumentPrintGuard::peutPreparer($request->user(), $validated['document_type']), 403);
 
         $etudiantId = (int) $validated['etudiant_id'];
         $decision = app(DocumentPrintGuard::class)->decide(
