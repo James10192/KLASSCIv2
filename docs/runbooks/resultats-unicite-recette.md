@@ -20,3 +20,11 @@ Les fixtures de doublons utilisent une table temporaire legacy isolée sur la co
 ### Retour de classe
 
 Les chemins d'affectation de classe et de changement rapide prennent le verrou étudiant avant l'inscription. La restauration des résultats porte sur l'année du dossier et refuse avant mutation toute clé à restaurer qui possède plusieurs lignes non supprimées (archives entre elles ou ligne active), y compris les alias reconnus de période. Aucun choix de moyenne, aucune normalisation destructive ni réactivation de soft-delete. Lecture groupée des lignes d'un dossier, mise à jour par lots de 100 identifiants, transaction appelante obligatoire. Les autres politiques de notes/bulletins et le transfert direct sans retour restent inchangés ; l'ordre des verrous de tous les autres appelants et le coût réel LWS restent à auditer.
+
+### Audit des périodes (précontrôle complémentaire)
+
+```bash
+php artisan resultats:audit-unicite --annee=ID_ANNEE --classe=ID_CLASSE --periodes --json
+```
+
+Mode volontairement distinct : la commande sans `--periodes` conserve son contrat JSON exact. La projection SQL reconnaît les semestres 1 à 14 (préfixes S/semester/semestre, zéro initial, espaces ordinaires, tirets et underscores) et les alias annuels. Une écriture inconnue, y compris un séparateur non reconnu, est signalée et non assimilée. Les comparaisons des variantes sont binaires ; aucune collation ne décide quelle moyenne conserver. Les groupes normalisés incluent les doublons exacts ; les groupes alias en sont un sous-ensemble. Les lignes non canoniques incluent les alias isolés ; les inconnues sont comptées séparément. Code 1 si l'un de ces problèmes existe, code 0 sinon. Le total actif distingue un périmètre vide d'un périmètre propre. Une seule requête agrégée additionnelle dans ce mode (pas de modèles par résultat, aucun identifiant ni note individuelle exportés). Les tests existants sont exécutés dans la matrice SQL ; mesurer le plan sur copie LWS avant d'élargir d'une classe à une année. Ne pas déduire du diagnostic que l'index actuel bloque les alias : normalisation des données et garde des writers restent à traiter, aucun UPDATE ni changement de migration dans ce lot.
