@@ -58,6 +58,12 @@ class AcademicCoverageController extends Controller
         // recevoir. Seul le porteur du droit global garde le detail.
         $detailComplet = (bool) $request->user()?->can('academic_health.view');
 
+        abort_if(
+            $request->boolean('recalculer') && ! $request->user()->can('academic_health.recalculate'),
+            403,
+            'Le recalcul forcé du suivi nécessite une autorisation spécifique.'
+        );
+
         if ($anneeId === null) {
             $payload = $this->coverage->summarize(null, $periode, null, (int) $classe->id);
 

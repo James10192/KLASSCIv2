@@ -31,7 +31,7 @@ class CouvertureEndpointTest extends TestCase
         parent::setUp();
         $this->monterLaClasse();
 
-        foreach (['module.academic_pilotage.access', 'academic_health.view', 'academic_pilotage.view_all'] as $nom) {
+        foreach (['module.academic_pilotage.access', 'academic_health.view', 'academic_pilotage.view_all', 'academic_health.recalculate'] as $nom) {
             Permission::findOrCreate($nom, 'web');
         }
 
@@ -106,6 +106,7 @@ class CouvertureEndpointTest extends TestCase
 
     public function test_recalculer_force_le_recalcul(): void
     {
+        $this->acteur->givePermissionTo('academic_health.recalculate');
         $this->demander()->assertOk();
         $cle = AcademicCoverageController::cle((int) $this->classe->id, (int) $this->annee->id, 'semestre1');
         Cache::put($cle, ['ok' => false, 'message' => 'valeur perimee'], 600);
@@ -121,6 +122,26 @@ class CouvertureEndpointTest extends TestCase
         ))->assertOk();
 
         self::assertTrue($reponse->json('ok'));
+    }
+
+    public function test_un_lecteur_ne_peut_pas_forcer_le_recalcul(): void
+    {
+        $this->demander()->assertOk();
+        $cle = AcademicCoverageController::cle((int) $this->classe->id, (int) $this->annee->id, 'semestre1');
+        $avant = Cache::get($cle);
+
+        $this->actingAs($this->acteur)->getJson(route(
+            'esbtp.pilotage-academique.classes.couverture',
+            [
+                'classe' => $this->classe->id,
+                'annee_universitaire_id' => $this->annee->id,
+                'periode' => 'semestre1',
+                'recalculer' => 1,
+            ]
+        ))->assertForbidden();
+
+        self::assertSame($avant, Cache::get($cle));
+        $this->demander()->assertOk();
     }
 
     public function test_une_note_enregistree_fait_oublier_le_cache(): void

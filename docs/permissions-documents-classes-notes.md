@@ -39,7 +39,12 @@ route et, pour les documents sensibles, le contrôleur vérifient le droit.
 - Le suivi des notes réutilise le composant de couverture existant : il distingue
   les notes manquantes, l'absence d'évaluation et les matières hors maquette.
   Son accès suppose également le droit d'activation du module Pilotage
-  académique (`module.academic_pilotage.access`).
+  académique (`module.academic_pilotage.access`). Le périmètre global requiert
+  `academic_pilotage.view_all` ou `academic_sheets.view` ; sinon seules les classes
+  du périmètre académique sont accessibles. Aucun rôle nommé n'est requis.
+  Après une saisie, la lecture se rafraîchit sans recalcul forcé pour les lecteurs.
+  Le paramètre `recalculer=1` exige `academic_health.recalculate` côté serveur ;
+  il rend HTTP 403 sans ce droit, sans invalider le cache.
 - Les écrans de notes nécessitent aussi le toggle métier correspondant :
   `module.notes_evaluations.access` pour BTS et `module.lmd.access` pour LMD.
 
