@@ -319,7 +319,7 @@ class BulletinService
             ->whereIn('periode', array_unique($periodeOptions))
             ->first();
 
-        if ($bulletin && $bulletin->moyenne_generale !== null && $bulletin->moyenne_generale > 0) {
+        if ($bulletin && $bulletin->moyenne_generale !== null) {
             return $this->getEffectiveBulletinAverage($bulletin);
         }
 
@@ -763,7 +763,7 @@ class BulletinService
             ->where('classe_id', $classeId)
             ->where('annee_universitaire_id', $anneeUniversitaireId)
             ->where('periode', $otherPeriode)
-            ->where('moyenne_generale', '>', 0)
+            ->whereNotNull('moyenne_generale')
             ->exists();
 
         // La carte annuelle reste obligatoire dans les deux politiques :
@@ -4350,7 +4350,7 @@ class BulletinService
             ->whereIn('periode', array_unique($periodeOptions))
             ->first();
 
-        if (! $bulletin || $bulletin->moyenne_generale === null || $bulletin->moyenne_generale <= 0) {
+        if (! $bulletin || $bulletin->moyenne_generale === null) {
             // Fallback: calculer à la volée depuis les notes/résultats + ajouter assiduité
             $rawAvg = $this->calculateStudentAverageForPeriode($etudiantId, $classeId, $anneeUniversitaireId, $periode);
             if ($rawAvg === null) {
@@ -4364,7 +4364,7 @@ class BulletinService
             );
         }
 
-        return floatval($bulletin->moyenne_generale + ($bulletin->note_assiduite ?? 0));
+        return $this->getEffectiveBulletinAverage($bulletin);
     }
 
 
