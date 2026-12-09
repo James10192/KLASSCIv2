@@ -18,9 +18,10 @@ const studentPath = new URL(meta.student.edit_url).pathname;
 const inscriptionPath = new URL(meta.inscription.edit_url).pathname;
 const studentUpdate = studentPath.replace(/\/edit$/,'');
 const inscriptionUpdate = inscriptionPath.replace(/\/edit$/,'');
-let origin, historyRequests=0, saveRequests=0;
+let origin, historyRequests=0, saveRequests=0, eligibleRequests=0;
+const eligiblePath=new URL(meta.eligible_url).pathname;
 const report=[];
-const rewrite = html => html.split(originalOrigin).join(origin);
+const rewrite = html => html.split(originalOrigin).join(origin).split(originalOrigin.replaceAll('/', '\\/')).join(origin);
 const json = (res, data, code=200) => {res.writeHead(code, {'Content-Type':'application/json'});res.end(JSON.stringify(data));};
 const html = (res, body) => {res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'});res.end(body);};
 const escape = s=>String(s).replace(/&/g,'&amp;').replace(/'/g,'&#39;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -34,7 +35,7 @@ const server = http.createServer((req,res)=>{
  if (url.pathname === '/modals') {
    const ids=['exportModal','bulkReinscriptionModal','classeSelectorModal','transfertConfirmationModal','duplicateModal'];
    const markup=ids.map(id=>rewrite(read(id+'.html'))).join('');
-   const config=read('export-config.js')+'\n'+read('bulk-config.js');
+   const config=rewrite(read('export-config.js')+'\n'+read('bulk-config.js'));
    // Extract the canonical factory rather than boot the entire unrelated index page.
    const indexJs=fs.readFileSync(path.resolve('public/js/etudiants-index.js'),'utf8');
    const factory=indexJs.slice(indexJs.indexOf('    function exportModal() {'));
@@ -42,7 +43,7 @@ const server = http.createServer((req,res)=>{
  }
  if (url.pathname.endsWith('/inscriptions/getClasses')) return json(res,[{id:17,name:'Classe recette',filiere_name:'Filière test',niveau_name:'BTS 2',places_disponibles:12,places_totales:30}]);
  if (url.pathname.includes('/inscriptions/check-transfert/')) return json(res,{success:true,necessite_confirmation:true,niveau_nom:'BTS 2'});
- if (url.pathname.endsWith('/reinscription-eligibles')) return json(res,{students:[{id:17,nom_complet:'Étudiant de test',matricule:'RECETTE17',classe:'Classe recette',fiche_complete:true}]});
+ if (url.pathname === eligiblePath) {eligibleRequests++;return json(res,{students:[{id:17,nom_complet:'Étudiant de test',matricule:'RECETTE17',classe:'Classe recette',fiche_complete:true}]});}
  if (url.pathname.endsWith('/reinscription/api/classes-list')) return json(res,{classes:[]});
  if (url.pathname === studentPath && url.searchParams.get('fragment')==='1') return html(res,rewrite(read('student.html')));
  if (url.pathname === inscriptionPath && url.searchParams.get('fragment')==='1') return html(res,rewrite(read('inscription.html')));
@@ -70,7 +71,9 @@ async function main(){
  const browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--no-sandbox','--disable-setuid-sandbox']});
  try {
   for(const width of [320,390,768,1440]){
-   const page=await browser.newPage();const errors=[];
+   const page=await browser.newPage();const errors=[],failedRequests=[];
+   page.on('requestfailed',r=>failedRequests.push({url:r.url(),error:r.failure()?.errorText}));
+   page.on('response',r=>{if(r.status()>=400&&!['stylesheet','font','image'].includes(r.request().resourceType()))failedRequests.push({url:r.url(),status:r.status()});});
    try {
     await page.setViewport({width,height:width<768?844:1000,deviceScaleFactor:1});
     await page.setRequestInterception(true);
@@ -154,8 +157,12 @@ async function main(){
     await page.evaluate(()=>{const d=Alpine.$data(document.getElementById('exportModal'));d.selectedClassIds=[];});
     await page.waitForFunction(()=>{const buttons=[...document.querySelectorAll('#exportModal .export-format-buttons button')];return buttons.length===2&&buttons.every(b=>b.disabled);});
     await closeModal('exportModal');
+    const beforeEligible=eligibleRequests;
+    const configuredEligible=await page.$eval('#bulkReinscriptionModal',e=>Alpine.$data(e).studentsUrl);
+    assert.equal(new URL(configuredEligible,origin).href,origin+eligiblePath,'La configuration Blade doit viser le serveur de recette');
     await openModal('bulkReinscriptionModal');
     await page.waitForSelector('#bulkReinscriptionModal .brm-student-row',{visible:true});
+    assert.equal(eligibleRequests,beforeEligible+1,'Le chargement différé doit interroger la route Laravel réelle une fois');
     await captureModal('bulkReinscriptionModal');await closeModal('bulkReinscriptionModal');
     await openModal('classeSelectorModal');
     const classButton=width<768?'#km-class-mobile button':'#classes-table-body button';
@@ -170,7 +177,7 @@ async function main(){
     await openModal('duplicateModal');await captureModal('duplicateModal');await closeModal('duplicateModal');
     assert.deepEqual(errors,[],'Erreurs JavaScript modales : '+errors.join('; '));
     report.push({width,geometry,historyLazy:true,dirtyGuard:true,lmd:true,validation422:true,save:true,modalGeometries});
-   }catch(e){await page.screenshot({path:path.join(output,width+'-failure.png')}).catch(()=>{});report.push({width,error:String(e),pageErrors:errors});throw e;}finally{await page.close();}
+   }catch(e){await page.screenshot({path:path.join(output,width+'-failure.png')}).catch(()=>{});report.push({width,error:String(e),pageErrors:errors,failedRequests});throw e;}finally{await page.close();}
   }
  }finally{fs.writeFileSync(path.join(output,'report.json'),JSON.stringify(report,null,2));await browser.close();}
 }

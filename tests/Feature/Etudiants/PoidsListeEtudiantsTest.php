@@ -350,6 +350,7 @@ class PoidsListeEtudiantsTest extends TestCase
         file_put_contents($dir . '/student.html', $studentFragment);
         file_put_contents($dir . '/inscription.html', $fragment);
         file_put_contents($dir . '/meta.json', json_encode([
+            'eligible_url' => route('esbtp.etudiants.reinscription-eligibles'),
             'student' => ['id' => $etudiant->id, 'name' => $etudiant->nom . ' ' . $etudiant->prenoms, 'matricule' => $etudiant->matricule, 'edit_url' => $studentUrl],
             'inscription' => ['id' => $inscription->id, 'annee' => 'Année de test', 'classe' => $inscription->classe->name, 'status' => 'en_attente', 'edit_url' => route('esbtp.inscriptions.edit', $inscription)],
         ], JSON_THROW_ON_ERROR));
