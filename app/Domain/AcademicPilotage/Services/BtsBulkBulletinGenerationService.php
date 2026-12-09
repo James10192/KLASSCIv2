@@ -13,6 +13,7 @@ use App\Helpers\SettingsHelper;
 use App\Models\ESBTPBulletin;
 use App\Models\ESBTPClasse;
 use App\Models\ESBTPEvaluation;
+use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPConfigMatiere;
 use App\Models\ESBTPInscription;
 use App\Models\ESBTPMatiere;
@@ -390,6 +391,7 @@ final class BtsBulkBulletinGenerationService
                 $wasCreated = false;
 
                 DB::transaction(function () use ($student, $classe, $academicYearId, $period, $actor, &$wasCreated): void {
+                    ESBTPEtudiant::whereKey($student->id)->lockForUpdate()->firstOrFail(['id']);
                     $bulletin = $this->findBulletin((int) $student->id, $classe->id, $academicYearId, $period);
 
                     if (! $bulletin) {

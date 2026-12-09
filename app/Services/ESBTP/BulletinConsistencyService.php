@@ -3,6 +3,7 @@
 namespace App\Services\ESBTP;
 
 use App\Models\ESBTPBulletin;
+use App\Models\ESBTPEtudiant;
 use App\Services\BulletinService;
 use Illuminate\Support\Facades\DB;
 
@@ -114,6 +115,8 @@ class BulletinConsistencyService
     {
         $normalizedPeriode = $this->bulletinService->normalizePeriode($periode);
         DB::transaction(function () use ($etudiantId, $classeId, $anneeUniversitaireId, $normalizedPeriode): void {
+            // Le dossier doit précéder le verrou bulletin dans cet appelant.
+            ESBTPEtudiant::whereKey($etudiantId)->lockForUpdate()->firstOrFail(['id']);
             $aliases = $this->bulletinService->periodeAliases($normalizedPeriode);
             $officialBulletins = ESBTPBulletin::query()
                 ->where('etudiant_id', $etudiantId)

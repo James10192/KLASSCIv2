@@ -343,7 +343,13 @@ class BulletinService
      */
     public function genererDonneesBulletin($etudiantId, $classeId, $anneeUniversitaireId, $periode = 'semestre1')
     {
-        return $this->buildDonneesBulletin($etudiantId, $classeId, $anneeUniversitaireId, $periode, true);
+        return DB::transaction(function () use ($etudiantId, $classeId, $anneeUniversitaireId, $periode) {
+            // Même verrou que le recalcul automatique et les saisies BTS,
+            // avant les lectures de notes et les écritures du bulletin.
+            ESBTPEtudiant::whereKey($etudiantId)->lockForUpdate()->firstOrFail(['id']);
+
+            return $this->buildDonneesBulletin($etudiantId, $classeId, $anneeUniversitaireId, $periode, true);
+        });
     }
 
     public function genererDonneesBulletinPreview($etudiantId, $classeId, $anneeUniversitaireId, $periode = 'semestre1')
@@ -1581,75 +1587,67 @@ class BulletinService
     private function persistResultats(array $resultatsParMatiere, int $etudiantId, int $classeId, int $anneeUniversitaireId, string $periode): void
     {
         $userId = Auth::id();
+        $coordonnees = [
+            'etudiant_id' => $etudiantId,
+            'classe_id' => $classeId,
+            'periode' => $periode,
+            'annee_universitaire_id' => $anneeUniversitaireId,
+        ];
+        $aPersister = collect($resultatsParMatiere)->filter(fn ($resultat) =>
+            isset($resultat->matiere_id) && ($resultat->moyenne !== null
+                || ($resultat->statut ?? ESBTPResultatMatiere::STATUT_NOTE) === ESBTPResultatMatiere::STATUT_DISPENSE));
 
-        foreach ($resultatsParMatiere as $resultat) {
-            if (! isset($resultat->matiere_id)) {
-                continue;
-            }
+        foreach ($aPersister->chunk(100) as $lot) {
+            // Une lecture par lot, sous le verrou du dossier. Les archives
+            // restent historiques, même si elles portent la même clé.
+            $existantes = ESBTPResultat::withTrashed()
+                ->where($coordonnees)
+                ->whereIn('matiere_id', $lot->pluck('matiere_id')->unique()->values())
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->groupBy('matiere_id');
 
-            // Une dispense retire la matiere du dossier de l'etudiant : il n'a
-            // pas de resultat dans une matiere dont il est dispense, et la
-            // ligne agregee doit donc partir. Suppression douce : une
-            // revocation la fera revivre a la generation suivante.
-            //
-            // CE QUE CELA NE FAIT PAS, et il faut le savoir : le rang par
-            // matiere de ses camarades ne bouge pas. Il se calcule par
-            // preferRicherSubjectRank(), qui retient le MAXIMUM entre le rang
-            // stocke et un rang recalcule en direct sur `esbtp_notes` — ou les
-            // notes de l'etudiant dispense sont toujours la. Exclure vraiment
-            // un dispense du classement d'une matiere demanderait de filtrer
-            // aussi ce calcul en direct ; ce n'est pas fait.
-            if (($resultat->statut ?? ESBTPResultatMatiere::STATUT_NOTE) === ESBTPResultatMatiere::STATUT_DISPENSE) {
-                ESBTPResultat::where('etudiant_id', $etudiantId)
-                    ->where('classe_id', $classeId)
-                    ->where('matiere_id', $resultat->matiere_id)
-                    ->where('periode', $periode)
-                    ->where('annee_universitaire_id', $anneeUniversitaireId)
-                    ->delete();
+            foreach ($lot as $resultat) {
+                $lignes = $existantes->get($resultat->matiere_id, collect());
+                $actives = $lignes->filter(fn ($ligne) => ! $ligne->trashed());
 
-                continue;
-            }
+                if ($actives->count() > 1) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'resultats' => 'Plusieurs résultats actifs existent pour cette matière. Faites vérifier le dossier.',
+                    ]);
+                }
 
-            if ($resultat->moyenne === null) {
-                continue;
-            }
+                // La dispense retire le résultat actif. Le classement des
+                // autres étudiants reste calculé selon les règles existantes.
+                if (($resultat->statut ?? ESBTPResultatMatiere::STATUT_NOTE) === ESBTPResultatMatiere::STATUT_DISPENSE) {
+                    $actives->first()?->delete();
 
-            // withTrashed + sans le scope d'archivage : une ligne supprimee ou
-            // archivee occupe la cle unique mais reste invisible au
-            // updateOrCreate par defaut, qui tentait alors un INSERT sur le
-            // meme quintuple -- `Duplicate entry`, 500 definitif sur cet
-            // etudiant des qu'une note revenait apres une suppression.
-            //
-            // Pas d'`updateOrCreate` : il réécrivait `created_by` et `updated_by`
-            // à chaque génération, donc la ligne était sauvée (et auditée) même
-            // quand ni la moyenne, ni le coefficient, ni l'appréciation ne
-            // bougeaient. L'auteur de la création reste celui de la création, et
-            // `updated_by` ne change qu'avec une vraie modification.
-            $ligne = ESBTPResultat::withTrashed()
-                ->withoutGlobalScope('not_archived')
-                ->firstOrNew([
-                    'etudiant_id' => $etudiantId,
-                    'classe_id' => $classeId,
-                    'matiere_id' => $resultat->matiere_id,
-                    'periode' => $periode,
-                    'annee_universitaire_id' => $anneeUniversitaireId,
+                    continue;
+                }
+
+                // Priorité absolue à la ligne active. On ne réécrit jamais
+                // une archive. Une suppression douce non ambiguë peut revivre ;
+                // plusieurs historiques restent intacts, une nouvelle ligne naît.
+                $ligne = $actives->first()
+                    ?? ($lignes->count() === 1 ? $lignes->first() : null)
+                    ?? new ESBTPResultat($coordonnees + ['matiere_id' => $resultat->matiere_id]);
+
+                $ligne->fill([
+                    'moyenne' => $resultat->moyenne,
+                    'coefficient' => $resultat->coefficient ?? 1,
+                    'appreciation' => $resultat->appreciation ?? $this->getAppreciation($resultat->moyenne),
                 ]);
-            $ligne->fill([
-                'moyenne' => $resultat->moyenne,
-                'coefficient' => $resultat->coefficient ?? 1,
-                'appreciation' => $resultat->appreciation ?? $this->getAppreciation($resultat->moyenne),
-            ]);
-            if (! $ligne->exists) {
-                $ligne->created_by = $userId;
-            }
-            if (! $ligne->exists || $ligne->isDirty()) {
-                $ligne->updated_by = $userId;
-                $ligne->save();
-            }
-
-            // Une note qui revient rend la moyenne legitime : la ligne revit.
-            if ($ligne->trashed()) {
-                $ligne->restore();
+                if (! $ligne->exists) {
+                    $ligne->created_by = $userId;
+                }
+                if (! $ligne->exists || $ligne->isDirty()) {
+                    $ligne->updated_by = $userId;
+                    $ligne->save();
+                }
+                if ($ligne->trashed()) {
+                    $ligne->restore();
+                }
             }
         }
     }
