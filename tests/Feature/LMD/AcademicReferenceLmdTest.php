@@ -1,0 +1,102 @@
+<?php
+
+namespace Tests\Feature\LMD;
+
+use App\Domain\AcademicPilotage\Services\AcademicReferenceVersions;
+use App\Helpers\SettingsHelper;
+use App\Models\ESBTPAnneeUniversitaire;
+use App\Models\ESBTPClasse;
+use App\Models\ESBTPEtudiant;
+use App\Models\ESBTPEvaluation;
+use App\Models\ESBTPLMDParcours;
+use App\Models\ESBTPMatiere;
+use App\Models\ESBTPNiveauEtude;
+use App\Models\ESBTPNote;
+use App\Models\User;
+use App\Services\LMD\LMDImportService;
+use App\Services\Reinscription\MoyennesEcueReinscription;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class AcademicReferenceLmdTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_capture_du_parcours_et_calcul_avec_les_regles_conservees(): void
+    {
+        User::factory()->create(['id' => 1]);
+        $annee = ESBTPAnneeUniversitaire::factory()->create([
+            'is_current' => true, 'start_date' => today()->subMonth(), 'end_date' => today()->addMonths(6),
+        ]);
+        foreach (['LPA' => 'ECUE-PA', 'LPV' => 'ECUE-PV'] as $code => $ecue) {
+            app(LMDImportService::class)->import([
+                'domaine' => ['name' => 'Sciences Agronomiques', 'code' => 'SA'],
+                'mention' => ['name' => 'Productions', 'code' => 'PVA'],
+                'parcours' => ['name' => $code, 'code' => $code, 'credits_licence' => 180],
+                'filiere' => ['name' => $code, 'code' => 'F'.$code],
+                'niveaux' => [['name' => 'Licence 2', 'year' => 2]],
+                'ues' => [[
+                    'code' => 'UE-COMMUNE', 'name' => 'Unite partagee', 'credit' => 6,
+                    'niveau_year' => 2, 'semestre' => 3,
+                    'ecues' => [['code' => $ecue, 'name' => 'Element '.$ecue, 'credit_ecue' => 3]],
+                ]],
+            ]);
+        }
+
+        $parcours = ESBTPLMDParcours::where('code', 'LPA')->firstOrFail();
+        $niveau = ESBTPNiveauEtude::where('year', 2)->where('type', 'Licence')->firstOrFail();
+        $classe = ESBTPClasse::factory()->create([
+            'filiere_id' => $parcours->filiere_id, 'parcours_id' => $parcours->id,
+            'niveau_etude_id' => $niveau->id, 'annee_universitaire_id' => $annee->id,
+        ])->fresh();
+        self::assertTrue($classe->isLMD());
+        self::assertEquals($parcours->id, $classe->parcours_id);
+
+        SettingsHelper::setOrCreate('lmd_ponderation_cc_examen', '1');
+        SettingsHelper::setOrCreate('lmd_cc_weight', '25');
+        SettingsHelper::setOrCreate('lmd_exam_weight', '75');
+        SettingsHelper::setOrCreate('lmd_rattrapage_replace', '1');
+
+        $versions = app(AcademicReferenceVersions::class);
+        $id = $versions->capturer($classe->id, $annee->id, 'S3', 'Validation de la maquette');
+        $reference = $versions->pourCouverture($classe, $annee->id, 'semestre3');
+        self::assertSame($id, $reference['reference_id']);
+        self::assertSame(['ECUE-PA'], $reference['subjects']->pluck('code')->all());
+        $matiere = ESBTPMatiere::where('code', 'ECUE-PA')->firstOrFail();
+        $parametres = $reference['subjects']->first()->getAttribute('reference_lmd');
+        self::assertSame(6, $parametres['credit_ue']);
+        self::assertSame(3, $parametres['credit_ecue']);
+        self::assertEquals(3, $parametres['coefficient_ecue']);
+        self::assertSame('pivot', $parametres['origine']);
+
+        $etudiant = ESBTPEtudiant::factory()->create();
+        foreach (['devoir' => 0, 'examen' => 20] as $type => $note) {
+            $evaluation = ESBTPEvaluation::factory()->create([
+                'matiere_id' => $matiere->id, 'classe_id' => $classe->id,
+                'annee_universitaire_id' => $annee->id, 'periode' => 'semestre3',
+                'status' => ESBTPEvaluation::STATUS_COMPLETED, 'type' => $type, 'bareme' => 20, 'coefficient' => 1,
+            ]);
+            ESBTPNote::withoutEvents(fn () => ESBTPNote::create([
+                'evaluation_id' => $evaluation->id, 'etudiant_id' => $etudiant->id,
+                'matiere_id' => $matiere->id, 'classe_id' => $classe->id,
+                'note' => $note, 'is_absent' => false,
+            ]));
+        }
+
+        SettingsHelper::setOrCreate('lmd_cc_weight', '75');
+        SettingsHelper::setOrCreate('lmd_exam_weight', '25');
+        SettingsHelper::setOrCreate('lmd_rattrapage_replace', '0');
+        $this->app->forgetScopedInstances();
+
+        $lecture = app(MoyennesEcueReinscription::class);
+        $matieres = [['id' => $matiere->id, 'name' => $matiere->name]];
+        $courante = $lecture->pour($etudiant->id, $classe->id, $annee->id, 3, $matieres)->get($matiere->id);
+        $conservee = $lecture->pour($etudiant->id, $classe->id, $annee->id, 3, $matieres, $reference['regles_lmd_conservees'])->get($matiere->id);
+        self::assertEquals(5, $courante['moyenne']);
+        self::assertSame('calcul_lmd_courant', $courante['source']);
+        self::assertEquals(15, $conservee['moyenne']);
+        self::assertSame('calcul_lmd_regles_conservees', $conservee['source']);
+        self::assertSame(1, DB::table('esbtp_academic_reference_versions')->count());
+    }
+}
