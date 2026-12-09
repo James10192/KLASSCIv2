@@ -42,6 +42,9 @@ final class DiagnosticMaquetteReinscription
         }
 
         $bts = $classe->isBTS();
+        if (! $bts && ! $classe->isLMD()) {
+            return [];
+        }
         try {
             if ($bts) {
                 $carte = $this->cartes->resolveForInscription($inscription, $annee);
@@ -78,9 +81,17 @@ final class DiagnosticMaquetteReinscription
                     continue;
                 }
 
-                $moyennes = $bts
-                    ? collect($this->snapshots->getSemesterSnapshot((int) $inscription->etudiant_id, $classeId, $annee, $periode)['subjects'] ?? [])->keyBy('matiere_id')
-                    : collect();
+                $moyennes = collect();
+                $moyennesDisponibles = false;
+                if ($bts) {
+                    try {
+                        $moyennes = collect($this->snapshots->getSemesterSnapshot((int) $inscription->etudiant_id, $classeId, $annee, $periode)['subjects'] ?? [])->keyBy('matiere_id');
+                        $moyennesDisponibles = true;
+                    } catch (\Throwable $e) {
+                        Log::warning('Réinscription : moyennes individuelles indisponibles.', ['inscription_id' => $inscription->id, 'semestre' => $numero, 'erreur' => $e->getMessage()]);
+                    }
+                }
+                $aVerifier = 0;
                 $matieres = [];
                 foreach ($payload['subjects'] as $matiere) {
                     $moyenne = $moyennes->get($matiere['id']);
@@ -98,9 +109,19 @@ final class DiagnosticMaquetteReinscription
                             ];
                         }
                     }
+                    $statut = $matiere['statut'];
+                    if ($statut === 'partielle' && $matiere['treated_count'] === 0) {
+                        $statut = 'manquante';
+                    }
+                    if ($statut === 'complete' && collect($notes)->contains(fn ($note) => $note['statut'] === 'numeric' && $note['note'] === null)) {
+                        $statut = 'a_verifier';
+                    }
+                    if (! in_array($statut, ['complete', 'non_applicable', 'hors_maquette'], true)) {
+                        $aVerifier++;
+                    }
                     $matieres[] = [
                         'nom' => $matiere['name'],
-                        'statut' => $matiere['statut'],
+                        'statut' => $statut,
                         'moyenne' => $moyenne['moyenne'] ?? null,
                         'source' => $moyenne['source'] ?? null,
                         'notes' => $notes,
@@ -122,7 +143,10 @@ final class DiagnosticMaquetteReinscription
                     'etat' => $payload['maquette']['etat'],
                     'classe' => $payload['classe']['name'],
                     'matieres' => $matieres,
-                    'moyennes_disponibles' => $bts,
+                    'moyennes_disponibles' => $moyennesDisponibles,
+                    'matieres_attendues' => (int) $payload['summary']['subjects_total'],
+                    'matieres_a_verifier' => $aVerifier,
+                    'notes_manquantes' => (int) $payload['summary']['missing_results'],
                 ];
             } catch (\Throwable $e) {
                 Log::warning('Réinscription : couverture individuelle indisponible.', ['inscription_id' => $inscription->id, 'semestre' => $numero, 'erreur' => $e->getMessage()]);

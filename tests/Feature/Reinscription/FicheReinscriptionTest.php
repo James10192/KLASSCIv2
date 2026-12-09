@@ -71,6 +71,33 @@ class FicheReinscriptionTest extends TestCase
         return $this->actingAs($qui)->get(route('esbtp.reinscription.show', $this->inscription->etudiant_id));
     }
 
+    public function test_le_diagnostic_est_charge_a_la_demande_et_protege(): void
+    {
+        Permission::findOrCreate('academic_health.view', 'web');
+        Permission::findOrCreate('academic_pilotage.view_all', 'web');
+        $url = route('esbtp.reinscription.show', [
+            'etudiant' => $this->inscription->etudiant_id,
+            'diagnostic_maquette' => 1,
+            'inscription_source_id' => $this->inscription->id,
+        ]);
+        $this->actingAs($this->agent)->getJson($url)->assertForbidden();
+        $this->agent->givePermissionTo('academic_health.view');
+        $this->actingAs($this->agent)->getJson($url)->assertForbidden();
+        $this->agent->givePermissionTo('academic_pilotage.view_all');
+
+        $this->fiche($this->agent)->assertOk()
+            ->assertSee('data-maquette-url', false)
+            ->assertDontSee('Référentiel actuellement configuré pour les classes du parcours.');
+        $reponse = $this->actingAs($this->agent)->getJson($url)->assertOk()->assertJsonStructure(['html']);
+        $this->assertStringContainsString('no-store', $reponse->headers->get('Cache-Control'));
+        $this->assertStringNotContainsString('220 000 FCFA', $reponse->json('html'));
+        $this->actingAs($this->agent)->getJson(route('esbtp.reinscription.show', [
+            'etudiant' => $this->inscription->etudiant_id,
+            'diagnostic_maquette' => 1,
+            'inscription_source_id' => $this->inscription->id + 1,
+        ]))->assertStatus(409);
+    }
+
     public function test_un_impaye_bloque_et_dit_quoi_faire(): void
     {
         $this->fiche($this->agent)->assertOk()

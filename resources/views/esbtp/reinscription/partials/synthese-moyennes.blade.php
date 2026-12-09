@@ -15,57 +15,65 @@
         </div>
     @endif
     <div class="mt-1">Moyenne de décision : <strong>{{ $fmtMoyenne($syntheseMoyennes['moyenne_decision']) }}</strong> · {{ $syntheseMoyennes['source'] }}</div>
-    @php
-        $diagnostic = $analyse['diagnostic_maquette'] ?? null;
-        $statutsMatiere = ['complete' => 'Évaluations renseignées', 'partielle' => 'Notes manquantes', 'non_evaluee' => 'Sans évaluation', 'programmee' => 'Évaluation programmée', 'hors_maquette' => 'Hors maquette', 'non_applicable' => 'Non applicable'];
-        $statutsNote = ['missing' => 'Manquante', 'absent' => 'Absence', 'exempt' => 'Dispense', 'not_applicable' => 'Non applicable'];
-    @endphp
-    @if($diagnostic === null || $diagnostic === [])
-        <div class="mt-1"><i class="fas fa-info-circle" aria-hidden="true"></i> Couverture détaillée indisponible ou non autorisée : la moyenne ne prouve pas que toutes les notes sont présentes.</div>
-    @else
-        <details class="mt-2">
+    @can('academic_health.view')
+        <details class="mt-2" data-maquette-url="{{ route('esbtp.reinscription.show', array_filter(['etudiant' => $analyse['inscription']->etudiant_id, 'diagnostic_maquette' => 1, 'inscription_source_id' => $analyse['inscription']->id, 'annee_cible_id' => $analyse['diagnostic_cible_id'] ?? null], fn ($v) => $v !== null)) }}">
             <summary class="fw-semibold">Maquette et notes de l'année quittée</summary>
-            <p class="mt-2 mb-1">Référentiel actuellement configuré pour les classes du parcours. La décision proposée ne certifie pas la complétude.</p>
-            @foreach($diagnostic as $semestre)
-                <div class="border-top mt-2 pt-2">
-                    <strong>S{{ $semestre['semestre'] }} @isset($semestre['classe']) · {{ $semestre['classe'] }} @endisset</strong>
-                    @if($semestre['etat'] === 'hors_perimetre')
-                        <div>Détail hors de votre périmètre.</div>
-                    @elseif($semestre['etat'] === 'indisponible')
-                        <div>Diagnostic indisponible.</div>
-                    @else
-                        @if($semestre['etat'] !== 'complet')
-                            <div>Maquette semestrielle non confirmée : référentiel incomplet ou absent.</div>
-                        @endif
-                        @if(!$semestre['moyennes_disponibles'])
-                            <div>Les moyennes par élément LMD ne sont pas encore raccordées à ce diagnostic.</div>
-                        @endif
-                        @forelse($semestre['matieres'] as $matiere)
-                            <details class="border-bottom py-1">
-                                <summary>{{ $matiere['nom'] }} · {{ $statutsMatiere[$matiere['statut']] ?? 'À vérifier' }}
-                                    @if($matiere['moyenne'] !== null) · {{ $fmtMoyenne($matiere['moyenne']) }}/20 @endif
-                                    @if($matiere['source'] === 'manuelle') · Moyenne manuelle @endif
-                                </summary>
-                                @forelse($matiere['notes'] as $note)
-                                    <div class="ps-3">{{ $note['titre'] }} :
-                                        @if($note['statut'] === 'numeric' && $note['note'] !== null)
-                                            {{ $fmtMoyenne($note['note']) }}@if($note['bareme']) / {{ $note['bareme'] }} @endif
-                                        @elseif($note['statut'] === 'numeric')
-                                            Saisie déclarée, note chiffrée non retrouvée
-                                        @else
-                                            {{ $statutsNote[$note['statut']] ?? 'À vérifier' }}
-                                        @endif
-                                    </div>
-                                @empty
-                                    <div class="ps-3">Aucune évaluation retrouvée dans ce périmètre.</div>
-                                @endforelse
-                            </details>
-                        @empty
-                            <div>Aucune matière retrouvée : vérifier le référentiel.</div>
-                        @endforelse
-                    @endif
-                </div>
-            @endforeach
+            <div data-maquette-content role="status" aria-live="polite">Ouvrez pour consulter le détail.</div>
+            <button type="button" class="btn btn-sm btn-outline-secondary mt-1" data-maquette-retry hidden>Réessayer</button>
+            <noscript>Le détail nécessite JavaScript.</noscript>
         </details>
-    @endif
+    @else
+        <div class="mt-1">Couverture détaillée non autorisée : la moyenne ne prouve pas que toutes les notes sont présentes.</div>
+    @endcan
 </div>
+@once
+    @push('scripts')
+        <script>
+            (() => {
+                document.querySelectorAll('[data-maquette-url]').forEach(panel => {
+                    const content = panel.querySelector('[data-maquette-content]');
+                    const retry = panel.querySelector('[data-maquette-retry]');
+                    let loading = false;
+                    let loaded = false;
+                    const load = async () => {
+                        if (loading || loaded) return;
+                        loading = true;
+                        retry.hidden = true;
+                        content.textContent = 'Chargement du diagnostic…';
+                        content.setAttribute('aria-busy', 'true');
+                        try {
+                            const response = await fetch(panel.dataset.maquetteUrl, {
+                                credentials: 'same-origin',
+                                cache: 'no-store',
+                                headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}
+                            });
+                            if (response.status === 403) {
+                                content.textContent = 'Détail hors de votre périmètre ou non autorisé.';
+                                loaded = true;
+                                return;
+                            }
+                            if (response.status === 409) {
+                                content.textContent = 'Le dossier a changé. Rechargez la fiche.';
+                                loaded = true;
+                                return;
+                            }
+                            if (!response.ok || response.redirected) throw new Error('Diagnostic indisponible');
+                            const payload = await response.json();
+                            if (typeof payload.html !== 'string') throw new Error('Réponse invalide');
+                            content.innerHTML = payload.html;
+                            loaded = true;
+                        } catch (_) {
+                            content.textContent = 'Diagnostic indisponible. La moyenne ne prouve pas la complétude.';
+                            retry.hidden = false;
+                        } finally {
+                            loading = false;
+                            content.removeAttribute('aria-busy');
+                        }
+                    };
+                    panel.addEventListener('toggle', () => { if (panel.open) load(); });
+                    retry.addEventListener('click', load);
+                });
+            })();
+        </script>
+    @endpush
+@endonce

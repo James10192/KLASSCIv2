@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Réinscription : diagnostic de maquette individuel à la demande, compteurs de matières et notes manquantes, périmètre par semestre et contrôle du dossier source.
 - Saisie des moyennes BTS : distinction entre zéro et moyenne absente dans les formulaires individuel et par matière (#1992).
 - Suivi des notes : distinction entre droit de consultation et de recalcul forcé, contrôle du périmètre et affichage du lien selon les permissions (#1993).
 - Certificats et attestations : cartouche identité avec photo ou avatar des bulletins, images bornées, lieu et logo issus du paramétrage (#1994).
