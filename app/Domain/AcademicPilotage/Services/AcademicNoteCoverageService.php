@@ -546,6 +546,7 @@ final class AcademicNoteCoverageService
                 'semestre' => $attendu['semestre'],
                 'systeme' => (string) $attendu['systeme'],
                 'reference_id' => $attendu['reference_id'] ?? null,
+                'reference_version' => $attendu['reference_version'] ?? null,
                 'reference_capturee_le' => $attendu['reference_capturee_le'] ?? null,
                 'regles_lmd_conservees' => $attendu['regles_lmd_conservees'] ?? null,
             ],

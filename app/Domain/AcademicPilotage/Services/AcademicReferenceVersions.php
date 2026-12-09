@@ -26,7 +26,10 @@ final class AcademicReferenceVersions
         private readonly LmdAcademicRuleProfile $lmd,
     ) {}
 
-    public function capturer(int $classeId, int $anneeId, string $periode, string $motif): int
+    public function capturer(
+        int $classeId, int $anneeId, string $periode, string $motif,
+        ?int $referencePrecedente = null, ?string $justificatifValidation = null
+    ): int
     {
         $periode = $this->periods->normalize($periode);
         $semestre = $this->periods->semesterNumber($periode);
@@ -35,7 +38,13 @@ final class AcademicReferenceVersions
             throw new InvalidArgumentException('Semestre et motif explicite de 1 à 500 caractères requis.');
         }
 
-        return DB::transaction(function () use ($classeId, $anneeId, $periode, $semestre, $motif): int {
+        $justificatifValidation = trim((string) $justificatifValidation);
+        if (($referencePrecedente !== null && ($referencePrecedente < 1 || $justificatifValidation === '' || mb_strlen($justificatifValidation) > 500))
+            || ($referencePrecedente === null && $justificatifValidation !== '')) {
+            throw new InvalidArgumentException('Une révision exige la référence précédente et un justificatif de validation de 1 à 500 caractères.');
+        }
+
+        return DB::transaction(function () use ($classeId, $anneeId, $periode, $semestre, $motif, $referencePrecedente, $justificatifValidation): int {
             $annee = ESBTPAnneeUniversitaire::whereKey($anneeId)->lockForUpdate()->firstOrFail();
             // Aucun backfill d'une année clôturée avec les données actuelles.
             if (! $annee->is_current || ! $annee->start_date || ! $annee->end_date
@@ -71,31 +80,47 @@ final class AcademicReferenceVersions
             $json = json_encode($contenu, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
             $empreinte = hash('sha256', $json);
             $cle = ['classe_id' => $classeId, 'annee_universitaire_id' => $anneeId, 'periode' => $periode];
-            $ancienne = DB::table('esbtp_academic_reference_versions')->where($cle)->lockForUpdate()->first();
+            $ancienne = DB::table('esbtp_academic_reference_versions')->where($cle)
+                ->orderByDesc('version')->lockForUpdate()->first(['id', 'version', 'systeme', 'empreinte']);
+            if ($referencePrecedente !== null && (! $ancienne || (int) $ancienne->id !== $referencePrecedente)) {
+                throw new RuntimeException('La référence précédente ne correspond plus à la dernière version de ce périmètre.');
+            }
             if ($ancienne) {
-                if ($ancienne->systeme !== $systeme || ! hash_equals($ancienne->empreinte, $empreinte)) {
+                if ($ancienne->systeme !== $systeme) {
+                    throw new RuntimeException('Le système académique a changé : révision refusée.');
+                }
+                if (hash_equals($ancienne->empreinte, $empreinte)) {
+                    return (int) $ancienne->id;
+                }
+                if ($referencePrecedente === null) {
                     throw new RuntimeException('Une référence différente est déjà conservée. Révision explicite nécessaire ; aucun écrasement.');
                 }
-
-                return (int) $ancienne->id;
             }
 
             return (int) DB::table('esbtp_academic_reference_versions')->insertGetId($cle + [
                 'systeme' => $systeme, 'contenu' => $json, 'empreinte' => $empreinte,
                 'motif' => $motif, 'capturee_le' => now(),
+                'version' => $ancienne ? (int) $ancienne->version + 1 : 1,
+                'reference_precedente_id' => $referencePrecedente,
+                'justificatif_validation' => $referencePrecedente === null ? null : $justificatifValidation,
             ]);
         });
     }
 
-    public function pourCouverture(ESBTPClasse $classe, int $anneeId, string $periode): array
+    public function pourCouverture(ESBTPClasse $classe, int $anneeId, string $periode, ?int $referenceId = null): array
     {
         $periode = $this->periods->normalize($periode);
         $semestre = $this->periods->semesterNumber($periode);
         $systeme = $this->systems->normalize($classe->systeme_academique);
         $reference = DB::table('esbtp_academic_reference_versions')->where([
             'classe_id' => $classe->id, 'annee_universitaire_id' => $anneeId, 'periode' => $periode,
-        ])->first(['id', 'systeme', 'contenu', 'capturee_le']);
+        ])->when($referenceId !== null, fn ($q) => $q->where('id', $referenceId))
+            ->orderByDesc('version')->first(['id', 'version', 'systeme', 'contenu', 'capturee_le']);
         if (! $reference) {
+            if ($referenceId !== null) {
+                throw new RuntimeException('Référence historique absente ou hors périmètre.');
+            }
+
             return $this->expected->forClasse($classe, $periode);
         }
         if ($reference->systeme !== $systeme) {
@@ -112,6 +137,7 @@ final class AcademicReferenceVersions
             'maquette_renseignee' => true, 'maquette_etat' => 'complet',
             'semestre' => $semestre, 'systeme' => $systeme,
             'reference_id' => (int) $reference->id,
+            'reference_version' => (int) $reference->version,
             'reference_capturee_le' => $reference->capturee_le,
             'regles_lmd_conservees' => $systeme === AcademicSystemNormalizer::LMD
                 ? self::reglesLmdPourCalcul($contenu['regles_observees'] ?? []) : null,

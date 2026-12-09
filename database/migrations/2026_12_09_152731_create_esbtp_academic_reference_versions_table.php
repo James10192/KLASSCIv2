@@ -21,7 +21,10 @@ return new class extends Migration
             $table->char('empreinte', 64);
             $table->string('motif', 500);
             $table->timestamp('capturee_le');
-            $table->unique(['classe_id', 'annee_universitaire_id', 'periode'], 'esbtp_ref_acad_classe_annee_periode_unique');
+            $table->unsignedInteger('version')->default(1);
+            $table->foreignId('reference_precedente_id')->nullable()->constrained('esbtp_academic_reference_versions')->restrictOnDelete();
+            $table->string('justificatif_validation', 500)->nullable();
+            $table->unique(['classe_id', 'annee_universitaire_id', 'periode', 'version'], 'esbtp_ref_acad_classe_annee_periode_unique');
         });
     }
 

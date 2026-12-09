@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-09 · #2003 · Diagnostic de réinscription : numéro de la version conservée et distinction dernière composition observée / historique non figé. Recette avant annonce.
+
 - 2026-12-09 · #2003 · Réinscription LMD : provenance de la pondération et du rattrapage conservés pour les moyennes non publiées ; recette avant annonce.
 
 - 2026-12-09 · #2003 · Diagnostic de réinscription : distinction entre maquette conservée et référentiel actuel non certifié historiquement. Recette des deux surfaces avant annonce.

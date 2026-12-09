@@ -6,9 +6,9 @@ Capture explicite par classe, année et semestre, dans l'année courante (dates 
 php artisan academique:conserver-referentiel --classe=ID --annee=ID --periode=S1 --motif="Validation de la composition par la scolarité" --confirmer
 ```
 
-Une capture identique est idempotente ; un contenu différent est refusé, sans remplacement de la première référence. Contrainte unique, verrou année/classe. Le contenu conserve les identifiants, noms, codes et libellés UE de la projection canonique, quelques paramètres LMD et BTS observés et la règle de passage configurée (null si absente). Pas de note ni d'identité étudiant. Aucun cache.
+Une capture identique est idempotente ; un contenu différent est refusé sans révision explicite. Contrainte unique, verrou année/classe. Le contenu conserve les identifiants, noms, codes et libellés UE de la projection canonique, quelques paramètres LMD et BTS observés et la règle de passage configurée (null si absente). Pas de note ni d'identité étudiant. Aucun cache.
 
-Limites : première capture seulement, processus de révision approuvée, coefficients/crédits détaillés, provenance des replis et recalcul historique des règles restent à réaliser. La composition conservée ne certifie pas les moyennes calculées avec les règles courantes. FK restrictives sur effacement physique de classe/année. Migration issue du run Artisan 48336071117, job 148417845188. Recette BTS/LMD et validation CI avant diffusion.
+Limites : validation externe déclarée, pas encore de circuit Maker-Checker applicatif ni de rattachement des documents à une version ; recalcul historique des décisions officielles non livré. La composition conservée ne certifie pas les moyennes calculées avec les règles courantes. FK restrictives sur effacement physique de classe/année. Migration issue du run Artisan 48336071117, job 148417845188. Recette BTS/LMD et validation CI avant diffusion.
 
 La couverture individuelle/groupée relit la référence après les contrôles de périmètre existants, une lecture indexée par classe/année/semestre et lot. Sans capture, la maquette actuelle reste affichée comme historique non figé. Pilotage courant, règles de blocage et calculs des moyennes restent inchangés. Tests ajoutés dans Laravel CI et la matrice SQL existante.
 
@@ -19,3 +19,11 @@ Les captures LMD conservent les crédits UE/ECUE et coefficients ECUE observés 
 ### Sources BTS
 
 Deux lectures par lot de 100 matières capturent les coefficients de la classe physique : surcharge locale (même décodeur que BulletinService), filière/niveau pour le semestre, éventuel autre semestre. Le repli est étiqueté, l'absence reste null, et les sources en double bloquent la capture. Les coefficients individuels liés au changement de classe de tronc commun ne sont pas inventés : ils relèvent de la référence de la classe réellement suivie. Ce relevé n'autorise pas encore un recalcul officiel historique.
+
+### Révision explicite (année courante seulement)
+
+```bash
+php artisan academique:conserver-referentiel --classe=ID --annee=ID --periode=S1 --motif="Correction validée" --precedente=ID_REFERENCE --validation="Référence du PV de validation" --confirmer
+```
+
+La dernière version doit correspondre à l'identifiant attendu. Sous verrou année/classe, une nouvelle ligne est ajoutée, avec numéro, référence précédente et justificatif déclaré. Le texte de validation n'est pas une preuve authentifiée ni une approbation Maker-Checker : l'opérateur doit détenir l'autorisation réelle et le justificatif externe. Aucun écrasement. Une relance avec référence obsolète échoue ; une capture identique de la dernière version n'ajoute pas de ligne. Le diagnostic utilise la dernière composition observée, non une date d'effet rétroactive ; le service interne sait relire une référence exacte après contrôle classe/année/semestre. Aucun document officiel ne change de référence implicitement. L'index composite couvre la recherche ordonnée de dernière version. Le scaffold initial est complété dans cette PR non fusionnée, jamais modifier ainsi une migration déjà appliquée à une instance persistante : si un déploiement anticipé existe, arrêter et préparer une migration additive Artisan avant toute suite.

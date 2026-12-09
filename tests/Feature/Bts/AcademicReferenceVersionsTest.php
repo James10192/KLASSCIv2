@@ -76,4 +76,47 @@ class AcademicReferenceVersionsTest extends TestCase
         $this->artisan('academique:conserver-referentiel', array_replace($args, ['--periode' => 'S2', '--confirmer' => true]))->assertExitCode(1);
         self::assertSame(1, DB::table('esbtp_academic_reference_versions')->count());
     }
+
+    public function test_revision_explicite_sans_ecrasement_et_refus_reference_obsolete(): void
+    {
+        $this->monterLaClasse();
+        $this->annee->update(['is_current' => true, 'start_date' => today()->subMonth(), 'end_date' => today()->addMonths(6)]);
+        $matiere = $this->matiereConfiguree();
+        $matiere->update(['is_active' => true]);
+        ESBTPMatiereFilierNiveau::create([
+            'matiere_id' => $matiere->id, 'filiere_id' => $this->filiere->id,
+            'niveau_etude_id' => $this->niveau->id, 'semestre' => 1, 'semestre_renseigne' => true,
+        ]);
+        $service = app(AcademicReferenceVersions::class);
+        $id = $service->capturer($this->classe->id, $this->annee->id, 'S1', 'Première capture');
+        $avant = DB::table('esbtp_academic_reference_versions')->where('id', $id)->first();
+        $nom = $matiere->name;
+        $matiere->update(['name' => 'Matière révisée']);
+        $this->app->forgetScopedInstances();
+
+        $args = ['--classe' => (string) $this->classe->id, '--annee' => (string) $this->annee->id,
+            '--periode' => 'S1', '--motif' => 'Correction de maquette', '--precedente' => (string) $id, '--confirmer' => true];
+        $this->artisan('academique:conserver-referentiel', $args)->assertExitCode(1);
+        self::assertSame(1, DB::table('esbtp_academic_reference_versions')->count());
+        $this->artisan('academique:conserver-referentiel', $args + ['--validation' => 'PV scolarité 42'])->assertSuccessful();
+        $service = app(AcademicReferenceVersions::class);
+        $derniere = $service->pourCouverture($this->classe, $this->annee->id, 'S1');
+        self::assertSame(2, $derniere['reference_version']);
+        self::assertSame('Matière révisée', $derniere['subjects']->firstWhere('id', $matiere->id)->name);
+        $this->assertDatabaseHas('esbtp_academic_reference_versions', [
+            'id' => $derniere['reference_id'], 'version' => 2, 'reference_precedente_id' => $id,
+            'justificatif_validation' => 'PV scolarité 42',
+        ]);
+        self::assertEquals($avant, DB::table('esbtp_academic_reference_versions')->where('id', $id)->first());
+        self::assertSame($nom, $service->pourCouverture($this->classe, $this->annee->id, 'S1', $id)['subjects']->firstWhere('id', $matiere->id)->name);
+        $this->artisan('academique:conserver-referentiel', $args + ['--validation' => 'PV scolarité 42'])->assertExitCode(1);
+        self::assertSame(2, DB::table('esbtp_academic_reference_versions')->count());
+        try {
+            $service->pourCouverture($this->classe, $this->annee->id, 'S2', $id);
+            self::fail('Référence hors périmètre acceptée.');
+        } catch (\RuntimeException $exception) {
+            self::assertStringContainsString('hors périmètre', $exception->getMessage());
+        }
+    }
+
 }

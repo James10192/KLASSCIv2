@@ -12,6 +12,8 @@ class AcademicReferenceCaptureCommand extends Command
         {--annee= : Année universitaire courante}
         {--periode= : Semestre}
         {--motif= : Motif de la conservation}
+        {--precedente= : ID exact de la dernière référence pour une révision}
+        {--validation= : Référence du justificatif de validation externe}
         {--confirmer : Confirmer explicitement l’écriture}';
 
     protected $description = 'Conserver la composition actuelle et les paramètres observés, sans reconstruire le passé.';
@@ -25,8 +27,16 @@ class AcademicReferenceCaptureCommand extends Command
 
             return self::INVALID;
         }
+        $precedente = $this->option('precedente') === null ? null
+            : filter_var($this->option('precedente'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($precedente === false) {
+            $this->error('Identifiant de référence précédente invalide.');
+
+            return self::INVALID;
+        }
         try {
-            $id = $versions->capturer($classe, $annee, (string) $this->option('periode'), (string) $this->option('motif'));
+            $id = $versions->capturer($classe, $annee, (string) $this->option('periode'), (string) $this->option('motif'),
+                $precedente, $this->option('validation'));
         } catch (\Illuminate\Database\QueryException $exception) {
             report($exception);
             $this->error('Écriture du référentiel impossible.');

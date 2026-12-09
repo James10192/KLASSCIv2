@@ -17,7 +17,7 @@
                         <div>Diagnostic indisponible.</div>
                     @else
                         @if(!empty($semestre['reference_id']))
-                            <div class="small">Maquette conservée le {{ $semestre['reference_capturee_le'] }} (réf. {{ $semestre['reference_id'] }}).</div>
+                            <div class="small">Dernière maquette conservée le {{ $semestre['reference_capturee_le'] }} (v{{ $semestre['reference_version'] ?? 1 }}, réf. {{ $semestre['reference_id'] }}).</div>
                         @else
                             <div class="small">Maquette actuelle, historique non figé : les matières de cette année ne sont pas certifiées.</div>
                         @endif
