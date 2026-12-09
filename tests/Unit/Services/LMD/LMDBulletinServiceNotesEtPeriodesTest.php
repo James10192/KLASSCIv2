@@ -37,7 +37,7 @@ class LMDBulletinServiceNotesEtPeriodesTest extends TestCase
      * `$bareme` et `$coefficient` acceptent null pour eprouver les valeurs de repli.
      */
     private function note(
-        float $valeur,
+        ?float $valeur,
         mixed $bareme = 20,
         mixed $coefficient = 1,
         bool $absent = false
@@ -144,6 +144,14 @@ class LMDBulletinServiceNotesEtPeriodesTest extends TestCase
             $this->moyenne($notes),
             'Sans evaluation exploitable, mieux vaut aucune moyenne qu\'une moyenne inventee.'
         );
+    }
+
+    public function test_une_note_non_renseignee_ne_devient_pas_un_zero(): void
+    {
+        $this->assertNull($this->moyenne(new Collection([$this->note(null)])));
+        $this->assertSame(12.0, $this->moyenne(new Collection([$this->note(null), $this->note(12)])));
+        $this->assertSame(0.0, $this->moyenne(new Collection([$this->note(0)])));
+        $this->assertSame(0.0, $this->moyenne(new Collection([$this->note(null, absent: true)])));
     }
 
     public function test_un_bareme_absent_est_traite_comme_une_note_sur_vingt(): void

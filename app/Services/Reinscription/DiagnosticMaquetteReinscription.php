@@ -20,6 +20,7 @@ final class DiagnosticMaquetteReinscription
         private readonly AcademicNoteCoverageService $coverage,
         private readonly BtsAnnualClassMapResolver $cartes,
         private readonly BtsCurrentResultSnapshotService $snapshots,
+        private readonly MoyennesEcueReinscription $moyennesLmd,
     ) {}
 
     public function pour(ESBTPInscription $inscription, User $acteur): ?array
@@ -83,13 +84,13 @@ final class DiagnosticMaquetteReinscription
 
                 $moyennes = collect();
                 $moyennesDisponibles = false;
-                if ($bts) {
-                    try {
-                        $moyennes = collect($this->snapshots->getSemesterSnapshot((int) $inscription->etudiant_id, $classeId, $annee, $periode)['subjects'] ?? [])->keyBy('matiere_id');
-                        $moyennesDisponibles = true;
-                    } catch (\Throwable $e) {
-                        Log::warning('Réinscription : moyennes individuelles indisponibles.', ['inscription_id' => $inscription->id, 'semestre' => $numero, 'erreur' => $e->getMessage()]);
-                    }
+                try {
+                    $moyennes = $bts
+                        ? collect($this->snapshots->getSemesterSnapshot((int) $inscription->etudiant_id, $classeId, $annee, $periode)['subjects'] ?? [])->keyBy('matiere_id')
+                        : $this->moyennesLmd->pour((int) $inscription->etudiant_id, $classeId, $annee, $numero, $payload['subjects']);
+                    $moyennesDisponibles = true;
+                } catch (\Throwable $e) {
+                    Log::warning('Réinscription : moyennes individuelles indisponibles.', ['inscription_id' => $inscription->id, 'semestre' => $numero, 'erreur' => $e->getMessage()]);
                 }
                 $aVerifier = 0;
                 $matieres = [];
@@ -124,6 +125,8 @@ final class DiagnosticMaquetteReinscription
                         'statut' => $statut,
                         'moyenne' => $moyenne['moyenne'] ?? null,
                         'source' => $moyenne['source'] ?? null,
+                        'session_normale' => $moyenne['session_normale'] ?? null,
+                        'rattrapage' => $moyenne['rattrapage'] ?? null,
                         'notes' => $notes,
                     ];
                     $moyennes->forget($matiere['id']);
@@ -134,6 +137,8 @@ final class DiagnosticMaquetteReinscription
                         'statut' => 'hors_maquette',
                         'moyenne' => $moyenne['moyenne'],
                         'source' => $moyenne['source'],
+                        'session_normale' => $moyenne['session_normale'] ?? null,
+                        'rattrapage' => $moyenne['rattrapage'] ?? null,
                         'notes' => [],
                     ];
                 }

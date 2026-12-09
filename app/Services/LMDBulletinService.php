@@ -307,24 +307,34 @@ class LMDBulletinService
         int $semestre,
         int $anneeUniversitaireId
     ): void {
-        $periodeVariants = $this->getPeriodeVariants($semestre);
-
-        $this->preloadedNotes = ESBTPNote::where('etudiant_id', $etudiantId)
-            ->where('classe_id', $classeId)
-            ->whereHas('evaluation', function ($q) use ($periodeVariants, $anneeUniversitaireId) {
-                $q->whereIn('periode', $periodeVariants)
-                  ->where('annee_universitaire_id', $anneeUniversitaireId)
-                  ->where('status', ESBTPEvaluation::STATUS_COMPLETED);
-            })
-            ->with('evaluation')
-            ->get()
-            ->groupBy('matiere_id');
+        $this->preloadedNotes = $this->notesDuSemestreParEcue($etudiantId, $classeId, $semestre, $anneeUniversitaireId);
 
         $this->preloadedEnseignants = ESBTPEvaluation::where('classe_id', $classeId)
             ->where('annee_universitaire_id', $anneeUniversitaireId)
             ->whereNotNull('enseignant_id')
             ->distinct()
             ->pluck('enseignant_id', 'matiere_id');
+    }
+
+    /**
+     * Lecture commune au bulletin et au diagnostic : les notes d'un seul
+     * étudiant, en une lecture groupée, selon les mêmes périodes et statuts.
+     * Aucun bulletin n'est créé ni modifié.
+     */
+    public function notesDuSemestreParEcue(int $etudiantId, int $classeId, int $semestre, int $anneeUniversitaireId): Collection
+    {
+        $periodeVariants = $this->getPeriodeVariants($semestre);
+
+        return ESBTPNote::where('etudiant_id', $etudiantId)
+            ->where('classe_id', $classeId)
+            ->whereHas('evaluation', function ($q) use ($periodeVariants, $anneeUniversitaireId) {
+                $q->whereIn('periode', $periodeVariants)
+                    ->where('annee_universitaire_id', $anneeUniversitaireId)
+                    ->where('status', ESBTPEvaluation::STATUS_COMPLETED);
+            })
+            ->with('evaluation')
+            ->get()
+            ->groupBy('matiere_id');
     }
 
     /**
@@ -759,6 +769,11 @@ class LMDBulletinService
         $totalCoeff = 0;
 
         foreach ($notes as $note) {
+            // Une ligne sans valeur et sans absence déclarée ne constitue
+            // pas un zéro. Une absence réelle conserve la règle LMD existante.
+            if (! $note->is_absent && ! is_numeric($note->note)) {
+                continue;
+            }
             $eval = $note->evaluation;
             $bareme = $eval->bareme ?: 20;
             $coeffEval = $eval->coefficient ?: 1;

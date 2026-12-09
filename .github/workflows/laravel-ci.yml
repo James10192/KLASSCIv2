@@ -488,6 +488,9 @@ jobs:
           php artisan test tests/Feature/Documents/CertificatMoyenneAnnuelleHistoriqueTest.php --stop-on-failure
           php artisan test tests/Feature/Reinscription/MoyennesAnnuellesPariteBulletinTest.php --stop-on-failure
           php artisan test tests/Feature/Reinscription/FicheReinscriptionTest.php --filter=test_le_diagnostic_est_charge_a_la_demande_et_protege --stop-on-failure
+          php artisan test tests/Feature/AcademicPilotage/SuiviDesNotesLmdTest.php --filter=test_diagnostic_reinscription_lmd_moyennes_zero_manquant_et_bulletin_fige --stop-on-failure
+          php artisan test tests/Unit/Services/LMD/LMDBulletinServiceNotesEtPeriodesTest.php --stop-on-failure
+          php artisan test tests/Feature/LMD/PonderationCcExamenTest.php --stop-on-failure
       - name: Couverture des notes — droits, cache et recalcul
         run: php artisan test tests/Feature/AcademicPilotage/CouvertureEndpointTest.php --stop-on-failure
       - name: Documents de scolarité — droits effectifs et approbation

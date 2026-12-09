@@ -27,8 +27,14 @@
                             <details class="border-bottom py-1">
                                 <summary>{{ $matiere['nom'] }} · {{ $statutsMatiere[$matiere['statut']] ?? 'À vérifier' }}
                                     @if($matiere['moyenne'] !== null) · {{ $fmtMoyenne($matiere['moyenne']) }}/20 @endif
-                                    @if($matiere['source'] === 'manuelle') · Moyenne manuelle @endif
+                                    @if($matiere['source'] === 'manuelle') · Moyenne manuelle
+                                    @elseif($matiere['source'] === 'bulletin_publie') · Bulletin publié
+                                    @elseif($matiere['source'] === 'calcul_lmd_courant') · Calcul courant (non publié)
+                                    @endif
                                 </summary>
+                                @if($matiere['rattrapage'] !== null)
+                                    <div class="ps-3">Session normale : {{ $fmtMoyenne($matiere['session_normale']) }} · Rattrapage : {{ $fmtMoyenne($matiere['rattrapage']) }} · Retenue : {{ $fmtMoyenne($matiere['moyenne']) }}/20</div>
+                                @endif
                                 @forelse($matiere['notes'] as $note)
                                     <div class="ps-3">{{ $note['titre'] }} :
                                         @if($note['statut'] === 'numeric' && $note['note'] !== null)
