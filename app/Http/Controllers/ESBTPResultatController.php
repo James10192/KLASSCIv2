@@ -2462,7 +2462,7 @@ class ESBTPResultatController extends Controller
     public function previewMoyennes(Request $request)
     {
         // Vérifier les permissions
-        if (! Auth::check() || ! auth()->user()->can('resultats.export')) {
+        if (! Auth::check() || ! auth()->user()->can('bulletins.edit')) {
             abort(403, 'Vous n\'avez pas les permissions nécessaires pour modifier les moyennes.');
         }
 
@@ -2574,7 +2574,7 @@ class ESBTPResultatController extends Controller
     public function updateMoyennes(UpdateMoyennesRequest $request)
     {
         // Vérifier les permissions
-        if (! Auth::check() || ! auth()->user()->can('resultats.export')) {
+        if (! Auth::check() || ! auth()->user()->can('bulletins.edit')) {
             abort(403, 'Vous n\'avez pas les permissions nécessaires pour modifier les moyennes.');
         }
 
@@ -2583,16 +2583,16 @@ class ESBTPResultatController extends Controller
         $periode = $request->periode;
         $anneeUniversitaireId = $request->annee_universitaire_id;
 
-        // Normaliser la période si nécessaire
-        if ($periode == '1') {
-            $periodePourBDD = 'semestre1';
-        } elseif ($periode == '2') {
-            $periodePourBDD = 'semestre2';
-        } elseif (in_array($periode, ['semestre1', 'semestre2', 'annuel'])) {
-            $periodePourBDD = $periode;
-        } else {
-            // Utiliser semestre1 comme valeur par défaut si la période n'est pas reconnue
-            $periodePourBDD = 'semestre1';
+        // Le FormRequest refuse les périodes inconnues ; les alias sont canoniques.
+        $periodePourBDD = $this->periodeDeLApercu($periode);
+
+        // Ajouter une matière modifie potentiellement le catalogue et la maquette,
+        // pas seulement la moyenne d'un étudiant.
+        if (! empty($request->nouvelles_matieres)) {
+            abort_unless(auth()->user()->can('bulletins.configure') && auth()->user()->can('matieres.edit'), 403);
+            if (collect($request->nouvelles_matieres)->contains('matiere_type', 'nouvelle')) {
+                abort_unless(auth()->user()->can('matieres.create'), 403);
+            }
         }
 
         // Récupérer l'étudiant, la classe et l'année universitaire
@@ -2622,10 +2622,30 @@ class ESBTPResultatController extends Controller
         \DB::beginTransaction();
 
         try {
-            // Traiter chaque résultat (si présents)
+            // Une lecture du dossier par période, partagée par les deux
+            // formulaires (lignes affichées et matières supplémentaires).
+            $lignesExistantes = ESBTPResultat::query()
+                ->where('etudiant_id', $etudiantId)
+                ->where('classe_id', $classeId)
+                ->where('annee_universitaire_id', $anneeUniversitaireId)
+                ->where('periode', $periodePourBDD)
+                ->lockForUpdate()
+                ->get()
+                ->groupBy('matiere_id');
+            $matieresTraitees = [];
+
             if ($request->has('resultats') && is_array($request->resultats)) {
                 foreach ($request->resultats as $resultatData) {
-                    $matiereId = $resultatData['matiere_id'];
+                    $lignes = $lignesExistantes->get((int) $resultatData['matiere_id'], collect());
+                    $resultat = $lignes->first();
+                    if ($lignes->count() > 1
+                        || (! empty($resultatData['id']) && (int) $resultatData['id'] !== (int) ($resultat?->id ?? 0))) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'resultats' => 'Une moyenne ne correspond plus au dossier affiché ou existe en double. Actualisez la page avant de réessayer.',
+                        ]);
+                    }
+                    $matiereId = (int) $resultatData['matiere_id'];
+                    $matieresTraitees[$matiereId] = true;
                     $moyenne = $resultatData['moyenne'];
                     // Récupérer le coefficient depuis le formulaire (priorité haute)
                     $coefficient = isset($resultatData['coefficient']) && $resultatData['coefficient'] > 0 
@@ -2651,30 +2671,24 @@ class ESBTPResultatController extends Controller
                                 $periodePourBDD,
                                 $etudiantId
                             );
-                        } catch (\RuntimeException $exception) {
-                            // Fallback: utiliser 1 comme valeur par défaut au lieu de bloquer
-                            $coefficient = 1;
-                            \Log::warning("Coefficient manquant pour matière {$matiereId}, utilisation du défaut: 1");
+                        } catch (CoefficientMissingException $exception) {
+                            throw \Illuminate\Validation\ValidationException::withMessages([
+                                'resultats' => "Coefficient manquant pour la matière #{$matiereId}. Renseignez-le avant d'enregistrer.",
+                            ]);
                         }
                     }
                     $appreciation = trim((string) ($resultatData['appreciation'] ?? ''));
                     if ($appreciation === '') {
                         $appreciation = app(AppreciationScaleService::class)->labelFor((float) $moyenne, 'bts');
                     }
-                    $resultatId = $resultatData['id'] ?? null;
+                    if ($resultat) {
+                        $resultat->update([
+                            'moyenne' => $moyenne,
+                            'coefficient' => $coefficient,
+                            'appreciation' => $appreciation,
+                        ]);
 
-                    // Si un ID de résultat est fourni, mettre à jour le résultat existant
-                    if ($resultatId) {
-                        $resultat = \App\Models\ESBTPResultat::find($resultatId);
-                        if ($resultat) {
-                            $resultat->update([
-                                'moyenne' => $moyenne,
-                                'coefficient' => $coefficient,
-                                'appreciation' => $appreciation,
-                            ]);
-
-                            continue;
-                        }
+                        continue;
                     }
 
                     // Sinon, créer un nouveau résultat
@@ -2724,17 +2738,15 @@ class ESBTPResultatController extends Controller
                                     $periodePourBDD,
                                     $etudiantId
                                 );
-                            } catch (\RuntimeException $exception) {
-                                // Fallback: utiliser 1 comme valeur par défaut au lieu de bloquer
-                                $coefficient = 1;
-                                \Log::warning("Coefficient manquant pour matière existante {$matiereId}, utilisation du défaut: 1");
+                            } catch (CoefficientMissingException $exception) {
+                                throw \Illuminate\Validation\ValidationException::withMessages([
+                                    'nouvelles_matieres' => "Coefficient manquant pour la matière #{$matiereId}. Renseignez-le avant d'enregistrer.",
+                                ]);
                             }
                         }
 
                         // Associer la matière à la classe si ce n'est pas déjà fait
-                        if (! $classe->matieres->contains($matiere->id)) {
-                            $classe->matieres()->attach($matiere->id);
-                        }
+                        $classe->matieres()->syncWithoutDetaching([$matiere->id]);
                     } elseif ($matiereType === 'nouvelle') {
                         // Créer une nouvelle matière
                         $nomMatiere = $nouvelleMatiereData['nom_nouvelle'];
@@ -2750,11 +2762,20 @@ class ESBTPResultatController extends Controller
                             ]
                         );
 
+                        if (! $matiere->wasRecentlyCreated) {
+                            throw \Illuminate\Validation\ValidationException::withMessages([
+                                'nouvelles_matieres' => 'Une matière porte déjà ce nom. Sélectionnez-la comme matière existante.',
+                            ]);
+                        }
+
+                        // Même convention annuelle que getCoefficientForCombination :
+                        // le repli historique annuel lit le premier semestre.
                         ESBTPMatiereCoefficient::updateOrCreate([
                             'matiere_id' => $matiere->id,
                             'filiere_id' => $classe->filiere_id,
                             'niveau_etude_id' => $classe->niveau_etude_id,
                             'annee_universitaire_id' => $anneeUniversitaireId,
+                            'periode' => $periodePourBDD === 'annuel' ? 'semestre1' : $periodePourBDD,
                         ], [
                             'coefficient' => $coefficient,
                             'created_by' => auth()->id(),
@@ -2762,15 +2783,22 @@ class ESBTPResultatController extends Controller
                         ]);
 
                         // Associer la matière à la classe
-                        if (! $classe->matieres->contains($matiere->id)) {
-                            $classe->matieres()->attach($matiere->id);
-                        }
+                        $classe->matieres()->syncWithoutDetaching([$matiere->id]);
                     } else {
                         continue; // Type invalide, ignorer
                     }
 
-                    // Créer le résultat pour cette matière
-                    \App\Models\ESBTPResultat::create([
+                    // Les ajouts ne doivent ni écraser une moyenne déjà
+                    // affichée, ni créer une seconde ligne pour cette matière.
+                    $matiereId = (int) $matiere->id;
+                    if ($lignesExistantes->has($matiereId) || isset($matieresTraitees[$matiereId])) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'nouvelles_matieres' => 'Cette matière possède déjà une moyenne dans ce dossier ou figure deux fois dans le formulaire.',
+                        ]);
+                    }
+                    $matieresTraitees[$matiereId] = true;
+
+                    ESBTPResultat::create([
                         'etudiant_id' => $etudiantId,
                         'classe_id' => $classeId,
                         'matiere_id' => $matiere->id,
@@ -2822,7 +2850,7 @@ class ESBTPResultatController extends Controller
     public function deleteMoyenne(DeleteMoyenneRequest $request)
     {
         // Vérifier les permissions
-        if (! Auth::check() || ! auth()->user()->can('resultats.export')) {
+        if (! Auth::check() || ! auth()->user()->can('bulletins.delete')) {
             abort(403, 'Vous n\'avez pas les permissions nécessaires pour supprimer les moyennes.');
         }
 
@@ -2833,7 +2861,13 @@ class ESBTPResultatController extends Controller
         $anneeUniversitaireId = $request->annee_universitaire_id;
 
         // Normaliser la période
-        $periodePourBDD = in_array($periode, ['semestre1', 'semestre2', 'annuel']) ? $periode : 'semestre1';
+        $periodePourBDD = $this->periodeDeLApercu($periode);
+        $classe = ESBTPClasse::findOrFail($classeId);
+        abort_if(
+            CoherenceSystemeAcademique::classeEstLmd($classe->systeme_academique),
+            422,
+            'Cette classe est LMD. Utilisez /esbtp/lmd/bulletins pour ses releves.'
+        );
 
         try {
             // Rechercher le résultat (inclure les soft deletes au cas où)

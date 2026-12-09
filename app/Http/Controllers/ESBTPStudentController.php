@@ -919,27 +919,7 @@ class ESBTPStudentController extends Controller
 
     public function genererCertificat(ESBTPEtudiant $etudiant)
     {
-        // Charger les relations nécessaires
-        $etudiant->load([
-            'inscriptions' => function($q) {
-                $q->with(['filiere', 'niveau', 'classe', 'anneeUniversitaire'])
-                  ->orderBy('date_inscription', 'desc')
-                  ->first();
-            }
-        ]);
-
-        // Vérifier si l'étudiant a une inscription active
-        if (!$etudiant->inscriptions->count()) {
-            return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
-        }
-
-        $inscription = $etudiant->inscriptions->first();
-
-        // Générer le PDF
-        $pdf = PDF::loadView('esbtp.etudiants.certificat', compact('etudiant', 'inscription'));
-
-        // Retourner le PDF pour téléchargement
-        return $pdf->download('certificat_scolarite_' . Str::slug($etudiant->nom_complet) . '.pdf');
+        return app(ESBTPEtudiantController::class)->genererCertificat($etudiant->id);
     }
 
     /**

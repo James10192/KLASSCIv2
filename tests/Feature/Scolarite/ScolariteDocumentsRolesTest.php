@@ -216,6 +216,56 @@ class ScolariteDocumentsRolesTest extends TestCase
         }
     }
 
+    public function test_les_permissions_individuelles_de_documents_ne_requierent_pas_un_role_scolarite(): void
+    {
+        $lecteur = User::factory()->create();
+        foreach (['documents.view', 'students.view', 'documents.print'] as $permission) {
+            Permission::findOrCreate($permission, 'web');
+        }
+        $lecteur->givePermissionTo('documents.view');
+        $this->actingAs($lecteur)->get(route('esbtp.etudiants.certificat.preview', $this->etudiantId))
+            ->assertOk()->assertDontSee('Générer PDF', false);
+        $this->actingAs($lecteur)->getJson(route('esbtp.etudiants.certificat.preview-pdf', $this->etudiantId))
+            ->assertForbidden();
+
+        $lecteur->givePermissionTo('documents.print');
+        $this->actingAs($lecteur->fresh())->get(route('esbtp.etudiants.certificat.preview', $this->etudiantId))
+            ->assertOk()->assertSee("Demander l'approbation", false);
+    }
+
+    public function test_consulter_les_etudiants_ne_donne_aucun_droit_sur_les_documents(): void
+    {
+        $lecteur = User::factory()->create();
+        foreach (['students.view', 'admin.access'] as $permission) {
+            Permission::findOrCreate($permission, 'web');
+            $lecteur->givePermissionTo($permission);
+        }
+        foreach (['certificat', 'attestation-frequentation'] as $type) {
+            foreach (['.preview', '.preview-pdf', ''] as $suffix) {
+                $this->actingAs($lecteur)->getJson(route('esbtp.etudiants.'.$type.$suffix, $this->etudiantId))
+                    ->assertForbidden();
+            }
+        }
+    }
+
+    public function test_une_inscription_non_finalisee_ne_permet_pas_de_delivrer_une_attestation(): void
+    {
+        $this->inscription->update(['workflow_step' => 'documents_complets']);
+        $this->accorder('attestation');
+
+        $this->actingAs($this->service)
+            ->get(route('esbtp.etudiants.attestation-frequentation.preview', $this->etudiantId))
+            ->assertOk()
+            ->assertSee('Aucune inscription active et finalisée')
+            ->assertDontSee('Générer PDF', false);
+
+        foreach (['esbtp.etudiants.attestation-frequentation', 'esbtp.etudiants.attestation-frequentation.preview-pdf'] as $route) {
+            $this->actingAs($this->service)->get(route($route, $this->etudiantId))
+                ->assertRedirect()
+                ->assertSessionHas('error', 'Une inscription active et finalisée est nécessaire pour délivrer une attestation de fréquentation.');
+        }
+    }
+
     public function test_sans_aucun_des_trois_droits_c_est_le_droit_qui_manque_pas_l_accord(): void
     {
         $quidam = User::factory()->create();

@@ -37,3 +37,12 @@ test('annonce les deux causes ensemble', () => {
     assert.match(texte, /sans évaluation/);
     assert.match(texte, /programmée/);
 });
+
+test('le rafraîchissement ne demande un recalcul serveur que si autorisé', () => {
+    const config = { modele: '/classes/__CLASSE__/couverture', classeId: 7, anneeId: 8 };
+    const lecteur = window.couvertureNotes(config);
+    const calculateur = window.couvertureNotes({ ...config, peutRecalculer: true });
+    assert.doesNotMatch(lecteur.url(true), /recalculer=1/);
+    assert.match(calculateur.url(true), /recalculer=1/);
+    assert.doesNotMatch(calculateur.url(false), /recalculer=1/);
+});

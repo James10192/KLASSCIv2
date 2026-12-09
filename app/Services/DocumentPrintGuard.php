@@ -21,7 +21,7 @@ class DocumentPrintGuard
 
     public function decide(User $user, string $documentType, int $etudiantId, ?int $documentId = null, bool $lmd = false): PrintDecision
     {
-        if (! $this->aDroitImpression($user, $lmd)) {
+        if (! $this->aDroitImpression($user, $documentType, $lmd)) {
             return PrintDecision::denied(PrintDecision::PERMISSION, 0.0, false);
         }
 
@@ -63,7 +63,7 @@ class DocumentPrintGuard
 
         // Le droit d'impression est toujours requis, BTS comme LMD,
         // même si la vérification des soldes et accords est désactivée.
-        if (! $this->aDroitImpression($user, $lmd)) {
+        if (! $this->aDroitImpression($user, $documentType, $lmd)) {
             return ['allowed_ids' => [], 'bloques_solde' => 0, 'bloques_approbation' => $lmd ? count($ids) : 0];
         }
 
@@ -103,8 +103,12 @@ class DocumentPrintGuard
         ];
     }
 
-    private function aDroitImpression(User $user, bool $lmd): bool
+    private function aDroitImpression(User $user, string $documentType, bool $lmd): bool
     {
+        if (in_array($documentType, ['certificat', 'attestation'], true)) {
+            return $user->can('documents.print');
+        }
+
         return $user->can('documents.print')
             || $user->can('students.view')
             || $user->can('bulletins.view')

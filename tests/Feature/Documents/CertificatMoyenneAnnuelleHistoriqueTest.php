@@ -75,6 +75,38 @@ class CertificatMoyenneAnnuelleHistoriqueTest extends TestCase
         $service->enregistrerHistorique($inscription, 8.0, $user);
     }
 
+    public function test_zero_semestriel_enregistre_est_conserve_dans_les_trois_parcours(): void
+    {
+        [, $etudiant, $inscription] = $this->contexte();
+        SettingsHelper::setOrCreate('bulletin_bts1_semester1_weight', '1');
+        SettingsHelper::setOrCreate('bulletin_bts1_semester2_weight', '2');
+        SettingsHelper::setOrCreate('bulletin_show_attendance_note', '0');
+
+        foreach (['semestre1' => 0.0, 'semestre2' => 15.0] as $periode => $moyenne) {
+            ESBTPBulletin::create([
+                'etudiant_id' => $etudiant->id,
+                'classe_id' => $inscription->classe_id,
+                'annee_universitaire_id' => $inscription->annee_universitaire_id,
+                'periode' => $periode,
+                'moyenne_generale' => $moyenne,
+                'note_assiduite' => 0,
+            ]);
+        }
+
+        $bulletins = app(\App\Services\BulletinService::class);
+        $args = [$etudiant->id, $inscription->classe_id, $inscription->annee_universitaire_id, 'semestre1', 'semestre2', 15.0];
+        $this->assertSame(0.0, $bulletins->getAlignedBulletinAverageForPeriode(...$args));
+        $this->assertSame(0.0, $bulletins->getBulletinAverageForPeriode(...$args));
+
+        $annuelle = app(\App\Services\Reinscription\MoyennesAnnuellesDuBulletin::class)->pour([$inscription])[$inscription->id];
+        $this->assertSame(0.0, $annuelle['semestre1']);
+        $this->assertEqualsWithDelta(10.0, $annuelle['moyenne'], 0.001);
+
+        app(MoyennesAnnuellesDuCertificat::class)->attacher(collect([$inscription]), $etudiant->id);
+        $this->assertSame('bulletin_canonique', $inscription->moyenne_generale_source);
+        $this->assertEqualsWithDelta(10.0, $inscription->moyenne_generale_calculee, 0.001);
+    }
+
     public function test_l_annee_en_cours_refuse_la_saisie_historique(): void
     {
         [$user, , $inscription] = $this->contexte(terminee: false);

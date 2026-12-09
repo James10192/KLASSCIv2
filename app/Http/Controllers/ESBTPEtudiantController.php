@@ -1463,11 +1463,8 @@ class ESBTPEtudiantController extends Controller
             'inscriptions.niveauEtude',
         ])->findOrFail($id);
 
-        // Récupérer toutes les inscriptions ordonnées par année
-        $inscriptions = $etudiant->inscriptions()
-            ->with(['anneeUniversitaire', 'classe', 'filiere', 'niveauEtude'])
-            ->orderBy('annee_universitaire_id', 'asc')
-            ->get();
+        // Réutiliser les inscriptions et relations déjà chargées.
+        $inscriptions = $etudiant->inscriptions->sortBy('annee_universitaire_id')->values();
 
         if ($inscriptions->isEmpty()) {
             return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
@@ -1547,11 +1544,8 @@ class ESBTPEtudiantController extends Controller
                 'inscriptions.niveauEtude',
             ])->findOrFail($id);
 
-            // Récupérer toutes les inscriptions ordonnées par année
-            $inscriptions = $etudiant->inscriptions()
-                ->with(['anneeUniversitaire', 'classe', 'filiere', 'niveauEtude'])
-                ->orderBy('annee_universitaire_id', 'asc')
-                ->get();
+            // Réutiliser les inscriptions et relations déjà chargées.
+            $inscriptions = $etudiant->inscriptions->sortBy('annee_universitaire_id')->values();
 
             if ($inscriptions->isEmpty()) {
                 return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
@@ -1565,8 +1559,12 @@ class ESBTPEtudiantController extends Controller
 
             $hasSousReserve = $inscriptions->contains(fn($i) => $i->is_sous_reserve);
 
+            $photos = app(\App\Services\Documents\StudentDocumentPhotoResolver::class);
+            $photo = $photos->photo($etudiant->photo);
             $html = view('esbtp.etudiants.certificat', [
                 'etudiant' => $etudiant,
+                'photoEtudiantBase64' => $photo ?? $photos->avatar(),
+                'photoEtudiantEstAvatar' => $photo === null,
                 'inscriptions' => $inscriptions,
                 'settings' => $settings,
                 'hasSousReserve' => $hasSousReserve,
@@ -1580,7 +1578,7 @@ class ESBTPEtudiantController extends Controller
             ]);
 
             // Nom du fichier
-            $filename = 'certificat_scolarite_' . strtolower($etudiant->nom) . '_' . strtolower($etudiant->prenom) . '_' . date('Y-m-d') . '.pdf';
+            $filename = 'certificat_scolarite_' . strtolower($etudiant->nom) . '_' . strtolower($etudiant->prenoms ?? '') . '_' . date('Y-m-d') . '.pdf';
 
             return response($pdf, 200, [
                 'Content-Type' => 'application/pdf',
@@ -1593,7 +1591,7 @@ class ESBTPEtudiantController extends Controller
                 'trace' => config('app.debug') ? $e->getTraceAsString() : null
             ]);
 
-            return back()->with('error', 'Erreur lors de la génération du certificat: ' . $e->getMessage());
+            return back()->with('error', 'Impossible de générer le certificat. Veuillez réessayer ou contacter le support.');
         }
     }
 
@@ -2202,20 +2200,18 @@ class ESBTPEtudiantController extends Controller
                 ->first();
 
             if (!$inscription) {
-                $inscription = $etudiant->inscriptions
-                    ->sortByDesc(fn($i) => optional($i->anneeUniversitaire)->start_date ?? '0000-00-00')
-                    ->first();
-            }
-
-            if (!$inscription) {
-                return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
+                return back()->with('error', 'Une inscription active et finalisée est nécessaire pour délivrer une attestation de fréquentation.');
             }
 
             // Récupérer les paramètres de l'école
             $settings = $this->getCertificateDisplaySettings();
 
+            $photos = app(\App\Services\Documents\StudentDocumentPhotoResolver::class);
+            $photo = $photos->photo($etudiant->photo);
             $html = view('esbtp.etudiants.attestation-frequentation', [
                 'etudiant' => $etudiant,
+                'photoEtudiantBase64' => $photo ?? $photos->avatar(),
+                'photoEtudiantEstAvatar' => $photo === null,
                 'inscription' => $inscription,
                 'settings' => $settings
             ])->render();
@@ -2228,7 +2224,7 @@ class ESBTPEtudiantController extends Controller
             ]);
 
             // Nom du fichier
-            $filename = 'attestation_frequentation_' . strtolower($etudiant->nom) . '_' . strtolower($etudiant->prenom) . '_' . date('Y-m-d') . '.pdf';
+            $filename = 'attestation_frequentation_' . strtolower($etudiant->nom) . '_' . strtolower($etudiant->prenoms ?? '') . '_' . date('Y-m-d') . '.pdf';
 
             return response($pdf, 200, [
                 'Content-Type' => 'application/pdf',
@@ -2241,7 +2237,7 @@ class ESBTPEtudiantController extends Controller
                 'trace' => config('app.debug') ? $e->getTraceAsString() : null
             ]);
 
-            return back()->with('error', 'Erreur lors de la génération de l\'attestation: ' . $e->getMessage());
+            return back()->with('error', 'Impossible de générer l\'attestation. Veuillez réessayer ou contacter le support.');
         }
     }
 
