@@ -1,0 +1,77 @@
+<?php
+
+namespace Tests\Feature\Bts;
+
+use App\Jobs\RecomputeStudentResultatJob;
+use App\Models\ESBTPNote;
+use App\Models\ESBTPResultat;
+use App\Services\NoteCalculationService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Tests\Feature\Bts\Concerns\MonteUneClasseBts;
+use Tests\TestCase;
+
+class RecomputeResultatsUniciteTest extends TestCase
+{
+    use MonteUneClasseBts, RefreshDatabase;
+
+    public function test_le_recalcul_reutilise_la_ligne_et_preserve_le_zero_et_le_coefficient(): void
+    {
+        $this->monterLaClasse();
+        $etudiant = $this->etudiantInscrit();
+        $matiere = $this->matiereConfiguree();
+        $evaluation = $this->evaluationDe($matiere);
+        ESBTPNote::withoutEvents(fn () => $this->noter($etudiant, $evaluation, 0));
+        $cle = [
+            'etudiant_id' => $etudiant->id, 'classe_id' => $this->classe->id,
+            'matiere_id' => $matiere->id, 'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre1',
+        ];
+        $ligne = ESBTPResultat::create($cle + ['moyenne' => 12, 'coefficient' => 3]);
+        $job = new RecomputeStudentResultatJob($etudiant->id, $this->classe->id, $matiere->id, $this->annee->id, 'semestre1', 'manual');
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $job->handle(app(NoteCalculationService::class));
+            $lectures = collect(DB::getQueryLog())->filter(fn ($q) =>
+                preg_match('/^select\\b/i', $q['query']) && preg_match('/\\bfrom\\s+[`"]?esbtp_resultats[`"]?\\b/i', $q['query']));
+            self::assertCount(1, $lectures);
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        self::assertSame(1, ESBTPResultat::where($cle)->count());
+        self::assertEquals(0, (float) $ligne->refresh()->moyenne);
+        self::assertEquals(3, (float) $ligne->coefficient);
+        $this->assertDatabaseHas('esbtp_resultats_recompute_log', $cle + ['moyenne_avant' => 12, 'moyenne_apres' => 0]);
+    }
+
+    public function test_le_recalcul_refuse_de_choisir_parmi_les_doublons_actifs(): void
+    {
+        $this->monterLaClasse();
+        $etudiant = $this->etudiantInscrit();
+        $matiere = $this->matiereConfiguree();
+        $evaluation = $this->evaluationDe($matiere);
+        ESBTPNote::withoutEvents(fn () => $this->noter($etudiant, $evaluation, 15));
+        $cle = [
+            'etudiant_id' => $etudiant->id, 'classe_id' => $this->classe->id,
+            'matiere_id' => $matiere->id, 'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre1',
+        ];
+        DB::table('esbtp_resultats')->insert($cle + ['moyenne' => 0, 'coefficient' => 2]);
+        DB::table('esbtp_resultats')->insert($cle + ['moyenne' => 13, 'coefficient' => 3]);
+        $avant = DB::table('esbtp_resultats')->where($cle)->orderBy('id')->get()->toArray();
+        Log::spy();
+
+        (new RecomputeStudentResultatJob($etudiant->id, $this->classe->id, $matiere->id, $this->annee->id, 'semestre1', 'manual'))
+            ->handle(app(NoteCalculationService::class));
+
+        self::assertEquals($avant, DB::table('esbtp_resultats')->where($cle)->orderBy('id')->get()->toArray());
+        self::assertSame(0, DB::table('esbtp_resultats_recompute_log')->where($cle)->count());
+        Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) =>
+            str_contains($message, 'doublons actifs') && $context['etudiant_id'] === $etudiant->id)->once();
+    }
+}

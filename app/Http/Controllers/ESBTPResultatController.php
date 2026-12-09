@@ -1962,6 +1962,18 @@ class ESBTPResultatController extends Controller
                 ]);
             }
 
+            // Verrouiller les dossiers dans un ordre stable, y compris ceux
+            // sans résultat existant. Une lecture par lot d'étudiants.
+            $etudiants = $saisies->pluck('etudiant_id')->map(fn ($id) => (int) $id)->unique()->sort()->values();
+            foreach ($etudiants->chunk(100) as $ids) {
+                $verrouilles = ESBTPEtudiant::withTrashed()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->pluck('id');
+                if ($verrouilles->count() !== $ids->count()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'moyennes' => 'Un dossier étudiant n’est plus disponible. Actualisez la page.',
+                    ]);
+                }
+            }
+
             // Une lecture des résultats existants par lot, pas une recherche
             // updateOrCreate par cellule. Garder les événements Eloquent.
             foreach ($saisies->chunk(100) as $lot) {
@@ -2668,6 +2680,9 @@ class ESBTPResultatController extends Controller
         \DB::beginTransaction();
 
         try {
+            // Même ordre de verrouillage que la saisie groupée et le job.
+            ESBTPEtudiant::withTrashed()->whereKey($etudiantId)->lockForUpdate()->firstOrFail(['id']);
+
             // Une lecture du dossier par période, partagée par les deux
             // formulaires (lignes affichées et matières supplémentaires).
             $lignesExistantes = ESBTPResultat::query()
