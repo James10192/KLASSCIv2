@@ -47,7 +47,7 @@ final class AcademicNoteCoverageService
         ?string $system,
         ?int $classId,
         ?Collection $allowedClassIds = null,
-        ?ESBTPInscription $inscription = null,
+        ESBTPInscription|Collection|null $inscription = null,
     ): array {
         if ($refus = $this->refusAvantLaClasse($yearId, $classId, $allowedClassIds)) {
             return $refus;
@@ -69,17 +69,18 @@ final class AcademicNoteCoverageService
         $subjects = $attendu['subjects'];
         // Le dossier individuel reçoit l'inscription historique déjà élue
         // par son appelant autorisé. Ne pas charger une cohorte entière.
-        if ($inscription !== null && ((int) $inscription->annee_universitaire_id !== $yearId
-            || $attendu['semestre'] === null || ! $inscription->etudiant_id)) {
+        $selection = $inscription instanceof Collection ? $inscription : ($inscription ? collect([$inscription]) : null);
+        if ($selection !== null && ($attendu['semestre'] === null || $selection->isEmpty()
+            || $selection->contains(fn ($i) => ! ($i instanceof ESBTPInscription) || (int) $i->annee_universitaire_id !== $yearId || ! $i->etudiant_id))) {
             return $this->empty('Inscription ou période individuelle incohérente.');
         }
-        $studentId = $inscription ? (int) $inscription->etudiant_id : null;
-        $students = $inscription !== null
-            ? collect([$inscription->loadMissing('etudiant')])->filter(fn ($i) => $i->etudiant !== null)
+        $students = $selection !== null
+            ? \Illuminate\Database\Eloquent\Collection::make($selection->all())->loadMissing('etudiant')->filter(fn ($i) => $i->etudiant !== null)->unique('etudiant_id')->values()
             : $this->activeStudents($yearId, $classId, $period, $classe);
-        $evaluations = $this->evaluations($yearId, $period, $classId, $studentId);
+        $studentIds = $selection !== null ? $students->pluck('etudiant_id')->map(fn ($id) => (int) $id)->all() : null;
+        $evaluations = $this->evaluations($yearId, $period, $classId, $studentIds);
         $futureEvaluations = $this->futureEvaluations($yearId, $period, $classId);
-        $entries = $this->resolvedEntries($evaluations->pluck('id'), $studentId);
+        $entries = $this->resolvedEntries($evaluations->pluck('id'), $studentIds);
 
         $enseignants = $inscription === null
             ? $this->contacts->pourLaClasse($classe, $yearId, $attendu['semestre'], $subjects)
@@ -346,7 +347,7 @@ final class AcademicNoteCoverageService
         ];
     }
 
-    private function evaluations(int $yearId, string $period, int $classId, ?int $studentId = null): Collection
+    private function evaluations(int $yearId, string $period, int $classId, ?array $studentIds = null): Collection
     {
         return ESBTPEvaluation::query()
             ->where('classe_id', $classId)
@@ -384,7 +385,7 @@ final class AcademicNoteCoverageService
                 'matiere' => fn ($query) => $query->withTrashed()->select('id', 'name', 'code'),
                 'notes' => fn ($query) => $query
                     ->whereNull('archived_at')
-                    ->when($studentId !== null, fn ($q) => $q->where('etudiant_id', $studentId))
+                    ->when($studentIds !== null, fn ($q) => $q->whereIn('etudiant_id', $studentIds))
                     ->with(['createdBy:id,name', 'updatedBy:id,name']),
             ])
             ->orderBy('matiere_id')
@@ -418,7 +419,7 @@ final class AcademicNoteCoverageService
             ->get();
     }
 
-    private function resolvedEntries(Collection $evaluationIds, ?int $studentId = null): Collection
+    private function resolvedEntries(Collection $evaluationIds, ?array $studentIds = null): Collection
     {
         if ($evaluationIds->isEmpty() || ! Schema::hasTable('esbtp_grade_sheets') || ! Schema::hasTable('esbtp_grade_sheet_entries')) {
             return collect();
@@ -427,7 +428,7 @@ final class AcademicNoteCoverageService
         return DB::table('esbtp_grade_sheet_entries as entries')
             ->join('esbtp_grade_sheets as sheets', 'sheets.id', '=', 'entries.grade_sheet_id')
             ->whereIn('sheets.evaluation_id', $evaluationIds)
-            ->when($studentId !== null, fn ($q) => $q->where('entries.etudiant_id', $studentId))
+            ->when($studentIds !== null, fn ($q) => $q->whereIn('entries.etudiant_id', $studentIds))
             ->whereNull('sheets.deleted_at')
             ->whereIn('entries.status', [
                 GradeSheetEntryStatus::ENTERED->value,

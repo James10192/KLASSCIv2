@@ -174,6 +174,7 @@ class BulkReinscriptionService
             ? $this->reeinscriptionService->analysesPourPreview($aAnalyser, $anneePrecedente->name ?? (string) $anneePrecedente->id)
             : [];
         $soldes = SoldeDeReinscription::soldesPourPreview($aAnalyser->pluck('id')->all());
+        $couvertures = app(CouvertureReinscriptionGroupee::class)->pour($aAnalyser, auth()->user());
 
         // Données de suggestion identiques pour le couple classe/décision.
         // Mémo local au preview ; une exécution ultérieure relit les classes.
@@ -221,6 +222,7 @@ class BulkReinscriptionService
                 'filiere' => $inscription->classe?->filiere?->name,
                 'niveau' => $inscription->classe?->niveau?->name,
                 'fiche_complete' => !empty($etudiant->telephone) && !empty($etudiant->email),
+                'couverture_academique' => $couvertures[$inscription->id] ?? null,
             ];
 
             try {

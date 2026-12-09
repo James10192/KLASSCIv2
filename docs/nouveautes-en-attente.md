@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-09 · #2000 · Réinscriptions groupées : compteurs de couverture académique par étudiant, lus par classe et semestre, sans exposer les notes individuelles.
+
 - 2026-12-09 · #2000 · Réinscription : politique académique configurable, justification des dossiers à vérifier et dérogation traçable, en individuel comme en groupe.
 
 - 2026-12-09 · #2000 · Réinscription groupée : la source et les moyennes semestrielles sont conservées jusqu’à l’aperçu, sans charger à nouveau les notes.

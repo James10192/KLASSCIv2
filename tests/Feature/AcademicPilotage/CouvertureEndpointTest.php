@@ -190,6 +190,48 @@ class CouvertureEndpointTest extends TestCase
         self::assertNull(app(\App\Services\Reinscription\DiagnosticMaquetteReinscription::class)->pour($inscription, $this->acteur));
     }
 
+    public function test_la_couverture_groupee_est_individuelle_et_sans_requetes_par_eleve(): void
+    {
+        $matiere = $this->matiereConfiguree();
+        ESBTPMatiereFilierNiveau::create([
+            'matiere_id' => $matiere->id, 'filiere_id' => $this->filiere->id, 'niveau_etude_id' => $this->niveau->id,
+        ]);
+        $evaluation = $this->evaluationDe($matiere);
+        $evaluation->forceFill(['date_evaluation' => now()->subDay()])->save();
+        $zero = $this->etudiantInscrit();
+        $manquant = $this->etudiantInscrit();
+        $horsLot = $this->etudiantInscrit();
+        $this->noter($zero, $evaluation, 0);
+        $this->noter($horsLot, $evaluation, 17);
+        $lire = fn ($ids) => \App\Models\ESBTPInscription::whereIn('etudiant_id', $ids)->get();
+        $mesurer = function ($lot) {
+            \Illuminate\Support\Facades\DB::flushQueryLog();
+            \Illuminate\Support\Facades\DB::enableQueryLog();
+            try {
+                $r = app(\App\Services\Reinscription\CouvertureReinscriptionGroupee::class)->pour($lot, $this->acteur);
+            } finally {
+                $log = \Illuminate\Support\Facades\DB::getQueryLog();
+                \Illuminate\Support\Facades\DB::disableQueryLog();
+            }
+            $nb = collect($log)->filter(fn ($q) => preg_match('/\b(?:esbtp_notes|esbtp_evaluations|esbtp_grade_sheet_entries)\b/i', $q['query']))->count();
+            return [$r, $nb];
+        };
+        [$seul, $nb1] = $mesurer($lire([$zero->id]));
+        $lot = $lire([$zero->id, $manquant->id]);
+        [$groupe, $nb2] = $mesurer($lot);
+        self::assertCount(2, $groupe);
+        self::assertSame($nb1, $nb2);
+        foreach ($lot as $i) {
+            $individuel = app(\App\Services\Reinscription\DiagnosticMaquetteReinscription::class)->pour($i, $this->acteur, false);
+            self::assertSame(array_sum(array_column($individuel, 'notes_manquantes')), $groupe[$i->id]['notes_manquantes']);
+            self::assertSame(array_sum(array_column($individuel, 'matieres_a_verifier')), $groupe[$i->id]['matieres_a_verifier']);
+        }
+        self::assertSame(0, $groupe[$lot->firstWhere('etudiant_id', $zero->id)->id]['notes_manquantes']);
+        self::assertSame(1, $groupe[$lot->firstWhere('etudiant_id', $manquant->id)->id]['notes_manquantes']);
+        $this->acteur->revokePermissionTo('academic_health.view');
+        self::assertSame([], app(\App\Services\Reinscription\CouvertureReinscriptionGroupee::class)->pour($lot, $this->acteur));
+    }
+
     public function test_la_couverture_separe_la_journee_en_cours_et_demain_sans_date_sur_colonne(): void
     {
         $matiere = $this->matiereConfiguree();
