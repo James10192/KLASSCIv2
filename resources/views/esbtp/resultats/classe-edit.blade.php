@@ -1108,7 +1108,7 @@
         }
 
         $.ajax({
-            url: '{{ url("/esbtp-special/resultats/bulk-update-moyennes") }}',
+            url: '{{ route("esbtp.resultats.bulk-update-moyennes") }}',
             method: 'POST',
             data: {
                 _token: '{{ csrf_token() }}',
@@ -1155,7 +1155,7 @@
         }
 
         $.ajax({
-            url: '{{ url("/esbtp-special/resultats/bulk-update-professeurs") }}',
+            url: '{{ route("esbtp.resultats.bulk-update-professeurs") }}',
             method: 'POST',
             data: {
                 _token: '{{ csrf_token() }}',
@@ -1258,7 +1258,7 @@
         }
 
         $.ajax({
-            url: '{{ url("/esbtp-special/resultats/bulk-update-matieres-config") }}',
+            url: '{{ route("esbtp.resultats.bulk-update-matieres-config") }}',
             method: 'POST',
             data: {
                 _token: '{{ csrf_token() }}',
@@ -1321,7 +1321,7 @@
         
         // Appel AJAX pour récupérer le coefficient configuré
         $.ajax({
-            url: '{{ url("/esbtp-special/resultats/get-matiere-coefficient") }}',
+            url: '{{ route("esbtp.resultats.get-matiere-coefficient") }}',
             method: 'GET',
             data: {
                 matiere_id: matiereId,
@@ -1373,7 +1373,7 @@
         // Si des coefficients ont été modifiés, les sauvegarder
         if (Object.keys(modifiedCoefficients).length > 0) {
             $.ajax({
-                url: '{{ url("/esbtp-special/resultats/bulk-update-coefficients") }}',
+                url: '{{ route("esbtp.resultats.bulk-update-coefficients") }}',
                 method: 'POST',
                 data: {
                     _token: '{{ csrf_token() }}',

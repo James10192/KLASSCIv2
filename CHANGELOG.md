@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Édition groupée BTS : cinq appels AJAX pointent vers les routes nommées existantes (moyennes, enseignants, configuration des matières et coefficients), au lieu d’anciens chemins inexistants.
 - Diagnostic technique read-only des doublons actifs de résultats BTS par année/classe, compteurs agrégés sans données nominatives ; la saisie groupée ne charge que les couples réellement demandés (#2002).
 - Saisie groupée BTS : conservation des coefficients existants, résolution de la maquette pour les nouvelles lignes, refus des doublons et rollback si coefficient manquant ; lecture groupée des résultats existants.
 - Journal d'audit des modifications de règles et des justifications ; transaction et verrou d'étudiant pour les saisies historiques concurrentes, relecture du statut avant mutation.

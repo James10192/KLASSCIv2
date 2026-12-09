@@ -1609,7 +1609,7 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
             'coefficient' => 3,
         ]);
 
-        $this->actingAs($this->unSuperAdmin())->postJson('/esbtp-special/resultats/bulk-update-moyennes', [
+        $this->actingAs($this->unSuperAdmin())->postJson(route('esbtp.resultats.bulk-update-moyennes'), [
             'classe_id' => $this->classe->id,
             'annee_universitaire_id' => $this->annee->id,
             'semestre' => 1,
@@ -1640,10 +1640,10 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
         ];
         $saisie = ['etudiant_id' => $etudiant->id, 'matiere_id' => $matiere->id, 'moyenne' => 12];
         $this->actingAs($this->unSuperAdmin());
-        $this->postJson('/esbtp-special/resultats/bulk-update-moyennes', $payload + [
+        $this->postJson(route('esbtp.resultats.bulk-update-moyennes'), $payload + [
             'moyennes' => [$saisie, $saisie],
         ])->assertStatus(422)->assertJsonValidationErrors('moyennes');
-        $this->postJson('/esbtp-special/resultats/bulk-update-moyennes', $payload + [
+        $this->postJson(route('esbtp.resultats.bulk-update-moyennes'), $payload + [
             'moyennes' => [$saisie, array_replace($saisie, ['matiere_id' => $sansCoefficient->id])],
         ])->assertStatus(422)->assertJsonValidationErrors('moyennes');
 
@@ -1671,7 +1671,7 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
             $lus[] = (int) $resultat->id;
         });
 
-        $this->actingAs($this->unSuperAdmin())->postJson('/esbtp-special/resultats/bulk-update-moyennes', [
+        $this->actingAs($this->unSuperAdmin())->postJson(route('esbtp.resultats.bulk-update-moyennes'), [
             'classe_id' => $this->classe->id,
             'annee_universitaire_id' => $this->annee->id,
             'semestre' => 1,
