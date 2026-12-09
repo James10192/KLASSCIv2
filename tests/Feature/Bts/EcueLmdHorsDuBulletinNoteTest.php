@@ -1052,6 +1052,46 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
         self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
     }
 
+    public function test_un_coefficient_manquant_ne_devient_pas_un_sans_validation(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $sansCoefficient = ESBTPMatiere::factory()->create(['unite_enseignement_id' => null]);
+        $etudiant = $this->etudiantInscrit();
+
+        $this->actingAs($this->unSuperAdmin())->post(route('esbtp.bulletins.moyennes-update'), [
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+            'resultats' => [
+                ['matiere_id' => $matiere->id, 'moyenne' => 14, 'coefficient' => 2],
+                ['matiere_id' => $sansCoefficient->id, 'moyenne' => 10],
+            ],
+        ])->assertSessionHasErrors('resultats');
+
+        self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+    }
+
+    public function test_une_matiere_supplementaire_deja_saisie_ne_cree_pas_de_doublon(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $etudiant = $this->etudiantInscrit();
+        $coordonnees = [
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+        ];
+        $this->actingAs($this->unSuperAdmin())->post(route('esbtp.bulletins.moyennes-update'), $coordonnees + [
+            'resultats' => [['matiere_id' => $matiere->id, 'moyenne' => 14, 'coefficient' => 2]],
+            'nouvelles_matieres' => [['matiere_type' => 'existante', 'matiere_existante_id' => $matiere->id, 'moyenne' => 6, 'coefficient' => 2]],
+        ])->assertSessionHasErrors('nouvelles_matieres');
+
+        self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+    }
+
     public function test_les_droits_de_moyennes_distinguent_export_modification_et_suppression(): void
     {
         $this->monterLaClasse();

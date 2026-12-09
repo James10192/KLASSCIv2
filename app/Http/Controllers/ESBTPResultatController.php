@@ -2622,21 +2622,19 @@ class ESBTPResultatController extends Controller
         \DB::beginTransaction();
 
         try {
-            // Traiter chaque résultat (si présents)
-            if ($request->has('resultats') && is_array($request->resultats)) {
-                // Le formulaire porte un ID de ligne, mais seul le contexte
-                // métier détermine les lignes modifiables. Une seule lecture
-                // groupée verrouille les lignes vivantes de cet étudiant.
-                $lignesExistantes = \App\Models\ESBTPResultat::query()
-                    ->where('etudiant_id', $etudiantId)
-                    ->where('classe_id', $classeId)
-                    ->where('annee_universitaire_id', $anneeUniversitaireId)
-                    ->where('periode', $periodePourBDD)
-                    ->whereIn('matiere_id', array_column($request->resultats, 'matiere_id'))
-                    ->lockForUpdate()
-                    ->get()
-                    ->groupBy('matiere_id');
+            // Une lecture du dossier par période, partagée par les deux
+            // formulaires (lignes affichées et matières supplémentaires).
+            $lignesExistantes = ESBTPResultat::query()
+                ->where('etudiant_id', $etudiantId)
+                ->where('classe_id', $classeId)
+                ->where('annee_universitaire_id', $anneeUniversitaireId)
+                ->where('periode', $periodePourBDD)
+                ->lockForUpdate()
+                ->get()
+                ->groupBy('matiere_id');
+            $matieresTraitees = [];
 
+            if ($request->has('resultats') && is_array($request->resultats)) {
                 foreach ($request->resultats as $resultatData) {
                     $lignes = $lignesExistantes->get((int) $resultatData['matiere_id'], collect());
                     $resultat = $lignes->first();
@@ -2646,7 +2644,8 @@ class ESBTPResultatController extends Controller
                             'resultats' => 'Une moyenne ne correspond plus au dossier affiché ou existe en double. Actualisez la page avant de réessayer.',
                         ]);
                     }
-                    $matiereId = $resultatData['matiere_id'];
+                    $matiereId = (int) $resultatData['matiere_id'];
+                    $matieresTraitees[$matiereId] = true;
                     $moyenne = $resultatData['moyenne'];
                     // Récupérer le coefficient depuis le formulaire (priorité haute)
                     $coefficient = isset($resultatData['coefficient']) && $resultatData['coefficient'] > 0 
@@ -2672,10 +2671,10 @@ class ESBTPResultatController extends Controller
                                 $periodePourBDD,
                                 $etudiantId
                             );
-                        } catch (\RuntimeException $exception) {
-                            // Fallback: utiliser 1 comme valeur par défaut au lieu de bloquer
-                            $coefficient = 1;
-                            \Log::warning("Coefficient manquant pour matière {$matiereId}, utilisation du défaut: 1");
+                        } catch (CoefficientMissingException $exception) {
+                            throw \Illuminate\Validation\ValidationException::withMessages([
+                                'resultats' => "Coefficient manquant pour la matière #{$matiereId}. Renseignez-le avant d'enregistrer.",
+                            ]);
                         }
                     }
                     $appreciation = trim((string) ($resultatData['appreciation'] ?? ''));
@@ -2739,17 +2738,15 @@ class ESBTPResultatController extends Controller
                                     $periodePourBDD,
                                     $etudiantId
                                 );
-                            } catch (\RuntimeException $exception) {
-                                // Fallback: utiliser 1 comme valeur par défaut au lieu de bloquer
-                                $coefficient = 1;
-                                \Log::warning("Coefficient manquant pour matière existante {$matiereId}, utilisation du défaut: 1");
+                            } catch (CoefficientMissingException $exception) {
+                                throw \Illuminate\Validation\ValidationException::withMessages([
+                                    'nouvelles_matieres' => "Coefficient manquant pour la matière #{$matiereId}. Renseignez-le avant d'enregistrer.",
+                                ]);
                             }
                         }
 
                         // Associer la matière à la classe si ce n'est pas déjà fait
-                        if (! $classe->matieres->contains($matiere->id)) {
-                            $classe->matieres()->attach($matiere->id);
-                        }
+                        $classe->matieres()->syncWithoutDetaching([$matiere->id]);
                     } elseif ($matiereType === 'nouvelle') {
                         // Créer une nouvelle matière
                         $nomMatiere = $nouvelleMatiereData['nom_nouvelle'];
@@ -2777,15 +2774,22 @@ class ESBTPResultatController extends Controller
                         ]);
 
                         // Associer la matière à la classe
-                        if (! $classe->matieres->contains($matiere->id)) {
-                            $classe->matieres()->attach($matiere->id);
-                        }
+                        $classe->matieres()->syncWithoutDetaching([$matiere->id]);
                     } else {
                         continue; // Type invalide, ignorer
                     }
 
-                    // Créer le résultat pour cette matière
-                    \App\Models\ESBTPResultat::create([
+                    // Les ajouts ne doivent ni écraser une moyenne déjà
+                    // affichée, ni créer une seconde ligne pour cette matière.
+                    $matiereId = (int) $matiere->id;
+                    if ($lignesExistantes->has($matiereId) || isset($matieresTraitees[$matiereId])) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'nouvelles_matieres' => 'Cette matière possède déjà une moyenne dans ce dossier ou figure deux fois dans le formulaire.',
+                        ]);
+                    }
+                    $matieresTraitees[$matiereId] = true;
+
+                    ESBTPResultat::create([
                         'etudiant_id' => $etudiantId,
                         'classe_id' => $classeId,
                         'matiere_id' => $matiere->id,
