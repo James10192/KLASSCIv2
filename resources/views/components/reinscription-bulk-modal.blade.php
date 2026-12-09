@@ -303,7 +303,10 @@
                                     </div>
                                     <div class="brm-config-row brm-config-row--wide">
                                         <label class="brm-config-label">Observations</label>
-                                        <input type="text" class="brm-config-input" x-model="r.observations" placeholder="Note interne (optionnel)">
+                                        <input type="text" class="brm-config-input" x-model="r.observations" placeholder="Note interne ou justification académique">
+                                        @if(\App\Services\Reinscription\GardeDossierAcademique::mode() !== \App\Services\Reinscription\GardeDossierAcademique::AVERTISSEMENT)
+                                            <small>Justification requise si le dossier académique est à vérifier ; contrôle serveur à la validation.</small>
+                                        @endif
                                     </div>
                                 </div>
 

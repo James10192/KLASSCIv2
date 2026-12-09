@@ -600,11 +600,18 @@ class ReeinscriptionService
             if ($actionReliquat === 'reporter' && !$peutReporter) {
                 throw new \App\Exceptions\ReinscriptionRefuseeException("Permission de report d'impayés manquante.");
             }
-            if (!$this->peutSeReinscrire($etudiantId, $anneeUniversitaireId)) {
+            // Le verdict déjà lu porte sur exactement le dossier source.
+            // Ne pas relancer le même calcul des frais et arriérés.
+            if (!$eligibilite['autorisee']) {
                 if (!in_array($actionReliquat, ['reporter', 'abandonner'], true)) {
                     throw new \App\Exceptions\ReinscriptionRefuseeException("Choisissez explicitement le report des impayés ou une remise autorisée.");
                 }
             }
+
+            // La garde académique s'applique aussi aux appels directs et
+            // groupés, AVANT toute mutation d'inscription ou de frais.
+            $traceAcademique = app(\App\Services\Reinscription\GardeDossierAcademique::class)
+                ->verifier($inscriptionActuelle, $acteur, (string) $decision, $observations);
 
             // 4. Vérifier et désactiver toute inscription active existante pour cet étudiant dans cette année
             $inscriptionExistante = \App\Models\ESBTPInscription::where('etudiant_id', $etudiantId)
@@ -674,6 +681,9 @@ class ReeinscriptionService
         $decisionLabel = ucfirst($decision);
         $observationText = trim((string) ($observations ?? ''));
         $reinscriptionNote = $decisionLabel . ($observationText !== '' ? ' - ' . $observationText : '');
+        if ($traceAcademique !== null) {
+            $reinscriptionNote .= "\n".$traceAcademique;
+        }
 
         $nouvelleInscription->update([
             'reinscription_status' => 'validated',
@@ -709,7 +719,7 @@ class ReeinscriptionService
             ]);
 
             // 7. Historique complet
-            $this->sauvegarderHistoriqueComplet($etudiant, $decision, $observations, $nouvelleInscription, $generatedFees);
+            $this->sauvegarderHistoriqueComplet($etudiant, $decision, $observations, $nouvelleInscription, $generatedFees, $inscriptionActuelle, $traceAcademique);
             
             if (!$skipTransaction) {
                 \DB::commit();
@@ -819,14 +829,10 @@ class ReeinscriptionService
         return $this->moyennesAnnuelles->decision($inscription, $classe, $annuelle, DecisionSurNotes::calculerMoyenneGenerale($notes), $notes->isEmpty());
     }
 
-    private function sauvegarderHistoriqueComplet($etudiant, $decision, $observations, $nouvelleInscription, $generatedFees)
+    private function sauvegarderHistoriqueComplet($etudiant, $decision, $observations, $nouvelleInscription, $generatedFees, ESBTPInscription $ancienneInscription, ?string $traceAcademique)
     {
-        // Récupérer l'ancienne inscription active
-        $ancienneInscription = $etudiant->inscriptions()
-            ->where('annee_universitaire_id', '!=', $nouvelleInscription->annee_universitaire_id)
-            ->where('status', 'active')
-            ->latest()
-            ->first();
+        // Le dossier source validé est la référence, pas une nouvelle lecture
+        // de la dernière inscription créée.
             
         \Log::info("Réinscription effectuée avec nouvelle inscription", [
             'etudiant_id' => $etudiant->id,
@@ -837,6 +843,8 @@ class ReeinscriptionService
             'nouvelle_annee' => $nouvelleInscription->anneeUniversitaire->libelle,
             'decision' => $decision,
             'observations' => $observations,
+            'controle_academique' => $traceAcademique,
+            'auteur_id' => auth()->id(),
             'frais_generes_count' => count($generatedFees),
             'montant_total_nouveaux_frais' => array_sum(array_column($generatedFees, 'amount')),
             'date' => now()

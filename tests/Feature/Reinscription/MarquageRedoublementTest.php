@@ -62,6 +62,45 @@ class MarquageRedoublementTest extends TestCase
         ]);
     }
 
+    public function test_la_garde_academique_est_configurable_et_la_derogation_est_tracee(): void
+    {
+        $garde = \App\Services\Reinscription\GardeDossierAcademique::class;
+        [$etudiant] = $this->etudiantInscritEn($this->premiereAnnee);
+        $cible = $this->classeDe($this->deuxiemeAnnee, 'BTS2 cible');
+        $source = ESBTPInscription::where('etudiant_id', $etudiant->id)->firstOrFail();
+        $acteur = User::findOrFail(1);
+        $executer = fn ($motif = null) => app(ReeinscriptionService::class)->effectuerReinscription(
+            etudiantId: $etudiant->id, nouvelleClasseId: $cible->id, decision: 'passage',
+            observations: $motif, anneeUniversitaireId: $this->anneeSuivante->id, sendNotification: false,
+        );
+
+        $this->assertSame($garde::AVERTISSEMENT, $garde::mode());
+        $this->assertTrue(\App\Models\Setting::setOrCreate($garde::CLE, $garde::JUSTIFICATION, 'scolarite'));
+        try {
+            $executer();
+            $this->fail('Un dossier non vérifiable exige une justification.');
+        } catch (\App\Exceptions\ReinscriptionRefuseeException $e) {
+            $this->assertStringContainsString('justification', $e->getMessage());
+        }
+        $this->assertSame(1, ESBTPInscription::where('etudiant_id', $etudiant->id)->count());
+
+        $this->assertTrue(\App\Models\Setting::setOrCreate($garde::CLE, $garde::BLOCAGE, 'scolarite'));
+        \Spatie\Permission\Models\Permission::findOrCreate($garde::DEROGATION, 'web');
+        try {
+            $executer('Décision du conseil.');
+            $this->fail('La justification seule ne suffit pas en mode blocage.');
+        } catch (\App\Exceptions\ReinscriptionRefuseeException $e) {
+            $this->assertStringContainsString('permission de dérogation', $e->getMessage());
+        }
+        $this->assertSame(1, ESBTPInscription::where('etudiant_id', $etudiant->id)->count());
+        $acteur->givePermissionTo($garde::DEROGATION);
+        $this->actingAs($acteur);
+        $nouvelle = $executer('Décision du conseil.');
+        $this->assertStringContainsString('Décision du conseil.', $nouvelle->fresh()->reinscription_observations);
+        $this->assertStringContainsString('derogation_motivee', $nouvelle->fresh()->reinscription_observations);
+        $this->assertStringContainsString('source='.$source->id, $nouvelle->fresh()->reinscription_observations);
+    }
+
     public function test_rester_sur_le_meme_niveau_marque_le_redoublement(): void
     {
         [$etudiant, $classeActuelle] = $this->etudiantInscritEn($this->deuxiemeAnnee);

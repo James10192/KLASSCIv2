@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Politique de réinscription configurable : avertissement, justification ou blocage sauf dérogation motivée ; trace de contrôle sur le dossier validé.
 - Correction de la projection groupée : conservation de la provenance et des moyennes semestrielles, sans conserver les collections de notes en mémoire.
 - Permissions spécifiques de préparation et PDF pour certificat et attestation, contrôles serveur et liens cohérents, compatibilité des droits globaux.
 - Réinscriptions groupées : provenance des moyennes issue du calcul groupé, distinction annuelle/décision, contrôle des décisions exécutables et lecture groupée des identités.

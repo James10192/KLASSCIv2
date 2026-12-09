@@ -409,6 +409,11 @@ return [
             'icon' => 'fa-trash',
             'aliases' => ['delete_inscriptions', 'delete inscriptions'],
         ],
+        'reinscriptions.academic.override' => [
+            'label' => 'Autoriser une réinscription malgré un dossier académique à vérifier',
+            'group' => 'Inscriptions',
+            'icon' => 'fa-user-check',
+        ],
         'reinscriptions.reliquats.report' => [
             'label' => 'Autoriser la réinscription avec report des impayés',
             'group' => 'Inscriptions',

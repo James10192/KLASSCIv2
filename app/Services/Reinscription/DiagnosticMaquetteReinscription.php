@@ -23,7 +23,7 @@ final class DiagnosticMaquetteReinscription
         private readonly MoyennesEcueReinscription $moyennesLmd,
     ) {}
 
-    public function pour(ESBTPInscription $inscription, User $acteur): ?array
+    public function pour(ESBTPInscription $inscription, User $acteur, bool $avecMoyennes = true): ?array
     {
         if (! $acteur->can('academic_health.view')) {
             return null;
@@ -85,10 +85,12 @@ final class DiagnosticMaquetteReinscription
                 $moyennes = collect();
                 $moyennesDisponibles = false;
                 try {
-                    $moyennes = $bts
+                    if ($avecMoyennes) {
+                        $moyennes = $bts
                         ? collect($this->snapshots->getSemesterSnapshot((int) $inscription->etudiant_id, $classeId, $annee, $periode)['subjects'] ?? [])->keyBy('matiere_id')
                         : $this->moyennesLmd->pour((int) $inscription->etudiant_id, $classeId, $annee, $numero, $payload['subjects']);
-                    $moyennesDisponibles = true;
+                        $moyennesDisponibles = true;
+                    }
                 } catch (\Throwable $e) {
                     Log::warning('Réinscription : moyennes individuelles indisponibles.', ['inscription_id' => $inscription->id, 'semestre' => $numero, 'erreur' => $e->getMessage()]);
                 }

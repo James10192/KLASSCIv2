@@ -79,3 +79,8 @@ opérations différentes et demandent une vérification de compatibilité.
 - certificates.view / certificates.print : préparation / PDF du certificat uniquement.
 - attestations.view / attestations.print : préparation / PDF de l'attestation uniquement.
 - documents.view / documents.print / documents.approve : droits globaux historiques conservés. Un rôle à restreindre doit perdre le droit global correspondant, puis recevoir les seuls droits spécifiques souhaités. Aucun rôle existant n'est modifié automatiquement. L'accord et le solde restent requis selon le réglage de l'instance ; l'approbation reste documents.approve. Les liens et la demande d'accord vérifient également le type de document. Synchroniser le registre via la procédure de déploiement habituelle.
+
+
+### Contrôle académique de réinscription
+
+`reinscriptions.academic.override` est attribuable indépendamment du rôle et du droit de report des impayés. Le réglage `reinscriptions.academic_policy` (avertissement par défaut) propose aussi justification et blocage sauf dérogation motivée. La garde commune intervient avant mutation, sans calcul des moyennes par matière ni nouvelle lecture financière. Un diagnostic hors périmètre, incomplet ou indisponible reste à vérifier ; aucun détail académique non autorisé n'est divulgué. La trace reprend le dossier source, la décision, l'auteur et le mode dans les observations persistées. Ce contrôle ne certifie pas une maquette historique versionnée et ne change pas les règles pédagogiques de calcul.
