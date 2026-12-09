@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Préparation documentaire intégrée à la fiche étudiant : fragments privés à la demande, formulaires AJAX et garde PDF inchangée ; page dédiée conservée.
 - Couverture groupée : lecture par classe et semestre pour les dossiers sélectionnés, compteurs individuels et respect du périmètre académique.
 - Politique de réinscription configurable : avertissement, justification ou blocage sauf dérogation motivée ; trace de contrôle sur le dossier validé.
 - Correction de la projection groupée : conservation de la provenance et des moyennes semestrielles, sans conserver les collections de notes en mémoire.

@@ -16,7 +16,7 @@ class ESBTPDocumentApprovalController extends Controller
         $this->middleware('permission:documents.view|documents.approve|documents.print|certificates.view|certificates.print|attestations.view|attestations.print')->only(['store']);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|\Illuminate\Http\JsonResponse
     {
         $validated = $request->validate([
             'document_type' => 'required|in:certificat,attestation,bulletin',
@@ -35,7 +35,7 @@ class ESBTPDocumentApprovalController extends Controller
         );
 
         if ($decision->isUnpaid()) {
-            return back()->with('error', $decision->message());
+            return $request->expectsJson() ? response()->json(['message' => $decision->message()], 422) : back()->with('error', $decision->message());
         }
 
         ESBTPDocumentApproval::create([
@@ -46,7 +46,7 @@ class ESBTPDocumentApprovalController extends Controller
             'requested_by' => $request->user()->id,
         ]);
 
-        return back()->with('success', 'Demande d impression envoyee.');
+        return $request->expectsJson() ? response()->json(['message' => 'Demande d’impression envoyée.']) : back()->with('success', 'Demande d impression envoyee.');
     }
 
     public function approve(ESBTPDocumentApproval $approval): RedirectResponse

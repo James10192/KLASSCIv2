@@ -183,6 +183,31 @@ class ScolariteDocumentsRolesTest extends TestCase
         $apres->assertDontSee("Demander l'approbation", false);
     }
 
+    public function test_preparation_integree_reutilise_les_droits_et_la_garde_pdf(): void
+    {
+        Permission::findOrCreate('students.view', 'web');
+        Permission::findOrCreate('certificates.view', 'web');
+        $lecteur = User::factory()->create();
+        $lecteur->givePermissionTo('certificates.view');
+        $url = route('esbtp.etudiants.certificat.preview', ['etudiant' => $this->etudiantId, 'integre' => 1]);
+        $this->actingAs($lecteur)->getJson($url)->assertForbidden();
+        $lecteur->givePermissionTo('students.view');
+        $r = $this->actingAs($lecteur->fresh())->getJson($url)->assertOk()->assertJsonStructure(['html']);
+        $this->assertStringContainsString('no-store', $r->headers->get('Cache-Control'));
+        $this->assertStringContainsString('Inscriptions du dossier', $r->json('html'));
+        $this->assertStringNotContainsString('Générer PDF', $r->json('html'));
+        $this->actingAs($lecteur)->getJson(route('esbtp.etudiants.attestation-frequentation.preview', ['etudiant' => $this->etudiantId, 'integre' => 1]))->assertForbidden();
+
+        $this->service->givePermissionTo('students.view');
+        $avant = $this->actingAs($this->service)->getJson($url)->assertOk();
+        $this->assertStringContainsString("Demander l'approbation", $avant->json('html'));
+        $this->assertStringNotContainsString('Générer PDF', $avant->json('html'));
+        $this->postJson(route('esbtp.documents.approvals.store'), ['document_type' => 'certificat', 'etudiant_id' => $this->etudiantId])->assertOk()->assertJsonStructure(['message']);
+        $this->accorder('certificat');
+        $apres = $this->getJson($url)->assertOk();
+        $this->assertStringContainsString('Générer PDF', $apres->json('html'));
+    }
+
     public function test_le_pdf_du_certificat_reste_ferme_sans_accord(): void
     {
         // Le PDF, lui, est la sortie : il se refuse tant que l'accord manque.

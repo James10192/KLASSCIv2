@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-09 · #2000 · Fiche étudiant : préparation des certificats et attestations dans une fenêtre intégrée, chargée à la demande ; approbation et moyenne historique sans rechargement.
+
 - 2026-12-09 · #2000 · Réinscriptions groupées : compteurs de couverture académique par étudiant, lus par classe et semestre, sans exposer les notes individuelles.
 
 - 2026-12-09 · #2000 · Réinscription : politique académique configurable, justification des dossiers à vérifier et dérogation traçable, en individuel comme en groupe.

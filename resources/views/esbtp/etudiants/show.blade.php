@@ -2430,7 +2430,7 @@
                         @if($peutCertificat)
                         <li><h6 class="dropdown-header" style="font-size:.72rem; letter-spacing:.04em;">CERTIFICAT DE SCOLARITÉ</h6></li>
                         <li>
-                            <a class="dropdown-item" href="{{ route('esbtp.etudiants.certificat.preview', $etudiant) }}" target="_blank">
+                            <a class="dropdown-item" href="{{ route('esbtp.etudiants.certificat.preview', $etudiant) }}" data-preparation-document="certificat">
                                 <i class="fas fa-window-restore fa-fw me-2 text-muted"></i>Préparer le document
                             </a>
                         </li>
@@ -2453,16 +2453,9 @@
                         @if($peutAttestation)
                         <li><h6 class="dropdown-header" style="font-size:.72rem; letter-spacing:.04em;">ATTESTATION DE FRÉQUENTATION</h6></li>
                         <li>
-                            @if($estInscritCetteAnnee)
-                            <a class="dropdown-item" href="{{ route('esbtp.etudiants.attestation-frequentation.preview', $etudiant) }}" target="_blank">
+                            <a class="dropdown-item" href="{{ route('esbtp.etudiants.attestation-frequentation.preview', $etudiant) }}" data-preparation-document="attestation">
                                 <i class="fas fa-window-restore fa-fw me-2 text-muted"></i>Préparer le document
                             </a>
-                            @else
-                            <a class="dropdown-item" href="#"
-                               onclick="openAttestationConfirm(event, '{{ route('esbtp.etudiants.attestation-frequentation.preview', $etudiant) }}')">
-                                <i class="fas fa-window-restore fa-fw me-2 text-muted"></i>Préparer le document
-                            </a>
-                            @endif
                         </li>
                         @canany(['documents.print', 'attestations.print'])
                         <li>
@@ -6645,6 +6638,28 @@
         </div>
     </div>
 </div>
+
+@if($etudiant->inscriptions->isNotEmpty() && ($peutCertificat || $peutAttestation))
+<div class="modal fade" id="preparationDocumentModal" tabindex="-1" aria-labelledby="preparationDocumentTitre" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered modal-fullscreen-sm-down">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="preparationDocumentTitre">Préparer le document</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+            </div>
+            <div class="modal-body">
+                <div data-preparation-message role="status" aria-live="polite"></div>
+                <div data-preparation-content></div>
+            </div>
+            <div class="modal-footer">
+                <a data-preparation-lien href="#" class="btn btn-outline-secondary">Ouvrir la page dédiée</a>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="{{ asset('js/student-document-preparation.js') }}?v={{ @filemtime(public_path('js/student-document-preparation.js')) ?: '1' }}" defer></script>
+@endif
 
 {{-- Modal confirmation attestation (étudiant non réinscrit cette année) --}}
 <div class="modal fade" id="attestationConfirmModal" tabindex="-1" aria-labelledby="attestationConfirmModalLabel" aria-hidden="true">
