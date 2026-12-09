@@ -85,6 +85,28 @@ class PoidsListeEtudiantsTest extends TestCase
         return $n;
     }
 
+    public function test_edition_embarquee_ne_charge_pas_les_referentiels_inutilises(): void
+    {
+        $etudiant = ESBTPEtudiant::factory()->create();
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $view = app(\App\Http\Controllers\ESBTPStudentController::class)->edit(
+                \Illuminate\Http\Request::create('/edit', 'GET', ['embedded' => 1]),
+                $etudiant
+            );
+            $queries = collect(DB::getQueryLog())->pluck('query')->implode("\n");
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->assertSame('esbtp.etudiants.embed.edit', $view->name());
+        $this->assertFalse($etudiant->relationLoaded('inscriptions'));
+        foreach (['esbtp_filieres', 'esbtp_niveau_etudes', 'esbtp_classes', 'esbtp_annee_universitaires'] as $table) {
+            $this->assertStringNotContainsString($table, $queries);
+        }
+    }
+
     public function test_la_page_charge_sa_feuille_et_ses_scripts_au_lieu_de_les_recopier(): void
     {
         $html = $this->get(route('esbtp.etudiants.index'))->assertOk()->getContent();

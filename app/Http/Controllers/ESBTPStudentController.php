@@ -737,13 +737,9 @@ class ESBTPStudentController extends Controller
     public function edit(Request $request, ESBTPEtudiant $etudiant)
     {
         // Charger les relations nécessaires
-        $etudiant->load(['user', 'parents', 'inscriptions.filiere', 'inscriptions.niveau', 'inscriptions.classe']);
-
-        // Récupérer les données pour les selects
-        $filieres = ESBTPFiliere::where('is_active', true)->get();
-        $niveaux = ESBTPNiveauEtude::where('is_active', true)->get();
-        $classes = ESBTPClasse::where('is_active', true)->get();
-        $annees = ESBTPAnneeUniversitaire::orderBy('start_date', 'desc')->get();
+        // La fiche embarquée ne consomme pas l'historique : seule l'inscription de référence est nécessaire.
+        $embedded = $request->boolean('embedded');
+        $etudiant->load($embedded ? ['user', 'parents'] : ['user', 'parents', 'inscriptions.filiere', 'inscriptions.niveau', 'inscriptions.classe']);
 
         // Récupérer l'inscription la plus récente pour la génération de matricule
         // Le JS edit-form-scripts.blade.php en a besoin pour appeler /matricule-config/generate
@@ -762,11 +758,17 @@ class ESBTPStudentController extends Controller
             $filiereIdForMatricule = $inscriptionRecente->filiere_id;
         }
 
-        if ($request->boolean('embedded')) {
+        if ($embedded) {
             return view('esbtp.etudiants.embed.edit', compact(
                 'etudiant', 'niveauEtudeCode', 'filiereIdForMatricule', 'inscriptionRecente'
             ));
         }
+
+        // Récupérer les données pour les selects
+        $filieres = ESBTPFiliere::where('is_active', true)->get();
+        $niveaux = ESBTPNiveauEtude::where('is_active', true)->get();
+        $classes = ESBTPClasse::where('is_active', true)->get();
+        $annees = ESBTPAnneeUniversitaire::orderBy('start_date', 'desc')->get();
 
         return view('esbtp.etudiants.edit', compact(
             'etudiant',

@@ -1024,6 +1024,11 @@
         return {
             exportGroupBy: '',
             classSearch: '',
+            filiereSearch: '',
+            matchesFiliere(label) {
+                const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+                return normalize(label).includes(normalize(this.filiereSearch));
+            },
 
             // Data arrays
             allFilieres: (window.etuIndexConfig.exportFilieres || []).slice(),
@@ -1240,6 +1245,7 @@
 
             // Export action
             doExport(format) {
+                if (this.allClasses.length > 0 && this.selectedClassIds.length === 0) return;
                 var params = new URLSearchParams();
 
                 var urlParams = new URLSearchParams(window.location.search);

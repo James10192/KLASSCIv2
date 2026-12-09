@@ -61,7 +61,7 @@
              ============================================================ --}}
         <div class="modal fade" id="exportModal" tabindex="-1" aria-labelledby="exportModalLabel" aria-hidden="true"
              x-data="exportModal()">
-            <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content export-modal-content">
                     {{-- Header --}}
                     <div class="export-modal-header">
@@ -86,13 +86,13 @@
                         {{-- Global toolbar --}}
                         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
                             <div style="display: flex; align-items: center; gap: 10px;">
-                                <label class="export-toggle-all export-toggle-inline" @click.prevent="toggleAll()">
+                                <button type="button" class="export-toggle-all export-toggle-inline" :aria-pressed="allSelected" @click="toggleAll()">
                                     <span class="export-checkbox" :class="{ 'checked': allSelected, 'partial': someSelected && !allSelected }">
                                         <i x-show="allSelected" class="fas fa-check"></i>
                                         <i x-show="someSelected && !allSelected" class="fas fa-minus"></i>
                                     </span>
                                     <span x-text="allSelected ? 'Tout désélect.' : 'Tout sélect.'"></span>
-                                </label>
+                                </button>
                                 <span class="export-select-counter" style="font-size: 12px; background: #f0f4ff; padding: 2px 10px; border-radius: 20px; color: #0453cb; font-weight: 600;">
                                     <span x-text="selectedCombinations.length"></span> sélection<span x-show="selectedCombinations.length > 1">s</span>
                                 </span>
@@ -100,9 +100,16 @@
                         </div>
 
                         {{-- Filières & Niveaux grouped (like matières pattern) --}}
-                        <div style="display: flex; flex-direction: column; gap: 10px; max-height: 340px; overflow-y: auto; padding-right: 4px;">
+                        @php
+                            $exportCouples = $classes->groupBy('filiere_id')->map(fn ($items) => $items->groupBy('niveau_etude_id'));
+                        @endphp
+                        <label for="export-filiere-search" class="export-mobile-search">
+                            <span>Rechercher une filière</span>
+                            <input type="search" id="export-filiere-search" class="form-control" x-model="filiereSearch" placeholder="Nom ou code">
+                        </label>
+                        <div class="export-filiere-list">
                             @foreach($filieres as $f)
-                            <div class="export-filiere-card" :class="{ 'has-selection': hasFiliereSelection({{ $f->id }}) }">
+                            <div class="export-filiere-card" data-export-filiere="{{ $f->name }} {{ $f->code }}" x-show="matchesFiliere($el.dataset.exportFiliere)" :class="{ 'has-selection': hasFiliereSelection({{ $f->id }}) }">
                                 {{-- Filière header --}}
                                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
                                     <div style="display: flex; align-items: center; gap: 8px;">
@@ -122,10 +129,11 @@
                                 <div style="display: flex; flex-wrap: wrap; gap: 6px;">
                                     @foreach($niveaux as $n)
                                     @php
-                                        $hasClasses = $classes->where('filiere_id', $f->id)->where('niveau_etude_id', $n->id)->isNotEmpty();
+                                        $hasClasses = $exportCouples->get($f->id)?->has($n->id) ?? false;
                                     @endphp
                                     @if($hasClasses)
-                                    <span class="export-niveau-pill"
+                                    <button type="button" class="export-niveau-pill"
+                                          :aria-pressed="isCombinationSelected({{ $f->id }}, {{ $n->id }})"
                                           :class="{ 'active': isCombinationSelected({{ $f->id }}, {{ $n->id }}) }"
                                           @click="toggleCombination({{ $f->id }}, {{ $n->id }})">
                                         <span class="export-pill-check">
@@ -135,7 +143,7 @@
                                         @if($n->code)
                                         <span style="font-size: 9px; opacity: 0.65; margin-left: 2px;">{{ $n->code }}</span>
                                         @endif
-                                    </span>
+                                    </button>
                                     @endif
                                     @endforeach
                                 </div>
@@ -157,12 +165,12 @@
                             </div>
                             <div style="display: flex; flex-wrap: wrap; gap: 6px;">
                                 <template x-for="cls in comboClasses" :key="cls.id">
-                                    <span class="export-class-tag"
+                                    <button type="button" class="export-class-tag" :aria-pressed="isClassSelected(cls.id)"
                                           :class="{ 'unchecked': !isClassSelected(cls.id) }"
                                           @click="toggleClass(cls.id)">
                                         <i class="fas tag-check" :class="isClassSelected(cls.id) ? 'fa-check' : 'fa-plus'"></i>
                                         <span x-text="cls.name"></span>
-                                    </span>
+                                    </button>
                                 </template>
                             </div>
                         </div>
@@ -208,17 +216,17 @@
                     <div class="export-modal-footer">
                         <div class="export-panel-hint">
                             <i class="fas fa-info-circle"></i>
-                            <span>Les filtres de la page seront aussi appliqués</span>
+                            <span x-text="allClasses.length && !selectedClassIds.length ? 'Sélectionnez au moins une classe.' : 'Les filtres de la page seront aussi appliqués'"></span>
                         </div>
                         <div class="export-format-buttons">
-                            <button type="button" class="export-btn export-btn-excel" @click="doExport('excel')">
+                            <button type="button" class="export-btn export-btn-excel" @click="doExport('excel')" :disabled="allClasses.length > 0 && selectedClassIds.length === 0">
                                 <i class="fas fa-file-excel"></i>
                                 <div>
                                     <strong>Excel</strong>
                                     <small>.xlsx</small>
                                 </div>
                             </button>
-                            <button type="button" class="export-btn export-btn-pdf" @click="doExport('pdf')">
+                            <button type="button" class="export-btn export-btn-pdf" @click="doExport('pdf')" :disabled="allClasses.length > 0 && selectedClassIds.length === 0">
                                 <i class="fas fa-file-pdf"></i>
                                 <div>
                                     <strong>PDF</strong>

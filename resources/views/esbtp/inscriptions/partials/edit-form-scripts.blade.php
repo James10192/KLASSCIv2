@@ -203,7 +203,7 @@
         // État initial
         applyModeFromNiveau();
         filterClasses();
-        updatePlacesInfo($('#classe_id').val());
+        if ($('#classe_id').length) updatePlacesInfo($('#classe_id').val());
 
         // Avertissement si le statut est modifié à "terminée"
         $('#status').change(function() {
@@ -248,7 +248,6 @@
             classeSelect.on('change', function() {
                 updatePlacesInfo($(this).val());
             });
-            updatePlacesInfo(classeSelect.val());
         } else {
             const initialClasseId = $('input[name="classe_id"]').val();
             updatePlacesInfo(initialClasseId);
