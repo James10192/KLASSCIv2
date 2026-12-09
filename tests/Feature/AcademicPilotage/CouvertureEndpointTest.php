@@ -193,6 +193,9 @@ class CouvertureEndpointTest extends TestCase
     public function test_la_couverture_separe_la_journee_en_cours_et_demain_sans_date_sur_colonne(): void
     {
         $matiere = $this->matiereConfiguree();
+        ESBTPMatiereFilierNiveau::create([
+            'matiere_id' => $matiere->id, 'filiere_id' => $this->filiere->id, 'niveau_etude_id' => $this->niveau->id,
+        ]);
         $this->etudiantInscrit();
         $aujourdhui = $this->evaluationDe($matiere);
         $demain = $this->evaluationDe($matiere);

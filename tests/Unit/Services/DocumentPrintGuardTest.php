@@ -122,7 +122,7 @@ class DocumentPrintGuardTest extends TestCase
     {
         foreach (['students.view', 'bulletins.view', 'documents.view'] as $droit) {
             $user = Mockery::mock(User::class);
-            $user->shouldReceive('can')->andReturnUsing(fn (string $permission) => $permission === $droit);
+            $user->shouldReceive('canAny')->andReturnUsing(fn (array $permissions) => in_array($droit, $permissions, true));
             foreach (['certificat', 'attestation'] as $type) {
                 $decision = $this->guard(solde: 0, settingOn: false)->decide($user, $type, 1);
                 $this->assertFalse($decision->allowed);
@@ -131,10 +131,23 @@ class DocumentPrintGuardTest extends TestCase
         }
     }
 
+    public function test_les_permissions_specifiques_ne_s_etendent_pas_a_l_autre_document(): void
+    {
+        foreach (['certificates.print' => 'certificat', 'attestations.print' => 'attestation'] as $permission => $autorise) {
+            $user = Mockery::mock(User::class);
+            $user->shouldReceive('canAny')->andReturnUsing(fn (array $droits) => in_array($permission, $droits, true));
+            foreach (['certificat', 'attestation'] as $type) {
+                $decision = $this->guard(solde: 0, settingOn: false)->decide($user, $type, 1);
+                $this->assertSame($type === $autorise, $decision->allowed);
+            }
+        }
+    }
+
     private function printer(): User
     {
         $user = Mockery::mock(User::class);
         $user->shouldReceive('can')->andReturn(true);
+        $user->shouldReceive('canAny')->andReturnUsing(fn (array $permissions) => in_array('documents.print', $permissions, true));
 
         return $user;
     }
