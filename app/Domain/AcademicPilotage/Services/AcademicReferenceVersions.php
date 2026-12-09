@@ -1,0 +1,139 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\AcademicPilotage\Services;
+
+use App\Helpers\SettingsHelper;
+use App\Models\ESBTPAnneeUniversitaire;
+use App\Models\ESBTPClasse;
+use App\Models\ESBTPMatiere;
+use App\Models\ESBTPRegleAcademique;
+use App\Services\LMD\LmdAcademicRuleProfile;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+use RuntimeException;
+
+/** Première référence conservée, explicite et non rétroactive. */
+final class AcademicReferenceVersions
+{
+    public function __construct(
+        private readonly ExpectedSubjectsResolver $expected,
+        private readonly AcademicPeriodNormalizer $periods,
+        private readonly AcademicSystemNormalizer $systems,
+        private readonly LmdAcademicRuleProfile $lmd,
+    ) {}
+
+    public function capturer(int $classeId, int $anneeId, string $periode, string $motif): int
+    {
+        $periode = $this->periods->normalize($periode);
+        $semestre = $this->periods->semesterNumber($periode);
+        $motif = trim($motif);
+        if ($semestre === null || $motif === '' || mb_strlen($motif) > 500) {
+            throw new InvalidArgumentException('Semestre et motif explicite de 1 à 500 caractères requis.');
+        }
+
+        return DB::transaction(function () use ($classeId, $anneeId, $periode, $semestre, $motif): int {
+            $annee = ESBTPAnneeUniversitaire::whereKey($anneeId)->lockForUpdate()->firstOrFail();
+            // Aucun backfill d'une année clôturée avec les données actuelles.
+            if (! $annee->is_current || ! $annee->start_date || ! $annee->end_date
+                || $annee->start_date->gt(today()) || $annee->estTerminee()) {
+                throw new InvalidArgumentException('Capture autorisée uniquement pendant l’année universitaire courante.');
+            }
+            $classe = ESBTPClasse::whereKey($classeId)->lockForUpdate()->firstOrFail();
+            if ((int) $classe->annee_universitaire_id !== $anneeId) {
+                throw new InvalidArgumentException('La classe ne correspond pas à cette année.');
+            }
+            $systeme = $this->systems->normalize($classe->systeme_academique);
+            $semestres = $systeme === AcademicSystemNormalizer::LMD ? $classe->getSemestresLMD() : [1, 2];
+            if (! in_array($semestre, array_map('intval', $semestres), true)) {
+                throw new InvalidArgumentException('Semestre hors du cursus de la classe.');
+            }
+            $attendu = $this->expected->forClasse($classe, $periode);
+            if (! $attendu['maquette_renseignee'] || $attendu['subjects']->isEmpty()) {
+                throw new RuntimeException('Maquette absente, partielle ou vide : capture refusée.');
+            }
+
+            $contenu = [
+                'schema' => 1,
+                'subjects' => $attendu['subjects']->map(fn (ESBTPMatiere $m) => [
+                    'id' => (int) $m->id, 'name' => (string) $m->name, 'code' => $m->code,
+                    'ue_libelle' => $m->getAttribute('ue_libelle'),
+                ])->sortBy('id')->values()->all(),
+                'regles_observees' => $this->regles($classe, $systeme),
+            ];
+            $json = json_encode($contenu, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            $empreinte = hash('sha256', $json);
+            $cle = ['classe_id' => $classeId, 'annee_universitaire_id' => $anneeId, 'periode' => $periode];
+            $ancienne = DB::table('esbtp_academic_reference_versions')->where($cle)->lockForUpdate()->first();
+            if ($ancienne) {
+                if ($ancienne->systeme !== $systeme || ! hash_equals($ancienne->empreinte, $empreinte)) {
+                    throw new RuntimeException('Une référence différente est déjà conservée. Révision explicite nécessaire ; aucun écrasement.');
+                }
+
+                return (int) $ancienne->id;
+            }
+
+            return (int) DB::table('esbtp_academic_reference_versions')->insertGetId($cle + [
+                'systeme' => $systeme, 'contenu' => $json, 'empreinte' => $empreinte,
+                'motif' => $motif, 'capturee_le' => now(),
+            ]);
+        });
+    }
+
+    public function pourCouverture(ESBTPClasse $classe, int $anneeId, string $periode): array
+    {
+        $periode = $this->periods->normalize($periode);
+        $semestre = $this->periods->semesterNumber($periode);
+        $systeme = $this->systems->normalize($classe->systeme_academique);
+        $reference = DB::table('esbtp_academic_reference_versions')->where([
+            'classe_id' => $classe->id, 'annee_universitaire_id' => $anneeId, 'periode' => $periode,
+        ])->first(['id', 'systeme', 'contenu', 'capturee_le']);
+        if (! $reference) {
+            return $this->expected->forClasse($classe, $periode);
+        }
+        if ($reference->systeme !== $systeme) {
+            throw new RuntimeException('Système académique différent de la référence conservée.');
+        }
+        $contenu = json_decode($reference->contenu, true, 512, JSON_THROW_ON_ERROR);
+        if (($contenu['schema'] ?? null) !== 1 || empty($contenu['subjects'])) {
+            throw new RuntimeException('Référence académique illisible.');
+        }
+
+        // Pas de lecture SQL par matière et pas de réinterprétation du catalogue.
+        return [
+            'subjects' => collect($contenu['subjects'])->map(fn (array $m) => (new ESBTPMatiere)->forceFill($m)),
+            'maquette_renseignee' => true, 'maquette_etat' => 'complet',
+            'semestre' => $semestre, 'systeme' => $systeme,
+            'reference_id' => (int) $reference->id,
+            'reference_capturee_le' => $reference->capturee_le,
+        ];
+    }
+
+    private function regles(ESBTPClasse $classe, string $systeme): array
+    {
+        if ($systeme === AcademicSystemNormalizer::LMD) {
+            return [
+                'validation' => $this->lmd->validationThreshold(),
+                'eliminatoire' => $this->lmd->eliminatoryGrade(),
+                'compensation_inter_ue' => $this->lmd->interUeCompensationEnabled(),
+                'minimum_inter_ue' => $this->lmd->interUeCompensationMinimum(),
+                'compensation_intra_ue' => $this->lmd->intraUeCompensationEnabled(),
+                'ponderation' => $this->lmd->ponderationGravee(),
+                'rattrapage' => $this->lmd->rattrapageScope(),
+                'credits_semestre' => $this->lmd->expectedCreditsPerSemester(),
+            ];
+        }
+
+        $regle = ESBTPRegleAcademique::getRegleForNiveauFiliere($classe->niveau?->name ?? '', $classe->filiere?->name ?? '')
+            ?? ESBTPRegleAcademique::where('niveau', '')->where('filiere', '')->where('actif', true)->first();
+
+        return [
+            'mode_moyenne' => SettingsHelper::get('bulletin_moyenne_mode', 'ponderee'),
+            'coef_bloc_general' => (float) SettingsHelper::get('bulletin_bloc_general_coef', 1),
+            'coef_bloc_professionnel' => (float) SettingsHelper::get('bulletin_bloc_professionnel_coef', 1),
+            'regle_passage_configuree' => $regle?->only(['id', 'niveau', 'filiere', 'moyenne_passage', 'moyenne_rattrapage',
+                'max_matieres_rattrapage', 'autoriser_redoublement', 'max_redoublements', 'conditions_speciales', 'actif']),
+        ];
+    }
+}
