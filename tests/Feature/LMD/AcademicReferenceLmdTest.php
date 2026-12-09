@@ -12,12 +12,14 @@ use App\Models\ESBTPLMDParcours;
 use App\Models\ESBTPMatiere;
 use App\Models\ESBTPNiveauEtude;
 use App\Models\ESBTPNote;
+use App\Models\ESBTPPlanificationAcademique;
 use App\Models\User;
 use App\Services\LMD\LMDImportService;
 use App\Services\Reinscription\MoyennesEcueReinscription;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
+use Spatie\Permission\Models\Role;
 
 class AcademicReferenceLmdTest extends TestCase
 {
@@ -25,7 +27,9 @@ class AcademicReferenceLmdTest extends TestCase
 
     public function test_capture_du_parcours_et_calcul_avec_les_regles_conservees(): void
     {
-        User::factory()->create(['id' => 1]);
+        $enseignant = User::factory()->create(['id' => 1]);
+        Role::findOrCreate('enseignant', 'web');
+        $enseignant->assignRole('enseignant');
         $annee = ESBTPAnneeUniversitaire::factory()->create([
             'is_current' => true, 'start_date' => today()->subMonth(), 'end_date' => today()->addMonths(6),
         ]);
@@ -70,6 +74,17 @@ class AcademicReferenceLmdTest extends TestCase
         self::assertEquals(3, $parametres['coefficient_ecue']);
         self::assertSame('pivot', $parametres['origine']);
 
+        // Un ECUE ne peut être évalué sans enseignant confirmé dans le planning.
+        ESBTPPlanificationAcademique::updateOrCreate([
+            'annee_universitaire_id' => $annee->id, 'filiere_id' => $classe->filiere_id,
+            'niveau_etude_id' => $classe->niveau_etude_id, 'matiere_id' => $matiere->id, 'semestre' => 3,
+        ], [
+            'volume_horaire_total' => 30, 'coefficient' => 3, 'credits_ects' => 3,
+            'enseignant_principal_id' => $enseignant->id,
+            'statut' => ESBTPPlanificationAcademique::STATUT_PLANIFIE, 'is_active' => true,
+            'created_by' => $enseignant->id,
+        ]);
+
         $etudiant = ESBTPEtudiant::factory()->create();
         foreach (['devoir' => 0, 'examen' => 20] as $type => $note) {
             $evaluation = ESBTPEvaluation::factory()->create([
@@ -77,6 +92,7 @@ class AcademicReferenceLmdTest extends TestCase
                 'annee_universitaire_id' => $annee->id, 'periode' => 'semestre3',
                 'status' => ESBTPEvaluation::STATUS_COMPLETED, 'type' => $type, 'bareme' => 20, 'coefficient' => 1,
             ]);
+            self::assertSame((int) $enseignant->id, (int) $evaluation->enseignant_id);
             ESBTPNote::withoutEvents(fn () => ESBTPNote::create([
                 'evaluation_id' => $evaluation->id, 'etudiant_id' => $etudiant->id,
                 'matiere_id' => $matiere->id, 'classe_id' => $classe->id,
