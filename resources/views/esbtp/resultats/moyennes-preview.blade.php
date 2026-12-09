@@ -995,7 +995,7 @@
                 </div>
                 <div>
                     <label>Coefficient</label>
-                    <input type="number" class="mp-input" name="nouvelles_matieres[${matiereId}][coefficient]" min="0" step="0.5" value="1" required>
+                    <input type="number" class="mp-input" name="nouvelles_matieres[${matiereId}][coefficient]" min="0" step="0.5" placeholder="Coefficient configuré">
                 </div>
                 <div>
                     <label>Appréciation</label>
@@ -1032,9 +1032,12 @@
         const select   = document.querySelector(`[name="nouvelles_matieres[${matiereId}][matiere_type]"]`);
         const existing = document.getElementById(`existing-select-${matiereId}`);
         const newInput = document.getElementById(`new-input-${matiereId}`);
+        const coefficient = document.querySelector(`[name="nouvelles_matieres[${matiereId}][coefficient]"]`);
 
         existing.classList.add('d-none');
         newInput.classList.add('d-none');
+        coefficient.required = select.value === 'nouvelle';
+        coefficient.placeholder = coefficient.required ? 'À renseigner' : 'Coefficient configuré';
 
         if (select.value === 'existante') {
             existing.classList.remove('d-none');

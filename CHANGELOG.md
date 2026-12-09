@@ -17,7 +17,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Suivi des notes : distinction entre droit de consultation et de recalcul forcé, contrôle du périmètre et affichage du lien selon les permissions (#1993).
 - Certificats et attestations : cartouche identité avec photo ou avatar des bulletins, images bornées, lieu et logo issus du paramétrage (#1994).
 - Documents de scolarité : fiche de préparation sans rendu officiel HTML, PDF protégé par le droit d'impression et le circuit d'approbation existant (#1996).
-- Saisie individuelle BTS : refus des lignes étrangères au dossier, des doublons existants et des matières répétées (#1997). Séparation des droits de modification, suppression et export ; période de suppression validée. Aucun coefficient 1 inventé si la configuration manque ; refus des doublons entre les deux formulaires.
+- Saisie individuelle BTS : refus des lignes étrangères au dossier, des doublons existants et des matières répétées (#1997). Séparation des droits de modification, suppression et export ; période de suppression validée. Aucun coefficient 1 inventé si la configuration manque ; refus des doublons entre les deux formulaires. Le coefficient d'une nouvelle matière est enregistré dans le semestre demandé, sans reconfigurer une matière homonyme.
 - Réinscription : distinction des moyennes S1, S2, annuelle et de décision, de leur source et des poids ; complétude de maquette explicitement non vérifiée (#1998).
 
 ### Préparer un jury LMD (7 décembre)

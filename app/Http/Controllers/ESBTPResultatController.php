@@ -2762,11 +2762,20 @@ class ESBTPResultatController extends Controller
                             ]
                         );
 
+                        if (! $matiere->wasRecentlyCreated) {
+                            throw \Illuminate\Validation\ValidationException::withMessages([
+                                'nouvelles_matieres' => 'Une matière porte déjà ce nom. Sélectionnez-la comme matière existante.',
+                            ]);
+                        }
+
+                        // Même convention annuelle que getCoefficientForCombination :
+                        // le repli historique annuel lit le premier semestre.
                         ESBTPMatiereCoefficient::updateOrCreate([
                             'matiere_id' => $matiere->id,
                             'filiere_id' => $classe->filiere_id,
                             'niveau_etude_id' => $classe->niveau_etude_id,
                             'annee_universitaire_id' => $anneeUniversitaireId,
+                            'periode' => $periodePourBDD === 'annuel' ? 'semestre1' : $periodePourBDD,
                         ], [
                             'coefficient' => $coefficient,
                             'created_by' => auth()->id(),

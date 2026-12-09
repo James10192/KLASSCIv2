@@ -1052,6 +1052,58 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
         self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
     }
 
+    public function test_une_matiere_creee_en_s2_enregistre_le_coefficient_en_s2(): void
+    {
+        $this->monterLaClasse();
+        $etudiant = $this->etudiantInscrit();
+        $nom = 'Matière de contrôle S2';
+        $this->actingAs($this->unSuperAdmin())->post(route('esbtp.bulletins.moyennes-update'), [
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'periode' => 'semestre2',
+            'annee_universitaire_id' => $this->annee->id,
+            'nouvelles_matieres' => [
+                ['matiere_type' => 'nouvelle', 'nom_nouvelle' => $nom, 'moyenne' => 0, 'coefficient' => 4],
+            ],
+        ])->assertSessionHasNoErrors()->assertSessionHas('success');
+
+        $matiere = ESBTPMatiere::where('name', $nom)->firstOrFail();
+        $this->assertDatabaseHas('esbtp_matiere_coefficients', [
+            'matiere_id' => $matiere->id, 'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre2', 'coefficient' => 4,
+        ]);
+        $this->assertDatabaseMissing('esbtp_matiere_coefficients', [
+            'matiere_id' => $matiere->id, 'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre1',
+        ]);
+        $this->assertDatabaseHas('esbtp_resultats', [
+            'etudiant_id' => $etudiant->id, 'matiere_id' => $matiere->id,
+            'periode' => 'semestre2', 'moyenne' => 0, 'coefficient' => 4,
+        ]);
+    }
+
+    public function test_une_creation_de_matiere_ne_reconfigure_pas_une_matiere_existante(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $etudiant = $this->etudiantInscrit();
+        $this->actingAs($this->unSuperAdmin())->post(route('esbtp.bulletins.moyennes-update'), [
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+            'nouvelles_matieres' => [
+                ['matiere_type' => 'nouvelle', 'nom_nouvelle' => $matiere->name, 'moyenne' => 12, 'coefficient' => 5],
+            ],
+        ])->assertSessionHasErrors('nouvelles_matieres');
+
+        $this->assertDatabaseHas('esbtp_matiere_coefficients', [
+            'matiere_id' => $matiere->id, 'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre1', 'coefficient' => 2,
+        ]);
+        self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+    }
+
     public function test_un_coefficient_manquant_ne_devient_pas_un_sans_validation(): void
     {
         $this->monterLaClasse();
