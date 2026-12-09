@@ -487,6 +487,8 @@ jobs:
         run: |
           php artisan test tests/Feature/Bts/AcademicReferenceVersionsTest.php --stop-on-failure
           php artisan test tests/Feature/LMD/AcademicReferenceLmdTest.php --stop-on-failure
+      - name: Saisie distante BTS et contrôle de proposition
+        run: php artisan test tests/Feature/Notes/SaisieDeMoyennesCliTest.php --stop-on-failure
       - name: Diagnostic des doublons de résultats
         run: php artisan test tests/Feature/Console/ResultatsUniciteAuditTest.php --stop-on-failure
       - name: Contrainte SQL des résultats actifs
