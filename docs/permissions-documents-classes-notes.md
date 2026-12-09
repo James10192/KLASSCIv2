@@ -10,6 +10,7 @@ route et, pour les documents sensibles, le contrôleur vérifient le droit.
 
 | Surface | Consultation / aperçu | Export / action |
 | --- | --- | --- |
+| Certificat et attestation | `documents.view`, `documents.print` ou `documents.approve` pour la préparation | `documents.print` pour tout PDF, avec contrôle du solde et de l'approbation si configuré |
 | Catalogue, cartes et fiche classes | `classes.view` | `classes.create`, `classes.edit`, `classes.delete` |
 | Tableau nominatif d'une classe | `classes.students.view` | `students.edit` pour changer l'affectation |
 | Liste d'appel | `classes.liste_appel.view` | `classes.liste_appel.export` pour PDF |
