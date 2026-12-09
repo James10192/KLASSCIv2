@@ -786,6 +786,7 @@ jobs:
       - name: Intégrité SQL et génération des résultats BTS sur les deux moteurs
         run: |
           php artisan test tests/Feature/Bts/ResultatsContrainteActiveTest.php --stop-on-failure
+          php artisan test tests/Feature/Bts/ResultatsConcurrenceSqlTest.php --stop-on-failure
           php artisan test tests/Feature/Bts/RecomputeResultatsUniciteTest.php --stop-on-failure
           php artisan test tests/Feature/Bts/PersistResultatsCleUniqueTest.php --stop-on-failure
           php artisan test tests/Feature/Console/ResultatsUniciteAuditTest.php --stop-on-failure
