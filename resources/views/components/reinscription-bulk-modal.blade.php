@@ -185,10 +185,12 @@
 
                                 <div class="brm-result-stats">
                                     <div class="brm-stat">
-                                        <div class="brm-stat-label">Moyenne</div>
+                                        <div class="brm-stat-label">Moyenne de décision</div>
                                         <div class="brm-stat-value"
-                                             :class="r.moyenne !== null && r.moyenne >= 10 ? 'brm-stat-value--ok' : 'brm-stat-value--warn'"
-                                             x-text="r.moyenne !== null ? Number(r.moyenne).toFixed(2) + '/20' : '—'"></div>
+                                             :class="r.decision_disponible ? '' : 'brm-stat-value--warn'"
+                                             x-text="r.moyenne != null ? Number(r.moyenne).toFixed(2) + '/20' : '—'"></div>
+                                        <small x-text="r.moyenne_source || 'Source non précisée'"></small>
+                                        <small class="d-block" x-show="r.moyenne_annuelle != null" x-text="'Annuelle : ' + Number(r.moyenne_annuelle).toFixed(2) + '/20'"></small>
                                     </div>
                                     <div class="brm-stat">
                                         <div class="brm-stat-label">Décision</div>
@@ -228,6 +230,9 @@
                                              x-text="r.solde_restant !== null ? (r.solde_restant <= 0 ? 'Soldé ✓' : Math.round(r.solde_restant).toLocaleString('fr-FR') + ' FCFA') : (r.peut_reinscrire ? 'Soldé ✓' : 'À régler')"></div>
                                     </div>
                                 </div>
+
+                                <div class="small text-muted mb-2" x-show="r.decision === 'a_verifier' || r.decision === 'inconnu'">Décision automatique indisponible. Vérifiez le dossier individuel avant de choisir une décision.</div>
+                                <div class="small text-muted mb-2" x-show="r.decision !== 'a_verifier' && r.decision !== 'inconnu'">La moyenne ne certifie pas la présence de toutes les notes.</div>
 
                                 {{-- Configuration par étudiant : classe cible + affectation + observations --}}
                                 <div class="brm-result-config">

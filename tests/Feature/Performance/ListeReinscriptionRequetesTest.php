@@ -167,6 +167,33 @@ class ListeReinscriptionRequetesTest extends TestCase
         $this->assertSame([], $service->analysesPourPreview(collect(), $this->precedente->name));
     }
 
+    public function test_le_preview_expose_la_provenance_sans_relire_les_notes_par_etudiant(): void
+    {
+        $premiers = $this->classeNotee($this->precedente, 2);
+        $this->genererLesBulletins($premiers['classe'], $premiers['etudiants']);
+        $service = app(\App\Services\Reinscription\BulkReinscriptionService::class);
+        $ids = $premiers['etudiants']->pluck('id')->all();
+        $avec2 = $this->requetesParTable(fn () => $service->preview($ids));
+        $suivants = $this->classeNotee($this->precedente, 6, $premiers['classe']);
+        $this->genererLesBulletins($premiers['classe'], $suivants['etudiants']);
+        $ids = array_merge($ids, $suivants['etudiants']->pluck('id')->all());
+        $avec8 = $this->requetesParTable(fn () => $service->preview($ids));
+        foreach (['esbtp_notes', 'esbtp_evaluations', 'esbtp_bulletins', 'esbtp_regles_academiques'] as $table) {
+            $this->assertSame($avec2[$table] ?? 0, $avec8[$table] ?? 0, $table);
+        }
+
+        $preview = $service->preview($ids);
+        $this->assertCount(8, $preview['rows']);
+        foreach ($preview['rows'] as $ligne) {
+            $inscription = \App\Models\ESBTPInscription::where('etudiant_id', $ligne['etudiant_id'])->where('annee_universitaire_id', $this->precedente->id)->firstOrFail();
+            $analyse = app(ReeinscriptionService::class)->analyserSituationEtudiantParInscription($inscription);
+            $synthese = \App\Services\Reinscription\SyntheseMoyennesReinscription::depuisAnalyse($analyse, count($analyse['notes']));
+            $this->assertSame($synthese['moyenne_decision'], $ligne['moyenne']);
+            $this->assertSame($synthese['moyenne_annuelle'], $ligne['moyenne_annuelle']);
+            $this->assertSame($synthese['source'], $ligne['moyenne_source']);
+        }
+    }
+
     public function test_le_filtre_des_eligibles_preserve_la_selection_et_le_budget_sql(): void
     {
         $premiers = $this->classeNotee($this->precedente, 2);

@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-09 · #2000 · Réinscriptions groupées : provenance des moyennes, annuelle distincte de la décision, dossiers à vérifier signalés sans seuil visuel arbitraire.
+
 - 2026-12-09 · #2000 · Réinscription LMD : moyennes ECUE et rattrapage, source du résultat publié ou courant, note absente distincte du zéro.
 
 - 2026-12-09 · #2000 · Réinscription : détail académique chargé à l'ouverture, compteurs par semestre, distinction entre aucune note et saisie partielle.

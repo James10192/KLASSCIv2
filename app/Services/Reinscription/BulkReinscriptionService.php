@@ -232,15 +232,27 @@ class BulkReinscriptionService
                 if ($analyse instanceof \Throwable) {
                     throw $analyse;
                 }
-                $row['moyenne'] = $analyse['moyenne_generale'] ?? null;
-                $row['decision'] = $analyse['decision'] ?? 'inconnu';
+                // Projection du calcul groupé existant, sans nouvelle lecture SQL.
+                $synthese = SyntheseMoyennesReinscription::depuisAnalyse(
+                    $analyse, is_countable($analyse['notes'] ?? null) ? count($analyse['notes']) : 0
+                );
+                $row['moyenne'] = $synthese['moyenne_decision'];
+                $row['moyenne_annuelle'] = $synthese['moyenne_annuelle'];
+                $row['moyenne_source'] = $synthese['source'];
+                $row['decision_disponible'] = $synthese['decision_disponible'];
+                $row['decision'] = $synthese['decision_disponible'] ? ($analyse['decision'] ?? 'inconnu') : 'a_verifier';
                 $row['matieres_echouees'] = collect($analyse['matieres_echouees'] ?? [])
                     ->map(fn ($m) => ['name' => $m['matiere']['name'] ?? null, 'moyenne' => $m['moyenne'] ?? null])
                     ->values()
                     ->all();
             } catch (\Throwable $e) {
                 $row['decision'] = 'inconnu';
-                $row['analyse_error'] = $e->getMessage();
+                $row['moyenne'] = null;
+                $row['moyenne_annuelle'] = null;
+                $row['moyenne_source'] = 'Analyse indisponible';
+                $row['decision_disponible'] = false;
+                Log::warning('BulkReinscription: analyse indisponible', ['inscription_id' => $inscription->id, 'error' => $e->getMessage()]);
+                $row['analyse_error'] = 'Analyse académique indisponible.';
                 $stats['blocked']['analyse_error']++;
             }
 
@@ -289,10 +301,8 @@ class BulkReinscriptionService
             }
 
             $key = $row['decision'] ?? 'inconnu';
-            if (isset($stats['by_decision'][$key])) {
-                $stats['by_decision'][$key]++;
-            }
-            if ($row['peut_reinscrire'] && ($row['decision'] ?? null) !== 'inconnu') {
+            $stats['by_decision'][array_key_exists($key, $stats['by_decision']) ? $key : 'inconnu']++;
+            if ($row['peut_reinscrire'] && in_array($row['decision'], ['passage', 'rattrapage', 'redoublement'], true) && $row['target_classe_id']) {
                 $stats['eligible']++;
             }
 
@@ -337,6 +347,13 @@ class BulkReinscriptionService
         $successItems = [];
         $errors = [];
 
+        // Les identités pour les messages d'erreur se lisent par lot.
+        // Les contrôles et transactions métier restent individuels.
+        $contextes = collect();
+        foreach (array_chunk(array_values(array_unique(array_filter(array_map(fn ($item) => (int) ($item['etudiant_id'] ?? 0), $items)))), 100) as $lot) {
+            $contextes = $contextes->union(ESBTPEtudiant::select('id', 'matricule', 'nom', 'prenoms')->whereIn('id', $lot)->get()->keyBy('id'));
+        }
+
         foreach ($items as $idx => $item) {
             // Validation payload minimale — pas de DB call
             if (empty($item['etudiant_id']) || empty($item['classe_id']) || empty($item['decision'])) {
@@ -353,8 +370,7 @@ class BulkReinscriptionService
 
             // Récupère le contexte étudiant pour enrichir les messages d'erreur
             // (utile au frontend pour afficher "MATRICULE — Nom : raison")
-            $etudiantContext = ESBTPEtudiant::select('id', 'matricule', 'nom', 'prenoms')
-                ->find($item['etudiant_id']);
+            $etudiantContext = $contextes->get((int) $item['etudiant_id']);
 
             $nomComplet = $etudiantContext
                 ? trim($etudiantContext->nom . ' ' . $etudiantContext->prenoms)
