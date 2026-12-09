@@ -24,13 +24,26 @@ const rewrite = html => html.split(originalOrigin).join(origin);
 const json = (res, data, code=200) => {res.writeHead(code, {'Content-Type':'application/json'});res.end(JSON.stringify(data));};
 const html = (res, body) => {res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'});res.end(body);};
 const escape = s=>String(s).replace(/&/g,'&amp;').replace(/'/g,'&#39;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-const css = ['/vendor/bootstrap.css','/vendor/select2.css','/vendor/fontawesome.css','/css/nextadmin.css','/css/dashboard-moderne.css','/css/modal-z-index-fix.css','/css/modal-force-fix.css','/css/form-interaction-fix.css','/css/etudiants-index.css','/css/quick-edit-student.css'];
+const css = ['/vendor/bootstrap.css','/vendor/select2.css','/vendor/fontawesome.css','/css/nextadmin.css','/css/dashboard-moderne.css','/css/modal-z-index-fix.css','/css/modal-force-fix.css','/css/form-interaction-fix.css','/css/etudiants-index.css','/css/quick-edit-student.css','/css/reinscription-bulk-modal.css','/css/inscription-create.css','/css/adaptive-modal.css'];
 const server = http.createServer((req,res)=>{
  const url = new URL(req.url,origin);
  if (url.pathname === '/') {
    const payload = {...meta.student, edit_url:origin+studentPath};
    return html(res,'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="test">'+css.map(p=>'<link rel="stylesheet" href="'+p+'">').join('')+'</head><body><main class="p-3"><button type="button" class="btn btn-primary btn-open-edit-modal" data-student=\''+escape(JSON.stringify(payload))+'\'>Modifier le dossier de test</button></main>'+rewrite(read('modal.html'))+'<script src="/vendor/jquery.js"></script><script src="/vendor/bootstrap.js"></script><script src="/vendor/select2.js"></script><script defer src="/vendor/alpine.js"></script><script src="/js/quick-edit-student.js"></script></body></html>');
  }
+ if (url.pathname === '/modals') {
+   const ids=['exportModal','bulkReinscriptionModal','classeSelectorModal','transfertConfirmationModal','duplicateModal'];
+   const markup=ids.map(id=>rewrite(read(id+'.html'))).join('');
+   const config=read('export-config.js')+'\n'+read('bulk-config.js');
+   // Extract the canonical factory rather than boot the entire unrelated index page.
+   const indexJs=fs.readFileSync(path.resolve('public/js/etudiants-index.js'),'utf8');
+   const factory=indexJs.slice(indexJs.indexOf('    function exportModal() {'));
+   return html(res,'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="test">'+css.map(p=>'<link rel="stylesheet" href="'+p+'">').join('')+'<style>[x-cloak]{display:none!important}</style></head><body><main class="p-3">'+ids.map(id=>'<button type="button" data-bs-toggle="modal" data-bs-target="#'+id+'">'+id+'</button>').join('')+'<form id="inscriptionForm"><input type="hidden" id="classe_id"><input id="classe_display"><input type="hidden" id="est_transfert"><input type="hidden" id="etablissement_origine"><input type="hidden" id="annee_universitaire_id" value="1"><div id="available-places-info"></div><button type="submit">Enregistrer</button></form></main>'+markup+'<script src="/vendor/jquery.js"></script><script src="/vendor/bootstrap.js"></script><script src="/js/reinscription-bulk-modal.js"></script><script>'+config+'\n'+factory+'\nwindow.debugLog=window.debugWarn=window.debugError=()=>{};</script><script>'+read('class-selector.js')+'</script><script defer src="/vendor/alpine.js"></script></body></html>');
+ }
+ if (url.pathname.endsWith('/inscriptions/getClasses')) return json(res,[{id:17,name:'Classe recette',filiere_name:'Filière test',niveau_name:'BTS 2',places_disponibles:12,places_totales:30}]);
+ if (url.pathname.includes('/inscriptions/check-transfert/')) return json(res,{success:true,necessite_confirmation:true,niveau_nom:'BTS 2'});
+ if (url.pathname.endsWith('/reinscription-eligibles')) return json(res,{students:[{id:17,nom_complet:'Étudiant de test',matricule:'RECETTE17',classe:'Classe recette',fiche_complete:true}]});
+ if (url.pathname.endsWith('/reinscription/api/classes-list')) return json(res,{classes:[]});
  if (url.pathname === studentPath && url.searchParams.get('fragment')==='1') return html(res,rewrite(read('student.html')));
  if (url.pathname === inscriptionPath && url.searchParams.get('fragment')==='1') return html(res,rewrite(read('inscription.html')));
  if (url.pathname.endsWith('/all-inscriptions')) {historyRequests++;return json(res,{success:true,inscriptions:[{...meta.inscription,edit_url:origin+inscriptionPath}]});}
@@ -116,7 +129,47 @@ async function main(){
     await page.waitForSelector('#quick-edit-form-host #editEtudiantForm',{visible:true});
     assert.equal(page.url(),origin+'/');
     assert.deepEqual(errors,[],'Erreurs JavaScript : '+errors.join('; '));
-    report.push({width,geometry,historyLazy:true,dirtyGuard:true,lmd:true,validation422:true,save:true});
+    // Les autres modales utilisent leurs vrais templates et scripts, sans mutations de données.
+    await page.goto(origin+'/modals',{waitUntil:'networkidle0'});
+    const modalGeometries={};
+    async function openModal(id){
+     await page.evaluate(id=>{window.__modalShown=false;document.getElementById(id).addEventListener('shown.bs.modal',()=>window.__modalShown=true,{once:true});},id);
+     await page.click('[data-bs-target="#'+id+'"]');
+     await page.waitForFunction(()=>window.__modalShown===true);
+    }
+    async function captureModal(id){
+     await page.evaluate(()=>document.fonts.ready);
+     const g=await page.$eval('#'+id,e=>{const d=e.querySelector('.modal-dialog').getBoundingClientRect();const c=e.querySelector('.modal-content').getBoundingClientRect();return {left:d.left,right:d.right,bottom:c.bottom,top:c.top,width:innerWidth,height:innerHeight};});
+     assert(g.left>=-1&&g.right<=width+1&&g.bottom<=g.height+1,id+' hors écran '+width);
+     if(width<768){assert(Math.abs(g.left)<=1&&Math.abs(g.right-width)<=1,id+' doit remplir la largeur '+width);assert(Math.abs(g.bottom-g.height)<=2,id+' doit atteindre le bas '+width);}
+     modalGeometries[id]=g;
+     await page.screenshot({path:path.join(output,width+'-'+id+'.png')});
+    }
+    async function closeModal(id){
+     await page.evaluate(id=>bootstrap.Modal.getInstance(document.getElementById(id)).hide(),id);
+     await page.waitForFunction(id=>getComputedStyle(document.getElementById(id)).display==='none',{},id);
+    }
+    await openModal('exportModal');await captureModal('exportModal');
+    // La sélection vide ne doit jamais déclencher un export global.
+    await page.evaluate(()=>{const d=Alpine.$data(document.getElementById('exportModal'));d.selectedClassIds=[];});
+    await page.waitForFunction(()=>[...document.querySelectorAll('#exportModal .export-format-buttons button')].every(b=>b.disabled));
+    await closeModal('exportModal');
+    await openModal('bulkReinscriptionModal');
+    await page.waitForSelector('#bulkReinscriptionModal .brm-student-row',{visible:true});
+    await captureModal('bulkReinscriptionModal');await closeModal('bulkReinscriptionModal');
+    await openModal('classeSelectorModal');
+    const classButton=width<768?'#km-class-mobile button':'#classes-table-body button';
+    await page.waitForSelector(classButton,{visible:true});
+    await captureModal('classeSelectorModal');
+    await page.click(classButton);
+    await page.waitForSelector('#transfertConfirmationModal.show',{visible:true});
+    await page.waitForFunction(()=>document.getElementById('transfert-niveau-nom').textContent==='BTS 2');
+    await captureModal('transfertConfirmationModal');
+    await page.click('#confirmer-transfert-btn');
+    await page.waitForFunction(()=>document.getElementById('available-places-info').textContent.includes('12'));
+    await openModal('duplicateModal');await captureModal('duplicateModal');await closeModal('duplicateModal');
+    assert.deepEqual(errors,[],'Erreurs JavaScript modales : '+errors.join('; '));
+    report.push({width,geometry,historyLazy:true,dirtyGuard:true,lmd:true,validation422:true,save:true,modalGeometries});
    }catch(e){await page.screenshot({path:path.join(output,width+'-failure.png')}).catch(()=>{});report.push({width,error:String(e),pageErrors:errors});throw e;}finally{await page.close();}
   }
  }finally{fs.writeFileSync(path.join(output,'report.json'),JSON.stringify(report,null,2));await browser.close();}

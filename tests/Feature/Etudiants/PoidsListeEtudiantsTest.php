@@ -181,6 +181,7 @@ class PoidsListeEtudiantsTest extends TestCase
         $payload = [
             'quick_edit' => 1, 'statut' => 'actif',
             'telephone' => '0700123456', 'ville' => 'Abidjan',
+            'nom' => $etudiant->nom, 'prenoms' => $etudiant->prenoms,
             'form_submit_token' => 'recette-mutation-etudiant',
         ];
         $this->putJson($url, $payload)->assertOk()->assertJsonPath('success', true);
@@ -315,6 +316,31 @@ class PoidsListeEtudiantsTest extends TestCase
             mkdir($dir, 0700, true);
         }
         file_put_contents($dir . '/modal.html', $dom->saveHTML($modal));
+        foreach (['exportModal', 'bulkReinscriptionModal'] as $id) {
+            $node = $dom->getElementById($id);
+            $this->assertNotNull($node, $id);
+            file_put_contents($dir . '/' . $id . '.html', $dom->saveHTML($node));
+        }
+        // Conserver les scripts de configuration Blade réellement rendus.
+        $xpath = new \DOMXPath($dom);
+        foreach (['window.etuIndexConfig' => 'export-config', 'window.reinscriptionBulkModal_bulkReinscriptionModal' => 'bulk-config'] as $needle => $name) {
+            $script = $xpath->query('//script[contains(., "' . $needle . '")]')->item(0);
+            $this->assertNotNull($script, $name);
+            file_put_contents($dir . '/' . $name . '.js', $script->textContent);
+        }
+        Permission::findOrCreate('inscriptions.create', 'web');
+        auth()->user()->givePermissionTo('inscriptions.create');
+        $create = $this->get(route('esbtp.inscriptions.create'))->assertOk()->getContent();
+        $createDom = new \DOMDocument();
+        @$createDom->loadHTML('<?xml encoding="UTF-8">' . $create);
+        foreach (['classeSelectorModal', 'transfertConfirmationModal', 'duplicateModal'] as $id) {
+            $node = $createDom->getElementById($id);
+            $this->assertNotNull($node, $id);
+            file_put_contents($dir . '/' . $id . '.html', $createDom->saveHTML($node));
+        }
+        $selector = (new \DOMXPath($createDom))->query('//script[contains(., "function selectClasse(classeId, classeName)")]')->item(0);
+        $this->assertNotNull($selector);
+        file_put_contents($dir . '/class-selector.js', $selector->textContent);
         file_put_contents($dir . '/student.html', $studentFragment);
         file_put_contents($dir . '/inscription.html', $fragment);
         file_put_contents($dir . '/meta.json', json_encode([
