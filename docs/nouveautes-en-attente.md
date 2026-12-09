@@ -14,6 +14,13 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-09 · #1992 · Moyennes BTS : les zéros saisis restent distincts des moyennes absentes.
+- 2026-12-09 · #1993 · Suivi des notes : consultation et recalcul forcé distincts.
+- 2026-12-09 · #1994 · Certificat et attestation : photo ou avatar, cartouche identité, lieu et logo configurés.
+- 2026-12-09 · #1996 · Documents de scolarité : préparation et PDF séparés, droit d'impression obligatoire.
+- 2026-12-09 · #1997 · Saisie individuelle : refus des moyennes étrangères au dossier et des doublons.
+- 2026-12-09 · #1998 · Réinscription : moyennes S1/S2, annuelle et de décision distinguées.
+
 
 Les 28 annonces de décembre 2026 ont été regroupées dans la fenêtre Nouveautés et le changelog public FR/EN. Le solde documentaire est effectué avec l'accord du mainteneur de poursuivre avec les captures déjà reçues. Le complément de recette visuelle reste ouvert séparément : voir [le dossier de recette](runbooks/recette-livraison-decembre-2026.md). Cette décision ponctuelle ne modifie pas les règles générales de livraison.
 

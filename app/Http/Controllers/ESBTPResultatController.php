@@ -2624,7 +2624,28 @@ class ESBTPResultatController extends Controller
         try {
             // Traiter chaque résultat (si présents)
             if ($request->has('resultats') && is_array($request->resultats)) {
+                // Le formulaire porte un ID de ligne, mais seul le contexte
+                // métier détermine les lignes modifiables. Une seule lecture
+                // groupée verrouille les lignes vivantes de cet étudiant.
+                $lignesExistantes = \App\Models\ESBTPResultat::query()
+                    ->where('etudiant_id', $etudiantId)
+                    ->where('classe_id', $classeId)
+                    ->where('annee_universitaire_id', $anneeUniversitaireId)
+                    ->where('periode', $periodePourBDD)
+                    ->whereIn('matiere_id', array_column($request->resultats, 'matiere_id'))
+                    ->lockForUpdate()
+                    ->get()
+                    ->groupBy('matiere_id');
+
                 foreach ($request->resultats as $resultatData) {
+                    $lignes = $lignesExistantes->get((int) $resultatData['matiere_id'], collect());
+                    $resultat = $lignes->first();
+                    if ($lignes->count() > 1
+                        || (! empty($resultatData['id']) && (int) $resultatData['id'] !== (int) ($resultat?->id ?? 0))) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'resultats' => 'Une moyenne ne correspond plus au dossier affiché ou existe en double. Actualisez la page avant de réessayer.',
+                        ]);
+                    }
                     $matiereId = $resultatData['matiere_id'];
                     $moyenne = $resultatData['moyenne'];
                     // Récupérer le coefficient depuis le formulaire (priorité haute)
@@ -2661,20 +2682,14 @@ class ESBTPResultatController extends Controller
                     if ($appreciation === '') {
                         $appreciation = app(AppreciationScaleService::class)->labelFor((float) $moyenne, 'bts');
                     }
-                    $resultatId = $resultatData['id'] ?? null;
+                    if ($resultat) {
+                        $resultat->update([
+                            'moyenne' => $moyenne,
+                            'coefficient' => $coefficient,
+                            'appreciation' => $appreciation,
+                        ]);
 
-                    // Si un ID de résultat est fourni, mettre à jour le résultat existant
-                    if ($resultatId) {
-                        $resultat = \App\Models\ESBTPResultat::find($resultatId);
-                        if ($resultat) {
-                            $resultat->update([
-                                'moyenne' => $moyenne,
-                                'coefficient' => $coefficient,
-                                'appreciation' => $appreciation,
-                            ]);
-
-                            continue;
-                        }
+                        continue;
                     }
 
                     // Sinon, créer un nouveau résultat

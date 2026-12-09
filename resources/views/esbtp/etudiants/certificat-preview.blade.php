@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Prévisualisation Certificat - ' . $etudiant->nom . ' ' . $etudiant->prenoms)
+@section('title', 'Préparation Certificat - ' . $etudiant->nom . ' ' . $etudiant->prenoms)
 
 @section('styles')
 <link rel="stylesheet" href="{{ asset('css/dashboard-moderne.css') }}?v={{ @filemtime(public_path('css/dashboard-moderne.css')) ?: '1' }}">
@@ -160,9 +160,11 @@
         <div class="doc-toolbar-sub">{{ $etudiant->nom }} {{ $etudiant->prenoms }} — {{ $etudiant->matricule }}</div>
     </div>
     <div class="doc-toolbar-btns">
+        @can('students.view')
         <a href="{{ route('esbtp.etudiants.show', $etudiant->id) }}" class="btn-acasi secondary">
             <i class="fas fa-arrow-left me-1"></i>Retour
         </a>
+        @endcan
         <a href="{{ route('esbtp.etudiants.attestation-frequentation.preview', $etudiant->id) }}" class="btn-acasi info">
             <i class="fas fa-file-contract me-1"></i>Attestation
         </a>
@@ -191,7 +193,7 @@
         fn ($inscription) => (bool) ($inscription->moyenne_historique_saisissable ?? false)
     );
 @endphp
-@can('bulletins.edit')
+@if(auth()->user()->can('bulletins.edit') && auth()->user()->can('students.view'))
 @if($moyennesHistoriques->isNotEmpty())
 <div class="doc-history no-print">
     <div class="doc-history-head">
@@ -219,119 +221,23 @@
     @endforeach
 </div>
 @endif
-@endcan
+@endif
 
-<div class="doc-page-wrap">
-<div class="doc-paper">
-    @if(!empty($settings['logo_base64']))
-    <div class="doc-watermark"><img src="{{ $settings['logo_base64'] }}" alt=""></div>
-    @endif
-
-    <div class="doc-inner">
-        <div class="doc-header">
-            @if(!empty($settings['show_logo']) && !empty($settings['logo_base64']))
-            <div class="doc-header-logo"><img src="{{ $settings['logo_base64'] }}" alt="Logo"></div>
-            @endif
-            <div class="doc-header-info">
-                <div class="doc-school-name">{{ $settings['name'] ?? '' }}</div>
-                <div class="doc-school-meta">
-                    @if(!empty($settings['address'])){{ $settings['address'] }}@endif
-                    @if(!empty($settings['phone'])) &nbsp;·&nbsp; Tél: {{ $settings['phone'] }}@endif
-                    @if(!empty($settings['email'])) &nbsp;·&nbsp; {{ $settings['email'] }}@endif
-                </div>
-            </div>
-        </div>
-
-        <div class="doc-divider"></div>
-
-        <div class="doc-title-wrap">
-            <span class="doc-title">Certificat de Scolarité</span>
-        </div>
-
-        <div class="doc-body">
-            <p>Je soussigné(e), {{ $settings['director_title'] ?? '' }} de {{ $settings['name'] ?? '' }}, certifie que&nbsp;:</p>
-            <p>L'étudiant(e) <span class="doc-hl">{{ $etudiant->nom }} {{ $etudiant->prenoms }}</span></p>
-
-            @if($etudiant->date_naissance)
-            <p>
-                Né(e) le <span class="doc-hl">{{ $etudiant->date_naissance->format('d/m/Y') }}</span>
-                @if($etudiant->lieu_naissance) à <span class="doc-hl">{{ $etudiant->lieu_naissance }}</span>@endif
-            </p>
-            @endif
-
-            <p>Matricule&nbsp;: <span class="doc-hl">{{ $etudiant->matricule }}</span></p>
-            <p>Est régulièrement inscrit(e) sur le registre des effectifs de l'année universitaire&nbsp;:</p>
-
-            @php
-                $showClasse  = $settings['show_classe']  ?? true;
-                $showNiveau  = $settings['show_niveau']  ?? true;
-                $showFiliere = $settings['show_filiere'] ?? true;
-                $colCount = 2 + ($showClasse ? 1 : 0) + ($showNiveau ? 1 : 0) + ($showFiliere ? 1 : 0);
-            @endphp
-            <table class="doc-table">
-                <thead>
-                    <tr>
-                        <th>Année universitaire</th>
-                        @if($showClasse)<th>Classe suivie</th>@endif
-                        @if($showNiveau)<th>Niveau d'étude</th>@endif
-                        @if($showFiliere)<th>Filière</th>@endif
-                        <th>Moyenne/20</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($inscriptions as $inscription)
-                    <tr>
-                        <td>@php
-                            $rawYear = $inscription->anneeUniversitaire?->display_name
-                                ?? $inscription->anneeUniversitaire?->name ?? null;
-                            echo $rawYear
-                                ? (preg_match('/(\d{4}-\d{4})/', $rawYear, $m) ? $m[1] : $rawYear)
-                                : 'Non renseigné';
-                        @endphp
-                        @if($inscription->is_sous_reserve)
-                            <br><small style="color:#d97706;font-weight:600;">Sous réserve{{ $inscription->condition_reserve ? ' de son ' . $inscription->condition_reserve : '' }}</small>
-                        @endif
-                        </td>
-                        @if($showClasse)<td>{{ $inscription->classe->name ?? 'Non renseigné' }}</td>@endif
-                        @if($showNiveau)<td>{{ $inscription->niveauEtude->name ?? 'Non renseigné' }}</td>@endif
-                        @if($showFiliere)<td>{{ strtoupper($inscription->filiere->name ?? 'Non renseigné') }}</td>@endif
-                        <td>{{ $inscription->moyenne_generale_calculee !== null ? number_format($inscription->moyenne_generale_calculee, 2) : '—' }}</td>
-                    </tr>
-                    @empty
-                    <tr><td colspan="{{ $colCount }}">Aucune inscription trouvée</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-
-            <p style="font-style:italic;margin-top:16px;">Suivant l'horaire du programme complet.</p>
-            <p>Ce certificat est délivré à l'intéressé(e) pour servir et valoir ce que de droit.</p>
-        </div>
-
-        <div class="doc-footer">
-            <div class="doc-date">Fait à {{ $settings['city'] ?? '' }}, le {{ now()->format('d/m/Y') }}</div>
-            <div class="doc-signature">
-                <div class="doc-sig-title">{{ $settings['director_title'] ?? '' }}</div>
-                @if(!empty($settings['director_name']))
-                <div class="doc-sig-name">{{ $settings['director_name'] }}</div>
-                @endif
-            </div>
-        </div>
-
-        <div class="doc-note">
-            Ce certificat est un document officiel. Toute falsification constitue un délit passible de poursuites judiciaires.
-        </div>
+<section class="main-card p-3 p-md-4">
+    <h2 class="h5">Inscriptions du dossier</h2>
+    <p class="text-muted">Cette page permet de préparer le document et son approbation. Seul le PDF autorisé constitue le document imprimable.</p>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Année</th><th>Classe</th><th>Moyenne annuelle /20</th></tr></thead>
+            <tbody>
+                @foreach($inscriptions as $ligne)
+                    <tr><td>{{ $ligne->anneeUniversitaire?->display_name ?? $ligne->anneeUniversitaire?->name ?? '—' }} @if($ligne->is_sous_reserve)<small>(Sous réserve)</small>@endif</td><td>{{ $ligne->classe?->name ?? '—' }}</td><td>{{ $ligne->moyenne_generale_calculee !== null ? number_format($ligne->moyenne_generale_calculee, 2, ',', ' ') : '—' }}</td></tr>
+                @endforeach
+            </tbody>
+        </table>
     </div>
-</div>
-</div>
+</section>
 
 </div>
 </div>
 @endsection
-
-@push('scripts')
-<script>
-window.addEventListener('beforeprint', () => document.body.classList.add('printing'));
-window.addEventListener('afterprint',  () => document.body.classList.remove('printing'));
-</script>
-@endpush
-

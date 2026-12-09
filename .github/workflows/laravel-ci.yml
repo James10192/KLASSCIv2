@@ -271,6 +271,12 @@ jobs:
         if: github.event_name == 'pull_request'
         run: php artisan test tests/Unit/Controllers/PwaManifestTest.php --stop-on-failure
 
+      - name: Moyennes BTS et réinscription — distinction zéro, absence et source
+        if: github.event_name == 'pull_request'
+        run: |
+          php artisan test tests/Unit/MoyennesZeroFormContractTest.php --stop-on-failure
+          php artisan test tests/Unit/SyntheseMoyennesReinscriptionTest.php --stop-on-failure
+
       - name: Phrase du suivi des notes
         if: github.event_name == 'pull_request'
         run: node --test tests/js/couverture-phrase.test.cjs
@@ -475,6 +481,12 @@ jobs:
         run: php artisan test tests/Feature/Dashboard/CaissierAccueilMobileTest.php --stop-on-failure
       - name: Parité de l'accueil comptable et de l'analyse financière
         run: php artisan test tests/Feature/Dashboard/ComptableAccueilTest.php --stop-on-failure
+      - name: Intégrité des moyennes individuelles BTS et périmètre
+        run: php artisan test tests/Feature/Bts/EcueLmdHorsDuBulletinNoteTest.php --filter 'test_un_identifiant_de_moyenne|test_une_ligne_existante_est_modifiee|test_l_enregistrement_des_moyennes' --stop-on-failure
+      - name: Couverture des notes — droits, cache et recalcul
+        run: php artisan test tests/Feature/AcademicPilotage/CouvertureEndpointTest.php --stop-on-failure
+      - name: Documents de scolarité — droits effectifs et approbation
+        run: php artisan test tests/Feature/Scolarite/ScolariteDocumentsRolesTest.php --stop-on-failure
       - name: Précontrôle BTS
         run: php artisan test tests/Feature/Bts/PreflightBulletinVideTest.php --stop-on-failure
       - name: Précontrôle LMD

@@ -2264,64 +2264,7 @@ class BulletinService
      */
     private function preparePhotoEtudiantBase64($etudiant)
     {
-        if (! $etudiant->photo) {
-            return null;
-        }
-
-        $photo = $etudiant->photo;
-        $photoCandidates = [
-            storage_path('app/public/' . $photo),
-            storage_path('app/public/photos/etudiants/' . basename($photo)),
-            public_path('storage/' . $photo),
-            public_path('storage/photos/etudiants/' . basename($photo)),
-        ];
-
-        $photoPath = null;
-        foreach ($photoCandidates as $candidate) {
-            if (file_exists($candidate)) {
-                $photoPath = $candidate;
-                break;
-            }
-        }
-
-        if (! $photoPath) {
-            return null;
-        }
-
-        // Convertir en JPEG truecolor pour compatibilité DomPDF
-        // DomPDF ne supporte pas les PNG indexés (palette 8-bit)
-        if (! function_exists('imagecreatefromstring')) {
-            $mime = mime_content_type($photoPath) ?: 'image/jpeg';
-            return 'data:'.$mime.';base64,'.base64_encode(file_get_contents($photoPath));
-        }
-
-        try {
-            $rawData = file_get_contents($photoPath);
-            $src = @imagecreatefromstring($rawData);
-            if (! $src) {
-                $mime = mime_content_type($photoPath) ?: 'image/jpeg';
-                return 'data:'.$mime.';base64,'.base64_encode($rawData);
-            }
-
-            $w = imagesx($src);
-            $h = imagesy($src);
-            $dst = imagecreatetruecolor($w, $h);
-            $white = imagecolorallocate($dst, 255, 255, 255);
-            imagefill($dst, 0, 0, $white);
-            imagecopy($dst, $src, 0, 0, 0, 0, $w, $h);
-            imagedestroy($src);
-
-            ob_start();
-            imagejpeg($dst, null, 85);
-            $jpegData = ob_get_clean();
-            imagedestroy($dst);
-
-            return 'data:image/jpeg;base64,'.base64_encode($jpegData);
-        } catch (\Exception $e) {
-            \Log::error('Erreur lors de la préparation de la photo étudiant: '.$e->getMessage());
-
-            return null;
-        }
+        return app(\App\Services\Documents\StudentDocumentPhotoResolver::class)->photo($etudiant->photo ?? null);
     }
 
     public function calculateMoyennesForStudent($etudiantId, $classeId, $periode, $anneeUniversitaireId, $matieres)
@@ -4427,41 +4370,6 @@ class BulletinService
 
     public function convertImageToJpegBase64(string $photoPath): ?string
     {
-        if (! function_exists('imagecreatefromstring')) {
-            // GD non disponible : fallback sur file_get_contents brut
-            $mime = mime_content_type($photoPath) ?: 'image/jpeg';
-            return 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($photoPath));
-        }
-
-        try {
-            $rawData = file_get_contents($photoPath);
-            $src = @imagecreatefromstring($rawData);
-            if (! $src) {
-                // Impossible de lire l'image avec GD : fallback brut
-                $mime = mime_content_type($photoPath) ?: 'image/jpeg';
-                return 'data:' . $mime . ';base64,' . base64_encode($rawData);
-            }
-
-            $w = imagesx($src);
-            $h = imagesy($src);
-
-            // Créer une image truecolor avec fond blanc (pour gérer la transparence PNG)
-            $dst = imagecreatetruecolor($w, $h);
-            $white = imagecolorallocate($dst, 255, 255, 255);
-            imagefill($dst, 0, 0, $white);
-            imagecopy($dst, $src, 0, 0, 0, 0, $w, $h);
-            imagedestroy($src);
-
-            ob_start();
-            imagejpeg($dst, null, 85);
-            $jpegData = ob_get_clean();
-            imagedestroy($dst);
-
-            return 'data:image/jpeg;base64,' . base64_encode($jpegData);
-        } catch (\Exception $e) {
-            \Log::error('Erreur conversion image pour PDF: ' . $e->getMessage());
-            return null;
-        }
+        return app(\App\Services\Documents\StudentDocumentPhotoResolver::class)->fromPath($photoPath);
     }
-
 }

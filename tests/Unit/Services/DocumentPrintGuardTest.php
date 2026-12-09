@@ -118,6 +118,19 @@ class DocumentPrintGuardTest extends TestCase
         $this->assertSame(PrintDecision::PERMISSION, $withoutLmd->reason);
     }
 
+    public function test_lecture_etudiant_ou_bulletin_ne_permet_pas_impression_scolarite(): void
+    {
+        foreach (['students.view', 'bulletins.view', 'documents.view'] as $droit) {
+            $user = Mockery::mock(User::class);
+            $user->shouldReceive('can')->andReturnUsing(fn (string $permission) => $permission === $droit);
+            foreach (['certificat', 'attestation'] as $type) {
+                $decision = $this->guard(solde: 0, settingOn: false)->decide($user, $type, 1);
+                $this->assertFalse($decision->allowed);
+                $this->assertSame(PrintDecision::PERMISSION, $decision->reason);
+            }
+        }
+    }
+
     private function printer(): User
     {
         $user = Mockery::mock(User::class);

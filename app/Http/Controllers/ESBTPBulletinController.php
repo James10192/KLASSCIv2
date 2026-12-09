@@ -1158,22 +1158,8 @@ class ESBTPBulletinController extends Controller
             $data['logoBase64'] = $this->bulletinService->prepareLogoBase64($config['school_logo']);
 
             // Préparer la photo étudiant en base64 pour le PDF (conversion JPEG pour DomPDF)
-            $data['photoEtudiantBase64'] = null;
-            if (! empty($data['etudiant']?->photo)) {
-                $photo = $data['etudiant']->photo;
-                $photoCandidates = [
-                    storage_path('app/public/'.$photo),
-                    storage_path('app/public/photos/etudiants/'.basename($photo)),
-                    public_path('storage/'.$photo),
-                    public_path('storage/photos/etudiants/'.basename($photo)),
-                ];
-                foreach ($photoCandidates as $photoPath) {
-                    if (file_exists($photoPath)) {
-                        $data['photoEtudiantBase64'] = $this->bulletinService->convertImageToJpegBase64($photoPath);
-                        break;
-                    }
-                }
-            }
+            $data['photoEtudiantBase64'] ??= app(\App\Services\Documents\StudentDocumentPhotoResolver::class)
+                ->photo($data['etudiant']?->photo ?? null);
 
             // Ce rendu EST un export PDF : sans ce drapeau, le gabarit n'emet pas
             // son bloc @page et DomPDF retombe sur ses marges par defaut (~27 mm),
@@ -1845,22 +1831,8 @@ class ESBTPBulletinController extends Controller
             $donnees['logoBase64'] = $logoBase64;
 
             // Préparer la photo étudiant en base64 pour le PDF (conversion JPEG pour DomPDF)
-            $donnees['photoEtudiantBase64'] = null;
-            if (! empty($donnees['etudiant']?->photo)) {
-                $photo = $donnees['etudiant']->photo;
-                $photoCandidates = [
-                    storage_path('app/public/'.$photo),
-                    storage_path('app/public/photos/etudiants/'.basename($photo)),
-                    public_path('storage/'.$photo),
-                    public_path('storage/photos/etudiants/'.basename($photo)),
-                ];
-                foreach ($photoCandidates as $photoPath) {
-                    if (file_exists($photoPath)) {
-                        $donnees['photoEtudiantBase64'] = $this->bulletinService->convertImageToJpegBase64($photoPath);
-                        break;
-                    }
-                }
-            }
+            $donnees['photoEtudiantBase64'] ??= app(\App\Services\Documents\StudentDocumentPhotoResolver::class)
+                ->photo($donnees['etudiant']?->photo ?? null);
 
             // Indiquer que c'est un export PDF pour cacher les éléments web
             $donnees['isPdfExport'] = true;

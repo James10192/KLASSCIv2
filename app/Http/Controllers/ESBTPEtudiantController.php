@@ -1565,8 +1565,12 @@ class ESBTPEtudiantController extends Controller
 
             $hasSousReserve = $inscriptions->contains(fn($i) => $i->is_sous_reserve);
 
+            $photos = app(\App\Services\Documents\StudentDocumentPhotoResolver::class);
+            $photo = $photos->photo($etudiant->photo);
             $html = view('esbtp.etudiants.certificat', [
                 'etudiant' => $etudiant,
+                'photoEtudiantBase64' => $photo ?? $photos->avatar(),
+                'photoEtudiantEstAvatar' => $photo === null,
                 'inscriptions' => $inscriptions,
                 'settings' => $settings,
                 'hasSousReserve' => $hasSousReserve,
@@ -1580,7 +1584,7 @@ class ESBTPEtudiantController extends Controller
             ]);
 
             // Nom du fichier
-            $filename = 'certificat_scolarite_' . strtolower($etudiant->nom) . '_' . strtolower($etudiant->prenom) . '_' . date('Y-m-d') . '.pdf';
+            $filename = 'certificat_scolarite_' . strtolower($etudiant->nom) . '_' . strtolower($etudiant->prenoms ?? '') . '_' . date('Y-m-d') . '.pdf';
 
             return response($pdf, 200, [
                 'Content-Type' => 'application/pdf',
@@ -2214,8 +2218,12 @@ class ESBTPEtudiantController extends Controller
             // Récupérer les paramètres de l'école
             $settings = $this->getCertificateDisplaySettings();
 
+            $photos = app(\App\Services\Documents\StudentDocumentPhotoResolver::class);
+            $photo = $photos->photo($etudiant->photo);
             $html = view('esbtp.etudiants.attestation-frequentation', [
                 'etudiant' => $etudiant,
+                'photoEtudiantBase64' => $photo ?? $photos->avatar(),
+                'photoEtudiantEstAvatar' => $photo === null,
                 'inscription' => $inscription,
                 'settings' => $settings
             ])->render();
@@ -2228,7 +2236,7 @@ class ESBTPEtudiantController extends Controller
             ]);
 
             // Nom du fichier
-            $filename = 'attestation_frequentation_' . strtolower($etudiant->nom) . '_' . strtolower($etudiant->prenom) . '_' . date('Y-m-d') . '.pdf';
+            $filename = 'attestation_frequentation_' . strtolower($etudiant->nom) . '_' . strtolower($etudiant->prenoms ?? '') . '_' . date('Y-m-d') . '.pdf';
 
             return response($pdf, 200, [
                 'Content-Type' => 'application/pdf',

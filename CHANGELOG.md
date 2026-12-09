@@ -12,6 +12,14 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Fiabilité académique et documents de scolarité (9 décembre)
+- Saisie des moyennes BTS : distinction entre zéro et moyenne absente dans les formulaires individuel et par matière (#1992).
+- Suivi des notes : distinction entre droit de consultation et de recalcul forcé, contrôle du périmètre et affichage du lien selon les permissions (#1993).
+- Certificats et attestations : cartouche identité avec photo ou avatar des bulletins, images bornées, lieu et logo issus du paramétrage (#1994).
+- Documents de scolarité : fiche de préparation sans rendu officiel HTML, PDF protégé par le droit d'impression et le circuit d'approbation existant (#1996).
+- Saisie individuelle BTS : refus des lignes étrangères au dossier, des doublons existants et des matières répétées (#1997).
+- Réinscription : distinction des moyennes S1, S2, annuelle et de décision, de leur source et des poids ; complétude de maquette explicitement non vérifiée (#1998).
+
 ### Préparer un jury LMD (7 décembre)
 - Jurys, bulletins et résultats LMD : « Préparer un jury » exporte en Excel ou en PDF toutes les notes d'une ou plusieurs classes, avant même la création du jury : un tableau par classe et semestre, au format des PV de l'USAT avec le logo et les couleurs de l'école, ou une fiche par étudiant avec chaque évaluation. Document de travail : note retenue après rattrapage, décision proposée, inscrits sans bulletin signalés ; aucune écriture (#1853)
 - PV détaillé du semestre : le PDF se coupe entre deux UE et garde des caractères de 7 pt ; l'Excel a ses filtres, ses en-têtes répétés à l'impression et des crédits numériques (#1853)

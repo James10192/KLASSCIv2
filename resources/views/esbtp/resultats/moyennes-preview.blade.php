@@ -829,7 +829,7 @@
                                                 <input type="number"
                                                        class="mp-input"
                                                        name="resultats[{{ $matiereId }}][moyenne]"
-                                                       value="{{ old('resultats.' . $matiereId . '.moyenne', $existingMoyenne ? number_format($existingMoyenne, 2) : '') }}"
+                                                       value="{{ old('resultats.' . $matiereId . '.moyenne', $existingMoyenne !== null ? number_format($existingMoyenne, 2, '.', '') : '') }}"
                                                        min="0" max="20" step="0.01"
                                                        placeholder="0.00"
                                                        required>

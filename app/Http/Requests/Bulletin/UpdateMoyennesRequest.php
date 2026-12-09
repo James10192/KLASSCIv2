@@ -21,7 +21,8 @@ class UpdateMoyennesRequest extends FormRequest
 
             // Résultats existants (optionnel si nouvelles_matieres présent)
             'resultats'                              => 'array',
-            'resultats.*.matiere_id'                 => 'required|exists:esbtp_matieres,id',
+            'resultats.*.id'                        => 'nullable|integer|min:1',
+            'resultats.*.matiere_id'                 => 'required|distinct|exists:esbtp_matieres,id',
             'resultats.*.moyenne'                    => 'required|numeric|min:0|max:20',
             'resultats.*.coefficient'                => 'nullable|numeric|min:0',
             'resultats.*.appreciation'               => 'nullable|string|max:255',

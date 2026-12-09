@@ -2414,7 +2414,7 @@
                 @endcan
 
                 {{-- Dropdown Documents — visible dès qu'il y a au moins une inscription --}}
-                @if($etudiant->inscriptions->isNotEmpty())
+                @if($etudiant->inscriptions->isNotEmpty() && auth()->user()->canAny(['documents.view', 'documents.print', 'documents.approve']))
                 <div class="dropdown">
                     <button class="hero-btn ghost dropdown-toggle" type="button"
                             data-bs-toggle="dropdown" aria-expanded="false"
@@ -2426,9 +2426,10 @@
                         <li><h6 class="dropdown-header" style="font-size:.72rem; letter-spacing:.04em;">CERTIFICAT DE SCOLARITÉ</h6></li>
                         <li>
                             <a class="dropdown-item" href="{{ route('esbtp.etudiants.certificat.preview', $etudiant) }}" target="_blank">
-                                <i class="fas fa-window-restore fa-fw me-2 text-muted"></i>Vue web (impression)
+                                <i class="fas fa-window-restore fa-fw me-2 text-muted"></i>Préparer le document
                             </a>
                         </li>
+                        @can('documents.print')
                         <li>
                             <a class="dropdown-item" href="{{ route('esbtp.etudiants.certificat.preview-pdf', $etudiant) }}" target="_blank">
                                 <i class="fas fa-eye fa-fw me-2 text-muted"></i>Aperçu PDF
@@ -2439,20 +2440,22 @@
                                 <i class="fas fa-download fa-fw me-2 text-muted"></i>Télécharger PDF
                             </a>
                         </li>
+                        @endcan
                         <li><hr class="dropdown-divider"></li>
                         <li><h6 class="dropdown-header" style="font-size:.72rem; letter-spacing:.04em;">ATTESTATION DE FRÉQUENTATION</h6></li>
                         <li>
                             @if($estInscritCetteAnnee)
                             <a class="dropdown-item" href="{{ route('esbtp.etudiants.attestation-frequentation.preview', $etudiant) }}" target="_blank">
-                                <i class="fas fa-window-restore fa-fw me-2 text-muted"></i>Vue web (impression)
+                                <i class="fas fa-window-restore fa-fw me-2 text-muted"></i>Préparer le document
                             </a>
                             @else
                             <a class="dropdown-item" href="#"
                                onclick="openAttestationConfirm(event, '{{ route('esbtp.etudiants.attestation-frequentation.preview', $etudiant) }}')">
-                                <i class="fas fa-window-restore fa-fw me-2 text-muted"></i>Vue web (impression)
+                                <i class="fas fa-window-restore fa-fw me-2 text-muted"></i>Préparer le document
                             </a>
                             @endif
                         </li>
+                        @can('documents.print')
                         <li>
                             @if($estInscritCetteAnnee)
                             <a class="dropdown-item" href="{{ route('esbtp.etudiants.attestation-frequentation.preview-pdf', $etudiant) }}" target="_blank">
@@ -2477,6 +2480,7 @@
                             </a>
                             @endif
                         </li>
+                        @endcan
                     </ul>
                 </div>
                 @endif
