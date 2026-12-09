@@ -40,8 +40,8 @@ route et, pour les documents sensibles, le contrôleur vérifient le droit.
   les mêmes droits sans rechargement complet (`AJAX no reload`).
 - Le suivi des notes réutilise le composant de couverture existant : il distingue
   les notes manquantes, l'absence d'évaluation et les matières hors maquette.
-  Son accès suppose également le droit d'activation du module Pilotage
-  académique (`module.academic_pilotage.access`). Le périmètre global requiert
+  Le bandeau embarqué ne requiert pas `module.academic_pilotage.access` ;
+  le tableau de bord du pilotage conserve ce droit. Le périmètre global requiert
   `academic_pilotage.view_all` ou `academic_sheets.view` ; sinon seules les classes
   du périmètre académique sont accessibles. Aucun rôle nommé n'est requis.
   Après une saisie, la lecture se rafraîchit sans recalcul forcé pour les lecteurs.

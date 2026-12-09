@@ -79,6 +79,23 @@ class CouvertureEndpointTest extends TestCase
         ));
     }
 
+    public function test_le_bandeau_ne_requiert_pas_le_module_de_pilotage(): void
+    {
+        $this->acteur->revokePermissionTo('module.academic_pilotage.access');
+
+        self::assertFalse($this->acteur->can('module.academic_pilotage.access'));
+        $this->demander()->assertOk();
+
+        $this->actingAs($this->acteur)->get(route('esbtp.pilotage-academique.index'))
+            ->assertForbidden();
+    }
+
+    public function test_le_perimetre_seul_ne_donne_pas_acces_a_la_couverture(): void
+    {
+        $this->acteur->revokePermissionTo('academic_health.view');
+        $this->demander()->assertForbidden();
+    }
+
     public function test_une_classe_hors_perimetre_est_refusee(): void
     {
         $intrus = User::factory()->create(['must_change_password' => false, 'password_changed_at' => now()]);

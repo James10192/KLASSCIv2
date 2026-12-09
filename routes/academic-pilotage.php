@@ -78,7 +78,7 @@ Route::prefix('esbtp')->name('esbtp.')
             ->whereNumber('classe')
             ->middleware([
                 ForceJsonResponse::class,
-                'permission:module.academic_pilotage.access',
+                // Le bandeau embarqué ne requiert pas l'accès au tableau de bord.
                 // `view_own` suffit ICI, et nulle part ailleurs sur ce groupe :
                 // l'enseignant qui saisit les notes est le premier a devoir
                 // savoir ce qui manque, et c'est lui qui n'avait pas le droit
