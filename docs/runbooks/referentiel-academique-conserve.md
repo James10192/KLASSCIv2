@@ -15,3 +15,7 @@ La couverture individuelle/groupée relit la référence après les contrôles d
 ### Paramètres LMD et calcul de diagnostic
 
 Les captures LMD conservent les crédits UE/ECUE et coefficients ECUE observés via les pivots du bulletin (y compris le repli de fiche). La pondération CC/examen et le choix remplacement/meilleure note au rattrapage sont transmis au calculateur canonique du diagnostic non publié, sans nouvelle lecture SQL par ECUE. Un bulletin publié demeure souverain ; une ancienne capture partielle dépourvue du choix de rattrapage ne mélange pas deux profils : le calcul reste courant et indiqué comme tel. Les notes, coefficients d'évaluation, barèmes, compensations et décisions de jury ne sont pas figés par ce calcul de diagnostic. Les crédits et coefficients conservés servent à la traçabilité à ce stade, pas à recalculer un bulletin officiel.
+
+### Sources BTS
+
+Deux lectures par lot de 100 matières capturent les coefficients de la classe physique : surcharge locale (même décodeur que BulletinService), filière/niveau pour le semestre, éventuel autre semestre. Le repli est étiqueté, l'absence reste null, et les sources en double bloquent la capture. Les coefficients individuels liés au changement de classe de tronc commun ne sont pas inventés : ils relèvent de la référence de la classe réellement suivie. Ce relevé n'autorise pas encore un recalcul officiel historique.

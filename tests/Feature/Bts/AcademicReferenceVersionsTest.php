@@ -37,10 +37,18 @@ class AcademicReferenceVersionsTest extends TestCase
         self::assertSame($id, $initiale['reference_id']);
         self::assertContains((int) $matiere->id, $initiale['subjects']->pluck('id')->all());
         $nom = $matiere->name;
+        $coefficient = $initiale['subjects']->firstWhere('id', $matiere->id)->getAttribute('reference_bts');
+        self::assertEquals(2, $coefficient['coefficient_classe']);
+        self::assertEquals(2, $coefficient['coefficient_filiere']);
+        self::assertSame('classe', $coefficient['origine']);
+        self::assertNull($coefficient['coefficient_autre_semestre']);
         self::assertSame($id, $service->capturer($this->classe->id, $this->annee->id, '1', 'Relance identique'));
         $matiere->update(['name' => 'Nom modifié après capture']);
+        \App\Models\ESBTPConfigMatiere::where('matiere_id', $matiere->id)->firstOrFail()
+            ->update(['config' => ['type' => 'general', 'coefficient' => 4]]);
         $conservee = $service->pourCouverture($this->classe, $this->annee->id, 'S1');
         self::assertSame($nom, $conservee['subjects']->firstWhere('id', $matiere->id)->name);
+        self::assertEquals(2, $conservee['subjects']->firstWhere('id', $matiere->id)->getAttribute('reference_bts')['coefficient_classe']);
         self::assertArrayNotHasKey('reference_id', $service->pourCouverture($this->classe, $this->annee->id, 'S2'));
 
         $this->app->forgetScopedInstances();

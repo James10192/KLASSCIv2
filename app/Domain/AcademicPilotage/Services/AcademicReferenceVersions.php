@@ -7,6 +7,8 @@ namespace App\Domain\AcademicPilotage\Services;
 use App\Helpers\SettingsHelper;
 use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPClasse;
+use App\Models\ESBTPConfigMatiere;
+use App\Models\ESBTPMatiereCoefficient;
 use App\Models\ESBTPMatiere;
 use App\Models\ESBTPRegleAcademique;
 use App\Services\LMD\LmdAcademicRuleProfile;
@@ -54,12 +56,16 @@ final class AcademicReferenceVersions
                 throw new RuntimeException('Maquette absente, partielle ou vide : capture refusée.');
             }
 
+            $bts = $systeme === AcademicSystemNormalizer::BTS
+                ? $this->coefficientsBts($classe, $anneeId, $periode, $attendu['subjects']->pluck('id')->all()) : [];
             $contenu = [
                 'schema' => 1,
                 'subjects' => $attendu['subjects']->map(fn (ESBTPMatiere $m) => [
                     'id' => (int) $m->id, 'name' => (string) $m->name, 'code' => $m->code,
                     'ue_libelle' => $m->getAttribute('ue_libelle'),
-                ] + ($systeme === AcademicSystemNormalizer::LMD ? ['reference_lmd' => $m->getAttribute('reference_lmd')] : []))->sortBy('id')->values()->all(),
+                ] + ($systeme === AcademicSystemNormalizer::LMD
+                    ? ['reference_lmd' => $m->getAttribute('reference_lmd')]
+                    : ['reference_bts' => $bts[(int) $m->id]]))->sortBy('id')->values()->all(),
                 'regles_observees' => $this->regles($classe, $systeme),
             ];
             $json = json_encode($contenu, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
@@ -124,6 +130,50 @@ final class AcademicReferenceVersions
         }
 
         return ['ponderation' => $poids, 'rattrapage_replace' => $regles['rattrapage_replace']];
+    }
+
+    /**
+     * Sources observées pour la classe physique du semestre. Deux lectures
+     * par lot, aucune lecture par matière ou étudiant. Ne pas assimiler ce
+     * relevé à un coefficient personnalisé d'un parcours individuel.
+     */
+    private function coefficientsBts(ESBTPClasse $classe, int $annee, string $periode, array $ids): array
+    {
+        $autrePeriode = $periode === 'semestre1' ? 'semestre2' : 'semestre1';
+        $resultat = [];
+        foreach (array_chunk($ids, 100) as $lot) {
+            $locales = ESBTPConfigMatiere::query()->where('classe_id', $classe->id)
+                ->where('annee_universitaire_id', $annee)->where('periode', $periode)
+                ->whereIn('matiere_id', $lot)->get(['id', 'matiere_id', 'config'])->groupBy('matiere_id');
+            $coefficients = ESBTPMatiereCoefficient::query()->where('filiere_id', $classe->filiere_id)
+                ->where('niveau_etude_id', $classe->niveau_etude_id)->where('annee_universitaire_id', $annee)
+                ->whereIn('periode', [$periode, $autrePeriode])->whereIn('matiere_id', $lot)
+                ->get(['id', 'matiere_id', 'periode', 'coefficient'])->groupBy('matiere_id');
+
+            foreach ($lot as $id) {
+                $loc = $locales->get($id, collect());
+                $coef = $coefficients->get($id, collect());
+                $direct = $coef->where('periode', $periode);
+                $repli = $coef->where('periode', $autrePeriode);
+                if ($loc->count() > 1 || $direct->count() > 1 || $repli->count() > 1) {
+                    throw new RuntimeException('Sources de coefficients BTS ambiguës : vérifier le paramétrage avant capture.');
+                }
+
+                $local = ESBTPConfigMatiere::coefficientDepuisConfig($loc->first()?->config);
+                $courant = $direct->first()?->coefficient;
+                $alternatif = $repli->first()?->coefficient;
+                $valeur = $local ?? $courant ?? $alternatif;
+                $resultat[(int) $id] = [
+                    'coefficient_local' => $local,
+                    'coefficient_filiere' => $courant === null ? null : (float) $courant,
+                    'coefficient_autre_semestre' => $alternatif === null ? null : (float) $alternatif,
+                    'coefficient_classe' => $valeur === null ? null : (float) $valeur,
+                    'origine' => $local !== null ? 'classe' : ($courant !== null ? 'filiere_semestre' : ($alternatif !== null ? 'autre_semestre' : 'manquant')),
+                ];
+            }
+        }
+
+        return $resultat;
     }
 
     private function regles(ESBTPClasse $classe, string $systeme): array

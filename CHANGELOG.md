@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- BTS : capture groupée des sources de coefficients de la classe physique, repli et absence explicites, même décodeur que le bulletin, sans recalcul officiel historique.
 - LMD : conservation des crédits UE/ECUE et coefficients ECUE effectifs ; les moyennes non publiées de réinscription réutilisent pondération CC/examen et choix de rattrapage conservés, sans toucher aux résultats publiés.
 - Référentiel par classe, année et semestre : capture explicite de la composition et des paramètres observés, sans reconstruction du passé ; diagnostic de réinscription utilise la composition conservée si disponible et indique sa provenance.
 - Recette statistiques/classement BTS : la fixture de moyenne manuelle met à jour la clé métier existante sans doublon, assertions de parité inchangées.

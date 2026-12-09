@@ -4154,13 +4154,7 @@ class BulletinService
             ->where('annee_universitaire_id', $anneeUniversitaireId)
             ->where('periode', $periode)
             ->value('config');
-        for ($decode = 0; $decode < 3 && is_string($configLocale); $decode++) {
-            $configLocale = json_decode($configLocale, true);
-        }
-        $coefficientLocal = is_array($configLocale) ? ($configLocale['coefficient'] ?? null) : null;
-
-        return $coefficientLocal !== null && is_numeric($coefficientLocal) && (float) $coefficientLocal > 0
-            ? (float) $coefficientLocal : null;
+        return ESBTPConfigMatiere::coefficientDepuisConfig($configLocale);
     }
 
     /**
