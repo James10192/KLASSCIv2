@@ -95,7 +95,7 @@ class ESBTPStudentAccessibilityController extends Controller
         ]);
     }
 
-    public function store(StoreAccessibilityProfileRequest $request, ESBTPEtudiant $etudiant, AttachAccessibilityProfile $action): RedirectResponse
+    public function store(StoreAccessibilityProfileRequest $request, ESBTPEtudiant $etudiant, AttachAccessibilityProfile $action): RedirectResponse|JsonResponse
     {
         $existed = (bool) $etudiant->accessibilityProfile;
         $action->execute($etudiant->id, $request->validated(), Auth::id());
@@ -105,6 +105,9 @@ class ESBTPStudentAccessibilityController extends Controller
             'user_id' => Auth::id(),
         ]);
 
+        if ($request->expectsJson() && $request->boolean('quick_edit')) {
+            return response()->json(['success' => true, 'message' => $existed ? 'Profil d’accessibilité mis à jour.' : 'Profil d’accessibilité enregistré.']);
+        }
         return redirect()
             ->back()
             ->with('success', $existed
@@ -112,7 +115,7 @@ class ESBTPStudentAccessibilityController extends Controller
                 : 'Profil d\'accessibilité enregistré.');
     }
 
-    public function destroy(ESBTPEtudiant $etudiant): RedirectResponse
+    public function destroy(ESBTPEtudiant $etudiant): RedirectResponse|JsonResponse
     {
         $this->authorize('students.accessibility.edit');
 
@@ -125,6 +128,9 @@ class ESBTPStudentAccessibilityController extends Controller
             ]);
         }
 
+        if (request()->expectsJson() && request()->boolean('quick_edit')) {
+            return response()->json(['success' => true, 'message' => 'Profil d’accessibilité supprimé.']);
+        }
         return redirect()->back()->with('success', 'Profil d\'accessibilité supprimé.');
     }
 
