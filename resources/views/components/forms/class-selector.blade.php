@@ -213,7 +213,8 @@
 
     // Bloquer/débloquer le bouton submit du formulaire
     function toggleSubmitButton(enabled) {
-        const submitBtn = document.querySelector('form button[type="submit"], form input[type="submit"]');
+        const form = document.getElementById('classe_id')?.form;
+        const submitBtn = form?.querySelector('button[type="submit"], input[type="submit"]');
         if (submitBtn) {
             submitBtn.disabled = !enabled;
             submitBtn.setAttribute('aria-disabled', String(!enabled));
@@ -222,8 +223,10 @@
     }
 
     let selectionVersion = 0;
+    let transferVersion = null;
     function selectClasse(classeId, classeName) {
         const version = ++selectionVersion;
+        transferVersion = null;
         clearTimeout(fetchPlacesTimer);
         placesRequest?.abort();
         ++placesVersion;
@@ -264,7 +267,10 @@
                     document.getElementById('transfert-niveau-nom').textContent = data.niveau_nom || data.niveau_code;
                     const transfertModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('transfertConfirmationModal'));
                     selectorHidden.then(() => {
-                        if (version === selectionVersion) transfertModal.show();
+                        if (version === selectionVersion) {
+                            transferVersion = version;
+                            transfertModal.show();
+                        }
                     });
                 } else {
                     triggerClasseChangeEvent(version);
@@ -633,7 +639,8 @@
         // Reset du modal quand il se ferme
         document.getElementById('transfertConfirmationModal')?.addEventListener('hidden.bs.modal', function() {
             // Même en cas de fermeture sans confirmation, terminer la vérification de capacité.
-            if (document.getElementById('available-places-info')?.querySelector('.spinner-border')) triggerClasseChangeEvent();
+            if (transferVersion === selectionVersion) triggerClasseChangeEvent(transferVersion);
+            transferVersion = null;
             // Reset du formulaire
             document.getElementById('transfert_non').checked = true;
             document.getElementById('etablissement_origine_input').value = '';

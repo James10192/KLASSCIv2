@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fenêtres étudiants sur téléphone (9 décembre)
+- Contrôle de capacité rattaché au formulaire d’inscription et événement de transfert associé à la sélection courante (#2010).
 - La liste ne transmet plus les historiques d’inscriptions avant leur ouverture ; vérification de capacité déclenchée après le choix de classe et le dialogue de transfert (#2010).
 - Recherche de parents dans la fiche étudiant : recherche et tri sur tout le répertoire, résultats chargés par pages de 30 ; aucun parent exclu par la limite des 100 premiers (#2007).
 - Nouvelle inscription : sélection de classe en cartes sur téléphone, capacité visible, confirmation de transfert et vérification des doublons adaptées ; tableau conservé sur ordinateur (#2005).
