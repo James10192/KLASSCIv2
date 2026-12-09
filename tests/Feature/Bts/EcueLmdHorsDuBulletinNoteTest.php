@@ -1052,6 +1052,43 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
         self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
     }
 
+    public function test_les_droits_de_moyennes_distinguent_export_modification_et_suppression(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $etudiant = $this->etudiantInscrit();
+        $this->unSuperAdmin();
+        $acteur = User::factory()->create(['must_change_password' => false, 'password_changed_at' => now()]);
+        foreach (['resultats.export', 'bulletins.edit', 'bulletins.delete'] as $droit) {
+            \Spatie\Permission\Models\Permission::findOrCreate($droit, 'web');
+        }
+        $acteur->givePermissionTo('resultats.export');
+        $coordonnees = [
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre1',
+        ];
+        $payload = $coordonnees + ['resultats' => [['matiere_id' => $matiere->id, 'moyenne' => 14, 'coefficient' => 2]]];
+        $suppression = $coordonnees + ['matiere_id' => $matiere->id];
+
+        $this->actingAs($acteur)->getJson(route('esbtp.bulletins.moyennes-preview', $coordonnees))->assertForbidden();
+        $this->postJson(route('esbtp.bulletins.moyennes-update'), $payload)->assertForbidden();
+        $this->deleteJson(route('esbtp.bulletins.moyennes-delete'), $suppression)->assertForbidden();
+
+        $acteur->revokePermissionTo('resultats.export');
+        $acteur->givePermissionTo('bulletins.edit');
+        $this->actingAs($acteur->fresh())->post(route('esbtp.bulletins.moyennes-update'), $payload)->assertSessionHasNoErrors();
+        self::assertSame(14.0, (float) ESBTPResultat::where('etudiant_id', $etudiant->id)->firstOrFail()->moyenne);
+        $this->deleteJson(route('esbtp.bulletins.moyennes-delete'), $suppression)->assertForbidden();
+
+        $acteur->givePermissionTo('bulletins.delete');
+        $this->actingAs($acteur->fresh())->deleteJson(route('esbtp.bulletins.moyennes-delete'), array_replace($suppression, ['periode' => 'inconnue']))->assertUnprocessable();
+        self::assertSame(1, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+        $this->delete(route('esbtp.bulletins.moyennes-delete'), array_replace($suppression, ['periode' => '1']))->assertSessionHas('success');
+        self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+    }
+
     public function test_une_ligne_existante_est_modifiee_avec_zero_sans_creer_de_doublon(): void
     {
         $this->monterLaClasse();

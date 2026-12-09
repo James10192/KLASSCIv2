@@ -2930,9 +2930,7 @@ Route::middleware(['auth', 'permission:admin.access|identity.direct_studies|iden
         ->name('esbtp.bulletins.moyennes-sans-note.destroy');
 
     // Routes spÃ©ciales moyennes
-    Route::get('/esbtp-special/bulletins/moyennes-preview', [ESBTPResultatController::class, 'previewMoyennes'])->name('esbtp.bulletins.moyennes-preview');
-    Route::post('/esbtp-special/bulletins/moyennes-update', [ESBTPResultatController::class, 'updateMoyennes'])->name('esbtp.bulletins.moyennes-update');
-    Route::delete('/esbtp-special/bulletins/moyennes-delete', [ESBTPResultatController::class, 'deleteMoyenne'])->name('esbtp.bulletins.moyennes-delete');
+
     Route::get('/esbtp-special/bulletins/edit-absences', [ESBTPBulletinConfigController::class, 'editAbsences'])->name('esbtp.bulletins.edit-absences');
     Route::post('/esbtp-special/bulletins/save-absences', [ESBTPBulletinConfigController::class, 'saveAbsences'])->name('esbtp.bulletins.save-absences');
     Route::get('/esbtp-special/bulletins/generate', [ESBTPBulletinController::class, 'generate'])->name('esbtp.bulletins.generate-special');
@@ -2945,6 +2943,15 @@ Route::middleware(['auth', 'permission:admin.access|identity.direct_studies|iden
 // PrÃ©requis bulletin configurables via la gestion des rÃ´les.
 // La permission bulletins.configure doit donner accÃ¨s uniquement Ã  config-matieres
 // et edit-professeurs, pas aux Ã©tapes plus sensibles comme les absences/moyennes.
+Route::middleware(['auth', 'paywall'])->group(function () {
+    Route::get('/esbtp-special/bulletins/moyennes-preview', [ESBTPResultatController::class, 'previewMoyennes'])
+        ->middleware('permission:bulletins.edit')->name('esbtp.bulletins.moyennes-preview');
+    Route::post('/esbtp-special/bulletins/moyennes-update', [ESBTPResultatController::class, 'updateMoyennes'])
+        ->middleware(['permission:bulletins.edit', 'throttle:30,1'])->name('esbtp.bulletins.moyennes-update');
+    Route::delete('/esbtp-special/bulletins/moyennes-delete', [ESBTPResultatController::class, 'deleteMoyenne'])
+        ->middleware(['permission:bulletins.delete', 'throttle:20,1'])->name('esbtp.bulletins.moyennes-delete');
+});
+
 Route::middleware(['auth', 'permission:bulletins.configure'])->group(function () {
     Route::get('/esbtp-special/bulletins/config-matieres', [ESBTPBulletinConfigController::class, 'configMatieresTypeFormation'])->name('esbtp.bulletins.config-matieres');
     Route::post('/esbtp-special/bulletins/save-config-matieres', [ESBTPBulletinConfigController::class, 'saveConfigMatieresTypeFormation'])->name('esbtp.bulletins.save-config-matieres');

@@ -2462,7 +2462,7 @@ class ESBTPResultatController extends Controller
     public function previewMoyennes(Request $request)
     {
         // Vérifier les permissions
-        if (! Auth::check() || ! auth()->user()->can('resultats.export')) {
+        if (! Auth::check() || ! auth()->user()->can('bulletins.edit')) {
             abort(403, 'Vous n\'avez pas les permissions nécessaires pour modifier les moyennes.');
         }
 
@@ -2574,7 +2574,7 @@ class ESBTPResultatController extends Controller
     public function updateMoyennes(UpdateMoyennesRequest $request)
     {
         // Vérifier les permissions
-        if (! Auth::check() || ! auth()->user()->can('resultats.export')) {
+        if (! Auth::check() || ! auth()->user()->can('bulletins.edit')) {
             abort(403, 'Vous n\'avez pas les permissions nécessaires pour modifier les moyennes.');
         }
 
@@ -2583,16 +2583,16 @@ class ESBTPResultatController extends Controller
         $periode = $request->periode;
         $anneeUniversitaireId = $request->annee_universitaire_id;
 
-        // Normaliser la période si nécessaire
-        if ($periode == '1') {
-            $periodePourBDD = 'semestre1';
-        } elseif ($periode == '2') {
-            $periodePourBDD = 'semestre2';
-        } elseif (in_array($periode, ['semestre1', 'semestre2', 'annuel'])) {
-            $periodePourBDD = $periode;
-        } else {
-            // Utiliser semestre1 comme valeur par défaut si la période n'est pas reconnue
-            $periodePourBDD = 'semestre1';
+        // Le FormRequest refuse les périodes inconnues ; les alias sont canoniques.
+        $periodePourBDD = $this->periodeDeLApercu($periode);
+
+        // Ajouter une matière modifie potentiellement le catalogue et la maquette,
+        // pas seulement la moyenne d'un étudiant.
+        if (! empty($request->nouvelles_matieres)) {
+            abort_unless(auth()->user()->can('bulletins.configure') && auth()->user()->can('matieres.edit'), 403);
+            if (collect($request->nouvelles_matieres)->contains('matiere_type', 'nouvelle')) {
+                abort_unless(auth()->user()->can('matieres.create'), 403);
+            }
         }
 
         // Récupérer l'étudiant, la classe et l'année universitaire
@@ -2837,7 +2837,7 @@ class ESBTPResultatController extends Controller
     public function deleteMoyenne(DeleteMoyenneRequest $request)
     {
         // Vérifier les permissions
-        if (! Auth::check() || ! auth()->user()->can('resultats.export')) {
+        if (! Auth::check() || ! auth()->user()->can('bulletins.delete')) {
             abort(403, 'Vous n\'avez pas les permissions nécessaires pour supprimer les moyennes.');
         }
 
@@ -2848,7 +2848,13 @@ class ESBTPResultatController extends Controller
         $anneeUniversitaireId = $request->annee_universitaire_id;
 
         // Normaliser la période
-        $periodePourBDD = in_array($periode, ['semestre1', 'semestre2', 'annuel']) ? $periode : 'semestre1';
+        $periodePourBDD = $this->periodeDeLApercu($periode);
+        $classe = ESBTPClasse::findOrFail($classeId);
+        abort_if(
+            CoherenceSystemeAcademique::classeEstLmd($classe->systeme_academique),
+            422,
+            'Cette classe est LMD. Utilisez /esbtp/lmd/bulletins pour ses releves.'
+        );
 
         try {
             // Rechercher le résultat (inclure les soft deletes au cas où)

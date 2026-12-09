@@ -18,7 +18,7 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 - 2026-12-09 · #1993 · Suivi des notes : consultation et recalcul forcé distincts.
 - 2026-12-09 · #1994 · Certificat et attestation : photo ou avatar, cartouche identité, lieu et logo configurés.
 - 2026-12-09 · #1996 · Documents de scolarité : préparation et PDF séparés, droit d'impression obligatoire.
-- 2026-12-09 · #1997 · Saisie individuelle : refus des moyennes étrangères au dossier et des doublons.
+- 2026-12-09 · #1997 · Saisie individuelle : refus des moyennes étrangères au dossier et des doublons, droits de modification et suppression distincts de l'export.
 - 2026-12-09 · #1998 · Réinscription : moyennes S1/S2, annuelle et de décision distinguées.
 
 

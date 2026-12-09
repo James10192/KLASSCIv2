@@ -881,7 +881,7 @@
                                                 <span title="Moyenne calculée automatiquement" style="color:var(--k-gray-400);font-size:.8rem;">
                                                     <i class="fas fa-lock"></i>
                                                 </span>
-                                            @else
+                                            @elseif(auth()->user()->can('bulletins.delete'))
                                                 <button type="button"
                                                         class="mp-btn-del"
                                                         onclick="supprimerMoyenneManuelle('{{ $matiereId }}')"
@@ -910,6 +910,7 @@
                     </div>
 
                     {{-- Section ajout matières supplémentaires --}}
+                    @if(auth()->user()->can('bulletins.configure') && auth()->user()->can('matieres.edit'))
                     <div class="mp-add-section">
                         <div class="mp-add-header">
                             <div class="mp-add-title">
@@ -922,6 +923,7 @@
                         </div>
                         <div id="matieres-supplementaires"></div>
                     </div>
+                    @endif
 
                     {{-- Footer actions --}}
                     <div class="mp-footer">
@@ -977,7 +979,9 @@
                     <select class="mp-input matiere-select" name="nouvelles_matieres[${matiereId}][matiere_type]" onchange="toggleMatiereInput('${matiereId}')" required style="text-align:left">
                         <option value="">-- Sélectionner --</option>
                         <option value="existante">Matière existante</option>
+                        @can('matieres.create')
                         <option value="nouvelle">Créer nouvelle matière</option>
+                        @endcan
                     </select>
                     <input type="hidden" name="nouvelles_matieres[${matiereId}][id]" value="${matiereId}">
                     <select class="mp-input mt-2 d-none" id="existing-select-${matiereId}" name="nouvelles_matieres[${matiereId}][matiere_existante_id]" style="text-align:left">

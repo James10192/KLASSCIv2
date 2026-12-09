@@ -17,6 +17,7 @@ route et, pour les documents sensibles, le contrôleur vérifient le droit.
 | Liste complète des étudiants | `classes.liste_complete.view` | `classes.liste_complete.export` pour PDF ou Excel |
 | Catalogue de classes, tous formats | `classes.view` | `classes.export` pour PDF, CSV ou Excel |
 | Grille BTS et indicateurs de notes | `notes.view` | `notes.create`, `notes.edit`, `notes.manage_own` selon l'action |
+| Moyennes individuelles BTS | `bulletins.edit` pour l'écran de modification | `bulletins.edit` pour enregistrer, `bulletins.delete` pour supprimer ; ajout de matières : `bulletins.configure` + `matieres.edit` (+ `matieres.create` pour créer) |
 | Notes Excel | `notes.view` pour la grille | `notes.export_excel` |
 | Fiche vierge de saisie (classe/évaluation) | `notes.feuille_vierge.export` | Même droit pour prévisualiser ou télécharger |
 | Évaluation avec notes renseignées | `evaluations.notes.export` | Même droit pour prévisualiser ou télécharger ; ancien alias couvert |
