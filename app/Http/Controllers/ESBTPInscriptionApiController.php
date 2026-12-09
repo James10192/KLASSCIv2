@@ -135,11 +135,12 @@ class ESBTPInscriptionApiController extends Controller
 
         // Annee des places : celle choisie dans le formulaire (annee_places),
         // sinon la courante. Distincte du filtre annee_id ci-dessus.
-        $anneeCourante = \App\Models\ESBTPAnneeUniversitaire::find($request->integer('annee_places') ?: null)
+        $anneePlaces = $request->integer('annee_places');
+        $anneeCourante = ($anneePlaces ? \App\Models\ESBTPAnneeUniversitaire::find($anneePlaces) : null)
             ?? \App\Models\ESBTPAnneeUniversitaire::where('is_current', true)->first();
 
         // Une requete pour toutes les classes, la regle de ESBTPClasse.
-        $prises = ESBTPClasse::placesPrisesParClasse($anneeCourante?->id);
+        $prises = $anneeCourante ? ESBTPClasse::placesPrisesParClasse($anneeCourante->id) : collect();
         $classes = $query->get()->map(function ($classe) use ($prises) {
             $classe->places_disponibles = max(0, ($classe->places_totales ?? 0) - (int) ($prises[$classe->id] ?? 0));
             return $classe;
