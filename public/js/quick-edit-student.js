@@ -123,7 +123,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const name = document.createElement('strong'); name.textContent = [item.annee,item.classe].filter(Boolean).join(' — ');
                 const meta = document.createElement('p'); meta.textContent = [item.filiere,item.niveau,item.status,item.affectation_status,item.type,item.date_label,item.workflow_step,item.is_current_year?'Année courante':null].filter(Boolean).join(' · ');
                 const actions = document.createElement('div'); actions.className='eqe-history-actions';
-                const link = document.createElement('a'); link.className='btn btn-outline-primary'; link.href='/esbtp/inscriptions/'+encodeURIComponent(item.id); link.textContent='Voir la fiche';
+                const link = document.createElement('a'); link.className='btn btn-outline-primary'; link.href='/esbtp/inscriptions/'+encodeURIComponent(item.id); link.textContent='Voir la fiche'; link.target='_blank'; link.rel='noopener';
                 actions.append(link);
                 if (item.edit_url && item.status !== 'terminée') {
                     const edit = document.createElement('button'); edit.type='button'; edit.className='btn btn-primary'; edit.textContent='Modifier';

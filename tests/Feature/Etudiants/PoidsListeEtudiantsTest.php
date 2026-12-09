@@ -184,6 +184,59 @@ class PoidsListeEtudiantsTest extends TestCase
             ->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('items.0.id', $parent->id);
     }
 
+    public function test_liste_ne_serialise_plus_les_historiques_du_modal(): void
+    {
+        Permission::findOrCreate('students.edit', 'web');
+        auth()->user()->givePermissionTo('students.edit');
+        $this->semer();
+        $html = $this->get(route('esbtp.etudiants.index'))->assertOk()->getContent();
+        $dom = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+        $xpath = new \DOMXPath($dom);
+        $buttons = $xpath->query('//*[@data-student]');
+        $this->assertGreaterThan(0, $buttons->length);
+        foreach ($buttons as $button) {
+            $data = json_decode($button->getAttribute('data-student'), true, 512, JSON_THROW_ON_ERROR);
+            $this->assertArrayNotHasKey('inscriptions', $data);
+            $this->assertArrayHasKey('edit_url', $data);
+        }
+    }
+
+    public function test_page_complete_et_fragment_inscription_partagent_les_champs_bts_et_lmd(): void
+    {
+        Permission::findOrCreate('inscriptions.edit', 'web');
+        Permission::findOrCreate('inscriptions.view', 'web');
+        auth()->user()->givePermissionTo(['inscriptions.edit', 'inscriptions.view']);
+        foreach (['BTS', 'LMD'] as $systeme) {
+            $classe = ESBTPClasse::factory()->create(['systeme_academique' => $systeme]);
+            $inscription = ESBTPInscription::factory()->create([
+                'classe_id' => $classe->id,
+                'filiere_id' => $classe->filiere_id,
+                'niveau_id' => $classe->niveau_etude_id,
+                'annee_universitaire_id' => $classe->annee_universitaire_id,
+            ]);
+            $url = route('esbtp.inscriptions.edit', $inscription);
+            $fragment = $this->get($url . '?fragment=1', ['X-Requested-With' => 'XMLHttpRequest'])
+                ->assertOk()->assertSee('data-quick-edit-form', false)->getContent();
+            $page = $this->get($url)->assertOk()->getContent();
+            $contract = static function (string $html): array {
+                $dom = new \DOMDocument();
+                @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+                $xpath = new \DOMXPath($dom);
+                $fields = [];
+                foreach ($xpath->query('//form[@data-places-info-target]//*[@name and (self::input or self::select or self::textarea)]') as $field) {
+                    $fields[] = [$field->tagName, $field->getAttribute('name'), $field->getAttribute('type'), $field->hasAttribute('required'), $field->hasAttribute('disabled'), $field->hasAttribute('readonly')];
+                }
+                return $fields;
+            };
+            $this->assertNotEmpty($contract($fragment), $systeme);
+            $this->assertSame($contract($page), $contract($fragment), $systeme);
+            $this->assertStringNotContainsString('<iframe', $fragment);
+            $this->putJson(route('esbtp.inscriptions.update', $inscription), ['quick_edit' => 1, 'status' => 'invalide'])
+                ->assertUnprocessable()->assertJsonValidationErrors('status');
+        }
+    }
+
     public function test_la_page_charge_sa_feuille_et_ses_scripts_au_lieu_de_les_recopier(): void
     {
         $html = $this->get(route('esbtp.etudiants.index'))->assertOk()->getContent();

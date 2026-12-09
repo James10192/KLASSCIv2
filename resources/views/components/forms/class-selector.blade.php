@@ -152,14 +152,20 @@
     // Vérifier les places disponibles (debounced, seuils Vert/Jaune/Orange/Rouge)
     let fetchPlacesTimer = null;
     let lastFetchedClasseId = null;
+    let placesRequest = null;
+    let placesVersion = 0;
     function fetchAvailablePlaces(classeId, targetDiv) {
         if (!classeId || !targetDiv) return;
         clearTimeout(fetchPlacesTimer);
+        placesRequest?.abort();
+        const version = ++placesVersion;
         fetchPlacesTimer = setTimeout(() => {
             const annee = anneeDesPlaces();
             lastFetchedClasseId = classeId + '|' + annee;
+            const controller = new AbortController();
+            placesRequest = controller;
             fetch(`/esbtp/classes/${classeId}/available-places` + (annee ? `?annee_universitaire_id=${encodeURIComponent(annee)}` : ''), {
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, signal: controller.signal
             })
                 .then(response => {
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -167,7 +173,7 @@
                 })
                 .then(data => {
                     // Ignorer une réponse obsolète si l'utilisateur a re-sélectionné une autre classe
-                    if (classeId + '|' + annee !== lastFetchedClasseId || String(document.getElementById('classe_id')?.value) !== String(classeId) || anneeDesPlaces() !== annee) return;
+                    if (controller.signal.aborted || version !== placesVersion || classeId + '|' + annee !== lastFetchedClasseId || String(document.getElementById('classe_id')?.value) !== String(classeId) || anneeDesPlaces() !== annee) return;
                     debugLog('Places disponibles:', data);
                     if (data.available_places === undefined) {
                         targetDiv.innerHTML = `<div class="alert alert-warning p-2 mt-2 mb-0" role="alert"><i class="fas fa-exclamation-circle me-1"></i>Réponse invalide du serveur.</div>`;
@@ -197,7 +203,7 @@
                     toggleSubmitButton(available > 0);
                 })
                 .catch(error => {
-                    if (classeId + '|' + annee !== lastFetchedClasseId || String(document.getElementById('classe_id')?.value) !== String(classeId) || anneeDesPlaces() !== annee) return;
+                    if (controller.signal.aborted || version !== placesVersion || classeId + '|' + annee !== lastFetchedClasseId || String(document.getElementById('classe_id')?.value) !== String(classeId) || anneeDesPlaces() !== annee) return;
                     debugError('Erreur de vérification des places:', error);
                     targetDiv.innerHTML = `<div class="alert alert-warning p-2 mt-2 mb-0" role="alert"><i class="fas fa-exclamation-circle me-1"></i>Impossible de vérifier les places disponibles. La soumission sera revalidée côté serveur.</div>`;
                     toggleSubmitButton(true);
@@ -218,6 +224,9 @@
     let selectionVersion = 0;
     function selectClasse(classeId, classeName) {
         const version = ++selectionVersion;
+        clearTimeout(fetchPlacesTimer);
+        placesRequest?.abort();
+        ++placesVersion;
         debugLog(`Classe sélectionnée : ${classeName} (ID: ${classeId})`);
         document.getElementById('classe_id').value = classeId;
         document.getElementById('classe_display').value = classeName;
@@ -229,14 +238,18 @@
         }
 
         // Fermer le modal de sélection
-        const modal = bootstrap.Modal.getInstance(document.getElementById('classeSelectorModal'));
+        const selector = document.getElementById('classeSelectorModal');
+        const modal = bootstrap.Modal.getInstance(selector);
+        const selectorHidden = modal && selector.classList.contains('show')
+            ? new Promise(resolve => selector.addEventListener('hidden.bs.modal', resolve, {once:true}))
+            : Promise.resolve();
         if (modal) modal.hide();
 
         // Mettre à jour l'UI — spinner puis check places
         const placesInfo = document.getElementById('available-places-info');
         if (placesInfo) {
             placesInfo.innerHTML = '<div class="alert alert-light p-2 mt-2 mb-0" role="status"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Vérification des places disponibles...</div>';
-            fetchAvailablePlaces(classeId, placesInfo);
+            // Le change canonique ci-dessous déclenche le contrôle une seule fois.
         }
 
         // Vérifier si la classe nécessite confirmation de transfert (2e année ou plus)
@@ -250,18 +263,17 @@
                 if (data.success && data.necessite_confirmation) {
                     document.getElementById('transfert-niveau-nom').textContent = data.niveau_nom || data.niveau_code;
                     const transfertModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('transfertConfirmationModal'));
-                    const selector = document.getElementById('classeSelectorModal');
-                    if (selector.classList.contains('show') || document.body.classList.contains('modal-open')) {
-                        selector.addEventListener('hidden.bs.modal', () => { if (version === selectionVersion) transfertModal.show(); }, {once: true});
-                    } else { transfertModal.show(); }
+                    selectorHidden.then(() => {
+                        if (version === selectionVersion) transfertModal.show();
+                    });
                 } else {
-                    triggerClasseChangeEvent();
+                    triggerClasseChangeEvent(version);
                 }
             })
             .catch(error => {
                 if (version !== selectionVersion) return;
                 debugError('Erreur vérification transfert:', error);
-                triggerClasseChangeEvent();
+                triggerClasseChangeEvent(version);
             });
     }
 
@@ -539,8 +551,9 @@
     // ============================================
 
     // Fonction helper pour déclencher l'événement de changement de classe
-    function triggerClasseChangeEvent() {
+    function triggerClasseChangeEvent(version = selectionVersion) {
         setTimeout(() => {
+            if (version !== selectionVersion) return;
             const classeElement = document.getElementById('classe_id');
             if (classeElement) {
                 const changeEvent = new Event('change', { bubbles: true });
@@ -613,13 +626,14 @@
                 const transfertModal = bootstrap.Modal.getInstance(document.getElementById('transfertConfirmationModal'));
                 transfertModal.hide();
 
-                // Déclencher l'événement de changement de classe pour charger les frais
-                triggerClasseChangeEvent();
+                // Le dialogue hidden.bs.modal déclenche le change canonique après fermeture.
             });
         }
 
         // Reset du modal quand il se ferme
         document.getElementById('transfertConfirmationModal')?.addEventListener('hidden.bs.modal', function() {
+            // Même en cas de fermeture sans confirmation, terminer la vérification de capacité.
+            if (document.getElementById('available-places-info')?.querySelector('.spinner-border')) triggerClasseChangeEvent();
             // Reset du formulaire
             document.getElementById('transfert_non').checked = true;
             document.getElementById('etablissement_origine_input').value = '';
