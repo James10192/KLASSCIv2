@@ -1020,6 +1020,70 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
      * transaction a fonctionne que parce que la requete n'a jamais atteint le
      * controleur — la forme de faux-vert que ce fichier s'interdit.
      */
+    public function test_un_identifiant_de_moyenne_d_un_autre_eleve_est_refuse_sans_ecriture_partielle(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $autreMatiere = $this->matiereConfiguree();
+        $etudiant = $this->etudiantInscrit();
+        $autre = $this->etudiantInscrit();
+        $ligne = ESBTPResultat::create([
+            'etudiant_id' => $autre->id,
+            'classe_id' => $this->classe->id,
+            'matiere_id' => $matiere->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+            'moyenne' => 13,
+            'coefficient' => 2,
+        ]);
+
+        $this->actingAs($this->unSuperAdmin())->post(route('esbtp.bulletins.moyennes-update'), [
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+            'resultats' => [
+                ['matiere_id' => $autreMatiere->id, 'moyenne' => 9, 'coefficient' => 2],
+                ['id' => $ligne->id, 'matiere_id' => $matiere->id, 'moyenne' => 0, 'coefficient' => 2],
+            ],
+        ])->assertSessionHasErrors('resultats');
+
+        self::assertSame(13.0, (float) $ligne->fresh()->moyenne);
+        self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+    }
+
+    public function test_une_ligne_existante_est_modifiee_avec_zero_sans_creer_de_doublon(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $etudiant = $this->etudiantInscrit();
+        $ligne = ESBTPResultat::create([
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'matiere_id' => $matiere->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+            'moyenne' => 13,
+            'coefficient' => 2,
+        ]);
+
+        $payload = [
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+            'resultats' => [['id' => $ligne->id, 'matiere_id' => $matiere->id, 'moyenne' => 0, 'coefficient' => 2]],
+        ];
+
+        $this->actingAs($this->unSuperAdmin())->post(route('esbtp.bulletins.moyennes-update'), $payload)
+            ->assertSessionHasNoErrors();
+        self::assertSame(0.0, (float) $ligne->fresh()->moyenne);
+
+        unset($payload['resultats'][0]['id']);
+        $this->post(route('esbtp.bulletins.moyennes-update'), $payload)->assertSessionHasNoErrors();
+        self::assertSame(1, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+    }
+
     public function test_l_enregistrement_des_moyennes_passe_sur_une_matiere_bts(): void
     {
         $this->monterLaClasse();
