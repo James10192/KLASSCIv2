@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fenêtres étudiants sur téléphone (9 décembre)
+- Une mise à jour d’inscription sans statut d’affectation conserve le statut existant ; les observations non transmises sont préservées (#2010).
 - Le lien de retour au profil étudiant depuis une inscription reste dans le modal et protège les modifications non enregistrées (#2010).
 - Les fenêtres adaptatives occupent réellement toute la largeur du téléphone malgré les anciennes règles globales de modales ; l’édition rapide conserve une hauteur stable entre onglets (#2010).
 - Contrôle de capacité rattaché au formulaire d’inscription et événement de transfert associé à la sélection courante (#2010).

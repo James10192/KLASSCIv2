@@ -1291,9 +1291,12 @@ class ESBTPInscriptionController extends Controller
                 $data["classe_id"] ?? $inscription->classe_id;
             $inscription->date_inscription = $data["date_inscription"];
             $inscription->type_inscription = $data["type_inscription"];
-            $inscription->observations = $data["observations"];
+            $inscription->observations = array_key_exists('observations', $data)
+                ? $data['observations'] : $inscription->observations;
+            // La colonne est NOT NULL : une modification partielle ne doit pas
+            // effacer l'affectation existante. "non_affecté" reste un choix explicite.
             $inscription->affectation_status =
-                $data["affectation_status"] ?? null;
+                $data["affectation_status"] ?? $inscription->affectation_status;
             $inscription->statut_etablissement =
                 $data["statut_etablissement"] ?? $inscription->statut_etablissement;
 

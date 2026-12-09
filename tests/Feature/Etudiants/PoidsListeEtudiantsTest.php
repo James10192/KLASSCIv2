@@ -291,6 +291,12 @@ class PoidsListeEtudiantsTest extends TestCase
             $this->putJson(route('esbtp.inscriptions.update', $inscription), $payload)
                 ->assertOk()->assertJsonPath('success', true);
             $this->assertSame($payload['observations'], $inscription->fresh()->observations);
+            $this->assertSame('affecté', $inscription->fresh()->affectation_status);
+            unset($payload['observations']);
+            $this->putJson(route('esbtp.inscriptions.update', $inscription), $payload + ['affectation_status' => 'non_affecté'])
+                ->assertOk()->assertJsonPath('success', true);
+            $this->assertSame('non_affecté', $inscription->fresh()->affectation_status);
+            $this->assertSame('Recette édition rapide ' . $systeme, $inscription->fresh()->observations);
         }
     }
 

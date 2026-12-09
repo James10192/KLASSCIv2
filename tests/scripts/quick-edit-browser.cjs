@@ -152,7 +152,7 @@ async function main(){
     await openModal('exportModal');await captureModal('exportModal');
     // La sélection vide ne doit jamais déclencher un export global.
     await page.evaluate(()=>{const d=Alpine.$data(document.getElementById('exportModal'));d.selectedClassIds=[];});
-    await page.waitForFunction(()=>[...document.querySelectorAll('#exportModal .export-format-buttons button')].every(b=>b.disabled));
+    await page.waitForFunction(()=>{const buttons=[...document.querySelectorAll('#exportModal .export-format-buttons button')];return buttons.length===2&&buttons.every(b=>b.disabled);});
     await closeModal('exportModal');
     await openModal('bulkReinscriptionModal');
     await page.waitForSelector('#bulkReinscriptionModal .brm-student-row',{visible:true});
