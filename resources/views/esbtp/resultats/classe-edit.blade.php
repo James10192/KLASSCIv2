@@ -611,7 +611,7 @@
 
                 selectedStudents.forEach(student => {
                     const resultat = response.resultats && response.resultats.find ? response.resultats.find(r => r.etudiant_id == student.id) : null;
-                    const moyenne = resultat ? resultat.moyenne : '';
+                    const moyenne = resultat ? resultat.moyenne : null;
                     const moyenneCalculee = resultat ? resultat.moyenne_calculee : null;
                     const source = resultat ? resultat.source : 'manuelle';
 
@@ -647,7 +647,7 @@
                                        name="moyenne_${student.id}"
                                        data-student-id="${student.id}"
                                        data-matiere-id="${matiereId}"
-                                       value="${moyenne || moyenneCalculee || ''}"
+                                       value="${moyenne ?? moyenneCalculee ?? ''}"
                                        placeholder="0.00">
                             </td>
                         </tr>
