@@ -148,6 +148,8 @@ final class DiagnosticMaquetteReinscription
                 $resultat[] = [
                     'semestre' => $numero,
                     'etat' => $payload['maquette']['etat'],
+                    'reference_id' => $payload['maquette']['reference_id'] ?? null,
+                    'reference_capturee_le' => $payload['maquette']['reference_capturee_le'] ?? null,
                     'classe' => $payload['classe']['name'],
                     'matieres' => $matieres,
                     'moyennes_disponibles' => $moyennesDisponibles,

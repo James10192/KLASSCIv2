@@ -234,7 +234,7 @@
                                 <div class="small text-muted mb-2" x-show="r.decision === 'a_verifier' || r.decision === 'inconnu'">Décision automatique indisponible. Vérifiez le dossier individuel avant de choisir une décision.</div>
                                 <div class="small text-muted mb-2" x-show="!r.couverture_academique">Couverture non vérifiable ou non autorisée ; la moyenne ne certifie pas toutes les notes.</div>
                                 <div class="small mb-2" x-show="r.couverture_academique" :class="r.couverture_academique?.a_verifier ? 'text-warning' : 'text-muted'"
-                                     x-text="r.couverture_academique ? (r.couverture_academique.a_verifier ? 'À vérifier : ' + r.couverture_academique.matieres_a_verifier + ' matière(s), ' + r.couverture_academique.notes_manquantes + ' note(s) manquante(s)' : 'Couverture sans alerte sur le référentiel actuel') : ''"></div>
+                                     x-text="r.couverture_academique ? (r.couverture_academique.a_verifier ? 'À vérifier : ' + r.couverture_academique.matieres_a_verifier + ' matière(s), ' + r.couverture_academique.notes_manquantes + ' note(s) manquante(s)' : 'Couverture sans alerte' + (r.couverture_academique.reference_non_figee ? ' (historique non figé)' : ' (maquette conservée)')) : ''"></div>
 
                                 {{-- Configuration par étudiant : classe cible + affectation + observations --}}
                                 <div class="brm-result-config">

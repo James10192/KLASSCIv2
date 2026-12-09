@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Référentiel par classe, année et semestre : capture explicite de la composition et des paramètres observés, sans reconstruction du passé ; diagnostic de réinscription utilise la composition conservée si disponible et indique sa provenance.
 - Recette statistiques/classement BTS : la fixture de moyenne manuelle met à jour la clé métier existante sans doublon, assertions de parité inchangées.
 - Génération BTS : verrou du dossier avant calcul officiel, lecture des résultats par lots, priorité à la ligne active et préservation des archives ; contrôle SQL et régressions sur les deux moteurs (#2002).
 - Contrainte SQL d'unicité des résultats actifs BTS, sans modification des historiques : migration refuse les doublons préexistants ; tests de création/restauration et fixtures legacy isolées (#2002).

@@ -85,6 +85,7 @@ final class CouvertureReinscriptionGroupee
                         continue;
                     }
                     $resultats[$id]['a_verifier'] = collect($semestres)->contains(fn ($s) => $s['etat'] !== 'complet' || $s['matieres_attendues'] === 0 || $s['matieres_a_verifier'] > 0);
+                    $resultats[$id]['reference_non_figee'] = collect($semestres)->contains(fn ($s) => empty($s['reference_id']));
                     $resultats[$id]['notes_manquantes'] = array_sum(array_column($semestres, 'notes_manquantes'));
                     $resultats[$id]['matieres_a_verifier'] = array_sum(array_column($semestres, 'matieres_a_verifier'));
                 }
@@ -103,6 +104,7 @@ final class CouvertureReinscriptionGroupee
         foreach ($ids as $id) {
             $compteurs[$id] = [
                 'etat' => $payload['maquette']['etat'],
+                'reference_id' => $payload['maquette']['reference_id'] ?? null,
                 'matieres_attendues' => (int) $payload['summary']['subjects_total'],
                 'matieres_a_verifier' => 0, 'notes_manquantes' => 0,
             ];

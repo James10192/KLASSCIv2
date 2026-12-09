@@ -7,7 +7,7 @@
         <div class="mt-1"><i class="fas fa-info-circle" aria-hidden="true"></i> Couverture détaillée indisponible ou non autorisée : la moyenne ne prouve pas que toutes les notes sont présentes.</div>
     @else
         <div class="mt-2">
-            <p class="mt-2 mb-1">Référentiel actuellement configuré pour les classes du parcours. La décision proposée ne certifie pas la complétude.</p>
+            <p class="mt-2 mb-1">Référentiel des classes du parcours. La décision proposée et les moyennes courantes ne certifient pas à elles seules la complétude historique.</p>
             @foreach($diagnostic as $semestre)
                 <div class="border-top mt-2 pt-2">
                     <strong>S{{ $semestre['semestre'] }} @isset($semestre['classe']) · {{ $semestre['classe'] }} @endisset</strong>
@@ -16,6 +16,11 @@
                     @elseif($semestre['etat'] === 'indisponible')
                         <div>Diagnostic indisponible.</div>
                     @else
+                        @if(!empty($semestre['reference_id']))
+                            <div class="small">Maquette conservée le {{ $semestre['reference_capturee_le'] }} (réf. {{ $semestre['reference_id'] }}).</div>
+                        @else
+                            <div class="small">Maquette actuelle, historique non figé : les matières de cette année ne sont pas certifiées.</div>
+                        @endif
                         @if($semestre['etat'] !== 'complet')
                             <div>Maquette semestrielle non confirmée : référentiel incomplet ou absent.</div>
                         @endif

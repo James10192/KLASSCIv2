@@ -65,7 +65,11 @@ final class AcademicNoteCoverageService
             return $refus;
         }
 
-        $attendu = $this->expectedSubjects->forClasse($classe, $period);
+        // Les dossiers explicites de réinscription consultent le référentiel
+        // conservé ; Pilotage courant ne change pas de contrat.
+        $attendu = $inscription !== null
+            ? app(AcademicReferenceVersions::class)->pourCouverture($classe, (int) $yearId, $period)
+            : $this->expectedSubjects->forClasse($classe, $period);
         $subjects = $attendu['subjects'];
         // Le dossier individuel reçoit l'inscription historique déjà élue
         // par son appelant autorisé. Ne pas charger une cohorte entière.
@@ -541,6 +545,8 @@ final class AcademicNoteCoverageService
                 'etat' => (string) $attendu['maquette_etat'],
                 'semestre' => $attendu['semestre'],
                 'systeme' => (string) $attendu['systeme'],
+                'reference_id' => $attendu['reference_id'] ?? null,
+                'reference_capturee_le' => $attendu['reference_capturee_le'] ?? null,
             ],
             'summary' => $this->resume(
                 $subjects,
