@@ -248,6 +248,24 @@ class ScolariteDocumentsRolesTest extends TestCase
         }
     }
 
+    public function test_une_inscription_non_finalisee_ne_permet_pas_de_delivrer_une_attestation(): void
+    {
+        $this->inscription->update(['workflow_step' => 'documents_complets']);
+        $this->accorder('attestation');
+
+        $this->actingAs($this->service)
+            ->get(route('esbtp.etudiants.attestation-frequentation.preview', $this->etudiantId))
+            ->assertOk()
+            ->assertSee('Aucune inscription active et finalisée')
+            ->assertDontSee('Générer PDF', false);
+
+        foreach (['esbtp.etudiants.attestation-frequentation', 'esbtp.etudiants.attestation-frequentation.preview-pdf'] as $route) {
+            $this->actingAs($this->service)->get(route($route, $this->etudiantId))
+                ->assertRedirect()
+                ->assertSessionHas('error', 'Une inscription active et finalisée est nécessaire pour délivrer une attestation de fréquentation.');
+        }
+    }
+
     public function test_sans_aucun_des_trois_droits_c_est_le_droit_qui_manque_pas_l_accord(): void
     {
         $quidam = User::factory()->create();

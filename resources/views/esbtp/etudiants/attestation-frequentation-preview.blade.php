@@ -156,7 +156,7 @@
 
 <div class="doc-toolbar no-print">
     <div>
-        <div class="doc-toolbar-title"><i class="fas fa-eye"></i>Prévisualisation Attestation de Fréquentation</div>
+        <div class="doc-toolbar-title"><i class="fas fa-eye"></i>Préparation de l’attestation de fréquentation</div>
         <div class="doc-toolbar-sub">{{ $etudiant->nom }} {{ $etudiant->prenoms }} — {{ $etudiant->matricule }}</div>
     </div>
     <div class="doc-toolbar-btns">
@@ -174,7 +174,7 @@
             'etudiantId' => $etudiant->id,
             'printDecision' => $printDecision,
         ])
-        @if($printAllowed)
+        @if($printAllowed && empty($alerteWorkflow))
         <a href="{{ route('esbtp.etudiants.attestation-frequentation.preview-pdf', $etudiant->id) }}" class="btn-acasi info" target="_blank" title="Aperçu PDF dans un nouvel onglet">
             <i class="fas fa-eye me-1"></i>Aperçu PDF
         </a>

@@ -156,7 +156,7 @@
 
 <div class="doc-toolbar no-print">
     <div>
-        <div class="doc-toolbar-title"><i class="fas fa-eye"></i>Prévisualisation Certificat de Scolarité</div>
+        <div class="doc-toolbar-title"><i class="fas fa-eye"></i>Préparation du certificat de scolarité</div>
         <div class="doc-toolbar-sub">{{ $etudiant->nom }} {{ $etudiant->prenoms }} — {{ $etudiant->matricule }}</div>
     </div>
     <div class="doc-toolbar-btns">

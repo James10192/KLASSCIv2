@@ -1463,11 +1463,8 @@ class ESBTPEtudiantController extends Controller
             'inscriptions.niveauEtude',
         ])->findOrFail($id);
 
-        // Récupérer toutes les inscriptions ordonnées par année
-        $inscriptions = $etudiant->inscriptions()
-            ->with(['anneeUniversitaire', 'classe', 'filiere', 'niveauEtude'])
-            ->orderBy('annee_universitaire_id', 'asc')
-            ->get();
+        // Réutiliser les inscriptions et relations déjà chargées.
+        $inscriptions = $etudiant->inscriptions->sortBy('annee_universitaire_id')->values();
 
         if ($inscriptions->isEmpty()) {
             return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
@@ -1547,11 +1544,8 @@ class ESBTPEtudiantController extends Controller
                 'inscriptions.niveauEtude',
             ])->findOrFail($id);
 
-            // Récupérer toutes les inscriptions ordonnées par année
-            $inscriptions = $etudiant->inscriptions()
-                ->with(['anneeUniversitaire', 'classe', 'filiere', 'niveauEtude'])
-                ->orderBy('annee_universitaire_id', 'asc')
-                ->get();
+            // Réutiliser les inscriptions et relations déjà chargées.
+            $inscriptions = $etudiant->inscriptions->sortBy('annee_universitaire_id')->values();
 
             if ($inscriptions->isEmpty()) {
                 return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
@@ -1597,7 +1591,7 @@ class ESBTPEtudiantController extends Controller
                 'trace' => config('app.debug') ? $e->getTraceAsString() : null
             ]);
 
-            return back()->with('error', 'Erreur lors de la génération du certificat: ' . $e->getMessage());
+            return back()->with('error', 'Impossible de générer le certificat. Veuillez réessayer ou contacter le support.');
         }
     }
 
@@ -2206,13 +2200,7 @@ class ESBTPEtudiantController extends Controller
                 ->first();
 
             if (!$inscription) {
-                $inscription = $etudiant->inscriptions
-                    ->sortByDesc(fn($i) => optional($i->anneeUniversitaire)->start_date ?? '0000-00-00')
-                    ->first();
-            }
-
-            if (!$inscription) {
-                return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
+                return back()->with('error', 'Une inscription active et finalisée est nécessaire pour délivrer une attestation de fréquentation.');
             }
 
             // Récupérer les paramètres de l'école
@@ -2249,7 +2237,7 @@ class ESBTPEtudiantController extends Controller
                 'trace' => config('app.debug') ? $e->getTraceAsString() : null
             ]);
 
-            return back()->with('error', 'Erreur lors de la génération de l\'attestation: ' . $e->getMessage());
+            return back()->with('error', 'Impossible de générer l\'attestation. Veuillez réessayer ou contacter le support.');
         }
     }
 
