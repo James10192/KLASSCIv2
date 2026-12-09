@@ -12,9 +12,8 @@ final class StudentDocumentPhotoResolverTest extends TestCase
     public function test_une_photo_historique_est_embarquee_sans_reseau_et_redimensionnee(): void
     {
         Storage::fake('public');
-        Storage::disk('public')->put('etudiants/photos/test.jpg', file_get_contents(
-            UploadedFile::fake()->image('test.jpg', 1200, 800)->getPathname()
-        ));
+        $fichier = UploadedFile::fake()->image('test.jpg', 1200, 800);
+        Storage::disk('public')->put('etudiants/photos/test.jpg', file_get_contents($fichier->getPathname()));
 
         $photo = app(StudentDocumentPhotoResolver::class)->photo('/storage/etudiants/photos/test.jpg');
 
