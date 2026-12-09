@@ -301,9 +301,11 @@ class ReeinscriptionService
                 foreach ($lot as $inscription) {
                     try {
                         $analyse = $this->analyserSituationEtudiantParInscription($inscription, $anneeAcademique);
+                        // Conserver la provenance sans transporter les collections de notes
+                        // de toute la promotion dans le résultat du preview.
                         $resultats[$inscription->id] = $analyse === null ? null : array_intersect_key(
-                            $analyse, array_flip(['moyenne_generale', 'decision', 'matieres_echouees'])
-                        );
+                            $analyse, array_flip(['moyenne_generale', 'decision', 'matieres_echouees', 'moyenne_source', 'moyennes_semestres'])
+                        ) + ['notes_comptees' => count($analyse['notes'])];
                     } catch (\Throwable $e) {
                         $resultats[$inscription->id] = $e;
                     }

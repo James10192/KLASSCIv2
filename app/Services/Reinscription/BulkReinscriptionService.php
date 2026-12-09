@@ -232,9 +232,12 @@ class BulkReinscriptionService
                 if ($analyse instanceof \Throwable) {
                     throw $analyse;
                 }
+                if (! is_array($analyse)) {
+                    throw new \RuntimeException('Analyse académique absente.');
+                }
                 // Projection du calcul groupé existant, sans nouvelle lecture SQL.
                 $synthese = SyntheseMoyennesReinscription::depuisAnalyse(
-                    $analyse, is_countable($analyse['notes'] ?? null) ? count($analyse['notes']) : 0
+                    $analyse, (int) ($analyse['notes_comptees'] ?? (is_countable($analyse['notes'] ?? null) ? count($analyse['notes']) : 0))
                 );
                 $row['moyenne'] = $synthese['moyenne_decision'];
                 $row['moyenne_annuelle'] = $synthese['moyenne_annuelle'];

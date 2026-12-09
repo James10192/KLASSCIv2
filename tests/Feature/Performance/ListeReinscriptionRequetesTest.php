@@ -157,6 +157,10 @@ class ListeReinscriptionRequetesTest extends TestCase
             $groupe = $groupes[$inscription->id];
             $this->assertIsArray($groupe);
             $this->assertSame($unitaire['decision'], $groupe['decision']);
+            $this->assertSame($unitaire['moyenne_source'], $groupe['moyenne_source']);
+            $this->assertSame($unitaire['moyennes_semestres'], $groupe['moyennes_semestres']);
+            $this->assertSame(count($unitaire['notes']), $groupe['notes_comptees']);
+            $this->assertArrayNotHasKey('notes', $groupe, 'Ne pas conserver toutes les notes dans le preview groupé.');
             $this->assertEquals($unitaire['moyenne_generale'], $groupe['moyenne_generale']);
             $this->assertSame($unitaire['matieres_echouees']->pluck('matiere.id')->all(),
                 $groupe['matieres_echouees']->pluck('matiere.id')->all());

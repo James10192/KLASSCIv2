@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-09 · #2000 · Réinscription groupée : la source et les moyennes semestrielles sont conservées jusqu’à l’aperçu, sans charger à nouveau les notes.
+
 - 2026-12-09 · #2000 · Certificats et attestations : droits de préparation et d’impression distincts par document, sans changer les droits globaux existants.
 
 - 2026-12-09 · #2000 · Réinscriptions groupées : provenance des moyennes, annuelle distincte de la décision, dossiers à vérifier signalés sans seuil visuel arbitraire.
