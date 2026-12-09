@@ -2931,27 +2931,32 @@ class ESBTPResultatController extends Controller
         );
 
         try {
-            // Rechercher le résultat (inclure les soft deletes au cas où)
-            $resultat = \App\Models\ESBTPResultat::withTrashed()->where([
-                'etudiant_id' => $etudiantId,
-                'classe_id' => $classeId,
-                'matiere_id' => $matiereId,
-                'periode' => $periodePourBDD,
-                'annee_universitaire_id' => $anneeUniversitaireId,
-            ])->first();
-
-            if ($resultat) {
+            return \DB::transaction(function () use ($etudiantId, $classeId, $matiereId, $periodePourBDD, $anneeUniversitaireId) {
+                ESBTPEtudiant::withTrashed()->whereKey($etudiantId)->lockForUpdate()->firstOrFail(['id']);
+                // Les archives et suppressions antérieures ne sont jamais
+                // candidates à une suppression de la moyenne active.
+                $lignes = ESBTPResultat::query()->where([
+                    'etudiant_id' => $etudiantId,
+                    'classe_id' => $classeId,
+                    'matiere_id' => $matiereId,
+                    'periode' => $periodePourBDD,
+                    'annee_universitaire_id' => $anneeUniversitaireId,
+                ])->orderBy('id')->limit(2)->lockForUpdate()->get();
+                if ($lignes->count() > 1) {
+                    return redirect()->back()->with('error', 'Plusieurs résultats actifs existent. Faites vérifier le dossier.');
+                }
+                $resultat = $lignes->first();
+                if (! $resultat) {
+                    return redirect()->back()->with('error', 'Moyenne non trouvée ou déjà supprimée.');
+                }
                 $matiereName = $resultat->matiere->name ?? 'Inconnue';
 
-                // Utiliser forceDelete() pour supprimer définitivement l'enregistrement
-                // car nous utilisons SoftDeletes mais voulons une suppression permanente
+                // Préserver le contrat de suppression définitive explicite
+                // de la moyenne active ; ne pas supprimer un historique.
                 $resultat->forceDelete();
 
                 return redirect()->back()->with('success', "La moyenne de la matière \"{$matiereName}\" a été supprimée définitivement.");
-            } else {
-                return redirect()->back()->with('error', 'Moyenne non trouvée ou déjà supprimée.');
-            }
-
+            });
         } catch (\Exception $e) {
             \Log::error('Erreur lors de la suppression de la moyenne: '.$e->getMessage());
 

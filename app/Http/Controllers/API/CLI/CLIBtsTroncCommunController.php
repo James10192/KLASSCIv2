@@ -516,6 +516,8 @@ class CLIBtsTroncCommunController extends BaseApiController
         }
 
         $payload = DB::transaction(function () use ($request, $inscription, $etudiant, $semestre1Phase, $semestre2Phase, $validated) {
+            // Même ordre que les écritures de résultats et le recalcul.
+            ESBTPEtudiant::whereKey($etudiant->id)->lockForUpdate()->firstOrFail(['id']);
             $userId = (int) ($request->user()->id ?? 1);
             $anneeId = (int) $inscription->annee_universitaire_id;
             $semestre1Classe = ESBTPClasse::findOrFail((int) $semestre1Phase['classe_id']);

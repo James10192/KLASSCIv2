@@ -1177,8 +1177,19 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
         $acteur->givePermissionTo('bulletins.delete');
         $this->actingAs($acteur->fresh())->deleteJson(route('esbtp.bulletins.moyennes-delete'), array_replace($suppression, ['periode' => 'inconnue']))->assertUnprocessable();
         self::assertSame(1, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+        // L'historique ne doit jamais être choisi par first() à la place
+        // de la moyenne active, même après une suppression répétée.
+        $historique = DB::table('esbtp_resultats')->insertGetId($suppression + [
+            'moyenne' => 3, 'coefficient' => 2, 'deleted_at' => now(),
+        ]);
+        $archive = DB::table('esbtp_resultats')->insertGetId($suppression + [
+            'moyenne' => 7, 'coefficient' => 2, 'archived_at' => now(),
+        ]);
         $this->delete(route('esbtp.bulletins.moyennes-delete'), array_replace($suppression, ['periode' => '1']))->assertSessionHas('success');
         self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+        $this->delete(route('esbtp.bulletins.moyennes-delete'), $suppression)->assertSessionHas('error');
+        $this->assertDatabaseHas('esbtp_resultats', ['id' => $historique, 'moyenne' => 3]);
+        $this->assertDatabaseHas('esbtp_resultats', ['id' => $archive, 'moyenne' => 7]);
     }
 
     public function test_une_ligne_existante_est_modifiee_avec_zero_sans_creer_de_doublon(): void

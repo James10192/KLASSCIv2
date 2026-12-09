@@ -123,6 +123,11 @@ class BtsTroncCommunCliTest extends TestCase
         $this->assertSame(2, ESBTPResultat::count());
         $this->assertSame(2, ESBTPBulletin::count());
         $this->assertEquals(13.13, $response->getData(true)['data']['seeded']['annual_expected_effective']);
+        $ids = ESBTPResultat::orderBy('id')->pluck('id')->all();
+        $relance = Request::create('/', 'POST', ['semestre1_note' => 11, 'semestre2_note' => 15]);
+        $relance->setUserResolver($resolver);
+        $this->assertSame(200, $controller->seedAcademicSample($relance, $inscription->id)->getStatusCode());
+        $this->assertSame($ids, ESBTPResultat::orderBy('id')->pluck('id')->all());
     }
 
     private function makeFixture(): array
