@@ -2664,7 +2664,7 @@
 #exportModal .export-btn:disabled { opacity:.5; cursor:not-allowed; }
 @media (max-width:767.98px) {
     #exportModal.modal.show { padding:0 !important; align-items:stretch !important; }
-    #exportModal .modal-dialog.modal-dialog-centered { margin:0 !important; max-width:none; width:100%; min-height:0; height:100vh; height:100dvh; max-height:none; }
+    #exportModal .modal-dialog.modal-dialog-centered { margin:0 !important; max-width:100% !important; width:100% !important; min-height:0; height:100vh; height:100dvh; max-height:none; }
     #exportModal .export-modal-content { height:100%; max-height:none; border-radius:0; }
     #exportModal .export-modal-header { padding: max(12px,env(safe-area-inset-top)) 16px 12px; flex-shrink:0; }
     #exportModal .export-modal-close { width:44px; height:44px; }

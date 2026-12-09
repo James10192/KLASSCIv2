@@ -29,15 +29,15 @@
   .km-class-trigger button { min-height:44px; width:100%; }
   .km-class-desktop { display:none; }
   .km-modal.modal.show { padding:0 !important; }
-  .km-modal .modal-dialog.modal-dialog-centered { width:100%; max-width:none; min-height:0; }
+  .km-modal.modal.show .modal-dialog.modal-dialog-centered { width:100% !important; max-width:100% !important; min-height:0; }
   .km-modal.km-fullscreen.modal.show { align-items:stretch !important; }
-  .km-modal.km-fullscreen .modal-dialog.modal-dialog-centered,#classeSelectorModal.km-fullscreen .modal-dialog.modal-dialog-centered { margin:0 !important; height:100vh; height:100dvh; max-height:none; }
-  .km-modal.km-fullscreen .modal-content { height:100%; max-height:none; border-radius:0; }
-  .km-modal.km-sheet.modal.show { align-items:flex-end !important; }
-  .km-modal.km-sheet .modal-dialog.modal-dialog-centered { margin:0 !important; max-height:100%; }
-  .km-modal.km-sheet .modal-content { border-radius:16px 16px 0 0; max-height:90vh; max-height:90dvh; }
+  .km-modal.km-fullscreen.modal.show .modal-dialog.modal-dialog-centered,#classeSelectorModal.km-fullscreen.modal.show .modal-dialog.modal-dialog-centered { margin:0 !important; height:100vh; height:100dvh; max-height:none; }
+  .km-modal.km-fullscreen.modal.show .modal-content { height:100%; max-height:none; border-radius:0; border:0; }
+  .km-modal.km-sheet.modal.show:has(.modal-dialog-centered) { display:flex !important; align-items:flex-end !important; }
+  .km-modal.km-sheet.modal.show .modal-dialog.modal-dialog-centered { margin:0 !important; max-height:90vh; max-height:90dvh; align-items:flex-end; }
+  .km-modal.km-sheet.modal.show .modal-content { border-radius:16px 16px 0 0; max-height:90vh; max-height:90dvh; }
   .km-modal .km-header { padding:12px 16px; padding-top:max(12px,env(safe-area-inset-top)); }
-  .km-modal .modal-body { flex:1 1 auto; min-height:0; max-height:none; overflow:auto; overscroll-behavior:contain; padding:16px; }
+  .km-modal.modal.show .modal-body { flex:1 1 auto; min-height:0; max-height:none; overflow:auto; overscroll-behavior:contain; padding:16px; }
   .km-modal .modal-footer { padding:12px 16px max(12px,env(safe-area-inset-bottom)); display:grid; gap:8px; }
   .km-modal .modal-footer .btn,.km-class-actions .btn { min-height:44px; margin:0; white-space:normal; }
   .km-modal input:not([type=radio]):not([type=checkbox]),.km-modal select { min-height:44px; font-size:16px; }

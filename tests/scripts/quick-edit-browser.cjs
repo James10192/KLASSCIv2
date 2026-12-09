@@ -24,7 +24,7 @@ const rewrite = html => html.split(originalOrigin).join(origin);
 const json = (res, data, code=200) => {res.writeHead(code, {'Content-Type':'application/json'});res.end(JSON.stringify(data));};
 const html = (res, body) => {res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'});res.end(body);};
 const escape = s=>String(s).replace(/&/g,'&amp;').replace(/'/g,'&#39;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-const css = ['/vendor/bootstrap.css','/vendor/select2.css','/css/nextadmin.css','/css/dashboard-moderne.css','/css/modal-z-index-fix.css','/css/form-interaction-fix.css','/css/etudiants-index.css','/css/quick-edit-student.css'];
+const css = ['/vendor/bootstrap.css','/vendor/select2.css','/vendor/fontawesome.css','/css/nextadmin.css','/css/dashboard-moderne.css','/css/modal-z-index-fix.css','/css/modal-force-fix.css','/css/form-interaction-fix.css','/css/etudiants-index.css','/css/quick-edit-student.css'];
 const server = http.createServer((req,res)=>{
  const url = new URL(req.url,origin);
  if (url.pathname === '/') {
@@ -46,8 +46,8 @@ const server = http.createServer((req,res)=>{
  const isVendor=relative.startsWith('vendor/') && !relative.slice(7).includes('/');
  const root=isVendor?dir:path.resolve('public');
  const file=path.resolve(root,relative);
- if (file.startsWith(path.resolve(root)+path.sep) && /\.(css|js)$/.test(file) && fs.existsSync(file)) {
-   res.writeHead(200,{'Content-Type':file.endsWith('.css')?'text/css':'application/javascript'});return fs.createReadStream(file).pipe(res);
+ if (file.startsWith(path.resolve(root)+path.sep) && /\.(css|js|woff2)$/.test(file) && fs.existsSync(file)) {
+   res.writeHead(200,{'Content-Type':file.endsWith('.css')?'text/css':file.endsWith('.woff2')?'font/woff2':'application/javascript'});return fs.createReadStream(file).pipe(res);
  }
  res.writeHead(404);res.end();
 });
@@ -65,10 +65,12 @@ async function main(){
     page.on('pageerror',e=>errors.push(String(e)));
     await page.goto(origin+'/',{waitUntil:'networkidle0'});
     const before=historyRequests;
+    await page.evaluate(()=>{window.__quickEditShown=false;document.getElementById('etudiantEditModal').addEventListener('shown.bs.modal',()=>window.__quickEditShown=true,{once:true});});
     await page.click('.btn-open-edit-modal');
     await page.waitForSelector('#quick-edit-form-host #editEtudiantForm',{visible:true});
     await page.waitForFunction(()=>window.jQuery && jQuery('#quick-edit-form-host #nationalite').hasClass('select2-hidden-accessible'));
-    await page.waitForSelector('#etudiantEditModal.show');
+    await page.waitForFunction(()=>window.__quickEditShown===true);
+    await page.evaluate(()=>document.fonts.ready);
     await page.screenshot({path:path.join(output,width+'-student.png')});
     const geometry=await page.evaluate(()=>{
      const m=document.querySelector('#etudiantEditModal .modal-dialog').getBoundingClientRect();
@@ -77,6 +79,7 @@ async function main(){
      return {left:m.left,right:m.right,footerBottom:f.bottom,viewportWidth:innerWidth,viewportHeight:innerHeight,bodyHeight:b.clientHeight,bodyWidth:b.clientWidth,scrollWidth:b.scrollWidth};
     });
     assert(geometry.left>=-1&&geometry.right<=width+1,'Modal hors écran à '+width);
+    if(width<768) assert(Math.abs(geometry.left)<=1&&Math.abs(geometry.right-width)<=1,'Le modal mobile doit remplir toute la largeur à '+width);
     assert(geometry.footerBottom<=geometry.viewportHeight+1&&geometry.bodyHeight>0,'Footer ou corps hors écran à '+width);
     assert(geometry.scrollWidth<=geometry.bodyWidth+2,'Débordement horizontal à '+width);
     assert.equal(historyRequests,before,'Historique chargé trop tôt');
@@ -87,6 +90,9 @@ async function main(){
     await page.click('#quick-edit-discard');
     await page.waitForSelector('.eqe-history article',{visible:true});
     assert.equal(historyRequests,before+1);
+    const historyHeight=await page.$eval('#etudiantEditModal .modal-content',e=>e.getBoundingClientRect().height);
+    const expectedHeight=width<768?844:820;
+    assert(Math.abs(historyHeight-expectedHeight)<=3,'Hauteur instable de l’espace de travail : '+historyHeight+' / '+expectedHeight);
     await page.screenshot({path:path.join(output,width+'-history.png')});
     await page.click('.eqe-history article button');
     await page.waitForSelector('#quick-edit-form-host form[data-places-info-target]',{visible:true});

@@ -484,6 +484,10 @@ jobs:
           curl --fail --silent --show-error --location --retry 3 https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/select2.js"
           curl --fail --silent --show-error --location --retry 3 https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/select2.css"
           curl --fail --silent --show-error --location --retry 3 https://cdn.jsdelivr.net/npm/alpinejs@3.17.4/dist/cdn.min.js -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/alpine.js"
+          curl --fail --silent --show-error --location --retry 3 https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/fontawesome.css"
+          sed -i 's|../webfonts/|/vendor/|g' "$QUICK_EDIT_BROWSER_FIXTURES/vendor/fontawesome.css"
+          curl --fail --silent --show-error --location --retry 3 https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-solid-900.woff2 -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/fa-solid-900.woff2"
+          curl --fail --silent --show-error --location --retry 3 https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-regular-400.woff2 -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/fa-regular-400.woff2"
           node tests/scripts/quick-edit-browser.cjs
       - name: Captures et rapport de recette édition rapide
         if: always()

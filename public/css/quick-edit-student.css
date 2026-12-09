@@ -212,7 +212,16 @@
         }
 
 
+/* Keep the reference header and a stable work area across the tabs.
+   The existing global modal-z-index-fix declares width/max-width !important. */
+#etudiantEditModal .modal-dialog.modal-dialog-centered { width:calc(100% - 32px) !important; max-width:1100px !important; }
+#etudiantEditModal .modal-content { height:min(82vh,850px); height:min(82dvh,850px); max-height:100%; }
 #etudiantEditModal .export-modal-header { flex-shrink:0; }
+#etudiantEditModal .export-modal-title { min-width:0; }
+#etudiantEditModal .export-modal-title h5 { overflow-wrap:anywhere; }
+#etudiantEditModal .export-modal-icon,#etudiantEditModal .export-modal-close { flex-shrink:0; }
+#etudiantEditModal .eqe-body { max-height:none; }
+#etudiantEditModal .export-modal-close:focus-visible,#etudiantEditModal .eqe-tab:focus-visible { outline:2px solid #0453cb; outline-offset:2px; }
 #etudiantEditModal .eqe-tabs { flex-shrink:0; }
 #etudiantEditModal .eqe-body { padding:16px 24px; min-height:0; overflow:auto; }
 #etudiantEditModal .eqe-footer { flex-shrink:0; }
@@ -229,8 +238,8 @@
 .eim-quick-edit { min-height:44px; border:0; background:transparent; color:#0453cb; font-weight:600; padding:6px 14px; }
 @media(max-width:767.98px) {
  #etudiantEditModal.modal.show { padding:0 !important; align-items:stretch !important; }
- #etudiantEditModal .modal-dialog.modal-dialog-centered { width:100%; max-width:none; margin:0 !important; height:100vh; height:100dvh; max-height:none; min-height:0; }
- #etudiantEditModal .modal-content { border-radius:0; height:100%; max-height:none; }
+ #etudiantEditModal .modal-dialog.modal-dialog-centered { width:100% !important; max-width:100% !important; margin:0 !important; height:100vh; height:100dvh; max-height:none; min-height:0; }
+ #etudiantEditModal .modal-content { border:0; border-radius:0; height:100%; max-height:none; }
  #etudiantEditModal .export-modal-header { padding:max(12px,env(safe-area-inset-top)) 16px 12px; }
  #etudiantEditModal .export-modal-close { width:44px; height:44px; }
  #etudiantEditModal .eqe-tabs { display:grid; grid-template-columns:1fr 1fr; }
