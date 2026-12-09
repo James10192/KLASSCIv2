@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Contrainte SQL d'unicité des résultats actifs BTS, sans modification des historiques : migration refuse les doublons préexistants ; tests de création/restauration et fixtures legacy isolées (#2002).
 - Recalcul BTS : verrou de l'étudiant avant lecture et écriture, refus journalisé des doublons actifs, réutilisation de la ligne verrouillée et audit conservé ; même verrou pour les saisies individuelles/groupées (#2002).
 - Édition groupée BTS : cinq appels AJAX pointent vers les routes nommées existantes (moyennes, enseignants, configuration des matières et coefficients), au lieu d’anciens chemins inexistants.
 - Diagnostic technique read-only des doublons actifs de résultats BTS par année/classe, compteurs agrégés sans données nominatives ; la saisie groupée ne charge que les couples réellement demandés (#2002).

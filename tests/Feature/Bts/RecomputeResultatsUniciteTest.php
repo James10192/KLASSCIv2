@@ -8,13 +8,15 @@ use App\Models\ESBTPResultat;
 use App\Services\NoteCalculationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Event;
+use Tests\Feature\Bts\Concerns\AvecResultatsLegacy;
 use Tests\Feature\Bts\Concerns\MonteUneClasseBts;
 use Tests\TestCase;
 
 class RecomputeResultatsUniciteTest extends TestCase
 {
-    use MonteUneClasseBts, RefreshDatabase;
+    use AvecResultatsLegacy, MonteUneClasseBts, RefreshDatabase;
 
     public function test_le_recalcul_reutilise_la_ligne_et_preserve_le_zero_et_le_coefficient(): void
     {
@@ -61,17 +63,24 @@ class RecomputeResultatsUniciteTest extends TestCase
             'matiere_id' => $matiere->id, 'annee_universitaire_id' => $this->annee->id,
             'periode' => 'semestre1',
         ];
-        DB::table('esbtp_resultats')->insert($cle + ['moyenne' => 0, 'coefficient' => 2]);
-        DB::table('esbtp_resultats')->insert($cle + ['moyenne' => 13, 'coefficient' => 3]);
-        $avant = DB::table('esbtp_resultats')->where($cle)->orderBy('id')->get()->toArray();
-        Log::spy();
+        $this->avecResultatsLegacy(function () use ($cle, $etudiant, $matiere): void {
+            DB::table('esbtp_resultats')->insert($cle + ['moyenne' => 0, 'coefficient' => 2]);
+            DB::table('esbtp_resultats')->insert($cle + ['moyenne' => 13, 'coefficient' => 3]);
+            $avant = DB::table('esbtp_resultats')->where($cle)->orderBy('id')->get()->toArray();
+            $alertes = [];
+            Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$alertes): void {
+                if ($event->level === 'warning' && str_contains($event->message, 'doublons actifs')) {
+                    $alertes[] = $event->context;
+                }
+            });
 
-        (new RecomputeStudentResultatJob($etudiant->id, $this->classe->id, $matiere->id, $this->annee->id, 'semestre1', 'manual'))
-            ->handle(app(NoteCalculationService::class));
+            (new RecomputeStudentResultatJob($etudiant->id, $this->classe->id, $matiere->id, $this->annee->id, 'semestre1', 'manual'))
+                ->handle(app(NoteCalculationService::class));
 
-        self::assertEquals($avant, DB::table('esbtp_resultats')->where($cle)->orderBy('id')->get()->toArray());
-        self::assertSame(0, DB::table('esbtp_resultats_recompute_log')->where($cle)->count());
-        Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) =>
-            str_contains($message, 'doublons actifs') && $context['etudiant_id'] === $etudiant->id)->once();
+            self::assertEquals($avant, DB::table('esbtp_resultats')->where($cle)->orderBy('id')->get()->toArray());
+            self::assertSame(0, DB::table('esbtp_resultats_recompute_log')->where($cle)->count());
+            self::assertCount(1, $alertes);
+            self::assertSame($etudiant->id, $alertes[0]['etudiant_id']);
+        });
     }
 }
