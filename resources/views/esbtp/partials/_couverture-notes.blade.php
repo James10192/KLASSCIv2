@@ -33,7 +33,10 @@
     // puisse suivre un sélecteur sans recharger la page.
     $_cvnModele = route('esbtp.pilotage-academique.classes.couverture', ['classe' => '__CLASSE__']);
     // Le lien vers le pilotage n'a pas de sens posé sur le pilotage lui-même.
-    $_cvnPilotage = ($lienPilotage ?? true) && \Illuminate\Support\Facades\Route::has('esbtp.pilotage-academique.index')
+    $_cvnPilotage = ($lienPilotage ?? true)
+        && auth()->user()?->can('module.academic_pilotage.access')
+        && auth()->user()?->can('academic_pilotage.view')
+        && \Illuminate\Support\Facades\Route::has('esbtp.pilotage-academique.index')
         ? route('esbtp.pilotage-academique.index')
         : null;
     $_cvnConfig = [
@@ -43,6 +46,7 @@
         'classeId' => $_cvnClasseId ? (int) $_cvnClasseId : null,
         'anneeId' => $_cvnAnneeId ? (int) $_cvnAnneeId : null,
         'periode' => $_cvnPeriode,
+        'peutRecalculer' => (bool) auth()->user()?->can('academic_health.recalculate'),
     ];
     $_cvnTitre = $titre ?? 'Notes reçues';
 @endphp
