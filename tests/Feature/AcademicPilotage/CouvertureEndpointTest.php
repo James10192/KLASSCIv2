@@ -190,6 +190,33 @@ class CouvertureEndpointTest extends TestCase
         self::assertNull(app(\App\Services\Reinscription\DiagnosticMaquetteReinscription::class)->pour($inscription, $this->acteur));
     }
 
+    public function test_la_couverture_separe_la_journee_en_cours_et_demain_sans_date_sur_colonne(): void
+    {
+        $matiere = $this->matiereConfiguree();
+        $this->etudiantInscrit();
+        $aujourdhui = $this->evaluationDe($matiere);
+        $demain = $this->evaluationDe($matiere);
+        $aujourdhui->forceFill(['date_evaluation' => now()->endOfDay()])->save();
+        $demain->forceFill(['date_evaluation' => now()->addDay()->startOfDay()])->save();
+
+        \Illuminate\Support\Facades\DB::flushQueryLog();
+        \Illuminate\Support\Facades\DB::enableQueryLog();
+        try {
+            $payload = app(\App\Domain\AcademicPilotage\Services\AcademicNoteCoverageService::class)
+                ->summarize((int) $this->annee->id, 'semestre1', null, (int) $this->classe->id);
+        } finally {
+            $log = \Illuminate\Support\Facades\DB::getQueryLog();
+            \Illuminate\Support\Facades\DB::disableQueryLog();
+        }
+        self::assertTrue($payload['ok']);
+        $ligne = collect($payload['subjects'])->firstWhere('id', $matiere->id);
+        self::assertSame([$aujourdhui->id], array_column($ligne['evaluations'], 'id'));
+        self::assertSame(1, $ligne['evaluations_programmees_count']);
+        foreach ($log as $query) {
+            self::assertDoesNotMatchRegularExpression('/date\s*\(\s*[\x60"]?date_evaluation/i', $query['query']);
+        }
+    }
+
     public function test_une_note_enregistree_fait_oublier_le_cache(): void
     {
         $this->demander()->assertOk();

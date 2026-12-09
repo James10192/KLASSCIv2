@@ -376,7 +376,9 @@ final class AcademicNoteCoverageService
             // bon sens — on compte trop plutot que pas assez.
             ->where(function ($scope): void {
                 $scope->whereNull('date_evaluation')
-                    ->orWhereDate('date_evaluation', '<=', now());
+                    // Borne exclusive de demain : même journée incluse,
+                    // sans DATE(colonne), pour permettre un accès par index.
+                    ->orWhere('date_evaluation', '<', now()->addDay()->startOfDay());
             })
             ->with([
                 'matiere' => fn ($query) => $query->withTrashed()->select('id', 'name', 'code'),
@@ -410,7 +412,7 @@ final class AcademicNoteCoverageService
                     $scope->whereNull('status')->orWhere('status', '!=', ESBTPEvaluation::STATUS_CANCELLED);
                 }),
             )
-            ->whereDate('date_evaluation', '>', now())
+            ->where('date_evaluation', '>=', now()->addDay()->startOfDay())
             ->with(['matiere' => fn ($query) => $query->withTrashed()->select('id', 'name', 'code')])
             ->orderBy('date_evaluation')
             ->get();
@@ -489,17 +491,16 @@ final class AcademicNoteCoverageService
             $enseignants,
         ));
 
+        $idsAttendus = $subjects->pluck('id')->map(fn ($id) => (int) $id)->flip();
         $orphanRows = $evaluations
-            ->filter(fn (ESBTPEvaluation $evaluation) => ! $subjects->contains('id', (int) $evaluation->matiere_id))
+            ->filter(fn (ESBTPEvaluation $evaluation) => ! $idsAttendus->has((int) $evaluation->matiere_id))
             ->groupBy(fn (ESBTPEvaluation $evaluation) => (int) $evaluation->matiere_id)
             ->map(function (Collection $items) use ($indexPour, $entries, $enseignants): array {
                 $evaluation = $items->first();
                 $matiere = $evaluation?->matiere;
-                // Relation absente (ancienne matière soft-deleted ou donnée
-                // historique) : on tente encore le vrai libellé avant un ID.
-                if (! $matiere && $evaluation?->matiere_id) {
-                    $matiere = ESBTPMatiere::withTrashed()->find((int) $evaluation->matiere_id);
-                }
+                // La relation est déjà chargée avec withTrashed(). Une
+                // matière introuvable restera identifiée par son ID, sans
+                // refaire la même requête pour chaque matière orpheline.
 
                 return $this->subjectRow($matiere, $items, collect(), $indexPour, $entries, true, $enseignants);
             })

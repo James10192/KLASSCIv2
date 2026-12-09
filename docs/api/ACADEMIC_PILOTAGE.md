@@ -58,3 +58,8 @@ Une transition interdite retourne `422` avec le code `academic_pilotage.invalid_
 - 2026-12-09 : le bandeau de couverture devient accessible indépendamment du module Pilotage ; périmètre et permission de recalcul inchangés. Aucun changement de format de réponse.
 
 - 2026-07-14 : ajout de la synchronisation globale bornée, du graphe de transitions, de la réconciliation automatique des alertes et des métriques d'activité des correcteurs.
+
+
+### Lecture individuelle de réinscription et performance SQL
+
+Le détail AJAX réutilise l'élection du dossier source sans calcul financier. Les requêtes de couverture comparent la date d'évaluation à la borne exclusive de demain (journée locale incluse), sans envelopper la colonne dans DATE(). Les matières attendues sont indexées en mémoire par ID ; les évaluations dont la matière manque ne déclenchent pas une seconde recherche d'une relation déjà chargée avec les suppressions douces. Les plans EXPLAIN sur les données des écoles restent à mesurer ; aucun index supplémentaire n'est ajouté à l'aveugle.

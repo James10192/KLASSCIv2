@@ -302,10 +302,9 @@ class ESBTPReinscriptionController extends Controller
                 'annee_cible_id' => ['nullable', 'integer', 'exists:esbtp_annee_universitaires,id'],
             ]);
         }
-        $cibleDiagnostic = $lectureMaquette ? ($request->integer('annee_cible_id') ?: null) : null;
-        $eligibilite = app(\App\Services\Reinscription\EligibiliteReinscription::class)->pour((int) $etudiantId, auth()->user(), $cibleDiagnostic);
-        $inscription = $eligibilite['inscription'];
+        $serviceEligibilite = app(\App\Services\Reinscription\EligibiliteReinscription::class);
         if ($lectureMaquette) {
+            $inscription = $serviceEligibilite->dossierSource((int) $etudiantId, $request->integer('annee_cible_id') ?: null)['inscription'];
             abort_unless($inscription && (int) $inscription->id === $request->integer('inscription_source_id'), 409, 'Le dossier a changé. Rechargez la fiche.');
             $diagnostic = app(\App\Services\Reinscription\DiagnosticMaquetteReinscription::class)->pour($inscription, $request->user());
             abort_if($diagnostic === null, 403);
@@ -314,6 +313,9 @@ class ESBTPReinscriptionController extends Controller
                 'html' => view('esbtp.reinscription.partials.diagnostic-maquette', compact('diagnostic'))->render(),
             ])->header('Cache-Control', 'private, no-store');
         }
+
+        $eligibilite = $serviceEligibilite->pour((int) $etudiantId, auth()->user());
+        $inscription = $eligibilite['inscription'];
         if (!$inscription) {
             return redirect()->route('esbtp.reinscription.index')
                 ->withErrors(['error' => "Cet étudiant n'a aucune inscription validée avec classe : rien à réinscrire."]);

@@ -88,7 +88,17 @@ class FicheReinscriptionTest extends TestCase
         $this->fiche($this->agent)->assertOk()
             ->assertSee('data-maquette-url', false)
             ->assertDontSee('Référentiel actuellement configuré pour les classes du parcours.');
-        $reponse = $this->actingAs($this->agent)->getJson($url)->assertOk()->assertJsonStructure(['html']);
+        \Illuminate\Support\Facades\DB::flushQueryLog();
+        \Illuminate\Support\Facades\DB::enableQueryLog();
+        try {
+            $reponse = $this->actingAs($this->agent)->getJson($url)->assertOk()->assertJsonStructure(['html']);
+        } finally {
+            $log = \Illuminate\Support\Facades\DB::getQueryLog();
+            \Illuminate\Support\Facades\DB::disableQueryLog();
+        }
+        foreach ($log as $query) {
+            $this->assertDoesNotMatchRegularExpression('/\b(?:esbtp_frais_subscriptions|esbtp_paiements|esbtp_reliquat_details)\b/i', $query['query'], 'La lecture académique ne doit pas recalculer les finances.');
+        }
         $this->assertStringContainsString('no-store', $reponse->headers->get('Cache-Control'));
         $this->assertStringNotContainsString('220 000 FCFA', $reponse->json('html'));
         $this->actingAs($this->agent)->getJson(route('esbtp.reinscription.show', [
@@ -236,6 +246,9 @@ class FicheReinscriptionTest extends TestCase
 
         $e = app(EligibiliteReinscription::class)->pour($this->inscription->etudiant_id, $this->agent, $suivante->id);
         $this->assertSame($enCours->id, $e['inscription']->id, 'on quitte N, pas N-1');
+        $source = app(EligibiliteReinscription::class)->dossierSource($this->inscription->etudiant_id, $suivante->id);
+        $this->assertSame($e['inscription']->id, $source['inscription']->id);
+        $this->assertSame($e['annee_cible']->id, $source['annee_cible']->id);
 
         $this->actingAs($this->admin)->get($lien)->assertOk()
             ->assertSee('<option value="'.$suivante->id.'" selected', false)
