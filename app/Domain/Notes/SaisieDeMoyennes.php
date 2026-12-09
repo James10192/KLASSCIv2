@@ -71,7 +71,8 @@ final class SaisieDeMoyennes
             $matieres = ESBTPMatiere::whereIn('id', $ids)->get()->keyBy('id');
             $perimetre = ['etudiant_id' => $etudiantId, 'classe_id' => $classe->id,
                 'periode' => $periode, 'annee_universitaire_id' => $anneeId];
-            $resultats = ESBTPResultat::where($perimetre)->whereIn('matiere_id', $ids)
+            $resultats = ESBTPResultat::where(\Illuminate\Support\Arr::except($perimetre, ['periode']))
+                ->periodeMetier($periode)->whereIn('matiere_id', $ids)
                 ->orderBy('id')->when(! $simuler, fn ($q) => $q->lockForUpdate())
                 ->get()->groupBy('matiere_id');
 
@@ -91,6 +92,9 @@ final class SaisieDeMoyennes
                     ]);
                 }
                 $existante = $vivantes->first();
+                if ($existante && $existante->periode !== $periode) {
+                    throw ValidationException::withMessages(['moyennes' => 'Période historique non canonique : faites vérifier cette moyenne avant toute saisie.']);
+                }
                 $avant = $existante?->moyenne === null ? null : (float) $existante->moyenne;
                 $cible = $ligne['moyenne'] === null ? null : round((float) $ligne['moyenne'], 2);
                 $detail = ['matiere_id' => $matiere->id, 'matiere' => $matiere->name, 'avant' => $avant, 'apres' => $cible];

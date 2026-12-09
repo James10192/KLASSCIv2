@@ -51,6 +51,19 @@ class ESBTPResultat extends Model implements Auditable
         'restored',
     ];
 
+    /**
+     * Sélection d'une période métier pour les écritures verrouillées.
+     * Toujours borner d'abord au dossier/année/matières. La projection ne
+     * remplace pas l'index exact ; elle détecte les alias encore présents.
+     */
+    public function scopePeriodeMetier(Builder $query, string $periode): Builder
+    {
+        return $query->where(function (Builder $q) use ($periode): void {
+            $q->where('esbtp_resultats.periode', $periode)
+                ->orWhereRaw(\App\Domain\Notes\PeriodeResultatSql::expression().' = ?', [$periode]);
+        });
+    }
+
     protected static function booted(): void
     {
         static::addGlobalScope('not_archived', function (Builder $builder) {

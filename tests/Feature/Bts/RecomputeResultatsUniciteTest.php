@@ -51,6 +51,25 @@ class RecomputeResultatsUniciteTest extends TestCase
         $this->assertDatabaseHas('esbtp_resultats_recompute_log', $cle + ['moyenne_avant' => 12, 'moyenne_apres' => 0]);
     }
 
+    public function test_le_recalcul_refuse_un_alias_actif_sans_creer_de_ligne(): void
+    {
+        $this->monterLaClasse();
+        $etudiant = $this->etudiantInscrit();
+        $matiere = $this->matiereConfiguree();
+        $evaluation = $this->evaluationDe($matiere);
+        ESBTPNote::withoutEvents(fn () => $this->noter($etudiant, $evaluation, 15));
+        $cle = ['etudiant_id' => $etudiant->id, 'classe_id' => $this->classe->id,
+            'matiere_id' => $matiere->id, 'annee_universitaire_id' => $this->annee->id];
+        DB::table('esbtp_resultats')->insert($cle + ['periode' => '1', 'moyenne' => 0, 'coefficient' => 2]);
+        $avant = DB::table('esbtp_resultats')->where($cle)->get()->toArray();
+
+        (new RecomputeStudentResultatJob($etudiant->id, $this->classe->id, $matiere->id, $this->annee->id, 'semestre1', 'manual'))
+            ->handle(app(NoteCalculationService::class));
+
+        self::assertEquals($avant, DB::table('esbtp_resultats')->where($cle)->get()->toArray());
+        self::assertSame(0, DB::table('esbtp_resultats_recompute_log')->where($cle)->count());
+    }
+
     public function test_le_recalcul_refuse_de_choisir_parmi_les_doublons_actifs(): void
     {
         $this->monterLaClasse();

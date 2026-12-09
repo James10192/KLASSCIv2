@@ -60,6 +60,7 @@ il sert à traiter à distance une réclamation validée par l'école.
 | 422 | deux moyennes vivantes sur la même matière (à dédoublonner)                 |
 | 422 | validation (motif trop court, moyenne hors de 0 à 20, matière en double) |
 | 422 | coefficient manquant pour une nouvelle moyenne |
+| 422 | période historique non canonique sur la moyenne active (simulation et écriture) |
 
 ## Réponse
 

@@ -149,6 +149,23 @@ class SaisieDeMoyennesCliTest extends TestCase
         });
     }
 
+    public function test_alias_actif_refuse_en_simulation_et_ecriture_sans_creer_de_doublon(): void
+    {
+        $this->resultat($this->anglais, 0);
+        DB::table('esbtp_resultats')->where('matiere_id', $this->anglais->id)->update(['periode' => '1']);
+        $avant = DB::table('esbtp_resultats')->orderBy('id')->get()->toArray();
+
+        foreach ([true, false] as $dryRun) {
+            $r = $this->appeler(['dry_run' => $dryRun, 'moyennes' => [
+                ['matiere_id' => $this->physique->id, 'moyenne' => 14],
+                ['matiere_id' => $this->anglais->id, 'moyenne' => 12],
+            ]]);
+            $this->assertSame(422, $r->getStatusCode());
+            $this->assertStringContainsString('non canonique', json_encode($r->getData(true), JSON_UNESCAPED_UNICODE));
+            $this->assertEquals($avant, DB::table('esbtp_resultats')->orderBy('id')->get()->toArray());
+        }
+    }
+
     public function test_coefficient_manquant_refuse_en_simulation_et_en_ecriture_sans_mutation(): void
     {
         $this->resultat($this->anglais, 0);

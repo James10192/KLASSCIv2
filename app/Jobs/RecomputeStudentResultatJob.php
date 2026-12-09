@@ -127,7 +127,7 @@ class RecomputeStudentResultatJob implements ShouldQueue
                     ->where('classe_id', $this->classeId)
                     ->where('matiere_id', $this->matiereId)
                     ->where('annee_universitaire_id', $this->anneeUniversitaireId)
-                    ->where('periode', $periode)
+                    ->periodeMetier($periode)
                     ->orderBy('id')
                     ->limit(2)
                     ->lockForUpdate()
@@ -145,6 +145,17 @@ class RecomputeStudentResultatJob implements ShouldQueue
                     return;
                 }
                 $resultatExistant = $lignes->first();
+                if ($resultatExistant && $resultatExistant->periode !== $periode) {
+                    Log::warning('RecomputeStudentResultatJob: periode historique non canonique, recalcul refuse', [
+                        'etudiant_id' => $this->etudiantId,
+                        'classe_id' => $this->classeId,
+                        'matiere_id' => $this->matiereId,
+                        'annee_universitaire_id' => $this->anneeUniversitaireId,
+                        'periode' => $periode,
+                    ]);
+
+                    return;
+                }
 
                 $moyenneAvant = $resultatExistant?->moyenne !== null
                     ? (float) $resultatExistant->moyenne

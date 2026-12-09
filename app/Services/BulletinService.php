@@ -1601,7 +1601,8 @@ class BulletinService
             // Une lecture par lot, sous le verrou du dossier. Les archives
             // restent historiques, même si elles portent la même clé.
             $existantes = ESBTPResultat::withTrashed()
-                ->where($coordonnees)
+                ->where(\Illuminate\Support\Arr::except($coordonnees, ['periode']))
+                ->periodeMetier($periode)
                 ->whereIn('matiere_id', $lot->pluck('matiere_id')->unique()->values())
                 ->orderBy('id')
                 ->lockForUpdate()
@@ -1617,6 +1618,13 @@ class BulletinService
                         'resultats' => 'Plusieurs résultats actifs existent pour cette matière. Faites vérifier le dossier.',
                     ]);
                 }
+                if ($actives->contains(fn ($ligne) => $ligne->periode !== $periode)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'resultats' => 'Période historique non canonique : faites vérifier cette moyenne avant de générer le bulletin.',
+                    ]);
+                }
+                // Une ligne supprimée sous un alias reste historique.
+                $lignes = $lignes->filter(fn ($ligne) => $ligne->periode === $periode);
 
                 // La dispense retire le résultat actif. Le classement des
                 // autres étudiants reste calculé selon les règles existantes.

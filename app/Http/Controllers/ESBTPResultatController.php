@@ -1980,7 +1980,7 @@ class ESBTPResultatController extends Controller
                 $existantes = ESBTPResultat::query()
                     ->where('classe_id', $request->classe_id)
                     ->where('annee_universitaire_id', $request->annee_universitaire_id)
-                    ->where('periode', $periode)
+                    ->periodeMetier($periode)
                     // Deux IN indépendants lisent le produit cartésien des
                     // identifiants. Borner aux couples réellement soumis.
                     ->where(function ($query) use ($lot) {
@@ -2004,6 +2004,11 @@ class ESBTPResultatController extends Controller
                     }
 
                     $resultat = $lignes->first();
+                    if ($resultat && $resultat->periode !== $periode) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'moyennes' => 'Période historique non canonique : faites vérifier le dossier avant toute saisie.',
+                        ]);
+                    }
                     if ($resultat) {
                         $resultat->update(['moyenne' => $moyenneData['moyenne']]);
                         $updated++;
@@ -2689,7 +2694,7 @@ class ESBTPResultatController extends Controller
                 ->where('etudiant_id', $etudiantId)
                 ->where('classe_id', $classeId)
                 ->where('annee_universitaire_id', $anneeUniversitaireId)
-                ->where('periode', $periodePourBDD)
+                ->periodeMetier($periodePourBDD)
                 ->lockForUpdate()
                 ->get()
                 ->groupBy('matiere_id');
@@ -2700,6 +2705,7 @@ class ESBTPResultatController extends Controller
                     $lignes = $lignesExistantes->get((int) $resultatData['matiere_id'], collect());
                     $resultat = $lignes->first();
                     if ($lignes->count() > 1
+                        || ($resultat && $resultat->periode !== $periodePourBDD)
                         || (! empty($resultatData['id']) && (int) $resultatData['id'] !== (int) ($resultat?->id ?? 0))) {
                         throw \Illuminate\Validation\ValidationException::withMessages([
                             'resultats' => 'Une moyenne ne correspond plus au dossier affiché ou existe en double. Actualisez la page avant de réessayer.',
@@ -2939,13 +2945,15 @@ class ESBTPResultatController extends Controller
                     'etudiant_id' => $etudiantId,
                     'classe_id' => $classeId,
                     'matiere_id' => $matiereId,
-                    'periode' => $periodePourBDD,
                     'annee_universitaire_id' => $anneeUniversitaireId,
-                ])->orderBy('id')->limit(2)->lockForUpdate()->get();
+                ])->periodeMetier($periodePourBDD)->orderBy('id')->limit(2)->lockForUpdate()->get();
                 if ($lignes->count() > 1) {
                     return redirect()->back()->with('error', 'Plusieurs résultats actifs existent. Faites vérifier le dossier.');
                 }
                 $resultat = $lignes->first();
+                if ($resultat && $resultat->periode !== $periodePourBDD) {
+                    return redirect()->back()->with('error', 'Période historique non canonique : faites vérifier le dossier.');
+                }
                 if (! $resultat) {
                     return redirect()->back()->with('error', 'Moyenne non trouvée ou déjà supprimée.');
                 }
