@@ -34,7 +34,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     function markDirty(event) {
         if (!host.querySelector('[data-quick-edit-form]') || saving) return;
-        const form = event?.target?.closest('form') || host.querySelector('#editEtudiantForm,form[data-places-info-target]');
+        const target = event?.target;
+        const parentAction = target?.closest('#add-new-parent,.remove-parent,.add-existing-parent-btn,#generateMatriculeBtn');
+        const form = target?.closest('form') || (parentAction ? host.querySelector('#editEtudiantForm') : null);
         if (!form || savedForms.has(form)) return;
         dirtyForms.add(form); dirty = true;
         discard.hidden = false;

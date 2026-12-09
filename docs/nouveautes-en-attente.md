@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-09 · #2010 · Recherche de parents existants sur tout le répertoire, tri serveur et chargement par pages dans l’édition étudiant.
+
 - 2026-12-09 · #2004 · Nouvelle inscription : sélection de classe, confirmation de transfert et doublons adaptés au téléphone ; tableau de classes conservé sur ordinateur.
 
 - 2026-12-09 · #2009 · Édition rapide étudiant et inscriptions sans iframe, accès direct sur téléphone et enregistrement AJAX.

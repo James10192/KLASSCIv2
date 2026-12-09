@@ -166,6 +166,24 @@ class PoidsListeEtudiantsTest extends TestCase
         $this->assertStringContainsString('js/quick-edit-student.js?v=', $html);
     }
 
+    public function test_recherche_parent_paginee_et_filtre_sur_toute_la_base(): void
+    {
+        Permission::findOrCreate('students.edit', 'web');
+        auth()->user()->givePermissionTo('students.edit');
+        $etudiant = ESBTPEtudiant::factory()->create();
+        for ($i = 0; $i < 35; $i++) {
+            \App\Models\ESBTPParent::create(['nom' => 'QPARENT', 'prenoms' => sprintf('N%03d', $i), 'telephone' => '070001' . sprintf('%04d', $i)]);
+        }
+        $parent = \App\Models\ESBTPParent::create(['nom' => 'QPARENT', 'prenoms' => 'ZZCIBLE', 'telephone' => '0700099999']);
+        $base = ['modal_page' => 1, 'q' => 'QPARENT', 'filter' => 'nom', 'sort' => 'prenoms', 'etudiant_id' => $etudiant->id];
+        $this->getJson(route('esbtp.parents.search', $base + ['page' => 1]))
+            ->assertOk()->assertJsonCount(30, 'items')->assertJsonPath('pagination.more', true);
+        $this->getJson(route('esbtp.parents.search', $base + ['page' => 2]))
+            ->assertOk()->assertJsonCount(6, 'items')->assertJsonPath('pagination.more', false);
+        $this->getJson(route('esbtp.parents.search', array_replace($base, ['q' => 'ZZCIBLE', 'filter' => 'prenoms'])))
+            ->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('items.0.id', $parent->id);
+    }
+
     public function test_la_page_charge_sa_feuille_et_ses_scripts_au_lieu_de_les_recopier(): void
     {
         $html = $this->get(route('esbtp.etudiants.index'))->assertOk()->getContent();

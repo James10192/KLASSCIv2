@@ -283,27 +283,65 @@
 </div>`;
         }
 
-        // === GESTION DES PARENTS EXISTANTS (Style class-selector) ===
+        // === GESTION DES PARENTS EXISTANTS : recherche serveur paginée ===
         let allParents = [];
-        let currentParentSort = { column: null, direction: 'asc' };
+        let currentParentSort = { column: 'nom', direction: 'asc' };
+        let parentPage = 0;
+        let parentRequest = null;
+        let parentVersion = 0;
+        let parentTimer = null;
+        let parentMore = false;
+        if (quickHost) root.addEventListener('quick-edit:dispose', () => {
+            clearTimeout(parentTimer); parentRequest?.abort();
+        }, {once:true});
 
-        // Fonction pour charger tous les parents
-        function loadParents() {
+        async function loadParents(append = false) {
+            if (lifecycle.signal.aborted) return;
+            if (append && (!parentMore || parentRequest)) return;
+            parentRequest?.abort();
+            const controller = new AbortController();
+            parentRequest = controller;
+            const version = ++parentVersion;
+            const nextPage = append ? parentPage + 1 : 1;
             const tableBody = byId('parents-table-body');
-            tableBody.innerHTML = '<tr><td colspan="5" class="text-center">Chargement...</td></tr>';
-
-            fetch('{{ route("esbtp.parents.search") }}?q=&etudiant_id={{ $etudiant->id }}', {signal:lifecycle.signal})
-                .then(response => { if (!response.ok) throw new Error('HTTP '+response.status); return response.json(); })
-                .then(parents => {
-                    if (lifecycle.signal.aborted) return;
-                    allParents = parents;
-                    displayParentsTable(allParents);
-                })
-                .catch(error => {
-                    if (lifecycle.signal.aborted) return;
-                    debugError('Error loading parents:', error);
-                    tableBody.innerHTML = '<tr><td colspan="5" class="text-center text-danger">Erreur lors du chargement des parents.</td></tr>';
+            if (!append) {
+                allParents = []; parentPage = 0; parentMore = false;
+                tableBody.innerHTML = '<tr><td colspan="5" class="text-center">Chargement...</td></tr>';
+            }
+            const params = new URLSearchParams({
+                modal_page: '1', page: String(nextPage), etudiant_id: '{{ $etudiant->id }}',
+                q: byId('parent_search_query').value.trim(),
+                filter: byId('parent_search_filter').value,
+                sort: currentParentSort.column, direction: currentParentSort.direction
+            });
+            try {
+                const response = await fetch('{{ route("esbtp.parents.search") }}?' + params, {
+                    signal: controller.signal, headers: {'Accept':'application/json','X-Requested-With':'XMLHttpRequest'}
                 });
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                const data = await response.json();
+                if (version !== parentVersion || lifecycle.signal.aborted) return;
+                const items = Array.isArray(data.items) ? data.items : [];
+                allParents = append ? allParents.concat(items) : items;
+                parentPage = nextPage; parentMore = !!data.pagination?.more;
+                displayParentsTable(allParents);
+                if (parentMore) addParentPagingButton('Charger plus', () => loadParents(true));
+            } catch (error) {
+                if (controller.signal.aborted || version !== parentVersion || lifecycle.signal.aborted) return;
+                displayParentsTable(allParents);
+                addParentPagingButton('Erreur de chargement — Réessayer', () => loadParents(append));
+            } finally {
+                if (parentRequest === controller) parentRequest = null;
+            }
+        }
+        function addParentPagingButton(label, callback) {
+            const row = document.createElement('tr');
+            const cell = document.createElement('td'); cell.colSpan = 5;
+            cell.className = 'text-center';
+            const button = document.createElement('button'); button.type = 'button';
+            button.className = 'btn btn-outline-primary'; button.textContent = label;
+            button.addEventListener('click', () => { button.disabled = true; callback(); }, {once:true});
+            cell.append(button); row.append(cell); byId('parents-table-body').append(row);
         }
 
         // Fonction pour afficher les parents dans le tableau
@@ -316,12 +354,12 @@
                 return;
             }
 
-            parents.forEach(parent => {
+            tableBody.innerHTML = parents.map(parent => {
                 const enfants = parent.etudiants && parent.etudiants.length > 0
                     ? parent.etudiants.map(e => `${escapeHtml(e.prenoms)} ${escapeHtml(e.nom)}`).join(', ')
                     : '<em class="text-muted">Aucun</em>';
 
-                tableBody.innerHTML += `<tr>
+                return `<tr>
                     <td>${escapeHtml(parent.nom || '')}</td>
                     <td>${escapeHtml(parent.prenoms || '')}</td>
                     <td>${escapeHtml(parent.telephone || 'Non renseigné')}</td>
@@ -339,55 +377,16 @@
                         </button>
                     </td>
                 </tr>`;
-            });
+            }).join('');
         }
 
-        // Fonction pour filtrer les parents
         function filterParents() {
-            const filterType = byId('parent_search_filter').value;
-            const query = byId('parent_search_query').value.toLowerCase();
-
-            let filteredParents = allParents;
-
-            if (query) {
-                filteredParents = filteredParents.filter(parent => {
-                    switch (filterType) {
-                        case 'nom':
-                            return (parent.nom || '').toLowerCase().includes(query);
-                        case 'prenoms':
-                            return (parent.prenoms || '').toLowerCase().includes(query);
-                        case 'telephone':
-                            return (parent.telephone || '').toLowerCase().includes(query);
-                        default: // 'all'
-                            return (parent.nom || '').toLowerCase().includes(query) ||
-                                   (parent.prenoms || '').toLowerCase().includes(query) ||
-                                   (parent.telephone || '').toLowerCase().includes(query);
-                    }
-                });
-            }
-
-            if (currentParentSort.column) {
-                sortParents(filteredParents, currentParentSort.column, currentParentSort.direction);
-            } else {
-                displayParentsTable(filteredParents);
-            }
-        }
-
-        // Fonction pour trier les parents
-        function sortParents(parents, column, direction) {
-            const sortedParents = [...parents].sort((a, b) => {
-                let aValue = a[column] || '';
-                let bValue = b[column] || '';
-
-                if (direction === 'asc') {
-                    return aValue.localeCompare(bValue);
-                } else {
-                    return bValue.localeCompare(aValue);
-                }
-            });
-
-            displayParentsTable(sortedParents);
-            updateParentSortIcons(column, direction);
+            clearTimeout(parentTimer);
+            parentRequest?.abort();
+            parentRequest = null; ++parentVersion;
+            allParents = []; parentPage = 0; parentMore = false;
+            byId('parents-table-body').innerHTML = '<tr><td colspan="5" class="text-center">Recherche...</td></tr>';
+            parentTimer = setTimeout(() => loadParents(), 300);
         }
 
         // Fonction pour mettre à jour les icônes de tri
@@ -410,41 +409,15 @@
         byId('parent_search_query').addEventListener('input', filterParents);
         byId('parent_search_filter').addEventListener('change', filterParents);
 
-        // Event listeners pour le tri
+        // Le tri est appliqué à toutes les données, pas uniquement à la page affichée.
         root.querySelectorAll('.sortable-parent').forEach(header => {
             header.addEventListener('click', function() {
                 const column = this.getAttribute('data-column');
-                let direction = 'asc';
-
-                if (currentParentSort.column === column) {
-                    direction = currentParentSort.direction === 'asc' ? 'desc' : 'asc';
-                }
-
+                const direction = currentParentSort.column === column && currentParentSort.direction === 'asc' ? 'desc' : 'asc';
                 currentParentSort = { column, direction };
-
-                const filterType = byId('parent_search_filter').value;
-                const query = byId('parent_search_query').value.toLowerCase();
-
-                let filteredParents = allParents;
-
-                if (query) {
-                    filteredParents = filteredParents.filter(parent => {
-                        switch (filterType) {
-                            case 'nom':
-                                return (parent.nom || '').toLowerCase().includes(query);
-                            case 'prenoms':
-                                return (parent.prenoms || '').toLowerCase().includes(query);
-                            case 'telephone':
-                                return (parent.telephone || '').toLowerCase().includes(query);
-                            default:
-                                return (parent.nom || '').toLowerCase().includes(query) ||
-                                       (parent.prenoms || '').toLowerCase().includes(query) ||
-                                       (parent.telephone || '').toLowerCase().includes(query);
-                        }
-                    });
-                }
-
-                sortParents(filteredParents, column, direction);
+                updateParentSortIcons(column, direction);
+                clearTimeout(parentTimer);
+                loadParents();
             });
         });
 
@@ -484,7 +457,7 @@
         const initialGenre = genreSelect ? genreSelect.value : null;
 
         // Charger le mode de génération des matricules
-        let currentMatriculeMode = 'automatique'; // Par défaut
+        let currentMatriculeMode = null; // attendre le mode effectivement configuré
 
         // Récupérer les infos de niveau/filière depuis l'inscription la plus récente (passées par le controller)
         const niveauEtudeCodeFromInscription = @json($niveauEtudeCode ?? null);
@@ -506,14 +479,14 @@
             if (lifecycle.signal.aborted) return;
             currentMatriculeMode = data.mode || 'automatique';
             updateMatriculeUI();
-            // Vérifier le statut du niveau config après avoir mis à jour l'UI
+            // Vérifier puis générer uniquement après confirmation du mode serveur.
             checkNiveauConfigStatus();
+            maybeAutoRegenerateMatricule(false);
         })
         .catch(error => {
             if (lifecycle.signal.aborted) return;
             console.error('Erreur lors du chargement du mode matricule:', error);
-            updateMatriculeUI();
-            checkNiveauConfigStatus();
+            showMatriculeStatus('Mode de matricule indisponible. Réessayez en rouvrant le formulaire.', 'warning');
         });
 
         function updateMatriculeUI() {
@@ -793,22 +766,6 @@
                 return null;
             }
         }
-
-        // Si mode auto et genre déjà sélectionné, générer le matricule au chargement
-        // Note: niveauConfig est déjà initialisé depuis les données Blade de l'inscription récente
-        $(document).ready(function() {
-            if (currentMatriculeMode === 'automatique' && authUserIsSuperAdmin) {
-                // Vérifier le statut du niveau config
-                checkNiveauConfigStatus();
-
-                // Si on a les infos nécessaires et pas de matricule, générer automatiquement
-                if (genreSelect && genreSelect.value && !matriculeInput.value && niveauConfig) {
-                    setTimeout(() => {
-                        generateMatriculeAuto();
-                    }, 100);
-                }
-            }
-        });
 
     });
 })();
