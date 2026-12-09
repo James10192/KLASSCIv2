@@ -194,6 +194,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     host.addEventListener('click',e=>{
         if (e.target.closest('[data-quick-cancel]')) transition(()=>history());
+        const studentLink = e.target.closest('[data-quick-student]');
+        if (studentLink && student) {
+            e.preventDefault();
+            transition(()=>loadForm(student.edit_url,'student'));
+        }
     });
     save.addEventListener('click',()=>{
         const form = [...dirtyForms].find(item => item.isConnected && !savedForms.has(item)) || host.querySelector('#editEtudiantForm,form[data-places-info-target]');

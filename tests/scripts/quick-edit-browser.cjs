@@ -107,6 +107,14 @@ async function main(){
     await page.evaluate(()=>document.querySelector('#quick-edit-form-host form[data-places-info-target]').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
     await page.waitForSelector('.eqe-history article',{visible:true});
     await page.waitForFunction(()=>document.querySelector('#quick-edit-status').textContent.includes('Enregistré'));
+    await page.click('.eqe-history article button');
+    await page.waitForSelector('#quick-edit-form-host [data-quick-student]',{visible:true});
+    await page.evaluate(()=>{const e=document.querySelector('#quick-edit-form-host textarea[name="observations"]');e.value='Saisie à protéger';e.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[data-quick-student]').click();});
+    await page.waitForFunction(()=>document.querySelector('#quick-edit-status').textContent.includes('pas enregistrées'));
+    assert.equal(await page.$eval('#quick-edit-form-host textarea[name="observations"]',e=>e.value),'Saisie à protéger');
+    await page.click('#quick-edit-discard');
+    await page.waitForSelector('#quick-edit-form-host #editEtudiantForm',{visible:true});
+    assert.equal(page.url(),origin+'/');
     assert.deepEqual(errors,[],'Erreurs JavaScript : '+errors.join('; '));
     report.push({width,geometry,historyLazy:true,dirtyGuard:true,lmd:true,validation422:true,save:true});
    }catch(e){await page.screenshot({path:path.join(output,width+'-failure.png')}).catch(()=>{});report.push({width,error:String(e),pageErrors:errors});throw e;}finally{await page.close();}

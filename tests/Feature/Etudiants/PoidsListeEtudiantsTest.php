@@ -172,6 +172,25 @@ class PoidsListeEtudiantsTest extends TestCase
         $this->assertStringContainsString('js/quick-edit-student.js?v=', $html);
     }
 
+    public function test_edition_rapide_etudiant_enregistre_une_mutation_reelle_et_refuse_le_doublon(): void
+    {
+        Permission::findOrCreate('students.edit', 'web');
+        auth()->user()->givePermissionTo('students.edit');
+        $etudiant = ESBTPEtudiant::factory()->create();
+        $url = route('esbtp.etudiants.update', $etudiant);
+        $payload = [
+            'quick_edit' => 1, 'statut' => 'actif',
+            'telephone' => '0700123456', 'ville' => 'Abidjan',
+            'form_submit_token' => 'recette-mutation-etudiant',
+        ];
+        $this->putJson($url, $payload)->assertOk()->assertJsonPath('success', true);
+        $this->assertSame('0700123456', $etudiant->fresh()->telephone);
+        $this->assertSame('Abidjan', $etudiant->fresh()->ville);
+        $this->putJson($url, array_replace($payload, ['telephone' => '0700654321']))
+            ->assertStatus(409)->assertJsonPath('success', false);
+        $this->assertSame('0700123456', $etudiant->fresh()->telephone);
+    }
+
     public function test_recherche_parent_paginee_et_filtre_sur_toute_la_base(): void
     {
         Permission::findOrCreate('students.edit', 'web');
@@ -256,6 +275,21 @@ class PoidsListeEtudiantsTest extends TestCase
             $this->assertStringNotContainsString('<iframe', $fragment);
             $this->putJson(route('esbtp.inscriptions.update', $inscription), ['quick_edit' => 1, 'status' => 'invalide'])
                 ->assertUnprocessable()->assertJsonValidationErrors('status');
+
+            $payload = [
+                'quick_edit' => 1, 'niveau_id' => $inscription->niveau_id,
+                'classe_id' => $inscription->classe_id,
+                'date_inscription' => $inscription->date_inscription->format('Y-m-d'),
+                'type_inscription' => $inscription->type_inscription,
+                'status' => 'en_attente', 'statut_etablissement' => 'ancien',
+                'observations' => 'Recette édition rapide ' . $systeme,
+            ];
+            if ($systeme === 'BTS') {
+                $payload['filiere_id'] = $inscription->filiere_id;
+            }
+            $this->putJson(route('esbtp.inscriptions.update', $inscription), $payload)
+                ->assertOk()->assertJsonPath('success', true);
+            $this->assertSame($payload['observations'], $inscription->fresh()->observations);
         }
     }
 

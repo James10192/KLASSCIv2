@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fenêtres étudiants sur téléphone (9 décembre)
+- Le lien de retour au profil étudiant depuis une inscription reste dans le modal et protège les modifications non enregistrées (#2010).
 - Les fenêtres adaptatives occupent réellement toute la largeur du téléphone malgré les anciennes règles globales de modales ; l’édition rapide conserve une hauteur stable entre onglets (#2010).
 - Contrôle de capacité rattaché au formulaire d’inscription et événement de transfert associé à la sélection courante (#2010).
 - La liste ne transmet plus les historiques d’inscriptions avant leur ouverture ; vérification de capacité déclenchée après le choix de classe et le dialogue de transfert (#2010).
