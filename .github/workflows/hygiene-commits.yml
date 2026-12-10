@@ -780,16 +780,6 @@ jobs:
           echo "::error::La base n'a pas répondu en 120 s."
           exit 1
 
-      - name: Générer le squelette Artisan de la preuve de décision académique (temporaire)
-        if: matrix.moteur.nom == 'MySQL 8.0'
-        run: |
-          php artisan make:migration add_academic_calculation_proof_to_esbtp_lmd_jury_decisions_table --table=esbtp_lmd_jury_decisions --no-interaction
-          fichier=$(find database/migrations -maxdepth 1 -name '*_add_academic_calculation_proof_to_esbtp_lmd_jury_decisions_table.php')
-          test -n "$fichier"
-          printf '%s\n' "$fichier"
-          cat "$fichier"
-          rm -- "$fichier"
-
       - name: Créer le schéma du premier au dernier fichier
         run: php artisan migrate:fresh --force
 

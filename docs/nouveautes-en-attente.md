@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2003 · PV du jury LMD : distinguer les paramètres observés à l’émission de la trace du calcul réellement enregistrée ; les anciens PV restent intacts. Recette avant annonce.
+
 - 2026-12-10 · #2003 · Pilotage académique : accès SuperAdmin aux référentiels conservés et à leurs demandes de double validation, sans rechargement pour consulter ou décider. Recette avant annonce.
 
 - 2026-12-10 · #2003 · Référentiels académiques : contrôle à deux acteurs et traçabilité de l’approbation ; interface et recette avant annonce.

@@ -63,7 +63,7 @@ class JuryDeliberationService
      *
      * @return array{decision_auto:string, mention:?string, moyenne:?float, credits_obtenus:int, credits_attendus:int, raisons:array}
      */
-    public function calculerDecisionAuto(ESBTPEtudiant $etudiant, ESBTPLMDJury $jury): array
+    public function calculerDecisionAuto(ESBTPEtudiant $etudiant, ESBTPLMDJury $jury, bool $tracer = false): array
     {
         // Un jury peut être semestriel OU annuel : `esbtp_lmd_jurys.semestre` est
         // nullable, et `scopeForJury` ne filtre par semestre que s'il est
@@ -72,7 +72,7 @@ class JuryDeliberationService
         // et la mention gravés au procès-verbal venaient d'un semestre sur deux,
         // sans qu'aucune erreur ne soit levée, sur un document ensuite scellé,
         // empreinté et conservé cinq ans.
-        return $this->proposerPour($this->resolveBulletins($etudiant, $jury));
+        return $this->proposerPour($this->resolveBulletins($etudiant, $jury), null, null, $tracer);
     }
 
     /**
@@ -82,7 +82,7 @@ class JuryDeliberationService
      *
      * @param Collection<int, ESBTPLMDBulletin> $bulletins
      */
-    public function proposerPour(Collection $bulletins, ?Collection $ecuesPrecharges = null, ?array $seuils = null): array
+    public function proposerPour(Collection $bulletins, ?Collection $ecuesPrecharges = null, ?array $seuils = null, bool $tracer = false): array
     {
         // Le bulletin de référence — le dernier semestre de la période — porte
         // l'identifiant gravé sur la décision. Les NOMBRES, eux, agrègent toute
@@ -130,9 +130,13 @@ class JuryDeliberationService
             $seuilValidation,
         );
         $raisons = array_merge($raisons, $raisonsDeLaDecision);
-        $mention = $this->mentionSiAdmis($decision, $moyenne, $seuils['bareme'] ?? null);
+        $classification = $decision === 'admis' && $moyenne !== null
+            ? AppreciationScaleService::classificationDansBareme(
+                $moyenne, $seuils['bareme'] ?? app(AppreciationScaleService::class)->scale('lmd'), ''
+            ) : null;
+        $mention = $classification === null ? null : LmdJuryDecisionPolicy::mentionCanonique($classification['slug']);
 
-        return [
+        $calcul = [
             'decision_auto' => $decision,
             'mention' => $mention,
             'moyenne' => $moyenne,
@@ -141,6 +145,28 @@ class JuryDeliberationService
             'raisons' => $raisons,
             'bulletin_id' => $bulletin?->id,
         ];
+        if ($tracer) {
+            // Trace du calcul de JURY, pas de la fabrication des bulletins.
+            // Pas de lecture additionnelle, pas de barème entier dupliqué.
+            $calcul['academic_calculation_proof'] = [
+                'schema' => 1, 'source' => 'current_jury_policy',
+                'reference_id' => null, 'approval_id' => null,
+                'validation_threshold' => $seuilValidation,
+                'eliminatory_grade' => $noteEliminatoire,
+                'eliminatory_detected' => $hasEliminatoire,
+                'mention_range' => $classification,
+                'source_bulletins' => $bulletins->map(fn ($b) => [
+                    'id' => (int) $b->id, 'classe_id' => (int) $b->classe_id,
+                    'semestre' => (int) $b->semestre,
+                    'moyenne' => $b->moyenne_generale === null ? null : (float) $b->moyenne_generale,
+                    'credits_obtenus' => $b->credits_capitalises,
+                    'credits_attendus' => $b->credits_totaux,
+                ])->values()->all(),
+                'bulletin_generation_verified' => false,
+            ];
+        }
+
+        return $calcul;
     }
 
     /**
@@ -195,7 +221,7 @@ class JuryDeliberationService
 
                 return ! $decision?->override_par_jury;
             })->keyBy('id');
-            foreach ($this->proposerPourCohorte($lockedJury, $eligibles->keys()) as $id => $calculation) {
+            foreach ($this->proposerPourCohorte($lockedJury, $eligibles->keys(), true) as $id => $calculation) {
                 $student = $eligibles->get($id);
                 $decision = $existing->get($id);
 
@@ -278,20 +304,6 @@ class JuryDeliberationService
         return [false, null];
     }
 
-    /** La mention n'existe que pour un admis ; ailleurs elle n'aurait pas de sens. */
-    private function mentionSiAdmis(string $decision, ?float $moyenne, ?array $bareme = null): ?string
-    {
-        if ($decision !== 'admis' || $moyenne === null) {
-            return null;
-        }
-
-        $classification = AppreciationScaleService::classificationDansBareme(
-            $moyenne, $bareme ?? app(AppreciationScaleService::class)->scale('lmd'), ''
-        );
-
-        return LmdJuryDecisionPolicy::mentionCanonique($classification['slug']);
-    }
-
     /**
      * Les attributs d'une décision issue du calcul automatique.
      *
@@ -313,6 +325,7 @@ class JuryDeliberationService
             // branche du calcul puis perdue au retour : le jury lisait une
             // décision sans jamais lire ce qui l'avait produite.
             'raisons' => $calculation['raisons'] ?? [],
+            'academic_calculation_proof' => $calculation['academic_calculation_proof'],
             'override_par_jury' => false,
             'updated_by' => auth()->id(),
         ];
@@ -372,7 +385,7 @@ class JuryDeliberationService
 
                 return true;
             });
-            foreach ($this->proposerPourCohorte($lockedJury, $eligibles->pluck('id')) as $id => $calculation) {
+            foreach ($this->proposerPourCohorte($lockedJury, $eligibles->pluck('id'), true) as $id => $calculation) {
                 $decision = $decisions->get($id);
                 if ($raison = $this->raisonDIncompletude($calculation)) {
                     // Ne pas transformer un dossier incomplet en décision de
@@ -422,7 +435,7 @@ class JuryDeliberationService
                 throw new \LogicException('Une decision verrouillee ne peut pas etre modifiee.');
             }
             if (! $decision) {
-                $calculation = $this->calculerDecisionAuto($etudiant, $lockedJury);
+                $calculation = $this->calculerDecisionAuto($etudiant, $lockedJury, true);
                 $decision = new ESBTPLMDJuryDecision([
                     'jury_id' => $lockedJury->id,
                     'etudiant_id' => $etudiant->id,
@@ -440,7 +453,7 @@ class JuryDeliberationService
                     'created_by' => auth()->id(),
                 ]);
             } else {
-                $calculation = $this->calculerDecisionAuto($etudiant, $lockedJury);
+                $calculation = $this->calculerDecisionAuto($etudiant, $lockedJury, true);
                 $decision->bulletin_id = $this->requireBulletinId($calculation);
             }
             $decision->forceFill([
@@ -451,6 +464,12 @@ class JuryDeliberationService
                 // aurait décrit une période sans rapport avec le `bulletin_id`
                 // rafraîchi juste au-dessus, sur un jury annuel.
                 'raisons' => $calculation['raisons'] ?? [],
+                'academic_calculation_proof' => $calculation['academic_calculation_proof'],
+                'decision_auto' => $calculation['decision_auto'],
+                'moyenne_generale' => $calculation['moyenne'],
+                'credits_obtenus' => $calculation['credits_obtenus'],
+                'credits_attendus' => $calculation['credits_attendus'],
+                'mention' => $calculation['mention'],
                 'decision' => $nouvelleDecision,
                 'override_par_jury' => true,
                 'motif_override' => trim($motif),
@@ -724,7 +743,7 @@ class JuryDeliberationService
      * Générateur : ne conserve pas tous les bulletins/ECUE de la cohorte.
      * Ne réalise aucune écriture ; le caller conserve ses verrous et audits.
      */
-    public function proposerPourCohorte(ESBTPLMDJury $jury, Collection $ids): \Generator
+    public function proposerPourCohorte(ESBTPLMDJury $jury, Collection $ids, bool $tracer = false): \Generator
     {
         if ($ids->isEmpty()) {
             return;
@@ -747,7 +766,7 @@ class JuryDeliberationService
             foreach ($lot as $id) {
                 $liste = $retenus->get($id, collect());
                 $notes = $liste->flatMap(fn ($b) => $ecues->get($b->id, collect()))->sortBy('id')->values();
-                yield $id => $this->proposerPour($liste, $notes, $seuils);
+                yield $id => $this->proposerPour($liste, $notes, $seuils, $tracer);
             }
         }
     }

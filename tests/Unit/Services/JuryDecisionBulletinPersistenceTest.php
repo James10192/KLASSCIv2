@@ -42,6 +42,26 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
 
         $this->assertSame(1, $updated);
         $this->assertSame(100, DB::table('esbtp_lmd_jury_decisions')->where('id', 1)->value('bulletin_id'));
+        $preuve = \App\Models\ESBTPLMDJuryDecision::findOrFail(1)->academic_calculation_proof;
+        self::assertSame('current_jury_policy', $preuve['source']);
+        self::assertNull($preuve['reference_id']);
+        self::assertNull($preuve['approval_id']);
+        self::assertFalse($preuve['bulletin_generation_verified']);
+        self::assertSame(100, $preuve['source_bulletins'][0]['id']);
+        self::assertEquals(14, $preuve['source_bulletins'][0]['moyenne']);
+        self::assertNull(\App\Models\ESBTPLMDJuryDecision::findOrFail(2)->academic_calculation_proof);
+        // Une lecture de préparation ne doit ni écrire ni prétendre prouver.
+        self::assertArrayNotHasKey('academic_calculation_proof', $this->service->calculerDecisionAuto(
+            ESBTPEtudiant::findOrFail(10), $jury
+        ));
+        $snapshot = app(\App\Domain\OfficialDocuments\Services\JuryPvSnapshotBuilder::class);
+        $etat = ['jury' => $jury, 'members' => collect(), 'sheets' => collect(),
+            'decisions' => $jury->decisions()->with('etudiant')->get()];
+        $donnees = $snapshot->build($etat, ['reference' => 'PV-TEST', 'version' => 1, 'number' => 'PV-TEST'],
+            \App\Models\User::findOrFail(1), now());
+        self::assertSame('settings_at_issuance_not_calculation_proof', $donnees['rules_origin']);
+        self::assertEquals($preuve, $donnees['decisions'][0]['calculation_proof']);
+        self::assertNull($donnees['decisions'][1]['calculation_proof']);
     }
 
     public function test_lecture_groupee_parite_et_budget_sans_eliminatoire(): void
@@ -189,6 +209,9 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
 
         $this->assertSame(101, $decision->bulletin_id);
         $this->assertSame(101, DB::table('esbtp_lmd_jury_decisions')->where('id', 2)->value('bulletin_id'));
+        self::assertSame(101, $decision->academic_calculation_proof['source_bulletins'][0]['id']);
+        self::assertSame('admission_rattrapage', $decision->decision_auto);
+        self::assertSame('admis_sous_condition', $decision->decision);
     }
 
     public function test_un_nouveau_jury_reprend_la_composition_du_dernier_jury_du_parcours(): void

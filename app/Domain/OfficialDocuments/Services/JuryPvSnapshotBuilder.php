@@ -56,6 +56,7 @@ class JuryPvSnapshotBuilder
             'grade_sheets' => $state['sheets']->map(fn ($sheet) => ['id' => $sheet->id, 'code' => $sheet->code, 'status' => $sheet->status->value, 'lock_version' => $sheet->lock_version])->sortBy('id')->values()->all(),
             'statistics' => $this->statistics($state['decisions']),
             'rules' => $this->rules(),
+            'rules_origin' => 'settings_at_issuance_not_calculation_proof',
             'issuance' => ['actor_id' => $actor->id, 'actor_name' => $actor->name, 'issued_at' => $issuedAt->toIso8601String(), 'template_version' => 'lmd-jury-pv-v3', 'renderer_version' => 'dompdf-v2'],
         ];
 
@@ -88,7 +89,8 @@ class JuryPvSnapshotBuilder
             // `?? []` et non l'absence de clé : l'instantané est canonicalisé
             // puis empreinté en SHA-256, et une clé qui apparaît ou disparaît
             // selon les données rendrait deux PV incomparables.
-            'reasons' => $decision->raisons ?? []];
+            'reasons' => $decision->raisons ?? [],
+            'calculation_proof' => $decision->academic_calculation_proof ?? null];
     }
 
     private function rules(): array
