@@ -3301,7 +3301,7 @@
                             throw new Error('Réponse navbar incomplète');
                         }
                         updateNotifications(data.notifications.notifications, data.notifications.unread_count);
-                        updateMessages(data.messages.messages, data.messages.unread_count);
+                        updateMessages(data.messages.messages, data.messages.unread_count, data.messages.can_mark_all_read === true);
                         updateQuickActions(data.quick_actions.actions);
                     } catch (error) {
                         if (navbarActualisationDemandee) continue;
@@ -3407,7 +3407,7 @@
         }
 
         // Update messages
-        function updateMessages(messages, unreadCount) {
+        function updateMessages(messages, unreadCount, canMarkAll = false) {
             debugLog('💬 Mise à jour messages:', { messages, unreadCount });
             const messagesList = document.getElementById('messages-list');
             const messagesCount = document.getElementById('messages-count');
@@ -3422,18 +3422,14 @@
                 messagesCount.style.display = 'none';
             }
 
-            // Mettre à jour le bouton header selon l'état
             if (markAllMessagesBtn) {
-                markAllMessagesBtn.style.display = '';
-                if (unreadCount > 0) {
-                    markAllMessagesBtn.innerHTML = 'Tout marquer comme lu';
-                    markAllMessagesBtn.onclick = function() { markAllMessagesAsRead(); };
-                } else if (messages.length > 0) {
-                    markAllMessagesBtn.innerHTML = 'Tout supprimer';
-                    markAllMessagesBtn.onclick = function() { deleteAllMessages(); };
-                } else {
-                    markAllMessagesBtn.style.display = 'none';
-                }
+                markAllMessagesBtn.style.display = canMarkAll && unreadCount > 0 ? '' : 'none';
+                markAllMessagesBtn.textContent = 'Tout marquer comme lu';
+                markAllMessagesBtn.onclick = function(event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    markAllMessagesAsRead();
+                };
             }
 
             // État vide avec design amélioré
@@ -3460,11 +3456,6 @@
                                 <div class="message-title">${escapeHtml(message.title)}</div>
                                 <div class="message-text">${escapeHtml(message.message)}</div>
                                 <div class="message-time">${message.time} • ${escapeHtml(message.sender || 'Système')}</div>
-                            </div>
-                            <div class="message-actions">
-                                <button class="message-delete-btn" onclick="deleteMessage(${message.id})" title="Supprimer">
-                                    <i class="fas fa-times"></i>
-                                </button>
                             </div>
                         </div>
                     </li>
@@ -3593,40 +3584,9 @@
                 }
             };
 
-            window.updateMessageBadge = function() {
-                // Compter les messages non lus dans le DOM
-                const unreadMessages = document.querySelectorAll('.message-item.unread');
-                const count = unreadMessages.length;
-                const badge = document.getElementById('messages-count');
-                
-                if (count > 0) {
-                    badge.textContent = count > 99 ? '99+' : count;
-                    badge.style.display = 'inline';
-                } else {
-                    badge.style.display = 'none';
-                }
-            };
-
-            window.markMessageAsRead = function(messageId) {
-                // Marquer visuellement le message comme lu
-                const messageElement = document.querySelector(`.message-item[data-message-id="${messageId}"]`);
-                if (messageElement) {
-                    messageElement.classList.remove('unread');
-                }
-                
-                // Recalculer le badge
-                updateMessageBadge();
-                
-                debugLog('✅ Message marqué comme lu:', messageId);
-            };
-
-            window.openMessageLink = function(url, messageId) {
-                if (url && url !== '#') {
-                    // Marquer comme lu
-                    markMessageAsRead(messageId);
-                    // Ouvrir le lien
-                    window.location.href = url;
-                }
+            window.openMessageLink = function(url) {
+                // La consultation de la liste ne vaut pas lecture d'une annonce.
+                if (url && url !== '#') window.location.href = url;
             };
 
             window.openNotificationLink = function(url, notificationId) {
@@ -3773,6 +3733,9 @@
             };
 
             window.markAllMessagesAsRead = function() {
+                const bouton = document.getElementById('mark-all-messages-read');
+                if (!bouton || bouton.disabled) return;
+                bouton.disabled = true;
                 fetch('{{ route("navbar.messages.mark-all-read") }}', {
                     method: 'POST',
                     headers: {
@@ -3780,7 +3743,7 @@
                         'Accept': 'application/json'
                     }
                 })
-                .then(response => response.json())
+                .then(response => response.ok ? response.json() : Promise.reject(new Error('HTTP ' + response.status)))
                 .then(data => {
                     if (data.success) {
                         debugLog('✅ Tous les messages marqués comme lus');
@@ -3792,7 +3755,8 @@
                 .catch(error => {
                     debugError('❌ Erreur marquage tous messages:', error);
                     alert('Erreur lors du marquage');
-                });
+                })
+                .finally(() => { bouton.disabled = false; });
             };
 
             // Marquer les notifications comme vues à la FERMETURE du panneau, pas à l'ouverture :
@@ -3837,43 +3801,6 @@
                 }
             });
 
-            // Marquer les messages comme vus quand on ouvre le dropdown
-            document.getElementById('messagesDropdown').addEventListener('shown.bs.dropdown', function () {
-                debugLog('💬 Dropdown messages ouvert - marquage comme vu');
-                
-                // Pour l'instant, marquer visuellement les messages comme lus
-                const messageItems = document.querySelectorAll('.message-item.unread');
-                messageItems.forEach(item => {
-                    item.classList.remove('unread');
-                });
-                
-                // Mettre à jour le badge
-                updateMessageBadge();
-                
-                debugLog('✅ Messages marqués comme vus');
-            });
-
-            // Gérer le bouton "Tout marquer comme lu" pour les messages
-            const markAllMessagesBtn = document.getElementById('mark-all-messages-read');
-            if (markAllMessagesBtn) {
-                markAllMessagesBtn.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    
-                    debugLog('📨 Marquage tous messages comme lus...');
-                    
-                    // Marquer visuellement les messages comme lus
-                    const messageItems = document.querySelectorAll('.message-item.unread');
-                    messageItems.forEach(item => {
-                        item.classList.remove('unread');
-                    });
-                    
-                    // Mettre à jour le badge
-                    updateMessageBadge();
-                    
-                    debugLog('✅ Messages marqués comme lus');
-                });
-            }
     });
     </script>
 

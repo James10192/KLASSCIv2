@@ -564,6 +564,7 @@ class ESBTPAnnonceController extends Controller
         // Si l'utilisateur n'est pas un étudiant (superAdmin pour preview),
         // afficher toutes les annonces publiées avec stats représentatives.
         if (!$etudiant) {
+            abort_unless($user->canAny(['annonces.create', 'annonces.edit', 'create_annonces', 'edit_annonces']), 403);
             $messages = ESBTPAnnonce::where('is_published', true)
                 ->where('date_publication', '<=', now())
                 ->where(function($q) {
@@ -601,7 +602,7 @@ class ESBTPAnnonceController extends Controller
             return view('esbtp.annonces.student-annonces', compact('messages', 'stats', 'etudiant'));
         }
 
-        $baseBuilder = $this->annoncesVisiblesPour($etudiant);
+        $baseBuilder = app(\App\Services\Annonces\AudienceAnnoncesEtudiant::class)->visibles($etudiant);
 
         // Pagination des messages affichés (ordre priorité desc puis date desc)
         $messages = (clone $baseBuilder)
@@ -620,24 +621,7 @@ class ESBTPAnnonceController extends Controller
         // Statistiques globales (pas seulement page courante) avec builders frais
         $totalCount = $messages->total();
 
-        $unreadCount = (clone $baseBuilder)
-            ->where(function($q) use ($etudiant) {
-                // Non lu = soit pas dans esbtp_annonce_lectures (général/classe),
-                //        soit pivot etudiant avec is_read=false (etudiant)
-                $q->where(function($sq) use ($etudiant) {
-                    $sq->whereIn('type', ['general', 'classe'])
-                       ->whereDoesntHave('lectures', function($lq) use ($etudiant) {
-                           $lq->where('etudiant_id', $etudiant->id);
-                       });
-                })->orWhere(function($sq) use ($etudiant) {
-                    $sq->where('type', 'etudiant')
-                       ->whereHas('etudiants', function($eq) use ($etudiant) {
-                           $eq->where('esbtp_etudiants.id', $etudiant->id)
-                              ->where('esbtp_annonce_etudiant.is_read', false);
-                       });
-                });
-            })
-            ->count();
+        $unreadCount = app(\App\Services\Annonces\AudienceAnnoncesEtudiant::class)->nonLues(clone $baseBuilder, $etudiant)->count();
 
         $urgentCount = (clone $baseBuilder)
             ->where('priorite', 2)
@@ -652,44 +636,6 @@ class ESBTPAnnonceController extends Controller
         return view('esbtp.annonces.student-annonces', compact('messages', 'stats', 'etudiant'));
     }
 
-    private function annoncesVisiblesPour(ESBTPEtudiant $etudiant): \Illuminate\Database\Eloquent\Builder
-    {
-        // Récupérer la classe de l'année universitaire en cours
-        $classeId = $etudiant->inscriptions()
-            ->anneeEnCours()
-            ->latest()
-            ->value('classe_id');
-
-        // Closure qui applique les filtres d'audience (général / classe / étudiant)
-        $audienceFilter = function ($query) use ($classeId, $etudiant) {
-            $query->where(function($q) use ($classeId, $etudiant) {
-                // Messages généraux
-                $q->where('type', 'general');
-
-                // Messages pour la classe de l'étudiant (si disponible)
-                if ($classeId) {
-                    $q->orWhere(function($sq) use ($classeId) {
-                        $sq->where('type', 'classe')
-                           ->whereHas('classes', function($cq) use ($classeId) {
-                                $cq->where('esbtp_classes.id', $classeId);
-                           });
-                    });
-                }
-
-                // Messages spécifiques à l'étudiant
-                $q->orWhere(function($sq) use ($etudiant) {
-                    $sq->where('type', 'etudiant')
-                       ->whereHas('etudiants', function($eq) use ($etudiant) {
-                            $eq->where('esbtp_etudiants.id', $etudiant->id);
-                       });
-                });
-            });
-        };
-
-        // Builder de base réutilisable pour pagination + comptes
-        return ESBTPAnnonce::actives()
-            ->tap($audienceFilter);
-    }
 
     /**
      * Marque un message comme lu par l'étudiant connecté
@@ -701,11 +647,11 @@ class ESBTPAnnonceController extends Controller
     {
         $user = Auth::user();
         $etudiant = ESBTPEtudiant::where('user_id', $user->id)->firstOrFail();
-        $visibles = $this->annoncesVisiblesPour($etudiant);
+        $visibles = app(\App\Services\Annonces\AudienceAnnoncesEtudiant::class)->visibles($etudiant);
         $annonce = (clone $visibles)->findOrFail($id);
 
         try {
-            DB::transaction(fn () => $this->enregistrerLectures($etudiant, $visibles, $annonce));
+            DB::transaction(fn () => app(\App\Services\Annonces\AudienceAnnoncesEtudiant::class)->enregistrer($etudiant, $visibles, $annonce));
 
             if (request()->ajax()) {
                 return response()->json(['success' => true]);
@@ -734,7 +680,7 @@ class ESBTPAnnonceController extends Controller
         $etudiant = ESBTPEtudiant::where('user_id', $user->id)->firstOrFail();
 
         try {
-            DB::transaction(fn () => $this->enregistrerLectures($etudiant));
+            DB::transaction(fn () => app(\App\Services\Annonces\AudienceAnnoncesEtudiant::class)->enregistrer($etudiant));
 
             if (request()->ajax()) {
                 return response()->json(['success' => true]);
@@ -750,46 +696,6 @@ class ESBTPAnnonceController extends Controller
 
             return redirect()->back()->with('error', $message);
         }
-    }
-
-    /** Conserve la première lecture et n'écrit que pour l'audience active. */
-    private function enregistrerLectures(
-        ESBTPEtudiant $etudiant,
-        ?\Illuminate\Database\Eloquent\Builder $visibles = null,
-        ?ESBTPAnnonce $annonce = null
-    ): void {
-        $now = now();
-        if (!$annonce || $annonce->type === 'etudiant') {
-            // Le pivot personnel porte déjà l'audience; aucune sous-requête sur
-            // ce même pivot dans UPDATE (MySQL/MariaDB).
-            $personnelles = ESBTPAnnonce::actives()->where('type', 'etudiant')
-                ->when($annonce !== null, fn ($q) => $q->whereKey($annonce->id))
-                ->select('esbtp_annonces.id');
-
-            DB::table('esbtp_annonce_etudiant')
-                ->where('etudiant_id', $etudiant->id)
-                ->where('is_read', false)
-                ->whereIn('annonce_id', $personnelles->toBase())
-                ->update(['is_read' => true, 'read_at' => $now, 'updated_at' => $now]);
-        }
-
-        if ($annonce && $annonce->type === 'etudiant') {
-            return;
-        }
-
-        $collectives = ($visibles ?? $this->annoncesVisiblesPour($etudiant))
-            ->whereIn('type', ['general', 'classe'])
-            ->when($annonce !== null, fn ($q) => $q->whereKey($annonce->id))
-            ->whereDoesntHave('lectures', fn ($q) => $q->where('etudiant_id', $etudiant->id))
-            ->select('esbtp_annonces.id')
-            ->selectRaw('?, ?, ?, ?', [$etudiant->id, $now, $now, $now]);
-
-        // La contrainte unique annonce/étudiant absorbe une lecture concurrente
-        // sans écraser son horodatage. Les identifiants viennent de la base.
-        DB::table('esbtp_annonce_lectures')->insertOrIgnoreUsing(
-            ['annonce_id', 'etudiant_id', 'read_at', 'created_at', 'updated_at'],
-            $collectives->toBase()
-        );
     }
 
     /**
