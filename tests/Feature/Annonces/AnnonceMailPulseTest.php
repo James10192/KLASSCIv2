@@ -299,6 +299,27 @@ class AnnonceMailPulseTest extends TestCase
         $this->assertSame(202, $post(array_replace_recursive($event, ['data' => ['message' => ['id' => 'other-message']]]))->getStatusCode());
         $this->assertSame(202, $post(array_replace_recursive($event, ['data' => ['message' => ['recipient' => ['value' => 'wrong@etudiants-ecole.ci']]]]))->getStatusCode());
         $this->assertSame('submitted', DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->value('status'));
+        $retard = array_replace_recursive($event, [
+            'type' => 'message.delivery_delayed',
+            'data' => ['occurred_at' => '2026-10-29T12:20:00+00:00', 'message' => ['status' => 'sent']],
+        ]);
+        $post($retard)->assertOk();
+        DB::table('esbtp_annonce_email_deliveries')->where('id', $id)
+            ->update(['updated_at' => '2026-10-29 12:21:00']);
+        $post($retard)->assertOk();
+        $post(array_replace_recursive($retard, [
+            'data' => ['occurred_at' => '2026-10-29T12:10:00+00:00'],
+        ]))->assertOk();
+        $this->assertDatabaseHas('esbtp_annonce_email_deliveries', [
+            'id' => $id, 'status' => 'delayed', 'provider_delayed_at' => '2026-10-29 12:20:00',
+            'updated_at' => '2026-10-29 12:21:00',
+        ]);
+        $post(array_replace_recursive($retard, [
+            'data' => ['occurred_at' => '2026-10-29T12:25:00+00:00'],
+        ]))->assertOk();
+        $this->assertDatabaseHas('esbtp_annonce_email_deliveries', [
+            'id' => $id, 'status' => 'delayed', 'provider_delayed_at' => '2026-10-29 12:25:00',
+        ]);
         $this->assertSame(200, $post($event)->getStatusCode());
         $this->assertSame(200, $post($event)->getStatusCode());
         $this->assertSame('delivered', DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->value('status'));

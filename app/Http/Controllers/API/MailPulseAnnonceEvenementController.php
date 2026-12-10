@@ -97,7 +97,11 @@ class MailPulseAnnonceEvenementController extends Controller
                 'updated_at' => now(),
             ]);
         } elseif ($valide['state'] === 'delivery_delayed') {
-            $mutable->update([
+            // Ignore stale and duplicate delay callbacks without refreshing the rotation.
+            $mutable->where(function ($query) use ($dateEvenement): void {
+                $query->whereNull('provider_delayed_at')
+                    ->orWhere('provider_delayed_at', '<', $dateEvenement);
+            })->update([
                 'status' => 'delayed',
                 'provider_delayed_at' => $dateEvenement,
                 'error_code' => null,
