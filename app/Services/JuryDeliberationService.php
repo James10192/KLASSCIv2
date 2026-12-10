@@ -493,11 +493,37 @@ class JuryDeliberationService
      */
     public function rouvrirLaDeliberation(ESBTPLMDJury $jury, string $motif): int
     {
-        if (trim($motif) === '') {
+        return $this->rectificationSousVerrou($jury, $motif)['recalculees'];
+    }
+
+    /** Revue des dossiers modifiés, sans déverrouiller ni écrire les décisions. */
+    public function revoirRectificationApprouvee(ESBTPLMDJury $jury): array
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.publish') && auth()->user()?->can('lmd.jury.deliberate'), 403);
+
+        return $this->rectificationSousVerrou($jury, '', true);
+    }
+
+    /**
+     * Consommateur interne : le contrôleur doit authentifier la revue et
+     * effectuer la réouverture et l'émission du nouveau PV dans UNE transaction.
+     */
+    public function confirmerRectificationApprouvee(ESBTPLMDJury $jury, string $motif, string $empreinte, array $votes): int
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.publish') && auth()->user()?->can('lmd.jury.deliberate'), 403);
+        abort_unless(DB::transactionLevel() > 0, 409, 'La rectification exige une transaction englobante.');
+        abort_unless(preg_match('/^[a-f0-9]{64}$/D', $empreinte), 422, 'Empreinte de revue invalide.');
+
+        return $this->rectificationSousVerrou($jury, $motif, false, $empreinte, $votes)['recalculees'];
+    }
+
+    private function rectificationSousVerrou(ESBTPLMDJury $jury, string $motif, bool $revue = false, ?string $empreinte = null, array $votes = []): array
+    {
+        if (! $revue && trim($motif) === '') {
             throw new \InvalidArgumentException('Le motif de réouverture est obligatoire.');
         }
 
-        return DB::transaction(function () use ($jury, $motif): int {
+        return DB::transaction(function () use ($jury, $motif, $revue, $empreinte, $votes): array {
             $lockedJury = ESBTPLMDJury::query()->lockForUpdate()->findOrFail($jury->id);
 
             $decisions = ESBTPLMDJuryDecision::query()
@@ -510,11 +536,44 @@ class JuryDeliberationService
             $selection = ApprovedJuryEvidence::selection($decisions);
             $preuve = $selection === null ? null : ApprovedJuryEvidence::politique($lockedJury, $selection);
 
-            // Le déverrouillage proprement dit. Sans lui, le recalcul plus bas
-            // lèverait « Une decision verrouillee ne peut pas etre modifiee ».
-            ESBTPLMDJuryDecision::query()
-                ->where('jury_id', $lockedJury->id)
-                ->update(['locked' => false, 'locked_at' => null, 'updated_by' => auth()->id()]);
+            $hash = null;
+            $dossiers = [];
+            $votesParId = [];
+            if ($revue || $empreinte !== null) {
+                if ($preuve === null) {
+                    throw new \LogicException('Ce jury ne possède pas de référence approuvée à rectifier.');
+                }
+                $quorum = $this->verifierQuorum($lockedJury);
+                if (! $quorum['ok']) {
+                    throw new \LogicException('Quorum non atteint : '.implode(', ', $quorum['reasons']));
+                }
+                $hash = hash_init('sha256');
+                $this->ajouterRevue($hash, [
+                    'usage' => 'rectification_approuvee', 'jury' => (int) $lockedJury->id,
+                    'acteur' => (int) auth()->id(), 'selection' => $selection,
+                    'statut' => $lockedJury->status, 'pv_genere_at' => $lockedJury->pv_genere_at?->toIso8601String(),
+                ]);
+                foreach ($decisions as $decision) {
+                    $this->ajouterRevue($hash, ['existante' => $decision->getAttributes()]);
+                }
+                foreach ($votes as $vote) {
+                    $id = (int) ($vote['etudiant_id'] ?? 0);
+                    if ($id <= 0 || isset($votesParId[$id])
+                        || ! in_array($vote['decision'] ?? null, ESBTPLMDJuryDecision::DECISIONS, true)
+                        || ! is_string($vote['motif'] ?? null) || mb_strlen(trim($vote['motif'])) < 5 || mb_strlen($vote['motif']) > 1000
+                        || ! in_array($vote['vote_resultat'] ?? null, ESBTPLMDJuryDecision::VOTE_RESULTATS, true)) {
+                        throw new \LogicException('Chaque nouvelle dérogation exige une décision, un motif et un résultat de vote valides.');
+                    }
+                    $votesParId[$id] = $vote;
+                }
+            }
+
+            // La revue ne déverrouille aucune ligne.
+            if (! $revue) {
+                ESBTPLMDJuryDecision::query()
+                    ->where('jury_id', $lockedJury->id)
+                    ->update(['locked' => false, 'locked_at' => null, 'updated_by' => auth()->id()]);
+            }
 
             $recalculees = 0;
             $preservees = 0;
@@ -543,15 +602,67 @@ class JuryDeliberationService
                     // déféré ni déverrouiller partiellement un jury scellé.
                     throw new \LogicException('Rectification impossible : dossier '.$id.' incomplet. '.$raison);
                 }
+                if ($hash !== null) {
+                    $this->ajouterRevue($hash, ['etudiant' => (int) $id, 'calcul' => $calculation]);
+                }
                 if ($decision->override_par_jury) {
                     if (! $this->preuveConcordante($decision, $calculation)) {
-                        throw new \LogicException('Rectification impossible : le dossier '.$id.' nécessite une nouvelle revue de la dérogation humaine.');
+                        if ($revue) {
+                            $dossiers[] = [
+                                'etudiant_id' => (int) $id,
+                                'ancienne_decision' => $decision->decision,
+                                'ancien_vote' => $decision->vote_resultat,
+                                'ancien_motif' => $decision->motif_override,
+                                'ancienne_moyenne' => $decision->moyenne_generale,
+                                'anciens_credits' => $decision->credits_obtenus,
+                                'ancienne_proposition' => $decision->decision_auto,
+                                'nouvelle_proposition' => $calculation['decision_auto'],
+                                'nouvelle_moyenne' => $calculation['moyenne'],
+                                'nouveaux_credits' => $calculation['credits_obtenus'],
+                                'credits_attendus' => $calculation['credits_attendus'],
+                                'ancien_minimum_ecue' => $decision->academic_calculation_proof['minimum_ecue'] ?? null,
+                                'nouveau_minimum_ecue' => $calculation['academic_calculation_proof']['minimum_ecue'] ?? null,
+                            ];
+                            continue;
+                        }
+                        if ($empreinte === null || ! isset($votesParId[$id])) {
+                            throw new \LogicException('Rectification impossible : le dossier '.$id.' nécessite une nouvelle revue de la dérogation humaine.');
+                        }
+                        $vote = $votesParId[$id];
+                        unset($votesParId[$id]);
+                        // Seule une nouvelle décision explicitement motivée et votée
+                        // peut remplacer la dérogation sur des sources modifiées.
+                        $decision->forceFill(array_replace($this->attributsDeDecision($calculation), [
+                            'decision' => $vote['decision'], 'override_par_jury' => true,
+                            'motif_override' => trim($vote['motif']), 'vote_resultat' => $vote['vote_resultat'],
+                        ]))->save();
+                        $preservees--;
+                        $recalculees++;
                     }
 
                     continue;
                 }
-                $decision->forceFill($this->attributsDeDecision($calculation))->save();
+                if (! $revue) {
+                    $decision->forceFill($this->attributsDeDecision($calculation))->save();
+                }
                 $recalculees++;
+            }
+
+            $calculee = $hash === null ? null : hash_final($hash);
+            if ($revue) {
+                $noms = $eligibles->keyBy('id');
+                foreach ($dossiers as &$dossier) {
+                    $student = $noms->get($dossier['etudiant_id']);
+                    $dossier['nom'] = trim(($student->nom ?? '').' '.($student->prenoms ?? ''));
+                }
+                unset($dossier);
+
+                return ['selection' => $selection, 'empreinte_revue' => $calculee,
+                    'effectif' => $eligibles->count(), 'recalculees' => $recalculees,
+                    'derogations_a_revoir' => $dossiers];
+            }
+            if ($empreinte !== null && (! hash_equals($empreinte, $calculee) || $votesParId !== [])) {
+                throw new \LogicException('Les données ou le périmètre des votes ont changé depuis la revue. Recommencez la revue.');
             }
 
             // En `warning` et non `info` : rouvrir une délibération scellée est
@@ -566,7 +677,7 @@ class JuryDeliberationService
                 'par' => auth()->id(),
             ]);
 
-            return $recalculees;
+            return ['recalculees' => $recalculees];
         });
     }
 

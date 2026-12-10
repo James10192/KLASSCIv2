@@ -274,6 +274,8 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         self::assertSame($empreinte, $seconde->fresh()->academic_calculation_proof['empreinte']);
         self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
         // Une dérogation devenue obsolète ne peut pas être reconduite implicitement.
+        $role->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('lmd.jury.publish', 'web'));
+        $checker->unsetRelation('roles');
         DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_finale' => 13]);
         $avant = DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get();
         try {
@@ -283,6 +285,28 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
             self::assertStringContainsString('nouvelle revue', $e->getMessage());
         }
         self::assertEquals($avant, DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get());
+        $revueRectification = $this->service->revoirRectificationApprouvee($jury);
+        self::assertCount(1, $revueRectification['derogations_a_revoir']);
+        self::assertSame(10, $revueRectification['derogations_a_revoir'][0]['etudiant_id']);
+        self::assertSame('admis_sous_condition', $revueRectification['derogations_a_revoir'][0]['ancienne_decision']);
+        self::assertEquals($avant, DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get());
+        $votes = [['etudiant_id' => 10, 'decision' => 'admission_rattrapage', 'motif' => 'Nouveau vote après correction', 'vote_resultat' => 'unanime']];
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_finale' => 12]);
+        try {
+            DB::transaction(fn () => $this->service->confirmerRectificationApprouvee($jury, 'Correction validée', $revueRectification['empreinte_revue'], $votes));
+            self::fail('Le vote ne peut pas valider une revue devenue périmée.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('changé depuis la revue', $e->getMessage());
+        }
+        self::assertEquals($avant, DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get());
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_finale' => 13]);
+        self::assertSame(2, DB::transaction(fn () => $this->service->confirmerRectificationApprouvee(
+            $jury, 'Correction validée', $revueRectification['empreinte_revue'], $votes
+        )));
+        self::assertSame('admission_rattrapage', $decision->fresh()->decision);
+        self::assertSame('unanime', $decision->fresh()->vote_resultat);
+        self::assertSame($empreinte, $decision->fresh()->academic_calculation_proof['empreinte']);
+        self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
     }
 
     public function test_lecture_groupee_parite_et_budget_sans_eliminatoire(): void
