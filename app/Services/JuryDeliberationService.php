@@ -130,7 +130,7 @@ class JuryDeliberationService
             $seuilValidation,
         );
         $raisons = array_merge($raisons, $raisonsDeLaDecision);
-        $mention = $this->mentionSiAdmis($decision, $moyenne);
+        $mention = $this->mentionSiAdmis($decision, $moyenne, $seuils['bareme'] ?? null);
 
         return [
             'decision_auto' => $decision,
@@ -279,13 +279,15 @@ class JuryDeliberationService
     }
 
     /** La mention n'existe que pour un admis ; ailleurs elle n'aurait pas de sens. */
-    private function mentionSiAdmis(string $decision, ?float $moyenne): ?string
+    private function mentionSiAdmis(string $decision, ?float $moyenne, ?array $bareme = null): ?string
     {
         if ($decision !== 'admis' || $moyenne === null) {
             return null;
         }
 
-        $classification = app(AppreciationScaleService::class)->classificationFor($moyenne, 'lmd', '');
+        $classification = AppreciationScaleService::classificationDansBareme(
+            $moyenne, $bareme ?? app(AppreciationScaleService::class)->scale('lmd'), ''
+        );
 
         return LmdJuryDecisionPolicy::mentionCanonique($classification['slug']);
     }
@@ -372,6 +374,11 @@ class JuryDeliberationService
             });
             foreach ($this->proposerPourCohorte($lockedJury, $eligibles->pluck('id')) as $id => $calculation) {
                 $decision = $decisions->get($id);
+                if ($raison = $this->raisonDIncompletude($calculation)) {
+                    // Ne pas transformer un dossier incomplet en décision de
+                    // déféré ni déverrouiller partiellement un jury scellé.
+                    throw new \LogicException('Rectification impossible : dossier '.$id.' incomplet. '.$raison);
+                }
                 $decision->forceFill($this->attributsDeDecision($calculation))->save();
                 $recalculees++;
             }
@@ -719,7 +726,14 @@ class JuryDeliberationService
      */
     public function proposerPourCohorte(ESBTPLMDJury $jury, Collection $ids): \Generator
     {
-        $seuils = ['validation' => $this->rules->validationThreshold(), 'eliminatoire' => $this->rules->eliminatoryGrade()];
+        if ($ids->isEmpty()) {
+            return;
+        }
+        $seuils = [
+            'validation' => $this->rules->validationThreshold(),
+            'eliminatoire' => $this->rules->eliminatoryGrade(),
+            'bareme' => app(AppreciationScaleService::class)->scale('lmd'),
+        ];
         foreach ($ids->map(fn ($id) => (int) $id)->unique()->values()->chunk(100) as $lot) {
             $bulletins = ESBTPLMDBulletin::query()->forJury($jury)
                 ->whereIn('etudiant_id', $lot)->orderBy('id')->get()->groupBy('etudiant_id');

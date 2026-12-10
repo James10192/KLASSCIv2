@@ -64,6 +64,84 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         }
     }
 
+    public function test_bareme_resolu_une_fois_et_eliminatoire_sur_note_effective(): void
+    {
+        $jury = $this->seedScopedJury();
+        DB::table('esbtp_lmd_bulletins')->where('id', 101)->update([
+            'moyenne_generale' => 14, 'credits_capitalises' => 30,
+        ]);
+        // Table de fixture minimale : seules les colonnes lues par le jury.
+        \Illuminate\Support\Facades\Schema::create('esbtp_lmd_resultats_ecues', function (\Illuminate\Database\Schema\Blueprint $t): void {
+            $t->id();
+            $t->unsignedBigInteger('bulletin_id');
+            $t->unsignedBigInteger('matiere_id');
+            $t->decimal('moyenne', 5, 2)->nullable();
+            $t->decimal('note_finale', 5, 2)->nullable();
+            $t->softDeletes();
+        });
+        DB::table('esbtp_lmd_resultats_ecues')->insert([
+            ['bulletin_id' => 100, 'matiere_id' => 1, 'moyenne' => 2, 'note_finale' => 14],
+            ['bulletin_id' => 101, 'matiere_id' => 1, 'moyenne' => 14, 'note_finale' => 14],
+        ]);
+        $regles = new \App\Services\LMD\LmdAcademicRuleProfile(
+            fn ($key, $default) => $key === 'lmd_note_eliminatoire' ? 5 : $default
+        );
+        $service = new JuryDeliberationService(
+            Mockery::mock(OfficialDocumentService::class),
+            Mockery::mock(OfficialDocumentIntegrityService::class),
+            Mockery::mock(JuryPvIssuanceGuard::class),
+            Mockery::mock(PvNumberSequenceService::class),
+            new LmdDecisionProjectionService,
+            $regles,
+        );
+        $appels = 0;
+        $this->app->instance(\App\Services\AppreciationScaleService::class, new \App\Services\AppreciationScaleService(
+            function ($key, $default) use (&$appels) {
+                $appels++;
+                return [['min' => 0, 'max' => 20, 'label' => 'Bien']];
+            }
+        ));
+        $ids = collect([10, 11]);
+        $individuel = [];
+        foreach ($ids as $id) {
+            $individuel[$id] = $service->calculerDecisionAuto((new ESBTPEtudiant)->forceFill(['id' => $id]), $jury);
+        }
+        self::assertSame(2, $appels);
+        $appels = 0;
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $groupe = iterator_to_array($service->proposerPourCohorte($jury, $ids));
+            $lectures = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'esbtp_lmd_resultats_ecues'));
+            self::assertCount(1, $lectures);
+        } finally {
+            DB::disableQueryLog();
+        }
+        self::assertSame(1, $appels);
+        self::assertSame($individuel, $groupe);
+        self::assertSame('bien', $groupe[10]['mention']);
+        self::assertSame('bien', $groupe[11]['mention']);
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_finale' => 0]);
+        $groupe = iterator_to_array($service->proposerPourCohorte($jury, $ids));
+        self::assertSame('ajourne', $groupe[10]['decision_auto']);
+        self::assertSame('admis', $groupe[11]['decision_auto']);
+    }
+
+    public function test_rectification_incomplete_annule_le_deverrouillage(): void
+    {
+        $jury = $this->seedScopedJury();
+        DB::table('esbtp_lmd_jury_decisions')->where('jury_id', $jury->id)->update(['locked' => true, 'locked_at' => now()]);
+        DB::table('esbtp_lmd_bulletins')->where('id', 100)->update(['moyenne_generale' => null]);
+        $avant = DB::table('esbtp_lmd_jury_decisions')->where('jury_id', $jury->id)->orderBy('id')->get();
+        try {
+            $this->service->rouvrirLaDeliberation($jury, 'Rectification suite à réclamation');
+            self::fail('Un dossier incomplet interdit la rectification automatique.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('incomplet', $e->getMessage());
+        }
+        self::assertEquals($avant, DB::table('esbtp_lmd_jury_decisions')->where('jury_id', $jury->id)->orderBy('id')->get());
+    }
+
     public function test_sans_president_aucune_decision_automatique_n_est_ecrite(): void
     {
         $jury = $this->seedScopedJury();
