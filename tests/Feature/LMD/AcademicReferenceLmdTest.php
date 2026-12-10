@@ -399,6 +399,33 @@ class AcademicReferenceLmdTest extends TestCase
         self::assertFalse($revue['bulletin_generation_verified']);
         self::assertSame(0, $juryAnnuel->decisions()->count());
         self::assertSame('preparation', $juryAnnuel->fresh()->status);
+        try {
+            $serviceJury->confirmerDecisionsAnnuellesAvecReferences($juryAnnuel, $revue['jeton']);
+            self::fail('Une revue annuelle obsolète ne doit écrire aucune décision.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('changé depuis la revue annuelle', $e->getMessage());
+        }
+        self::assertSame(0, $juryAnnuel->decisions()->count());
+        self::assertSame('preparation', $juryAnnuel->fresh()->status);
+        self::assertSame(1, $serviceJury->confirmerDecisionsAnnuellesAvecReferences($juryAnnuel, $revueModifiee['jeton'])['ecrites']);
+        $decision = $juryAnnuel->decisions()->sole();
+        self::assertSame('approved_annual_jury_policy', $decision->academic_calculation_proof['source']);
+        self::assertSame([$id, $idS4], array_column($decision->academic_calculation_proof['references'], 'reference_id'));
+        self::assertCount(2, $decision->academic_calculation_proof['semester_evidence']);
+        self::assertEquals(15, $decision->moyenne_generale);
+        self::assertSame('en_cours', $juryAnnuel->fresh()->status);
+        try {
+            $serviceJury->appliquerDecisionsAuto($juryAnnuel);
+            self::fail('Le repli sur les réglages actuels doit être refusé.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('sans repli', $e->getMessage());
+        }
+        try {
+            \App\Services\LMD\ApprovedJuryEvidence::selection($juryAnnuel->decisions()->get());
+            self::fail('Le garde semestriel ne doit pas ignorer la preuve annuelle.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('garde officielle annuelle', $e->getMessage());
+        }
         self::assertSame(2, DB::table('esbtp_academic_reference_versions')->count());
         $this->expectException(\RuntimeException::class);
         app(AcademicReferenceVersions::class)->politiqueAcquisitionLmd($classe->id, $annee->id, 'S4', $id);

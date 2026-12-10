@@ -8,9 +8,28 @@ use App\Models\ESBTPLMDJury;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
-/** Préparation annuelle explicite : aucun rattachement officiel ni repli sur les réglages courants. */
+/** Calcul annuel explicite : aucun repli sur les réglages courants. */
 final class ApprovedAnnualJuryEvidence
 {
+    public const SOURCE = 'approved_annual_jury_policy';
+
+    public static function pourPersistance(array $calcul, array $references, LmdJuryDecisionPolicy $politique): array
+    {
+        $parametres = $politique->parametres();
+        return $calcul + [
+            'bulletin_id' => $calcul['sources'][count($calcul['sources']) - 1]['bulletin']['id'],
+            'raisons' => ['Période annuelle : moyenne pondérée par les crédits des deux semestres.'],
+            'academic_calculation_proof' => [
+                'schema' => 1, 'source' => self::SOURCE, 'references' => $references,
+                'validation_threshold' => $parametres['validation'], 'eliminatory_grade' => $parametres['eliminatoire'],
+                'minimum_ecue' => $calcul['minimum_ecue'],
+                'eliminatory_detected' => $parametres['eliminatoire'] > 0 && $calcul['minimum_ecue'] < $parametres['eliminatoire'],
+                'source_bulletins' => array_column($calcul['sources'], 'bulletin'),
+                'semester_evidence' => $calcul['sources'], 'bulletin_generation_verified' => false,
+            ],
+        ];
+    }
+
     public static function charger(ESBTPLMDJury $jury, array $selections): array
     {
         if (DB::transactionLevel() === 0 || $jury->semestre !== null || ! $jury->classe_id) {
