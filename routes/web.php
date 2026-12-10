@@ -3646,6 +3646,12 @@ Route::prefix('esbtp/lmd/jurys')->name('esbtp.lmd.jurys.')
             ->name('membres.signer');
 
         // DÃ©libÃ©ration
+        Route::get('/{jury}/decisions/references', [\App\Http\Controllers\ESBTPLMDJuryController::class, 'referencesCalcul'])
+            ->middleware(['permission:lmd.jury.deliberate', 'throttle:30,1'])
+            ->name('decisions.references');
+        Route::post('/{jury}/decisions/revue-reference', [\App\Http\Controllers\ESBTPLMDJuryController::class, 'revoirReference'])
+            ->middleware(['permission:lmd.jury.deliberate', 'throttle:10,1'])
+            ->name('decisions.revue-reference');
         Route::post('/{jury}/decisions/auto', [\App\Http\Controllers\ESBTPLMDJuryController::class, 'appliquerAuto'])
             ->middleware(['permission:lmd.jury.deliberate', 'throttle:10,1'])
             ->name('decisions.auto');

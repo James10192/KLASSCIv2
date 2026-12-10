@@ -1,7 +1,48 @@
 ﻿<div class="juy-modal" x-show="reviewOpen" x-cloak @keydown.escape.window="closeReview()">
-    <div class="juy-modal-body" @click.outside="closeReview()">
+    <div class="juy-modal-body juy-review-body" role="dialog" aria-modal="true" aria-label="Revue du jury" @click.outside="closeReview()">
         <h2><i class="fas fa-shield-halved"></i> <span x-text="review.title"></span></h2>
         <p style="color:#475569;font-size:.9rem;line-height:1.55;" x-text="review.message"></p>
+        <div x-show="review.kind === 'auto'" class="juy-review-panel">
+            <template x-if="!review.loaded && !review.error"><p class="juy-review-muted" role="status">Chargement des référentiels disponibles…</p></template>
+            <template x-if="review.loaded">
+                <div class="juy-review-choices">
+                    <button type="button" class="juy-review-choice" x-show="!review.pinned" :class="review.mode === 'current' ? 'is-selected' : ''" :aria-pressed="review.mode === 'current'" :disabled="busy" @click="choisirCourant()">
+                        <strong><i class="fas fa-sliders"></i> Paramètres actuels</strong>
+                        <span>Calcul courant, sans référence historique approuvée.</span>
+                    </button>
+                    <template x-for="ref in review.references" :key="ref.reference_id">
+                        <button type="button" class="juy-review-choice" :class="review.selected?.reference_id === ref.reference_id ? 'is-selected' : ''" :aria-pressed="review.selected?.reference_id === ref.reference_id" :disabled="busy" @click="choisirReference(ref)">
+                            <strong><i class="fas fa-shield-halved"></i> Référence v<span x-text="ref.version"></span></strong>
+                            <span x-text="'Capturée le '+ref.capturee_le+' · Approbation #'+ref.approval_id"></span>
+                            <span x-show="review.pinned">Référence épinglée du jury</span>
+                        </button>
+                    </template>
+                    <p class="juy-review-muted" x-show="review.limited">25 versions les plus récentes affichées.</p>
+                    <p class="juy-review-muted" x-show="review.pinned && review.references.length === 0">La référence épinglée n’est plus disponible : contactez le SuperAdmin.</p>
+                </div>
+            </template>
+            <p role="alert" class="juy-review-error" x-show="review.error" x-text="review.error"></p>
+            <template x-if="review.preview">
+                <div class="juy-review-result">
+                    <div class="juy-review-summary">
+                        <div><strong x-text="review.preview.effectif"></strong><span>Dossiers vérifiés</span></div>
+                        <div><strong x-text="review.preview.a_calculer"></strong><span>À appliquer</span></div>
+                        <div><strong x-text="review.preview.derogations_preservees"></strong><span>Votes conservés</span></div>
+                    </div>
+                    <p class="juy-review-muted">Validation : <strong x-text="review.preview.parametres.validation"></strong>/20 · Éliminatoire : <strong x-text="review.preview.parametres.eliminatoire"></strong>/20. La revue est valable 10 minutes.</p>
+                    <div class="juy-review-chips">
+                        <template x-for="[code, total] in Object.entries(review.preview.synthese)" :key="code"><span class="juy-dec-chip" x-text="(decisionLabels[code] || code)+' : '+total"></span></template>
+                    </div>
+                    <p class="juy-review-muted" x-text="'Aperçu de '+review.preview.exemples.length+' dossier(s) sur '+review.preview.effectif+' — la synthèse couvre toute la cohorte.'"></p>
+                    <div class="juy-review-table">
+                        <template x-for="item in review.preview.exemples" :key="item.etudiant_id">
+                            <div class="juy-review-row"><strong x-text="item.nom || 'Étudiant #'+item.etudiant_id"></strong><span x-text="Number(item.moyenne).toFixed(2)+' /20 · '+item.credits_obtenus+'/'+item.credits_attendus+' crédits'"></span><span x-text="decisionLabels[item.decision] || item.decision"></span></div>
+                        </template>
+                    </div>
+                    <p class="juy-review-muted">Une modification des données avant confirmation impose une nouvelle revue.</p>
+                </div>
+            </template>
+        </div>
         <div x-show="review.kind === 'rectify'" style="margin-top:1rem;">
             <label for="rectification_motif" style="display:block;font-size:.78rem;font-weight:700;color:#475569;margin-bottom:.35rem;">Motif de rectification</label>
             <textarea id="rectification_motif" x-model="review.motif" rows="4" maxlength="1000" style="width:100%;padding:.65rem;border:1px solid #cbd5e1;border-radius:10px;font-size:.9rem;" placeholder="Ex: erreur matérielle détectée après publication, correction validée par le jury."></textarea>
@@ -9,7 +50,7 @@
         </div>
         <div style="margin-top:1.25rem;display:flex;gap:.5rem;justify-content:flex-end;">
             <button type="button" class="juy-btn juy-btn--secondary h-11" @click="closeReview()">Annuler</button>
-            <button type="button" class="juy-btn juy-btn--primary h-11" @click="confirmReview()" :disabled="busy || (review.kind === 'rectify' && (!review.motif || review.motif.length < 12))">
+            <button type="button" class="juy-btn juy-btn--primary h-11" @click="confirmReview()" :disabled="busy || (review.kind === 'rectify' && (!review.motif || review.motif.length < 12)) || (review.kind === 'auto' && (!review.loaded || !review.mode || (review.mode === 'approved' && !review.preview)))">
                 <span x-text="busy ? 'Traitement…' : review.actionLabel"></span>
             </button>
         </div>

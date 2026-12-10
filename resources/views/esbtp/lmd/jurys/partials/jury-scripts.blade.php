@@ -19,6 +19,8 @@ function jurySalle(juryId) {
         membres: @json($membresData),
         decisions: @json($decisionsData),
         stats: @json($stats),
+        statut: @json($jury->libelleStatut()),
+        decisionLabels: @json(\App\Models\ESBTPLMDJuryDecision::LIBELLES_DECISIONS),
         quorum: @json($quorum),
         readiness: @json($readiness),
         newMembreUserId: '',
@@ -132,7 +134,7 @@ function jurySalle(juryId) {
             }
         },
 
-        requestAutoDecisions() {
+        async requestAutoDecisions() {
             if (this.quorum && this.quorum.ok === false) {
                 this.toast('error', 'Quorum non atteint : ' + (this.quorum.reasons || []).join(', ') + '. Complétez la composition du jury d’abord.');
                 return;
@@ -140,22 +142,65 @@ function jurySalle(juryId) {
             this.review = {
                 kind: 'auto',
                 title: 'Revue des décisions automatiques',
-                message: 'Cette action calcule les décisions du jury à partir des règles LMD et des données académiques disponibles. Vérifiez les pré-requis et confirmez avant application.',
+                message: 'Choisissez les règles du calcul. Une référence approuvée fixe les paramètres de décision, sans certifier la génération des bulletins.',
                 actionLabel: 'Appliquer les décisions',
-                member: null,
-                motif: '',
+                member: null, motif: '', references: [], pinned: false, loaded: false,
+                mode: '', selected: null, preview: null, error: '', limited: false,
             };
             this.reviewOpen = true;
+            try {
+                const data = await this.request('GET', '{{ route('esbtp.lmd.jurys.decisions.references', $jury) }}');
+                if (!this.reviewOpen || this.review.kind !== 'auto') return;
+                this.review.references = data.references;
+                this.review.pinned = data.reference_epinglee;
+                this.review.limited = data.limite_atteinte;
+                this.review.loaded = true;
+            } catch (e) {
+                this.review.error = e.message;
+            }
         },
 
-        async appliquerAuto() {
+        async choisirReference(reference) {
+            if (this.busy) return;
+            this.review.mode = 'approved';
+            this.review.selected = reference;
+            this.review.preview = null;
+            this.review.error = '';
             try {
-                const data = await this.post('{{ route('esbtp.lmd.jurys.decisions.auto', $jury) }}', { confirmed: true });
+                const data = await this.post('{{ route('esbtp.lmd.jurys.decisions.revue-reference', $jury) }}', {
+                    reference_id: reference.reference_id, approval_id: reference.approval_id, empreinte: reference.empreinte,
+                });
+                if (this.reviewOpen && this.review.kind === 'auto' && this.review.selected?.reference_id === reference.reference_id) {
+                    this.review.preview = data;
+                }
+            } catch (e) {
+                this.review.error = e.message;
+            }
+        },
+
+        choisirCourant() {
+            if (this.busy || this.review.pinned) return;
+            this.review.mode = 'current';
+            this.review.selected = null;
+            this.review.preview = null;
+            this.review.error = '';
+        },
+
+        async appliquerAuto(review) {
+            try {
+                const data = await this.post('{{ route('esbtp.lmd.jurys.decisions.auto', $jury) }}', {
+                    confirmed: true, jeton_revue: review.preview?.jeton || null,
+                });
                 this.stats = data.stats;
                 this.readiness = data.readiness;
+                this.decisions = data.decisions;
+                this.statut = data.statut;
+                this.tab = 'deliberation';
+                this.reviewOpen = false;
                 this.toast((data.incompletes || []).length ? 'warning' : 'success', data.message || `${data.created_count} décision(s) calculée(s).`);
-                setTimeout(() => window.location.reload(), 600);
             } catch (e) {
+                this.review.error = e.message;
+                this.review.preview = null;
                 this.toast('error', e.message);
             }
         },
@@ -288,17 +333,20 @@ function jurySalle(juryId) {
         },
 
         closeReview() {
-            this.reviewOpen = false;
+            if (!this.busy) this.reviewOpen = false;
         },
 
         async confirmReview() {
+            if (this.busy) return;
             const review = this.review;
+            if (review.kind === 'auto') {
+                if (!review.loaded || !review.mode || (review.mode === 'approved' && !review.preview)) return;
+                await this.appliquerAuto(review);
+                return;
+            }
             this.reviewOpen = false;
             if (review.kind === 'remove') {
                 await this.removeMembre(review.member);
-            }
-            if (review.kind === 'auto') {
-                await this.appliquerAuto();
             }
             if (review.kind === 'pv') {
                 await this.genererPv();

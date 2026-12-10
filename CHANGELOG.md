@@ -25,6 +25,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Jury LMD : choix explicite d’une référence approuvée pour un jury de classe semestriel, synthèse de revue et confirmation liée aux données contrôlées ; actualisation AJAX du tableau et des indicateurs.
 - Trace persistante des nouveaux calculs de jury LMD : seuils utilisés, plage de mention, bulletins consommés ; le PV distingue les paramètres observés à l’émission, sans reconstituer de preuve historique.
 - Interface SuperAdmin de consultation et double validation des versions académiques, accessible depuis le pilotage ; filtres, historique et motifs de validation.
 - Référentiels : API de double validation par deux superAdmins distincts, avec empreinte sémantique et historique des demandes ; aucune association rétroactive automatique.

@@ -16,6 +16,9 @@ use App\Models\ESBTPLMDParcours;
 use App\Models\ESBTPLMDSession;
 use App\Models\User;
 use App\Services\JuryDeliberationService;
+use App\Services\LMD\JuryDecisionPresentation;
+use App\Services\LMD\JuryReviewToken;
+use Illuminate\Support\Facades\DB;
 use App\Services\Security\SeparationOfDutiesService;
 use App\Support\ListeInfinie;
 use Illuminate\Http\JsonResponse;
@@ -227,6 +230,51 @@ class ESBTPLMDJuryController extends Controller
         ]);
     }
 
+    /** Catalogue limité au périmètre exact du jury, sans contenu de maquette. */
+    public function referencesCalcul(ESBTPLMDJury $jury): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+        abort_if($jury->isLocked(), 409, 'Le jury est verrouillé.');
+        $epinglee = $jury->decisions()->where('academic_calculation_proof->source', 'approved_jury_policy')
+            ->orderBy('id')->first(['id', 'academic_calculation_proof'])?->academic_calculation_proof;
+        $lignes = collect();
+        if ($jury->classe_id && $jury->semestre) {
+            $lignes = DB::table('esbtp_academic_reference_versions as r')
+                ->join('esbtp_academic_reference_approvals as a', 'a.reference_id', '=', 'r.id')
+                ->where('r.classe_id', $jury->classe_id)->where('r.annee_universitaire_id', $jury->annee_universitaire_id)
+                ->where('r.periode', 'semestre'.$jury->semestre)->where('r.systeme', 'LMD')
+                ->where('a.status', 'approved')
+                ->whereRaw('a.id = (SELECT MAX(h.id) FROM esbtp_academic_reference_approvals h WHERE h.reference_id = r.id)')
+                ->when($epinglee !== null, fn ($q) => $q->where('r.id', $epinglee['reference_id'])->where('a.id', $epinglee['approval_id']))
+                ->orderByDesc('r.version')->limit(26)
+                ->get(['r.id as reference_id', 'r.version', 'r.capturee_le', 'a.id as approval_id', 'a.empreinte']);
+        }
+
+        return response()->json([
+            'references' => $lignes->take(25)->values(), 'limite_atteinte' => $lignes->count() > 25,
+            'reference_epinglee' => $epinglee !== null,
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    public function revoirReference(Request $request, ESBTPLMDJury $jury): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+        $data = $request->validate([
+            'reference_id' => ['required', 'integer', 'min:1'],
+            'approval_id' => ['required', 'integer', 'min:1'],
+            'empreinte' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/D'],
+        ]);
+        try {
+            $revue = $this->delib->revoirDecisionsAvecReference($jury, (int) $data['reference_id'], (int) $data['approval_id'], $data['empreinte']);
+        } catch (\LogicException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+        $revue['jeton'] = JuryReviewToken::creer((int) $jury->id, (int) auth()->id(), $revue);
+        unset($revue['empreinte_revue']);
+
+        return response()->json($revue)->header('Cache-Control', 'no-store');
+    }
+
     public function appliquerAuto(ESBTPLMDJury $jury): JsonResponse
     {
         abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
@@ -239,8 +287,21 @@ class ESBTPLMDJuryController extends Controller
             ], 422);
         }
 
+        $data = request()->validate(['jeton_revue' => ['nullable', 'string', 'max:4096']]);
         try {
-            $resultat = $this->delib->appliquerDecisionsAutoDetaillees($jury);
+            if (! empty($data['jeton_revue'])) {
+                $revue = JuryReviewToken::lire($data['jeton_revue'], (int) $jury->id, (int) auth()->id());
+                $selection = $revue['selection'];
+                $resultat = $this->delib->confirmerDecisionsAvecReference($jury, $selection['reference_id'],
+                    $selection['approval_id'], $selection['empreinte'], $revue['empreinte_revue']);
+            } else {
+                $resultat = $this->delib->appliquerDecisionsAutoDetaillees($jury);
+            }
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            if ($e->getStatusCode() === 403) {
+                throw $e;
+            }
+            return response()->json(['success' => false, 'message' => $e->getMessage()], $e->getStatusCode());
         } catch (\LogicException $e) {
             // Quorum, jury verrouillé : des refus métier dont le message est fait pour l'écran.
             return response()->json([
@@ -254,6 +315,7 @@ class ESBTPLMDJuryController extends Controller
         }
 
         $incompletes = $resultat['incompletes'];
+        $actualise = $jury->fresh('decisions.etudiant');
 
         return response()->json([
             'success' => true,
@@ -261,9 +323,11 @@ class ESBTPLMDJuryController extends Controller
             'incompletes' => $incompletes,
             'message' => $resultat['ecrites'].' décision(s) calculée(s).'
                 .($incompletes === [] ? '' : ' '.count($incompletes).' dossier(s) incomplet(s) sans décision automatique : complétez les notes ou tranchez à la main avec un motif.'),
-            'stats' => $this->delib->buildStatistiques($jury->fresh('decisions')),
-            'readiness' => $this->delib->verifierReadiness($jury->fresh()),
-        ]);
+            'stats' => $this->delib->buildStatistiques($actualise),
+            'readiness' => $this->delib->verifierReadiness($actualise),
+            'decisions' => $actualise->decisions->map(fn ($d) => JuryDecisionPresentation::ligne($d))->values(),
+            'statut' => $actualise->libelleStatut(),
+        ])->header('Cache-Control', 'no-store');
     }
 
     public function overrideDecision(Request $request, ESBTPLMDJury $jury, ESBTPEtudiant $etudiant): JsonResponse
@@ -271,43 +335,7 @@ class ESBTPLMDJuryController extends Controller
         abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
 
         $data = $request->validate([
-            'decision' => ['required', \Illuminate\Validation\Rule::in(ESBTPLMDJuryDecision::DECISIONS)],
-            'motif' => ['required', 'string', 'min:5', 'max:1000'],
-            'vote_resultat' => ['nullable', 'in:unanime,majorite,partage_voix_president'],
-        ]);
-
-        try {
-            $decision = $this->delib->overrideDecision(
-                $jury, $etudiant, $data['decision'], $data['motif'], $data['vote_resultat'] ?? null
-            );
-        } catch (\LogicException $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            if ($e->getStatusCode() === 403) {
-                throw $e;
-            }
-            return response()->json(['success' => false, 'message' => $e->getMessage()], $e->getStatusCode());
-        } catch (\Throwable $e) {
-            Log::warning('Échec de la décision manuelle du jury.', ['jury_id' => $jury->id, 'exception' => $e]);
-            return response()->json(['success' => false, 'message' => 'La décision n a pas pu être enregistrée.'], 422);
-        }
-
-        return response()->json([
-            'success' => true,
-            'decision' => [
-                'id' => $decision->id,
-                'etudiant_id' => $decision->etudiant_id,
-                'decision_auto' => $decision->decision_auto,
-                'decision_auto_label' => ESBTPLMDJuryDecision::libelleDecision($decision->decision_auto),
-                'decision' => $decision->decision,
-                'decision_label' => ESBTPLMDJuryDecision::libelleDecision($decision->decision),
-                'mention' => $decision->mention,
-                'mention_label' => ESBTPLMDJuryDecision::libelleMention($decision->mention),
-                'override_par_jury' => $decision->override_par_jury,
-                'motif_override' => $decision->motif_override,
-                'vote_resultat' => $decision->vote_resultat,
-                'moyenne_generale' => $decision->moyenne_generale,
-            ],
+            'decision' => JuryDecisionPresentation::ligne($decision->load('etudiant')),
             'stats' => $this->delib->buildStatistiques($jury->fresh('decisions')),
             'readiness' => $this->delib->verifierReadiness($jury->fresh()),
         ]);
