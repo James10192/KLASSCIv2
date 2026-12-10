@@ -50,7 +50,7 @@
             @endif
 
             <div id="{{ $formWrapperId }}" class="{{ $isEmbedded && $embeddedSuccessMessage ? 'd-none' : '' }}">
-            <form method="POST" action="{{ route('esbtp.inscriptions.update', $inscription->id) }}" id="{{ $formIdentifier }}" data-inscription-id="{{ $inscription->id }}" data-annee-universitaire-id="{{ $inscription->annee_universitaire_id }}" data-places-info-target="{{ $placesInfoId }}">
+            <form method="POST" action="{{ route('esbtp.inscriptions.update', $inscription->id) }}" id="{{ $formIdentifier }}" data-inscription-id="{{ $inscription->id }}" data-annee-universitaire-id="{{ $inscription->annee_universitaire_id }}" data-places-info-target="{{ $placesInfoId }}" class="eqe-inscription-fields">
                 @csrf
                 @method('PUT')
                 <input type="hidden" name="embedded_mode" value="{{ $isEmbedded ? 1 : 0 }}">
@@ -73,7 +73,7 @@
                 @endif
 
                 <!-- Informations de l'étudiant (lecture seule) -->
-                <div style="display:flex;align-items:center;gap:14px;padding:14px 18px;background:rgba(4,83,203,0.04);border:1px solid rgba(4,83,203,0.1);border-radius:12px;margin-bottom:20px;">
+                <div class="eqe-student-summary" style="display:flex;align-items:center;gap:14px;padding:14px 18px;background:rgba(4,83,203,0.04);border:1px solid rgba(4,83,203,0.1);border-radius:12px;margin-bottom:20px;">
                     <div style="width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#0453cb,#5e91de);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0;">
                         <i class="fas fa-user-graduate"></i>
                     </div>
@@ -90,7 +90,7 @@
                 </div>
 
                 <!-- Informations de l'inscription -->
-                <div style="display:flex;align-items:center;gap:10px;font-size:0.88rem;font-weight:700;color:#1e293b;margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid #f1f5f9;">
+                <div class="eqe-section-heading" style="display:flex;align-items:center;gap:10px;font-size:0.88rem;font-weight:700;color:#1e293b;margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid #f1f5f9;">
                     <span style="width:28px;height:28px;border-radius:8px;background:rgba(4,83,203,0.08);color:#0453cb;display:flex;align-items:center;justify-content:center;font-size:0.75rem;"><i class="fas fa-graduation-cap"></i></span>
                     Informations de l'inscription
                 </div>

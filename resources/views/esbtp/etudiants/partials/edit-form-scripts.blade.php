@@ -30,7 +30,7 @@
             }
         });
 
-        if (typeof $.fn.select2 !== 'undefined') {
+        if (!quickHost && typeof $.fn.select2 !== 'undefined') {
             const dropdownParent = quickHost ? jQuery(quickHost.closest('.modal')) : jQuery(document.body);
             if (quickHost) root.addEventListener('quick-edit:dispose', () => jQuery(root).find('select.select2-hidden-accessible').each(function () { jQuery(this).select2('destroy'); }), {once:true});
             $('#sexe, #statut').select2({
@@ -214,6 +214,7 @@
             // Réinitialiser les champs de recherche
             byId('parent_search_query').value = '';
             byId('parent_search_filter').value = 'all';
+            byId('parent_search_filter').dispatchEvent(new Event('km-select:sync'));
 
             debugLog('Parent existant ajouté:', parentData);
         });

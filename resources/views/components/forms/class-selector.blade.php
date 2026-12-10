@@ -17,6 +17,8 @@
     @enderror
 </div>
 
+@include('components.partials.modal-premium-select-template')
+
 <!-- Modal de confirmation de transfert -->
 <div class="modal fade km-modal km-sheet" id="transfertConfirmationModal" tabindex="-1" aria-labelledby="transfertConfirmationModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">

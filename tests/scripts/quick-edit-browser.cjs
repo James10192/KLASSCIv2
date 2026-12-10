@@ -25,12 +25,13 @@ const rewrite = html => html.split(originalOrigin).join(origin).split(originalOr
 const json = (res, data, code=200) => {res.writeHead(code, {'Content-Type':'application/json'});res.end(JSON.stringify(data));};
 const html = (res, body) => {res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'});res.end(body);};
 const escape = s=>String(s).replace(/&/g,'&amp;').replace(/'/g,'&#39;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-const css = ['/vendor/bootstrap.css','/vendor/select2.css','/vendor/fontawesome.css','/css/nextadmin.css','/css/dashboard-moderne.css','/css/modal-z-index-fix.css','/css/modal-force-fix.css','/css/form-interaction-fix.css','/css/etudiants-index.css','/css/quick-edit-student.css','/css/reinscription-bulk-modal.css','/css/inscription-create.css','/css/adaptive-modal.css'];
+const css = ['/vendor/bootstrap.css','/vendor/select2.css','/vendor/fontawesome.css','/css/nextadmin.css','/css/dashboard-moderne.css','/css/modal-z-index-fix.css','/css/modal-force-fix.css','/css/form-interaction-fix.css','/css/etudiants-index.css','/css/quick-edit-student.css','/css/reinscription-bulk-modal.css','/css/inscription-create.css','/css/adaptive-modal.css','/css/modal-premium-select.css'];
+const pickerMarkup=()=>read('premium-template.html')+'<style>'+read('au-select.css')+'</style><script>'+read('au-select.js')+'</script><script src="/js/modal-premium-select.js"></script>';
 const server = http.createServer((req,res)=>{
  const url = new URL(req.url,origin);
  if (url.pathname === '/') {
    const payload = {...meta.student, edit_url:origin+studentPath};
-   return html(res,'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="test">'+css.map(p=>'<link rel="stylesheet" href="'+p+'">').join('')+'</head><body><main class="p-3"><button type="button" class="btn btn-primary btn-open-edit-modal" data-student=\''+escape(JSON.stringify(payload))+'\'>Modifier le dossier de test</button></main>'+rewrite(read('modal.html'))+'<script src="/vendor/jquery.js"></script><script src="/vendor/bootstrap.js"></script><script src="/vendor/select2.js"></script><script defer src="/vendor/alpine.js"></script><script src="/js/quick-edit-student.js"></script></body></html>');
+   return html(res,'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="test">'+css.map(p=>'<link rel="stylesheet" href="'+p+'">').join('')+'</head><body><main class="p-3"><button type="button" class="btn btn-primary btn-open-edit-modal" data-student=\''+escape(JSON.stringify(payload))+'\'>Modifier le dossier de test</button></main>'+rewrite(read('modal.html'))+pickerMarkup()+'<script src="/vendor/jquery.js"></script><script src="/vendor/bootstrap.js"></script><script src="/vendor/select2.js"></script><script defer src="/vendor/alpine.js"></script><script src="/js/quick-edit-student.js"></script></body></html>');
  }
  if (url.pathname === '/modals') {
    const ids=['exportModal','bulkReinscriptionModal','classeSelectorModal','transfertConfirmationModal','duplicateModal'];
@@ -39,7 +40,7 @@ const server = http.createServer((req,res)=>{
    // Extract the canonical factory rather than boot the entire unrelated index page.
    const indexJs=fs.readFileSync(path.resolve('public/js/etudiants-index.js'),'utf8');
    const factory=indexJs.slice(indexJs.indexOf('    function exportModal() {'));
-   return html(res,'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="test">'+css.map(p=>'<link rel="stylesheet" href="'+p+'">').join('')+'<style>[x-cloak]{display:none!important}</style></head><body><main class="p-3">'+ids.map(id=>'<button type="button" data-bs-toggle="modal" data-bs-target="#'+id+'">'+id+'</button>').join('')+'<form id="inscriptionForm"><input type="hidden" id="classe_id"><input id="classe_display"><input type="hidden" id="est_transfert"><input type="hidden" id="etablissement_origine"><input type="hidden" id="annee_universitaire_id" value="1"><div id="available-places-info"></div><button type="submit">Enregistrer</button></form></main>'+markup+'<script src="/vendor/jquery.js"></script><script src="/vendor/bootstrap.js"></script><script src="/js/reinscription-bulk-modal.js"></script><script>'+config+'\n'+factory+'\nwindow.debugLog=window.debugWarn=window.debugError=()=>{};</script><script>'+read('class-selector.js')+'</script><script defer src="/vendor/alpine.js"></script></body></html>');
+   return html(res,'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="test">'+css.map(p=>'<link rel="stylesheet" href="'+p+'">').join('')+'<style>[x-cloak]{display:none!important}</style></head><body><main class="p-3">'+ids.map(id=>'<button type="button" data-bs-toggle="modal" data-bs-target="#'+id+'">'+id+'</button>').join('')+'<form id="inscriptionForm"><input type="hidden" id="classe_id"><input id="classe_display"><input type="hidden" id="est_transfert"><input type="hidden" id="etablissement_origine"><input type="hidden" id="annee_universitaire_id" value="1"><div id="available-places-info"></div><button type="submit">Enregistrer</button></form></main>'+markup+pickerMarkup()+'<script src="/vendor/jquery.js"></script><script src="/vendor/bootstrap.js"></script><script src="/js/reinscription-bulk-modal.js"></script><script>'+config+'\n'+factory+'\nwindow.debugLog=window.debugWarn=window.debugError=()=>{};</script><script>'+read('class-selector.js')+'</script><script defer src="/vendor/alpine.js"></script></body></html>');
  }
  if (url.pathname.endsWith('/inscriptions/getClasses')) return json(res,[{id:17,name:'Classe recette',filiere_name:'Filière test',niveau_name:'BTS 2',places_disponibles:12,places_totales:30}]);
  if (url.pathname.includes('/inscriptions/check-transfert/')) return json(res,{success:true,necessite_confirmation:true,niveau_nom:'BTS 2'});
@@ -84,7 +85,14 @@ async function main(){
     await page.evaluate(()=>{window.__quickEditShown=false;document.getElementById('etudiantEditModal').addEventListener('shown.bs.modal',()=>window.__quickEditShown=true,{once:true});});
     await page.click('.btn-open-edit-modal');
     await page.waitForSelector('#quick-edit-form-host #editEtudiantForm',{visible:true});
-    await page.waitForFunction(()=>window.jQuery && jQuery('#quick-edit-form-host #nationalite').hasClass('select2-hidden-accessible'));
+    await page.waitForFunction(()=>document.querySelector('#quick-edit-form-host #nationalite')?.closest('.km-premium-select'));
+    await page.waitForFunction(()=>[...document.querySelectorAll('#quick-edit-form-host select')].every(e=>e.closest('.au-select')));
+    const nationalityTrigger='#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-trigger';
+    await page.click(nationalityTrigger);
+    await page.waitForSelector('#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-menu',{visible:true});
+    await page.screenshot({path:path.join(output,width+'-nationalite-picker.png')});
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>!document.querySelector('#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-trigger')?.classList.contains('au-select-trigger--open'));
     await page.waitForFunction(()=>window.__quickEditShown===true);
     await page.evaluate(()=>document.fonts.ready);
     await page.screenshot({path:path.join(output,width+'-student.png')});
@@ -113,6 +121,7 @@ async function main(){
     await page.click('.eqe-history article button');
     await page.waitForSelector('#quick-edit-form-host form[data-places-info-target]',{visible:true});
     await page.waitForFunction(()=>document.querySelector('#quick-edit-form-host #inscription-academic-section')?.dataset.mode==='lmd');
+    await page.waitForFunction(()=>[...document.querySelectorAll('#quick-edit-form-host select')].every(e=>e.closest('.au-select')));
     await page.screenshot({path:path.join(output,width+'-lmd.png')});
     await page.evaluate(()=>{const e=document.querySelector('#quick-edit-form-host textarea[name="observations"]');e.value='Recette navigateur';e.dispatchEvent(new Event('input',{bubbles:true}));});
     // Soumission du vrai formulaire, sans dépendre d'une valeur de test éventuellement
@@ -165,6 +174,11 @@ async function main(){
     assert.equal(eligibleRequests,beforeEligible+1,'Le chargement différé doit interroger la route Laravel réelle une fois');
     await captureModal('bulkReinscriptionModal');await closeModal('bulkReinscriptionModal');
     await openModal('classeSelectorModal');
+    await page.waitForSelector('#classeSelectorModal .km-premium-select .au-select-trigger',{visible:true});
+    await page.click('#classeSelectorModal .km-premium-select .au-select-trigger');
+    await page.waitForSelector('#classeSelectorModal .au-select-menu',{visible:true});
+    await page.screenshot({path:path.join(output,width+'-class-picker.png')});
+    await page.keyboard.press('Escape');
     const classButton=width<768?'#km-class-mobile button':'#classes-table-body button';
     await page.waitForSelector(classButton,{visible:true});
     await captureModal('classeSelectorModal');

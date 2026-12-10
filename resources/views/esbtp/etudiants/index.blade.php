@@ -6,7 +6,6 @@
 <link rel="stylesheet" href="{{ asset('css/dashboard-moderne.css') }}?v={{ @filemtime(public_path('css/dashboard-moderne.css')) ?: '1' }}">
 <link rel="stylesheet" href="{{ asset('css/etudiants-index.css') }}?v={{ @filemtime(public_path('css/etudiants-index.css')) ?: '1' }}">
 @can('students.edit')
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
 <link rel="stylesheet" href="{{ asset('css/quick-edit-student.css') }}?v={{ @filemtime(public_path('css/quick-edit-student.css')) ?: '1' }}">
 @endcan
 @endsection
@@ -701,6 +700,7 @@
 </div>
 
 @can('students.edit')
+    @include('components.partials.modal-premium-select-template')
 <div class="modal fade eqe-modal" id="etudiantEditModal" tabindex="-1" aria-labelledby="etudiantEditModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content export-modal-content">
@@ -772,7 +772,6 @@
 <script src="{{ asset('js/inscriptions/common.js') }}?v={{ @filemtime(public_path('js/inscriptions/common.js')) ?: '1' }}"></script>
 <script src="{{ asset('js/etudiants-index.js') }}?v={{ @filemtime(public_path('js/etudiants-index.js')) ?: '1' }}"></script>
 @can('students.edit')
-<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script src="{{ asset('js/quick-edit-student.js') }}?v={{ @filemtime(public_path('js/quick-edit-student.js')) ?: '1' }}"></script>
 @endcan
 @endpush

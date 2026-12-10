@@ -329,6 +329,14 @@ class PoidsListeEtudiantsTest extends TestCase
         }
         // Conserver les scripts de configuration Blade réellement rendus.
         $xpath = new \DOMXPath($dom);
+        $picker = $dom->getElementById('km-premium-select-template');
+        $this->assertNotNull($picker);
+        file_put_contents($dir . '/premium-template.html', $dom->saveHTML($picker));
+        foreach (['//style[contains(., ".au-select-native")]' => 'au-select.css', '//script[contains(., "window.auSelect = function")]' => 'au-select.js'] as $query => $file) {
+            $asset = $xpath->query($query)->item(0);
+            $this->assertNotNull($asset, $file);
+            file_put_contents($dir . '/' . $file, $asset->textContent);
+        }
         foreach (['window.etuIndexConfig' => 'export-config', 'window.reinscriptionBulkModal_bulkReinscriptionModal' => 'bulk-config'] as $needle => $name) {
             $script = $xpath->query('//script[contains(., "' . $needle . '")]')->item(0);
             $this->assertNotNull($script, $name);

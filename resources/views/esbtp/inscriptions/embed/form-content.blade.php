@@ -1,5 +1,5 @@
 <div data-quick-edit-form>
-<div class="card shadow-sm">
+<div class="card shadow-sm eqe-form-shell">
         <div class="card-body">
             @include('esbtp.inscriptions.partials.edit-form', [
                 'inscription' => $inscription,
