@@ -123,6 +123,11 @@
                     @if($policy['source'] === 'approved_jury_policy')
                         Référence #{{ $policy['reference_id'] }} · Approbation #{{ $policy['approval_id'] }}
                         @if(!empty($policy['empreinte']))<br><span class="muted">Empreinte {{ substr($policy['empreinte'], 0, 16) }}… (complète dans l'instantané)</span>@endif
+                    @elseif($policy['source'] === 'approved_annual_jury_policy')
+                        @foreach($policy['references'] as $reference)
+                            S{{ $reference['semestre'] }} : Référence #{{ $reference['reference_id'] }} · Approbation #{{ $reference['approval_id'] }}<br>
+                            <span class="muted">Empreinte {{ substr($reference['empreinte'], 0, 16) }}…</span><br>
+                        @endforeach
                     @else
                         Réglages courants tracés au calcul
                     @endif

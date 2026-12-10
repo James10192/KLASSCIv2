@@ -426,6 +426,11 @@ class AcademicReferenceLmdTest extends TestCase
         } catch (\LogicException $e) {
             self::assertStringContainsString('garde officielle annuelle', $e->getMessage());
         }
+        $garde = app(\App\Domain\OfficialDocuments\Services\JuryPvIssuanceGuard::class);
+        self::assertSame([], $garde->raisonsParEtape($juryAnnuel)['decisions']);
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', $regenere->id)->where('matiere_id', $matiere->id)
+            ->update(['note_rattrapage' => 2]);
+        self::assertStringContainsString('preuve annuelle approuvée', implode(' ', $garde->raisonsParEtape($juryAnnuel)['decisions']));
         self::assertSame(2, DB::table('esbtp_academic_reference_versions')->count());
         $this->expectException(\RuntimeException::class);
         app(AcademicReferenceVersions::class)->politiqueAcquisitionLmd($classe->id, $annee->id, 'S4', $id);

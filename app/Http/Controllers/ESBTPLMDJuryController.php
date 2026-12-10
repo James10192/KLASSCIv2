@@ -499,7 +499,7 @@ class ESBTPLMDJuryController extends Controller
     private function pvSousReferenceApprouvee(OfficialDocument $document): bool
     {
         return collect($document->snapshot['decisions'] ?? [])->contains(
-            fn ($d) => ($d['calculation_proof']['source'] ?? null) === 'approved_jury_policy'
+            fn ($d) => in_array($d['calculation_proof']['source'] ?? null, ['approved_jury_policy', 'approved_annual_jury_policy'], true)
         );
     }
 

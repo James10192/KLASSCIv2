@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\LMD;
 
+use App\Models\ESBTPClasse;
 use App\Models\ESBTPLMDJury;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -30,12 +32,36 @@ final class ApprovedAnnualJuryEvidence
         ];
     }
 
+    /** Aucune cohorte mixte et aucune sélection implicite. */
+    public static function selection(Collection $decisions): ?array
+    {
+        $annuelles = $decisions->filter(fn ($d) => ($d->academic_calculation_proof['source'] ?? null) === self::SOURCE);
+        if ($annuelles->isEmpty()) {
+            return null;
+        }
+        if ($annuelles->count() !== $decisions->count()) {
+            throw new LogicException('Le jury mélange des décisions annuelles approuvées et d’autres origines.');
+        }
+        $selection = null;
+        foreach ($annuelles as $decision) {
+            $references = $decision->academic_calculation_proof['references'] ?? null;
+            if (! is_array($references) || ! array_is_list($references) || count($references) !== 2
+                || ($selection !== null && $selection != $references)) {
+                throw new LogicException('Références annuelles absentes ou divergentes.');
+            }
+            $selection = $references;
+        }
+        return $selection;
+    }
+
     public static function charger(ESBTPLMDJury $jury, array $selections): array
     {
         if (DB::transactionLevel() === 0 || $jury->semestre !== null || ! $jury->classe_id) {
             throw new LogicException('La revue annuelle exige un jury de classe annuel et une transaction.');
         }
-        $classe = $jury->classe;
+        // Le garde PV charge les libellés en stdClass ; ne pas les écraser.
+        $classe = $jury->relationLoaded('classe') && $jury->getRelation('classe') instanceof ESBTPClasse
+            ? $jury->getRelation('classe') : $jury->classe()->without(['filiere', 'annee'])->with('niveau')->first();
         if (! $classe || ! $classe->isLMD() || $classe->niveau?->anneeCoherenteAvecSonCycle() !== true
             || (int) $classe->annee_universitaire_id !== (int) $jury->annee_universitaire_id
             || ($jury->parcours_id !== null && (int) $jury->parcours_id !== (int) $classe->parcours_id)) {

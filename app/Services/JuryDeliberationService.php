@@ -304,36 +304,23 @@ class JuryDeliberationService
             foreach ($existantes as $decision) {
                 $this->ajouterRevue($hash, ['existante' => $decision->getAttributes()]);
             }
-            foreach ($students->pluck('id')->chunk(100) as $lot) {
-                $parSemestre = [];
-                foreach ($annuel['preuves'] as $semestre => $preuve) {
-                    $sem = clone $locked;
-                    $sem->semestre = $semestre;
-                    $parSemestre[$semestre] = iterator_to_array($this->proposerPourCohorte($sem, $lot, true, $preuve));
+            foreach ($this->proposerPourCohorteAnnuelle($locked, $students->pluck('id'), $annuel) as $id => $calcul) {
+                $this->ajouterRevue($hash, ['etudiant' => (int) $id, 'calcul' => $calcul]);
+                $code = $calcul['decision_auto'];
+                $synthese[$code] = ($synthese[$code] ?? 0) + 1;
+                if ($empreinte === null && count($exemples) < 25) {
+                    $exemples[] = ['etudiant_id' => (int) $id] + $calcul;
                 }
-                foreach ($lot as $id) {
-                    $calculs = [];
-                    foreach ($annuel['semestres'] as $semestre) {
-                        $calculs[$semestre] = $parSemestre[$semestre][$id];
+                if ($empreinte !== null) {
+                    $attributes = $this->attributsDeDecision(ApprovedAnnualJuryEvidence::pourPersistance($calcul, $references, $annuel['politique']));
+                    $decision = $existantes->get($id);
+                    if ($decision) {
+                        $decision->forceFill($attributes)->save();
+                    } else {
+                        ESBTPLMDJuryDecision::create($attributes + ['jury_id' => $locked->id,
+                            'etudiant_id' => $id, 'created_by' => auth()->id()]);
                     }
-                    $calcul = ApprovedAnnualJuryEvidence::composer($calculs, $annuel['semestres'], $annuel['politique']);
-                    $this->ajouterRevue($hash, ['etudiant' => (int) $id, 'calcul' => $calcul]);
-                    $code = $calcul['decision_auto'];
-                    $synthese[$code] = ($synthese[$code] ?? 0) + 1;
-                    if ($empreinte === null && count($exemples) < 25) {
-                        $exemples[] = ['etudiant_id' => (int) $id] + $calcul;
-                    }
-                    if ($empreinte !== null) {
-                        $attributes = $this->attributsDeDecision(ApprovedAnnualJuryEvidence::pourPersistance($calcul, $references, $annuel['politique']));
-                        $decision = $existantes->get($id);
-                        if ($decision) {
-                            $decision->forceFill($attributes)->save();
-                        } else {
-                            ESBTPLMDJuryDecision::create($attributes + ['jury_id' => $locked->id,
-                                'etudiant_id' => $id, 'created_by' => auth()->id()]);
-                        }
-                        $ecrites++;
-                    }
+                    $ecrites++;
                 }
             }
             $empreinteCalculee = hash_final($hash);
@@ -1008,7 +995,7 @@ class JuryDeliberationService
             $document = $this->officialDocuments->existingJuryPv($locked);
             if (! $document) throw new \LogicException('Le PV officiel est requis avant publication.');
             $document = $this->integrity->assertValidAndIntact($document, true, auth()->id());
-            if (collect($document->snapshot['decisions'] ?? [])->contains(fn ($d) => ($d['calculation_proof']['source'] ?? null) === 'approved_jury_policy')) {
+            if (collect($document->snapshot['decisions'] ?? [])->contains(fn ($d) => in_array($d['calculation_proof']['source'] ?? null, ['approved_jury_policy', ApprovedAnnualJuryEvidence::SOURCE], true))) {
                 $this->issuanceGuard->assertApprovedPublication($locked, $document);
             }
             $this->projection->publish($locked, auth()->id());
@@ -1242,7 +1229,7 @@ class JuryDeliberationService
      * Générateur : ne conserve pas tous les bulletins/ECUE de la cohorte.
      * Ne réalise aucune écriture ; le caller conserve ses verrous et audits.
      */
-    public function proposerPourCohorte(ESBTPLMDJury $jury, Collection $ids, bool $tracer = false, ?array $preuve = null): \Generator
+    public function proposerPourCohorte(ESBTPLMDJury $jury, Collection $ids, bool $tracer = false, ?array $preuve = null, ?Collection $bulletinsVerrouilles = null): \Generator
     {
         if ($ids->isEmpty()) {
             return;
@@ -1255,8 +1242,12 @@ class JuryDeliberationService
         $attendues = $preuve === null ? [] : collect($preuve['reference']['contenu']->subjects)
             ->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
         $verificateurAgregats = $preuve === null ? null : LmdRetainedAggregateVerifier::depuisReference($preuve['reference']['contenu']);
+        $precharges = $bulletinsVerrouilles?->groupBy('etudiant_id');
+        if ($precharges !== null && DB::transactionLevel() === 0) {
+            throw new \LogicException('Les bulletins préchargés exigent une transaction.');
+        }
         foreach ($ids->map(fn ($id) => (int) $id)->unique()->values()->chunk(100) as $lot) {
-            $bulletins = ESBTPLMDBulletin::query()->forJury($jury)
+            $bulletins = $precharges !== null ? $precharges->only($lot->all()) : ESBTPLMDBulletin::query()->forJury($jury)
                 ->whereIn('etudiant_id', $lot)->orderBy('id')
                 ->when($preuve !== null, fn ($q) => $q->lockForUpdate())->get()->groupBy('etudiant_id');
             $retenus = $bulletins->map(fn ($liste) => collect(AgregatDeLaPeriode::parSemestre($liste)));
@@ -1280,6 +1271,28 @@ class JuryDeliberationService
                         $sourcesActuelles[$liste->first()?->id] ?? null);
                 }
                 yield $id => $calcul;
+            }
+        }
+    }
+
+    /** Rejeu annuel commun au calcul et à la garde ; les bulletins fournis sont déjà verrouillés. */
+    public function proposerPourCohorteAnnuelle(ESBTPLMDJury $jury, Collection $ids, array $annuel, ?Collection $bulletinsVerrouilles = null): \Generator
+    {
+        $parPeriode = $bulletinsVerrouilles?->groupBy('semestre');
+        foreach ($ids->chunk(100) as $lot) {
+            $parSemestre = [];
+            foreach ($annuel['preuves'] as $semestre => $preuve) {
+                $sem = clone $jury;
+                $sem->semestre = $semestre;
+                $precharges = $parPeriode === null ? null : $parPeriode->get($semestre, collect());
+                $parSemestre[$semestre] = iterator_to_array($this->proposerPourCohorte($sem, $lot, true, $preuve, $precharges));
+            }
+            foreach ($lot as $id) {
+                $calculs = [];
+                foreach ($annuel['semestres'] as $semestre) {
+                    $calculs[$semestre] = $parSemestre[$semestre][$id];
+                }
+                yield $id => ApprovedAnnualJuryEvidence::composer($calculs, $annuel['semestres'], $annuel['politique']);
             }
         }
     }

@@ -103,15 +103,17 @@ class JuryPvSnapshotBuilder
         foreach ($decisions as $decision) {
             $proof = $decision->academic_calculation_proof;
             $source = $proof['source'] ?? null;
-            if (! in_array($source, ['approved_jury_policy', 'current_jury_policy'], true)
+            if (! in_array($source, ['approved_jury_policy', 'approved_annual_jury_policy', 'current_jury_policy'], true)
                 || ! is_numeric($proof['validation_threshold'] ?? null)
                 || ! is_numeric($proof['eliminatory_grade'] ?? null)) {
                 $summary['untraced']++;
                 continue;
             }
-            $approved = $source === 'approved_jury_policy';
+            $annual = $source === 'approved_annual_jury_policy';
+            $approved = $annual || $source === 'approved_jury_policy';
             $summary[$approved ? 'approved' : 'current']++;
-            if ($approved && ($proof['aggregate_verification']['source'] ?? null) === 'retained_effective_ecue_arithmetic') {
+            if ($approved && (($proof['aggregate_verification']['source'] ?? null) === 'retained_effective_ecue_arithmetic'
+                || ($annual && count($proof['semester_evidence'] ?? []) === 2 && collect($proof['semester_evidence'])->every(fn ($p) => ($p['aggregate_verification']['source'] ?? null) === 'retained_effective_ecue_arithmetic')))) {
                 $summary['aggregate_verified']++;
             }
             if (($proof['bulletin_generation_verified'] ?? false) === true) {
@@ -125,6 +127,9 @@ class JuryPvSnapshotBuilder
                 'validation' => (float) $proof['validation_threshold'],
                 'eliminatoire' => (float) $proof['eliminatory_grade'],
             ];
+            if ($annual) {
+                $policy['references'] = $proof['references'];
+            }
             $key = json_encode($policy, JSON_THROW_ON_ERROR);
             if (! isset($policies[$key])) {
                 $policies[$key] = $policy + ['effectif' => 0];

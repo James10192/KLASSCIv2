@@ -15,6 +15,8 @@ use App\Models\ESBTPLMDResultatECUE;
 use App\Models\User;
 use App\Services\LMD\AgregatDeLaPeriode;
 use App\Services\LMD\ApprovedJuryEvidence;
+use App\Services\LMD\ApprovedAnnualJuryEvidence;
+use App\Services\JuryDeliberationService;
 use App\Services\LMD\LmdRetainedAggregateVerifier;
 use App\Services\LMD\LmdGenerationTraceCheck;
 use App\Services\LMD\LmdGenerationSourceFreshness;
@@ -50,7 +52,7 @@ class JuryPvIssuanceGuard
     public function assertApprovedPublication(ESBTPLMDJury $jury, OfficialDocument $document): void
     {
         $scellees = collect($document->snapshot['decisions'] ?? []);
-        if (! $scellees->contains(fn ($d) => ($d['calculation_proof']['source'] ?? null) === 'approved_jury_policy')) {
+        if (! $scellees->contains(fn ($d) => in_array($d['calculation_proof']['source'] ?? null, ['approved_jury_policy', ApprovedAnnualJuryEvidence::SOURCE], true))) {
             return;
         }
         if (DB::transactionLevel() === 0) {
@@ -170,11 +172,17 @@ class JuryPvIssuanceGuard
         $members = $jury->membres()->orderBy('id')->lockForUpdate()->get();
         $decisions = $jury->decisions()->orderBy('id')->lockForUpdate()->get();
         $reference = null;
+        $annuel = null;
         $referenceReasons = [];
         try {
-            $selection = ApprovedJuryEvidence::selection($decisions);
-            if ($selection !== null) {
-                $reference = ApprovedJuryEvidence::politique($jury, $selection);
+            $selectionAnnuelle = ApprovedAnnualJuryEvidence::selection($decisions);
+            if ($selectionAnnuelle !== null) {
+                $annuel = ApprovedAnnualJuryEvidence::charger($jury, $selectionAnnuelle);
+            } else {
+                $selection = ApprovedJuryEvidence::selection($decisions);
+                if ($selection !== null) {
+                    $reference = ApprovedJuryEvidence::politique($jury, $selection);
+                }
             }
         } catch (HttpExceptionInterface | \LogicException $exception) {
             $referenceReasons[] = 'Référence approuvée non utilisable : '.$exception->getMessage();
@@ -195,19 +203,21 @@ class JuryPvIssuanceGuard
         $sheets = $this->gradeSheetQuery($jury)->orderBy('id')->lockForUpdate()->get();
         $this->lockIdentities($members, $decisions);
 
-        return compact('jury', 'members', 'decisions', 'bulletins', 'sheets', 'reference', 'referenceReasons', 'inscrits');
+        return compact('jury', 'members', 'decisions', 'bulletins', 'sheets', 'reference', 'referenceReasons', 'inscrits', 'annuel');
     }
 
     private function raisonsParEtapeDeLEtat(array $state): array
     {
         return [
-            'notes' => array_merge($this->classeReasons($state['jury']), $this->gradeSheetReasons($state['sheets'])),
+            'notes' => array_merge($this->classeReasons($state['jury']), $this->gradeSheetReasons($state['sheets']),
+                $state['annuel'] === null ? [] : $this->annualGradeSheetReasons($state['sheets'], $state['annuel']['semestres'])),
             'composition' => $this->quorumReasons($state['members']),
             'decisions' => array_merge(
                 $this->cohortReasons($state['bulletins'], $state['decisions'], $state['inscrits']),
                 $this->concordanceReasons($state['bulletins'], $state['decisions']),
                 $state['referenceReasons'],
-                $state['referenceReasons'] === [] ? $this->approvedEvidenceReasons($state['bulletins'], $state['decisions'], $state['reference']) : [],
+                $state['referenceReasons'] !== [] ? [] : ($state['annuel'] !== null
+                    ? $this->annualEvidenceReasons($state) : $this->approvedEvidenceReasons($state['bulletins'], $state['decisions'], $state['reference'])),
             ),
             'signatures' => $this->signatureReasons($state['members']),
         ];
@@ -408,6 +418,47 @@ class JuryPvIssuanceGuard
      * identiques. Ne jamais sceller une trace approuvée devenue obsolète.
      * Aucun SQL ECUE pour les décisions historiques ou courantes.
      */
+    private function annualGradeSheetReasons(Collection $sheets, array $semestres): array
+    {
+        $presentes = $sheets->pluck('semester')->map(fn ($s) => (string) $s)->unique();
+        return collect($semestres)->map(fn ($s) => (string) $s)->diff($presentes)->isNotEmpty()
+            ? ['Une feuille de notes validée est requise pour chaque semestre du jury annuel.'] : [];
+    }
+
+    private function annualEvidenceReasons(array $state): array
+    {
+        $annuel = $state['annuel'];
+        $bulletins = $state['bulletins'];
+        if ($bulletins->contains(fn ($b) => ! in_array((int) $b->semestre, $annuel['semestres'], true))) {
+            return ['Le jury annuel contient un bulletin hors des semestres attendus.'];
+        }
+        $decisions = $state['decisions']->keyBy('etudiant_id');
+        $references = [];
+        foreach ($annuel['preuves'] as $semestre => $preuve) {
+            $references[] = ['semestre' => $semestre, 'reference_id' => $preuve['reference']['id'],
+                'approval_id' => $preuve['approval_id'], 'empreinte' => $preuve['empreinte']];
+        }
+        try {
+            foreach (app(JuryDeliberationService::class)->proposerPourCohorteAnnuelle($state['jury'], $decisions->keys()->sort()->values(), $annuel, $bulletins) as $id => $calcul) {
+                $decision = $decisions->get($id);
+                $attendue = ApprovedAnnualJuryEvidence::pourPersistance($calcul, $references, $annuel['politique']);
+                if ($attendue['academic_calculation_proof'] != $decision->academic_calculation_proof
+                    || $decision->decision_auto !== $attendue['decision_auto'] || $decision->mention !== $attendue['mention']
+                    || (int) $decision->bulletin_id !== (int) $attendue['bulletin_id']
+                    || ! AgregatDeLaPeriode::moyennesConcordent((float) $decision->moyenne_generale, $attendue['moyenne'])
+                    || $decision->moyenne_generale === null || (int) $decision->credits_obtenus !== $attendue['credits_obtenus']
+                    || (int) $decision->credits_attendus !== $attendue['credits_attendus']
+                    || (! $decision->override_par_jury && $decision->decision !== $decision->decision_auto)
+                    || ($decision->override_par_jury && trim((string) $decision->motif_override) === '')) {
+                    return ['La preuve annuelle approuvée a changé pour le dossier '.$id.' : nouvelle revue obligatoire.'];
+                }
+            }
+        } catch (\LogicException $e) {
+            return ['La preuve annuelle approuvée ne concorde plus : '.$e->getMessage()];
+        }
+        return [];
+    }
+
     private function approvedEvidenceReasons(Collection $bulletins, Collection $decisions, ?array $reference): array
     {
         $approuvees = $decisions->filter(fn ($d) => ($d->academic_calculation_proof['source'] ?? null) === 'approved_jury_policy');
