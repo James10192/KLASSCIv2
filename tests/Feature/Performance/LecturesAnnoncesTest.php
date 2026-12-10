@@ -148,8 +148,21 @@ class LecturesAnnoncesTest extends TestCase
                 $this->assertTrue(true);
             }
         }
-        $this->assertSame(200, $controleur->markAsRead($personnelLu)->getStatusCode());
+        foreach ([$personnelLu, $dejaLu] as $id) {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            try {
+                $response = $controleur->markAsRead($id);
+                $writes = array_filter(DB::getQueryLog(), fn ($q) => preg_match('/^\s*(update|insert)\b/i', $q['query']));
+            } finally {
+                DB::disableQueryLog();
+                DB::flushQueryLog();
+            }
+            $this->assertSame(200, $response->getStatusCode());
+            $this->assertCount(1, $writes);
+        }
         $this->assertSame($date, DB::table('esbtp_annonce_etudiant')->where('annonce_id', $personnelLu)->value('read_at'));
+        $this->assertSame($date, DB::table('esbtp_annonce_lectures')->where('annonce_id', $dejaLu)->where('etudiant_id', $etudiant->id)->value('read_at'));
     }
 
     public function test_notification_generale_traverse_deux_lots_sans_requete_utilisateur_par_etudiant(): void
