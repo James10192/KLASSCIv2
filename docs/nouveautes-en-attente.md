@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2023 · Jury LMD : comparaison interne des paramètres de génération aux règles et à la maquette approuvées, sans certification automatique. Recette avant annonce.
+
 - 2026-12-10 · #2023 · Jury LMD sous référence approuvée : refus des traces de génération divergentes des agrégats ou ECUE effectifs et nouvelle revue si la trace a changé. Recette avant annonce.
 
 - 2026-12-10 · #2023 · Bulletins LMD : enrichissement de la trace interne de génération avec les évaluations, poids CC/examen et règle de rattrapage réellement utilisés. Recette avant annonce.

@@ -25,6 +25,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Jury LMD : comparaison des paramètres réellement tracés à la maquette et aux règles conservées, catégories de divergence distinguées de la certification.
 - Jury LMD : contrôle de concordance de la trace de génération avec les agrégats et ECUE effectifs, empreinte vérifiée à l’émission.
 - Bulletins LMD : trace interne des évaluations, pondérations CC/examen et paramètres de rattrapage utilisés à la génération.
 - Bulletins LMD : trace transactionnelle interne des coefficients, notes effectives, crédits et politique d’acquisition réellement consommés à la génération, sans certification de référence.

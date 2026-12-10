@@ -1192,7 +1192,7 @@ class JuryDeliberationService
             }
         }
         try {
-            $trace = LmdGenerationTraceCheck::verifier($bulletins->first(), $ecues);
+            $trace = LmdGenerationTraceCheck::verifier($bulletins->first(), $ecues, $verificateurAgregats);
             if ($trace !== null) {
                 $calcul['academic_calculation_proof']['generation_trace_check'] = $trace;
             }

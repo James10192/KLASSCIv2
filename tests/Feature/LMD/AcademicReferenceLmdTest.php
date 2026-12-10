@@ -228,6 +228,23 @@ class AcademicReferenceLmdTest extends TestCase
         self::assertEquals($session, $ecue['session_normale']);
         self::assertFalse($regenere->generation_proof['reference_verified']);
 
+        // La vraie génération courante ne doit pas être assimilée à la référence approuvée.
+        $contenu = DB::transaction(fn () => $approvals->politiquePourCalcul($id, $approval, $empreinte,
+            $classe->id, $annee->id, 'semestre3', 'jury_lmd')['reference']['contenu']);
+        $verificateur = \App\Services\LMD\LmdRetainedAggregateVerifier::depuisReference($contenu);
+        $comparaison = $verificateur->comparerParametresGeneration($regenere->generation_proof);
+        self::assertSame('different', $comparaison['status']);
+        self::assertSame(['acquisition', 'ponderation', 'rattrapage'], $comparaison['differences']);
+        // Contre-épreuve synthétique : mêmes paramètres et zéro conservé, sans prétendre
+        // que le bulletin a été généré sous une référence approuvée.
+        $traceConforme = $regenere->generation_proof;
+        $traceConforme['acquisition'] = ['validation' => 10, 'compensation_inter_ue' => true, 'minimum_inter_ue' => 8];
+        $traceConforme['unites'][0]['ecues'][0]['session_normale']['ponderation'] = ['cc' => 25, 'examen' => 75];
+        $traceConforme['unites'][0]['ecues'][0]['rattrapage']['remplacement'] = true;
+        self::assertSame(['status' => 'parameters_match', 'differences' => []], $verificateur->comparerParametresGeneration($traceConforme));
+        $traceConforme['unites'][0]['ecues'][0]['coefficient'] = 4;
+        self::assertSame(['status' => 'different', 'differences' => ['coefficients_ecue']], $verificateur->comparerParametresGeneration($traceConforme));
+
         self::assertSame(1, DB::table('esbtp_academic_reference_versions')->count());
         $this->expectException(\RuntimeException::class);
         app(AcademicReferenceVersions::class)->politiqueAcquisitionLmd($classe->id, $annee->id, 'S4', $id);

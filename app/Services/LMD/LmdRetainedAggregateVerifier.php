@@ -18,6 +18,7 @@ final class LmdRetainedAggregateVerifier
     private function __construct(
         private readonly array $unites,
         private readonly LmdUeAcquisitionPolicy $acquisition,
+        private readonly array $regles,
     ) {}
 
     /**
@@ -69,7 +70,101 @@ final class LmdRetainedAggregateVerifier
             throw new LogicException('Règles d’acquisition conservées incomplètes.', 0, $e);
         }
 
-        return new self($unites, $acquisition);
+        return new self($unites, $acquisition, (array) $contenu->regles_observees);
+    }
+
+    /**
+     * Compare les paramètres déclarés par la génération à la référence conservée.
+     * Ne certifie ni l'exécution sous référence ni la fraîcheur des notes brutes.
+     * Les divergences sont documentées, pas transformées en preuve d'approbation.
+     */
+    public function comparerParametresGeneration(array $trace): array
+    {
+        if (($trace['schema'] ?? null) !== 2
+            || ! array_key_exists('ponderation', $this->regles)
+            || ! is_bool($this->regles['rattrapage_replace'] ?? null)) {
+            return ['status' => 'unavailable', 'differences' => []];
+        }
+        $poids = $this->regles['ponderation'] === null ? null : (array) $this->regles['ponderation'];
+        if ($poids !== null && (! is_numeric($poids['cc'] ?? null) || ! is_numeric($poids['examen'] ?? null)
+            || ! is_finite((float) $poids['cc']) || ! is_finite((float) $poids['examen'])
+            || $poids['cc'] < 0 || $poids['examen'] < 0)) {
+            return ['status' => 'unavailable', 'differences' => []];
+        }
+        $diff = [];
+        $incomplet = false;
+        $acquisition = $trace['acquisition'] ?? null;
+        if (! is_array($acquisition) || ! isset($acquisition['validation'], $acquisition['minimum_inter_ue'])
+            || ! is_bool($acquisition['compensation_inter_ue'] ?? null)) {
+            $incomplet = true;
+        } else {
+            $attendue = $this->acquisition->parametres();
+            if (! self::memeNombre($acquisition['validation'], $attendue['validation'])
+                || ! self::memeNombre($acquisition['minimum_inter_ue'], $attendue['minimum_inter_ue'])
+                || $acquisition['compensation_inter_ue'] !== $attendue['compensation_inter_ue']) {
+                $diff['acquisition'] = true;
+            }
+        }
+        $vues = [];
+        foreach ($trace['unites'] ?? [] as $ue) {
+            $id = (int) ($ue['ue_id'] ?? 0);
+            if (! isset($this->unites[$id]) || isset($vues[$id])) {
+                $diff['composition'] = true;
+                continue;
+            }
+            $vues[$id] = true;
+            $attendue = $this->unites[$id];
+            if (! self::memeNombre($ue['credit'] ?? null, $attendue['credit'])) {
+                $diff['credits_ue'] = true;
+            }
+            $matieres = [];
+            foreach ($ue['ecues'] ?? [] as $ecue) {
+                $matiere = (int) ($ecue['matiere_id'] ?? 0);
+                if (! array_key_exists($matiere, $attendue['ecues']) || isset($matieres[$matiere])) {
+                    $diff['composition'] = true;
+                    continue;
+                }
+                $matieres[$matiere] = true;
+                if (! self::memeNombre($ecue['coefficient'] ?? null, $attendue['ecues'][$matiere])) {
+                    $diff['coefficients_ecue'] = true;
+                }
+                $session = $ecue['session_normale'] ?? null;
+                $mode = $session['mode'] ?? null;
+                if (! is_array($session) || ! in_array($mode, ['coefficients', 'cc_examen', 'repli_coefficients'], true)) {
+                    $incomplet = true;
+                } elseif ($poids === null) {
+                    if ($mode !== 'coefficients' || ($session['ponderation'] ?? null) !== null) {
+                        $diff['ponderation'] = true;
+                    }
+                } elseif (! in_array($mode, ['cc_examen', 'repli_coefficients'], true)
+                    || ! self::memeNombre($session['ponderation']['cc'] ?? null, $poids['cc'])
+                    || ! self::memeNombre($session['ponderation']['examen'] ?? null, $poids['examen'])) {
+                    $diff['ponderation'] = true;
+                }
+                if (! array_key_exists('rattrapage', $ecue)) {
+                    $incomplet = true;
+                } elseif ($ecue['rattrapage'] !== null
+                    && ($ecue['rattrapage']['remplacement'] ?? null) !== $this->regles['rattrapage_replace']) {
+                    $diff['rattrapage'] = true;
+                }
+            }
+            if (count($matieres) !== count($attendue['ecues'])) {
+                $diff['composition'] = true;
+            }
+        }
+        if (count($vues) !== count($this->unites)) {
+            $diff['composition'] = true;
+        }
+        $differences = array_keys($diff);
+        sort($differences, SORT_STRING);
+        return ['status' => $differences !== [] ? 'different' : ($incomplet ? 'unavailable' : 'parameters_match'),
+            'differences' => $differences];
+    }
+
+    private static function memeNombre(mixed $a, mixed $b): bool
+    {
+        return is_numeric($a) && is_numeric($b) && is_finite((float) $a) && is_finite((float) $b)
+            && abs((float) $a - (float) $b) < 0.00001;
     }
 
     public function recalculer(array $ecues): array
