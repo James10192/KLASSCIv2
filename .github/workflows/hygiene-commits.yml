@@ -780,6 +780,15 @@ jobs:
           echo "::error::La base n'a pas répondu en 120 s."
           exit 1
 
+      - name: Générer le squelette Artisan de provenance LMD (temporaire)
+        if: matrix.moteur.nom == 'MySQL 8.0'
+        run: |
+          php artisan make:migration add_generation_proof_to_esbtp_lmd_bulletins_table --table=esbtp_lmd_bulletins
+          for migration in database/migrations/*_add_generation_proof_to_esbtp_lmd_bulletins_table.php; do
+            printf 'ARTISAN_MIGRATION_PATH=%s\n' "$migration"
+            cat "$migration"
+          done
+
       - name: Créer le schéma du premier au dernier fichier
         run: php artisan migrate:fresh --force
 

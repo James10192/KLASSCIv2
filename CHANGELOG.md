@@ -25,6 +25,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- PV LMD : synthèse scellée des traces de calcul, règles et références effectivement utilisées, distinction des paramètres d’émission et de la provenance des bulletins.
 - Jury LMD : concordance des moyennes et crédits avec les coefficients et règles d’acquisition conservés, distincte de la provenance de génération du bulletin.
 - Jury LMD : nouvelle revue des dérogations obsolètes avant première émission, vote motivé obligatoire et confirmation transactionnelle.
 - Jury LMD : contrôle exhaustif des inscrits actifs avant émission, et refus de rectification sous référence approuvée si le périmètre a changé.

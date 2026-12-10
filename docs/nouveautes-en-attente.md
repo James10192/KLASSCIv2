@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2023 · PV LMD : synthèse des règles effectivement tracées, référence et approbation, couverture du contrôle arithmétique et provenance non certifiée distinctes des paramètres observés à l’émission. Recette avant annonce.
+
 - 2026-12-10 · #2023 · Jury LMD : vérification de la moyenne et des crédits des bulletins à partir des notes effectives et de la maquette conservée, avec refus des agrégats incohérents lorsque la référence permet ce contrôle. Recette avant annonce.
 
 - 2026-12-10 · #2023 · Jury LMD : avant premier PV, les dérogations obsolètes sont identifiées dans la revue et peuvent être renouvelées explicitement avec un nouveau vote motivé. Recette avant annonce.

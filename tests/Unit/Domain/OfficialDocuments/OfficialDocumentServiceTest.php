@@ -47,6 +47,10 @@ class OfficialDocumentServiceTest extends OfficialDocumentDatabaseTestCase
         self::assertSame($document->version, $snapshot['document']['version']);
         self::assertSame($document->snapshot_sha256, hash('sha256', $canonical));
         self::assertSame(2, $snapshot['statistics']['total']);
+        self::assertSame('lmd-jury-pv-v4', $snapshot['issuance']['template_version']);
+        self::assertSame(2, $snapshot['calculation_summary']['untraced']);
+        self::assertSame(0, $snapshot['calculation_summary']['generation_verified']);
+        self::assertSame([], $snapshot['calculation_summary']['policies']);
         self::assertStringStartsWith('%PDF-', Storage::disk('local')->get($document->path));
     }
 

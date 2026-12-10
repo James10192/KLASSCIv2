@@ -122,6 +122,10 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         self::assertSame('settings_at_issuance_not_calculation_proof', $donnees['rules_origin']);
         self::assertEquals($preuve, $donnees['decisions'][0]['calculation_proof']);
         self::assertNull($donnees['decisions'][1]['calculation_proof']);
+        self::assertSame(1, $donnees['calculation_summary']['current']);
+        self::assertSame(1, $donnees['calculation_summary']['untraced']);
+        self::assertSame(0, $donnees['calculation_summary']['generation_verified']);
+        self::assertSame(1, $donnees['calculation_summary']['policies'][0]['effectif']);
     }
 
     public function test_reference_complete_verifie_agregats_et_bloque_une_divergence(): void

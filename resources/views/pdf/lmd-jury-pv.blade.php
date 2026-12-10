@@ -104,18 +104,46 @@
     </tbody>
 </table>
 
-<h2>4. Statistiques et paramètres académiques</h2>
+<h2>4. Statistiques et {{ isset($snapshot['calculation_summary']) ? 'traces académiques' : 'paramètres académiques' }}</h2>
+@if(isset($snapshot['calculation_summary']))
+    @php($trace = $snapshot['calculation_summary'])
+    <table class="info">
+        <tr><td class="label">Décisions sous référence approuvée</td><td>{{ $trace['approved'] }} / {{ $snapshot['statistics']['total'] }}</td></tr>
+        <tr><td class="label">Décisions sous réglages courants tracés</td><td>{{ $trace['current'] }}</td></tr>
+        <tr><td class="label">Décisions sans trace exploitable</td><td>{{ $trace['untraced'] }}</td></tr>
+        <tr><td class="label">Agrégats contrôlés sur ECUE conservés</td><td>{{ $trace['aggregate_verified'] }} / {{ $snapshot['statistics']['total'] }}</td></tr>
+        <tr><td class="label">Provenance de génération certifiée</td><td>{{ $trace['generation_verified'] }} / {{ $snapshot['statistics']['total'] }}</td></tr>
+    </table>
+    @if($trace['policies'] !== [])
+        <table class="data" style="margin-top:6px;">
+            <thead><tr><th>Origine du calcul</th><th>Validation /20</th><th>Éliminatoire /20</th><th>Effectif</th></tr></thead>
+            <tbody>
+            @foreach($trace['policies'] as $policy)
+                <tr><td>
+                    @if($policy['source'] === 'approved_jury_policy')
+                        Référence #{{ $policy['reference_id'] }} · Approbation #{{ $policy['approval_id'] }}
+                        @if(!empty($policy['empreinte']))<br><span class="muted">Empreinte {{ substr($policy['empreinte'], 0, 16) }}… (complète dans l'instantané)</span>@endif
+                    @else
+                        Réglages courants tracés au calcul
+                    @endif
+                </td><td>{{ $policy['validation'] }}</td><td>{{ $policy['eliminatoire'] }}</td><td>{{ $policy['effectif'] }}</td></tr>
+            @endforeach
+            </tbody>
+        </table>
+    @endif
+    <p class="muted">La concordance arithmétique des notes effectives ne prouve pas leur provenance initiale. Les traces détaillées de chaque décision sont conservées dans l'instantané officiel.</p>
+@endif
 @if(($snapshot['rules_origin'] ?? null) === 'settings_at_issuance_not_calculation_proof')
     <p class="muted">Paramètres observés lors de l’émission du PV, distincts des règles effectivement tracées lors du calcul de chaque décision. Ils ne certifient pas la génération des bulletins sources.</p>
 @endif
 <table class="info">
     <tr><td class="label">Effectif délibéré</td><td>{{ $snapshot['statistics']['total'] }}</td></tr>
-    <tr><td class="label">Moyenne de la cohorte</td><td>{{ number_format((float) ($snapshot['statistics']['average'] ?? 0), 2, ',', ' ') }}</td></tr>
+    <tr><td class="label">Moyenne de la cohorte</td><td>{{ ($snapshot['statistics']['average'] ?? null) !== null ? number_format((float) $snapshot['statistics']['average'], 2, ',', ' ') : 'N/A' }}</td></tr>
     <tr><td class="label">Décisions modifiées par le jury</td><td>{{ $snapshot['statistics']['overrides'] }}</td></tr>
-    <tr><td class="label">Seuil de validation</td><td>{{ $snapshot['rules']['validation_threshold'] }}/20</td></tr>
-    <tr><td class="label">Crédits attendus</td><td>{{ $snapshot['rules']['expected_credits'] }}</td></tr>
+    <tr><td class="label">Seuil de validation{{ isset($snapshot['calculation_summary']) ? ' observé à l’émission' : '' }}</td><td>{{ $snapshot['rules']['validation_threshold'] }}/20</td></tr>
+    <tr><td class="label">Crédits attendus{{ isset($snapshot['calculation_summary']) ? ' (paramètre à l’émission)' : '' }}</td><td>{{ $snapshot['rules']['expected_credits'] }}</td></tr>
     @if(!empty($snapshot['rules']['ponderation_cc_examen']))
-        <tr><td class="label">Moyenne d'un élément</td><td>{{ rtrim(rtrim(number_format((float) $snapshot['rules']['ponderation_cc_examen']['cc'], 2, ',', ''), '0'), ',') }} % contrôle continu, {{ rtrim(rtrim(number_format((float) $snapshot['rules']['ponderation_cc_examen']['examen'], 2, ',', ''), '0'), ',') }} % examen</td></tr>
+        <tr><td class="label">Moyenne d'un élément{{ isset($snapshot['calculation_summary']) ? ' (paramètre à l’émission)' : '' }}</td><td>{{ rtrim(rtrim(number_format((float) $snapshot['rules']['ponderation_cc_examen']['cc'], 2, ',', ''), '0'), ',') }} % contrôle continu, {{ rtrim(rtrim(number_format((float) $snapshot['rules']['ponderation_cc_examen']['examen'], 2, ',', ''), '0'), ',') }} % examen</td></tr>
     @endif
     <tr><td class="label">Profil de règles</td><td>{{ $snapshot['rules']['profile_version'] }}</td></tr>
 </table>
