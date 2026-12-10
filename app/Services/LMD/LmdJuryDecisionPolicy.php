@@ -46,6 +46,12 @@ final class LmdJuryDecisionPolicy
         return new self((float) $regles['validation'], (float) $regles['eliminatoire'], $bareme);
     }
 
+    /** Paramètres issus du contenu déjà vérifié, jamais des réglages courants. */
+    public function parametres(): array
+    {
+        return ['validation' => $this->validation, 'eliminatoire' => $this->eliminatoire, 'bareme' => $this->bareme];
+    }
+
     private static function noteValide(mixed $note): bool
     {
         return is_numeric($note) && is_finite((float) $note) && (float) $note >= 0 && (float) $note <= 20;

@@ -73,6 +73,8 @@ abstract class OfficialDocumentDatabaseTestCase extends TestCase
             '2026_07_22_011929_create_esbtp_official_documents_table.php',
             '2026_07_22_011957_create_esbtp_official_document_events_table.php',
             '2026_07_22_015819_create_esbtp_pv_sequences_table.php',
+            '2026_12_09_152731_create_esbtp_academic_reference_versions_table.php',
+            '2026_12_10_112238_create_esbtp_academic_reference_approvals_table.php',
             '2026_12_10_122716_add_academic_calculation_proof_to_esbtp_lmd_jury_decisions_table.php'
         ] as $file) {
             (require database_path('migrations/'.$file))->up();

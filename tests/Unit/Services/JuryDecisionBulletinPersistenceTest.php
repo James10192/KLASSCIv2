@@ -64,6 +64,70 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         self::assertNull($donnees['decisions'][1]['calculation_proof']);
     }
 
+    public function test_calcul_approuve_persiste_la_reference_et_refuse_un_repli_ou_un_ecue_manquant(): void
+    {
+        $jury = $this->seedScopedJury();
+        DB::table('esbtp_lmd_jury_decisions')->where('jury_id', $jury->id)->update(['override_par_jury' => false]);
+        \Illuminate\Support\Facades\Schema::create('esbtp_lmd_resultats_ecues', function (\Illuminate\Database\Schema\Blueprint $t): void {
+            $t->id();
+            $t->unsignedBigInteger('bulletin_id');
+            $t->unsignedBigInteger('matiere_id');
+            $t->decimal('moyenne', 5, 2)->nullable();
+            $t->decimal('note_finale', 5, 2)->nullable();
+            $t->softDeletes();
+        });
+        DB::table('esbtp_lmd_resultats_ecues')->insert([
+            ['bulletin_id' => 100, 'matiere_id' => 1, 'moyenne' => 2, 'note_finale' => 14],
+            ['bulletin_id' => 101, 'matiere_id' => 1, 'moyenne' => 9, 'note_finale' => 0],
+        ]);
+        $contenu = json_encode(['schema' => 1, 'subjects' => [['id' => 1, 'name' => 'ECUE']],
+            'regles_observees' => ['validation' => 15, 'eliminatoire' => 5, 'bareme_mentions' => [
+                ['min' => 0, 'max' => 20, 'label' => 'Bien', 'slug' => 'bien'],
+            ]]], JSON_THROW_ON_ERROR);
+        $ref = DB::table('esbtp_academic_reference_versions')->insertGetId([
+            'classe_id' => 1, 'annee_universitaire_id' => 1, 'periode' => 'semestre1', 'systeme' => 'LMD',
+            'contenu' => $contenu, 'empreinte' => hash('sha256', $contenu), 'motif' => 'Maquette de test', 'capturee_le' => now(),
+        ]);
+        $role = \Spatie\Permission\Models\Role::findOrCreate('superAdmin', 'web');
+        $permission = \Spatie\Permission\Models\Permission::findOrCreate('lmd.jury.deliberate', 'web');
+        $role->givePermissionTo($permission);
+        $maker = \App\Models\User::findOrFail(1);
+        $checker = \App\Models\User::findOrFail(2);
+        $maker->assignRole($role);
+        $checker->assignRole($role);
+        $approvals = app(\App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals::class);
+        $this->actingAs($maker);
+        $empreinte = $approvals->apercu($ref)['empreinte'];
+        $approval = $approvals->demander($ref, $empreinte, 'Maquette vérifiée pour le jury');
+        $this->actingAs($checker);
+        $approvals->trancher($ref, $approval, $empreinte, 'approved', 'Validation indépendante');
+        $resultat = $this->service->appliquerDecisionsAvecReference($jury, $ref, $approval, $empreinte);
+        self::assertSame(2, $resultat['ecrites']);
+        $decision = \App\Models\ESBTPLMDJuryDecision::where('etudiant_id', 10)->firstOrFail();
+        self::assertSame('admission_rattrapage', $decision->decision_auto); // 14 < 15, pas le seuil courant.
+        self::assertSame('approved_jury_policy', $decision->academic_calculation_proof['source']);
+        self::assertSame($ref, $decision->academic_calculation_proof['reference_id']);
+        self::assertSame($approval, $decision->academic_calculation_proof['approval_id']);
+        self::assertSame($empreinte, $decision->academic_calculation_proof['empreinte']);
+        self::assertFalse($decision->academic_calculation_proof['bulletin_generation_verified']);
+        self::assertSame('ajourne', \App\Models\ESBTPLMDJuryDecision::where('etudiant_id', 11)->value('decision_auto'));
+        $avant = DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get();
+        try {
+            $this->service->appliquerDecisionsAuto($jury);
+            self::fail('Le repli implicite doit être refusé.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('sans repli', $e->getMessage());
+        }
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 101)->update(['note_finale' => null, 'moyenne' => null]);
+        try {
+            $this->service->appliquerDecisionsAvecReference($jury, $ref, $approval, $empreinte);
+            self::fail('Une note manquante doit annuler toute la cohorte.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('incomplet', $e->getMessage());
+        }
+        self::assertEquals($avant, DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get());
+    }
+
     public function test_lecture_groupee_parite_et_budget_sans_eliminatoire(): void
     {
         $jury = $this->seedScopedJury();
