@@ -162,6 +162,55 @@ final class AcademicReferenceApprovalTest extends TestCase
         self::assertSame('approved', $service->catalogue($this->annee->id, null, null)['references']->last()->statut);
     }
 
+    public function test_politique_approuvee_verrouillee_et_preuve_exacte(): void
+    {
+        [$maker, $checker] = $this->acteurs();
+        $reference = $this->reference('semestre2');
+        $regles = ['conseil_bts' => [
+            'niveau' => 1, 'source' => 'annual', 'inclure_s1_tronc_commun' => true,
+            'mode' => 'threshold', 'seuil' => 10, 'texte_sous_seuil' => 'Redouble',
+            'texte_au_seuil' => 'Admis', 'poids' => ['semester1' => 1, 'semester2' => 2],
+        ]];
+        $ligne = DB::table('esbtp_academic_reference_versions')->where('id', $reference);
+        $contenu = ['schema' => 1, 'subjects' => [['id' => 42, 'name' => 'Maths']], 'regles_observees' => $regles];
+        $ligne->update(['contenu' => json_encode($contenu, JSON_THROW_ON_ERROR)]);
+        $service = app(AcademicReferenceApprovals::class);
+        $this->actingAs($maker);
+        $hash = $service->apercu($reference)['empreinte'];
+        $id = $service->demander($reference, $hash, 'Validation du programme');
+        $calcul = fn (int $approval, string $empreinte, string $periode = 'semestre2', string $usage = 'decision_bts')
+            => DB::transaction(fn () => $service->politiquePourCalcul(
+                $reference, $approval, $empreinte, $this->classe->id, $this->annee->id, $periode, $usage
+            ));
+        $this->refus(409, fn () => $calcul($id, $hash));
+        $this->actingAs($checker);
+        $service->trancher($reference, $id, $hash, 'approved', 'Vérification indépendante');
+        $this->refus(409, fn () => $calcul($id + 999, $hash));
+        $this->refus(409, fn () => $calcul($id, str_repeat('0', 64)));
+        $this->refus(409, fn () => $calcul($id, $hash, 'semestre1'));
+        $this->refus(409, fn () => $calcul($id, $hash, 'semestre2', 'jury_lmd'));
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $preuve = $calcul($id, $hash);
+            $simulation = $preuve['politique']->simuler(0.0, 15.0, false);
+            $lectures = collect(DB::getQueryLog())->filter(fn ($q) => str_starts_with(strtolower(ltrim($q['query'])), 'select'));
+        } finally {
+            DB::disableQueryLog();
+        }
+        self::assertCount(2, $lectures);
+        self::assertSame($id, $preuve['approval_id']);
+        self::assertSame($hash, $preuve['empreinte']);
+        self::assertSame(10.0, $simulation['moyenne_annuelle']);
+        self::assertSame('Admis', $simulation['conseil_automatique']);
+
+        $contenu['regles_observees']['conseil_bts']['seuil'] = 12;
+        $ligne->update(['contenu' => json_encode($contenu, JSON_THROW_ON_ERROR)]);
+        $this->refus(409, fn () => $calcul($id, $hash));
+        self::assertSame('approved', DB::table('esbtp_academic_reference_approvals')->where('id', $id)->value('status'));
+    }
+
     private function refus(int $status, callable $action): void
     {
         try {

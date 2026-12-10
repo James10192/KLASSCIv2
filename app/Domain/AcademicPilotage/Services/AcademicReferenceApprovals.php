@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\AcademicPilotage\Services;
 
 use App\Models\User;
+use App\Services\LMD\LmdJuryDecisionPolicy;
+use App\Services\LMD\LmdUeAcquisitionPolicy;
+use App\Services\Reinscription\BtsHistoricalDecisionPolicy;
+use LogicException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use stdClass;
@@ -114,15 +118,64 @@ final class AcademicReferenceApprovals
      */
     public function approuvee(int $referenceId, int $classeId, int $anneeId, string $periode, string $systeme): array
     {
-        $reference = $this->reference($referenceId, false);
+        return $this->lireApprobation($referenceId, $classeId, $anneeId, $periode, $systeme, false);
+    }
+
+    /**
+     * Contrat pour un futur calcul officiel : la transaction du consommateur
+     * doit englober la lecture, le calcul et la persistance de sa preuve.
+     * Aucun rattachement à un résultat existant ni choix de version implicite.
+     * Le consommateur contrôle séparément ses permissions métier.
+     */
+    public function politiquePourCalcul(
+        int $referenceId, int $approvalId, string $empreinte,
+        int $classeId, int $anneeId, string $periode, string $usage
+    ): array {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('Une transaction du consommateur est obligatoire.');
+        }
+
+        $systeme = match ($usage) {
+            'acquisition_lmd', 'jury_lmd' => AcademicSystemNormalizer::LMD,
+            'decision_bts' => AcademicSystemNormalizer::BTS,
+            default => throw new LogicException('Usage de référence non reconnu.'),
+        };
+        abort_unless(preg_match('/^semestre[1-6]$/D', $periode)
+            && ($systeme !== AcademicSystemNormalizer::BTS || $periode === 'semestre2'),
+            409, 'Période incompatible avec le calcul demandé.');
+
+        $preuve = $this->lireApprobation($referenceId, $classeId, $anneeId, $periode, $systeme, true);
+        abort_unless($preuve['approval_id'] === $approvalId && hash_equals($preuve['empreinte'], $empreinte),
+            409, 'La validation attendue ne correspond plus à la référence.');
+
+        // Construire la politique depuis CE contenu vérifié, pas depuis une
+        // deuxième lecture SQL ou des réglages actuels.
+        $regles = json_decode(json_encode($preuve['reference']['contenu']->regles_observees, JSON_THROW_ON_ERROR),
+            true, 512, JSON_THROW_ON_ERROR);
+        $politique = match ($usage) {
+            'acquisition_lmd' => LmdUeAcquisitionPolicy::depuisReference($regles),
+            'jury_lmd' => LmdJuryDecisionPolicy::depuisReference($regles),
+            'decision_bts' => BtsHistoricalDecisionPolicy::depuisReference($regles),
+        };
+
+        return $preuve + ['politique' => $politique, 'usage' => $usage];
+    }
+
+    private function lireApprobation(
+        int $referenceId, int $classeId, int $anneeId, string $periode, string $systeme, bool $verrou
+    ): array {
+        $reference = $this->reference($referenceId, $verrou);
         abort_unless((int) $reference->classe_id === $classeId && (int) $reference->annee_universitaire_id === $anneeId
             && $reference->periode === $periode && $reference->systeme === $systeme, 409, 'Référence hors périmètre.');
-        $demande = DB::table(self::TABLE)->where('reference_id', $referenceId)->orderByDesc('id')->first();
+        $demande = DB::table(self::TABLE)->where('reference_id', $referenceId)->orderByDesc('id')
+            ->when($verrou, fn ($q) => $q->lockForUpdate())->first();
         abort_unless($demande && $demande->status === 'approved' && $demande->decided_at !== null
             && $demande->decided_by !== null && (int) $demande->requested_by !== (int) $demande->decided_by, 409, 'Référence non approuvée.');
-        $this->verifierEmpreinte($reference, $demande->empreinte);
+        $contenu = $this->contenu($reference);
+        abort_unless(hash_equals($this->empreinteContenu($contenu), $demande->empreinte),
+            409, 'Empreinte périmée : relire la référence.');
 
-        return ['reference' => $this->contenu($reference), 'approval_id' => (int) $demande->id, 'empreinte' => $demande->empreinte];
+        return ['reference' => $contenu, 'approval_id' => (int) $demande->id, 'empreinte' => $demande->empreinte];
     }
 
     private function acteur(): User
@@ -172,8 +225,13 @@ final class AcademicReferenceApprovals
 
     private function empreinte(object $reference): string
     {
+        return $this->empreinteContenu($this->contenu($reference));
+    }
+
+    private function empreinteContenu(array $contenu): string
+    {
         return hash('sha256', 'academic-reference-approval-v1:'.json_encode(
-            $this->canonicaliser((object) $this->contenu($reference)), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+            $this->canonicaliser((object) $contenu), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
         ));
     }
 
