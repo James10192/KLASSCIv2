@@ -25,6 +25,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Jury annuel : correction du regroupement des bulletins verrouillés pour le rejeu avant émission.
 - Jury annuel LMD : optimisation du rejeu par lots et contrôle de la synthèse du PV multi-références.
 - Jury annuel LMD : garde et publication sous preuves multi-références, réutilisation des bulletins verrouillés, affichage des deux références dans le PV.
 - Jury annuel LMD : confirmation interne sous jeton, rollback sur revue obsolète et protection contre le repli sur les réglages courants.

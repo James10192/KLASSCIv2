@@ -1242,7 +1242,7 @@ class JuryDeliberationService
         $attendues = $preuve === null ? [] : collect($preuve['reference']['contenu']->subjects)
             ->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
         $verificateurAgregats = $preuve === null ? null : LmdRetainedAggregateVerifier::depuisReference($preuve['reference']['contenu']);
-        $precharges = $bulletinsVerrouilles?->groupBy('etudiant_id');
+        $precharges = $bulletinsVerrouilles === null ? null : collect($bulletinsVerrouilles->all())->groupBy('etudiant_id');
         if ($precharges !== null && DB::transactionLevel() === 0) {
             throw new \LogicException('Les bulletins préchargés exigent une transaction.');
         }
@@ -1278,7 +1278,7 @@ class JuryDeliberationService
     /** Rejeu annuel commun au calcul et à la garde ; les bulletins fournis sont déjà verrouillés. */
     public function proposerPourCohorteAnnuelle(ESBTPLMDJury $jury, Collection $ids, array $annuel, ?Collection $bulletinsVerrouilles = null): \Generator
     {
-        $parPeriode = $bulletinsVerrouilles?->groupBy('semestre')
+        $parPeriode = $bulletinsVerrouilles === null ? null : collect($bulletinsVerrouilles->all())->groupBy('semestre')
             ->map(fn ($liste) => $liste->groupBy('etudiant_id'));
         foreach ($ids->chunk(100) as $lot) {
             $parSemestre = [];
