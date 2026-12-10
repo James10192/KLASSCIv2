@@ -118,7 +118,9 @@ async function main(){
     // Sélection réelle au clavier après recherche et retour au déclencheur.
     await page.keyboard.press('Enter');
     await page.waitForFunction(sel=>document.activeElement===document.querySelector(sel+' input'),{},nationaliteMenu);
-    await page.keyboard.press('Control+a');
+    await page.keyboard.down('Control');
+    await page.keyboard.press('a');
+    await page.keyboard.up('Control');
     await page.keyboard.type('beninoise');
     await page.waitForFunction(sel=>[...document.querySelectorAll(sel+' .au-select-option:not(.au-select-option--placeholder)')].some(e=>e.dataset.optionValue==='Béninoise'),{},nationaliteMenu);
     await page.keyboard.press('Enter');
