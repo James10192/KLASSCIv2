@@ -3448,7 +3448,7 @@
             messages.forEach(message => {
                 html += `
                     <li>
-                        <div class="dropdown-item message-item ${message.read ? '' : 'unread'}" data-message-id="${message.id}" onclick="openMessageLink('${message.url || '#'}', ${message.id})" style="cursor: pointer;">
+                        <div class="dropdown-item message-item ${message.read ? '' : 'unread'}" data-message-id="${message.id}" onclick="openMessageLink('${message.url || '#'}')" style="cursor: pointer;">
                             <div class="message-avatar">
                                 <i class="fas fa-envelope"></i>
                             </div>
@@ -3625,33 +3625,6 @@
                 }
             };
 
-            window.deleteMessage = function(messageId) {
-                event.stopPropagation(); // Empêcher le clic sur le parent
-                
-                if (confirm('Supprimer ce message ?')) {
-                    fetch(`{{ url('/navbar/messages') }}/${messageId}/delete`, {
-                        method: 'DELETE',
-                        headers: {
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                            'Accept': 'application/json'
-                        }
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            debugLog('✅ Message supprimé:', messageId);
-                            loadNavbarData(); // Recharger les données
-                        } else {
-                            alert('Erreur lors de la suppression');
-                        }
-                    })
-                    .catch(error => {
-                        debugError('❌ Erreur suppression message:', error);
-                        alert('Erreur lors de la suppression');
-                    });
-                }
-            };
-
             // Fonctions pour supprimer tout
             window.deleteAllNotifications = function() {
                 if (confirm('Supprimer toutes les notifications ?')) {
@@ -3673,31 +3646,6 @@
                     })
                     .catch(error => {
                         debugError('❌ Erreur suppression toutes notifications:', error);
-                        alert('Erreur lors de la suppression');
-                    });
-                }
-            };
-
-            window.deleteAllMessages = function() {
-                if (confirm('Supprimer tous les messages ?')) {
-                    fetch('{{ route("navbar.messages.delete-all") }}', {
-                        method: 'DELETE',
-                        headers: {
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                            'Accept': 'application/json'
-                        }
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            debugLog('✅ Tous les messages supprimés');
-                            loadNavbarData(); // Recharger les données
-                        } else {
-                            alert('Erreur lors de la suppression');
-                        }
-                    })
-                    .catch(error => {
-                        debugError('❌ Erreur suppression tous messages:', error);
                         alert('Erreur lors de la suppression');
                     });
                 }

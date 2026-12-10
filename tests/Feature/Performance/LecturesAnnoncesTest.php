@@ -198,4 +198,82 @@ class LecturesAnnoncesTest extends TestCase
         $lecturesUtilisateurs = array_filter($requetes, fn ($q) => preg_match('/^\s*select\s+[\x60"]?id[\x60"]?\s+from\s+[\x60"]?users[\x60"]?\s/i', $q['query']));
         $this->assertCount(2, $lecturesUtilisateurs, 'Une seule lecture des utilisateurs par lot de 200.');
     }
+
+    public function test_navbar_utilise_les_lectures_reelles_et_ne_supprime_aucune_annonce(): void
+    {
+        $user = \App\Models\User::factory()->create();
+        foreach (['identity.student', 'annonces.view', 'admin.access', 'annonces.edit'] as $nom) {
+            \Spatie\Permission\Models\Permission::findOrCreate($nom, 'web');
+        }
+        $user->givePermissionTo(['identity.student', 'annonces.view']);
+        $etudiant = ESBTPEtudiant::factory()->create(['user_id' => $user->id]);
+        $autre = ESBTPEtudiant::factory()->create();
+        $this->actingAs($user);
+
+        $url = route('navbar.messages');
+        $avant = $this->getJson($url)->assertOk()->json('unread_count');
+        $creer = fn (array $attributs = []) => DB::table('esbtp_annonces')->insertGetId(array_merge([
+            'titre' => 'Test navbar', 'contenu' => 'Test', 'type' => 'general',
+            'is_published' => true, 'date_publication' => now()->subDays(3),
+            'created_at' => now(), 'updated_at' => now(),
+        ], $attributs));
+        $anciennes = [];
+        foreach (range(1, 6) as $i) {
+            $anciennes[] = $creer(['created_at' => now()->subDays(2)]);
+        }
+        $personnelle = $creer(['type' => 'etudiant']);
+        DB::table('esbtp_annonce_etudiant')->insert([
+            'annonce_id' => $personnelle, 'etudiant_id' => $etudiant->id,
+            'is_read' => true, 'read_at' => now()->subDay(),
+        ]);
+        $autrePersonnelle = $creer(['type' => 'etudiant']);
+        DB::table('esbtp_annonce_etudiant')->insert([
+            'annonce_id' => $autrePersonnelle, 'etudiant_id' => $autre->id, 'is_read' => false,
+        ]);
+        $brouillon = $creer(['is_published' => false]);
+        $expire = $creer(['date_expiration' => now()->subHour()]);
+        $futur = $creer(['date_publication' => now()->addDay()]);
+        $inaccessible = $creer(['type' => 'classe']);
+        $lu = $creer();
+        DB::table('esbtp_annonce_lectures')->insert([
+            'annonce_id' => $lu, 'etudiant_id' => $etudiant->id, 'read_at' => now()->subDay(),
+        ]);
+        $nouveau = $creer();
+
+        $reponse = $this->getJson($url)->assertOk()
+            ->assertJsonPath('unread_count', $avant + 7)->assertJsonCount(5, 'messages')
+            ->assertJsonPath('can_mark_all_read', true);
+        $messages = collect($reponse->json('messages'))->keyBy('id');
+        $this->assertTrue($messages[$personnelle]['read']);
+        $this->assertTrue($messages[$lu]['read']);
+        $this->assertFalse($messages[$nouveau]['read']);
+        foreach ([$brouillon, $expire, $futur, $inaccessible, $autrePersonnelle] as $id) {
+            $this->assertFalse($messages->has($id));
+        }
+        $this->postJson(route('navbar.messages.mark-all-read'))->assertOk()->assertJsonPath('success', true);
+        $this->getJson($url)->assertOk()->assertJsonPath('unread_count', 0);
+        foreach ([$brouillon, $expire, $futur, $inaccessible] as $id) {
+            $this->assertDatabaseMissing('esbtp_annonce_lectures', ['annonce_id' => $id, 'etudiant_id' => $etudiant->id]);
+        }
+
+        $admin = \App\Models\User::factory()->create();
+        $admin->givePermissionTo(['admin.access', 'annonces.edit', 'annonces.view']);
+        $this->actingAs($admin);
+        $this->deleteJson(route('navbar.messages.delete-all'))->assertForbidden();
+        $this->deleteJson(route('navbar.messages.delete', ['id' => $nouveau]))->assertForbidden();
+        $this->assertDatabaseHas('esbtp_annonces', ['id' => $nouveau, 'deleted_at' => null]);
+        $this->assertDatabaseHas('esbtp_annonces', ['id' => $brouillon, 'deleted_at' => null]);
+        $this->postJson(route('navbar.messages.mark-all-read'))->assertForbidden();
+
+        $simple = \App\Models\User::factory()->create();
+        $this->actingAs($simple);
+        $this->getJson($url)->assertOk()->assertJsonPath('messages', [])->assertJsonPath('unread_count', 0);
+        $simple->givePermissionTo('annonces.view');
+        try {
+            app(ESBTPAnnonceController::class)->studentAnnonces(request());
+            $this->fail('Le preview global ne doit pas être ouvert par annonces.view seul.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(403, $e->getStatusCode());
+        }
+    }
 }

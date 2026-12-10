@@ -48,7 +48,6 @@ final class AudienceAnnoncesEtudiant
             ->tap($audienceFilter);
     }
 
-
     public function nonLues(Builder $visibles, ESBTPEtudiant $etudiant): Builder
     {
         return $visibles
@@ -68,7 +67,6 @@ final class AudienceAnnoncesEtudiant
                        });
                 });
             });
-
     }
 
     public function enregistrer(

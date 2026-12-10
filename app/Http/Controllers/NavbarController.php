@@ -302,20 +302,7 @@ class NavbarController extends Controller
         if ($user->can('admin.access') || $user->can('identity.school_manager') || $user->can('identity.coordinate')) {
             // Messages pour admin/secrétaire/coordinateur - récupérer les annonces qui leur sont destinées
             $messages = ESBTPAnnonce::actives()->with('createdBy:id,name') // Charger la relation créateur
-                ->where(function ($audience) {
-                $audience->where(function ($query) {
-                    // Annonces destinées aux administrateurs (ni étudiants généraux, ni classes, ni étudiants spécifiques)
-                    // Pour l'instant, les administrateurs ne voient que les annonces générales (à adapter selon besoins)
-                    $query->where('type', '!=', 'general')
-                        ->where('type', '!=', 'classe')
-                        ->where('type', '!=', 'etudiant');
-                })
-                ->orWhere(function ($query) {
-                    // Ou bien, inclure toutes les annonces mais avec un système de destinataires pour admin
-                    // Cette partie peut être étendue selon les besoins métier
-                    $query->whereNull('type'); // Annonces sans type spécifique (pour admin)
-                });
-                })
+                ->where(fn ($q) => $q->whereNotIn('type', ['general', 'classe', 'etudiant'])->orWhereNull('type'))
                 ->orderBy('created_at', 'desc')
                 ->limit(10) // Augmenté car le filtrage peut réduire les résultats
                 ->get()
@@ -366,19 +353,7 @@ class NavbarController extends Controller
         } elseif ($user->can('identity.teach')) {
             // Messages pour enseignant - récupérer les annonces qui leur sont destinées
             $messages = ESBTPAnnonce::actives()->with('createdBy:id,name') // Charger la relation créateur
-                ->where(function ($audience) {
-                $audience->where(function ($query) {
-                    // Les enseignants ne voient que les annonces destinées aux administrateurs/personnel
-                    // (pas celles pour étudiants spécifiquement)
-                    $query->where('type', '!=', 'general')
-                        ->where('type', '!=', 'classe')
-                        ->where('type', '!=', 'etudiant');
-                })
-                ->orWhere(function ($query) {
-                    // Ou annonces générales pour le personnel
-                    $query->whereNull('type'); // Annonces sans type spécifique
-                });
-                })
+                ->where(fn ($q) => $q->whereNotIn('type', ['general', 'classe', 'etudiant'])->orWhereNull('type'))
                 ->orderBy('created_at', 'desc')
                 ->limit(5)
                 ->get()
