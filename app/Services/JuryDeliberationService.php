@@ -17,6 +17,7 @@ use App\Models\ESBTPLMDResultatECUE;
 use App\Models\User;
 use App\Services\LMD\AgregatDeLaPeriode;
 use App\Services\LMD\ApprovedJuryEvidence;
+use App\Services\LMD\LmdRetainedAggregateVerifier;
 use App\Services\LMD\LmdAcademicRuleProfile;
 use App\Services\LMD\LmdJuryDecisionPolicy;
 use App\Services\LMD\LmdDecisionProjectionService;
@@ -415,6 +416,8 @@ class JuryDeliberationService
                     'parametres' => $preuve['politique']->parametres(),
                     'version' => (int) $preuve['reference']['version'],
                     'bulletin_generation_verified' => false,
+                    'aggregate_verification_available' => $preuve !== null
+                        && LmdRetainedAggregateVerifier::depuisReference($preuve['reference']['contenu']) !== null,
                 ];
             }
 
@@ -1131,6 +1134,7 @@ class JuryDeliberationService
         ];
         $attendues = $preuve === null ? [] : collect($preuve['reference']['contenu']->subjects)
             ->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $verificateurAgregats = $preuve === null ? null : LmdRetainedAggregateVerifier::depuisReference($preuve['reference']['contenu']);
         foreach ($ids->map(fn ($id) => (int) $id)->unique()->values()->chunk(100) as $lot) {
             $bulletins = ESBTPLMDBulletin::query()->forJury($jury)
                 ->whereIn('etudiant_id', $lot)->orderBy('id')
@@ -1148,14 +1152,14 @@ class JuryDeliberationService
                 $notes = $liste->flatMap(fn ($b) => $ecues->get($b->id, collect()))->sortBy('id')->values();
                 $calcul = $this->proposerPour($liste, $notes, $seuils, $tracer || $preuve !== null);
                 if ($preuve !== null) {
-                    $calcul = $this->completerPreuveApprouvee($calcul, $liste, $notes, $preuve, $attendues, $id);
+                    $calcul = $this->completerPreuveApprouvee($calcul, $liste, $notes, $preuve, $attendues, $id, $verificateurAgregats);
                 }
                 yield $id => $calcul;
             }
         }
     }
 
-    private function completerPreuveApprouvee(array $calcul, Collection $bulletins, Collection $notes, array $preuve, array $attendues, int $etudiantId): array
+    private function completerPreuveApprouvee(array $calcul, Collection $bulletins, Collection $notes, array $preuve, array $attendues, int $etudiantId, ?LmdRetainedAggregateVerifier $verificateurAgregats): array
     {
         // Une maquette approuvée n'atteste pas la génération des bulletins.
         // Vérifier au minimum la couverture exacte et les valeurs consommées.
@@ -1179,6 +1183,13 @@ class JuryDeliberationService
             'ecue_count' => count($attendues),
             'ecue_digest' => ApprovedJuryEvidence::empreinte($ecues),
         ]);
+        if ($verificateurAgregats !== null) {
+            try {
+                $calcul['academic_calculation_proof']['aggregate_verification'] = $verificateurAgregats->verifier($ecues, $bulletins->first());
+            } catch (\LogicException $e) {
+                throw new \LogicException('Référence approuvée : dossier '.$etudiantId.' — '.$e->getMessage(), 0, $e);
+            }
+        }
         if ($preuve['inclure_ecues_revue'] ?? false) {
             $calcul['ecues_revue'] = $ecues;
         }

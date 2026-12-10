@@ -15,6 +15,7 @@ use App\Models\ESBTPLMDResultatECUE;
 use App\Models\User;
 use App\Services\LMD\AgregatDeLaPeriode;
 use App\Services\LMD\ApprovedJuryEvidence;
+use App\Services\LMD\LmdRetainedAggregateVerifier;
 use App\Services\LMDBulletinService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -419,6 +420,11 @@ class JuryPvIssuanceGuard
         $parametres = $politique->parametres();
         $matieres = collect($reference['reference']['contenu']->subjects)
             ->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        try {
+            $verificateurAgregats = LmdRetainedAggregateVerifier::depuisReference($reference['reference']['contenu']);
+        } catch (\LogicException $e) {
+            return [$e->getMessage()];
+        }
         $sources = $bulletins->keyBy('id');
         $service = app(LMDBulletinService::class);
         $divergents = [];
@@ -432,6 +438,16 @@ class JuryPvIssuanceGuard
                 $gelee = $preuve['source_bulletins'][0] ?? [];
                 $ecues = ApprovedJuryEvidence::ecues($notes->get($decision->bulletin_id, collect()), $service);
                 $minimum = collect(array_column($ecues, 'note'))->min();
+                $agregatsConcordants = $verificateurAgregats === null
+                    && ! isset($preuve['aggregate_verification']);
+                if ($source && $verificateurAgregats !== null) {
+                    try {
+                        $agregatsConcordants = $verificateurAgregats->verifier($ecues, $source)
+                            == ($preuve['aggregate_verification'] ?? null);
+                    } catch (\LogicException) {
+                        $agregatsConcordants = false;
+                    }
+                }
                 $simulation = null;
                 if ($source && $matieres !== [] && $matieres === array_column($ecues, 'matiere_id')
                     && ! collect(array_column($ecues, 'note'))->contains(fn ($note) => $note === null || ! is_finite($note) || $note < 0 || $note > 20)) {
@@ -444,7 +460,7 @@ class JuryPvIssuanceGuard
                         // La divergence sera exposée dans les motifs de préparation.
                     }
                 }
-                if ($simulation === null || $simulation['decision_proposee'] === null
+                if (! $agregatsConcordants || $simulation === null || $simulation['decision_proposee'] === null
                     || $simulation['decision_proposee'] !== $decision->decision_auto
                     || $simulation['mention'] !== $decision->mention
                     || (! $decision->override_par_jury && $decision->decision !== $decision->decision_auto)

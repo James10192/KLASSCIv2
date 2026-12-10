@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2023 · Jury LMD : vérification de la moyenne et des crédits des bulletins à partir des notes effectives et de la maquette conservée, avec refus des agrégats incohérents lorsque la référence permet ce contrôle. Recette avant annonce.
+
 - 2026-12-10 · #2023 · Jury LMD : avant premier PV, les dérogations obsolètes sont identifiées dans la revue et peuvent être renouvelées explicitement avec un nouveau vote motivé. Recette avant annonce.
 
 - 2026-12-10 · #2023 · Jury LMD : les inscrits actifs sans bulletin sont explicitement signalés dans la préparation du jury et bloquent l’émission du PV ; contrôle de cohorte avant rectification. Recette avant annonce.

@@ -45,6 +45,8 @@
                     </div>
                     <p class="juy-review-muted" x-show="review.votes?.length > 0">Les dossiers suivants nécessitent un nouveau vote avant toute application.</p>
                     @include('esbtp.lmd.jurys.partials.revue-votes-obsoletes')
+                    <p class="juy-review-muted" x-show="review.preview.aggregate_verification_available">Moyennes et crédits vérifiés sur les ECUE effectifs, les coefficients et les règles d’acquisition conservés. La génération initiale du bulletin n’est pas certifiée.</p>
+                    <p class="juy-review-muted" x-show="!review.preview.aggregate_verification_available">Cette référence ne conserve pas les coefficients nécessaires au contrôle des agrégats. La génération initiale du bulletin n’est pas certifiée.</p>
                     <p class="juy-review-muted">Une modification des données avant confirmation impose une nouvelle revue.</p>
                 </div>
             </template>
