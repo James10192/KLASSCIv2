@@ -1,0 +1,184 @@
+// Chromium réel, HTML Blade généré par PoidsListeEtudiantsTest.
+// Serveur local isolé : seules les réponses HTTP métier sont simulées.
+// Ne pas assimiler ces captures à une recette d'instance LWS.
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const assert = require('node:assert/strict');
+const puppeteer = require('puppeteer-core');
+
+const dir = process.env.QUICK_EDIT_BROWSER_FIXTURES;
+const output = process.env.QUICK_EDIT_BROWSER_OUTPUT;
+if (!dir || !output || !process.env.CHROME_PATH) throw Error('Recette non configurée');
+fs.mkdirSync(output, {recursive:true});
+const read = name => fs.readFileSync(path.join(dir,name),'utf8');
+const meta = JSON.parse(read('meta.json'));
+const originalOrigin = new URL(meta.student.edit_url).origin;
+const studentPath = new URL(meta.student.edit_url).pathname;
+const inscriptionPath = new URL(meta.inscription.edit_url).pathname;
+const studentUpdate = studentPath.replace(/\/edit$/,'');
+const inscriptionUpdate = inscriptionPath.replace(/\/edit$/,'');
+let origin, historyRequests=0, saveRequests=0, eligibleRequests=0;
+const eligiblePath=new URL(meta.eligible_url).pathname;
+const report=[];
+const rewrite = html => html.split(originalOrigin).join(origin).split(originalOrigin.replaceAll('/', '\\/')).join(origin);
+const json = (res, data, code=200) => {res.writeHead(code, {'Content-Type':'application/json'});res.end(JSON.stringify(data));};
+const html = (res, body) => {res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'});res.end(body);};
+const escape = s=>String(s).replace(/&/g,'&amp;').replace(/'/g,'&#39;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const css = ['/vendor/bootstrap.css','/vendor/select2.css','/vendor/fontawesome.css','/css/nextadmin.css','/css/dashboard-moderne.css','/css/modal-z-index-fix.css','/css/modal-force-fix.css','/css/form-interaction-fix.css','/css/etudiants-index.css','/css/quick-edit-student.css','/css/reinscription-bulk-modal.css','/css/inscription-create.css','/css/adaptive-modal.css'];
+const server = http.createServer((req,res)=>{
+ const url = new URL(req.url,origin);
+ if (url.pathname === '/') {
+   const payload = {...meta.student, edit_url:origin+studentPath};
+   return html(res,'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="test">'+css.map(p=>'<link rel="stylesheet" href="'+p+'">').join('')+'</head><body><main class="p-3"><button type="button" class="btn btn-primary btn-open-edit-modal" data-student=\''+escape(JSON.stringify(payload))+'\'>Modifier le dossier de test</button></main>'+rewrite(read('modal.html'))+'<script src="/vendor/jquery.js"></script><script src="/vendor/bootstrap.js"></script><script src="/vendor/select2.js"></script><script defer src="/vendor/alpine.js"></script><script src="/js/quick-edit-student.js"></script></body></html>');
+ }
+ if (url.pathname === '/modals') {
+   const ids=['exportModal','bulkReinscriptionModal','classeSelectorModal','transfertConfirmationModal','duplicateModal'];
+   const markup=ids.map(id=>rewrite(read(id+'.html'))).join('');
+   const config=rewrite(read('export-config.js')+'\n'+read('bulk-config.js'));
+   // Extract the canonical factory rather than boot the entire unrelated index page.
+   const indexJs=fs.readFileSync(path.resolve('public/js/etudiants-index.js'),'utf8');
+   const factory=indexJs.slice(indexJs.indexOf('    function exportModal() {'));
+   return html(res,'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="test">'+css.map(p=>'<link rel="stylesheet" href="'+p+'">').join('')+'<style>[x-cloak]{display:none!important}</style></head><body><main class="p-3">'+ids.map(id=>'<button type="button" data-bs-toggle="modal" data-bs-target="#'+id+'">'+id+'</button>').join('')+'<form id="inscriptionForm"><input type="hidden" id="classe_id"><input id="classe_display"><input type="hidden" id="est_transfert"><input type="hidden" id="etablissement_origine"><input type="hidden" id="annee_universitaire_id" value="1"><div id="available-places-info"></div><button type="submit">Enregistrer</button></form></main>'+markup+'<script src="/vendor/jquery.js"></script><script src="/vendor/bootstrap.js"></script><script src="/js/reinscription-bulk-modal.js"></script><script>'+config+'\n'+factory+'\nwindow.debugLog=window.debugWarn=window.debugError=()=>{};</script><script>'+read('class-selector.js')+'</script><script defer src="/vendor/alpine.js"></script></body></html>');
+ }
+ if (url.pathname.endsWith('/inscriptions/getClasses')) return json(res,[{id:17,name:'Classe recette',filiere_name:'Filière test',niveau_name:'BTS 2',places_disponibles:12,places_totales:30}]);
+ if (url.pathname.includes('/inscriptions/check-transfert/')) return json(res,{success:true,necessite_confirmation:true,niveau_nom:'BTS 2'});
+ if (url.pathname === eligiblePath) {eligibleRequests++;return json(res,{students:[{id:17,nom_complet:'Étudiant de test',matricule:'RECETTE17',classe:'Classe recette',fiche_complete:true}]});}
+ if (url.pathname.endsWith('/reinscription/api/classes-list')) return json(res,{classes:[]});
+ if (url.pathname === studentPath && url.searchParams.get('fragment')==='1') return html(res,rewrite(read('student.html')));
+ if (url.pathname === inscriptionPath && url.searchParams.get('fragment')==='1') return html(res,rewrite(read('inscription.html')));
+ if (url.pathname.endsWith('/all-inscriptions')) {historyRequests++;return json(res,{success:true,inscriptions:[{...meta.inscription,edit_url:origin+inscriptionPath}]});}
+ if (url.pathname.endsWith('/matricule-config/mode-info')) return json(res,{mode:'manuel'});
+ if (url.pathname.endsWith('/matricule-config/check')) return json(res,{exists:false});
+ if (url.pathname.endsWith('/available-places')) return json(res,{available_places:12,capacity:30,annee_universitaire_id:url.searchParams.get('annee_universitaire_id')});
+ if (url.pathname.endsWith('/parents/search')) return json(res,{items:[],pagination:{more:false}});
+ if (req.method==='POST' && [studentUpdate,inscriptionUpdate].includes(url.pathname)) {
+   req.resume();req.on('end',()=>{saveRequests++;if(saveRequests%2===1)json(res,{success:false,errors:{observations:['Erreur simulée de validation.']}},422);else json(res,{success:true,message:'Enregistré (simulation).'});});
+   return;
+ }
+ const relative=url.pathname.replace(/^\/+/,'');
+ const isVendor=relative.startsWith('vendor/') && !relative.slice(7).includes('/');
+ const root=isVendor?dir:path.resolve('public');
+ const file=path.resolve(root,relative);
+ if (file.startsWith(path.resolve(root)+path.sep) && /\.(css|js|woff2)$/.test(file) && fs.existsSync(file)) {
+   res.writeHead(200,{'Content-Type':file.endsWith('.css')?'text/css':file.endsWith('.woff2')?'font/woff2':'application/javascript'});return fs.createReadStream(file).pipe(res);
+ }
+ res.writeHead(404);res.end();
+});
+async function main(){
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ origin='http://127.0.0.1:'+server.address().port;
+ const browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--no-sandbox','--disable-setuid-sandbox']});
+ try {
+  for(const width of [320,390,768,1440]){
+   const page=await browser.newPage();const errors=[],failedRequests=[];
+   page.on('requestfailed',r=>failedRequests.push({url:r.url(),error:r.failure()?.errorText}));
+   page.on('response',r=>{if(r.status()>=400&&!['stylesheet','font','image'].includes(r.request().resourceType()))failedRequests.push({url:r.url(),status:r.status()});});
+   try {
+    await page.setViewport({width,height:width<768?844:1000,deviceScaleFactor:1});
+    await page.setRequestInterception(true);
+    page.on('request',r=>{if(r.url().startsWith(origin+'/')||r.url().startsWith('data:'))r.continue();else r.abort();});
+    page.on('pageerror',e=>errors.push(String(e)));
+    await page.goto(origin+'/',{waitUntil:'networkidle0'});
+    const before=historyRequests;
+    await page.evaluate(()=>{window.__quickEditShown=false;document.getElementById('etudiantEditModal').addEventListener('shown.bs.modal',()=>window.__quickEditShown=true,{once:true});});
+    await page.click('.btn-open-edit-modal');
+    await page.waitForSelector('#quick-edit-form-host #editEtudiantForm',{visible:true});
+    await page.waitForFunction(()=>window.jQuery && jQuery('#quick-edit-form-host #nationalite').hasClass('select2-hidden-accessible'));
+    await page.waitForFunction(()=>window.__quickEditShown===true);
+    await page.evaluate(()=>document.fonts.ready);
+    await page.screenshot({path:path.join(output,width+'-student.png')});
+    const geometry=await page.evaluate(()=>{
+     const m=document.querySelector('#etudiantEditModal .modal-dialog').getBoundingClientRect();
+     const f=document.querySelector('#etudiantEditModal .modal-footer').getBoundingClientRect();
+     const b=document.querySelector('#etudiantEditModal .modal-body');
+     return {left:m.left,right:m.right,footerBottom:f.bottom,viewportWidth:innerWidth,viewportHeight:innerHeight,bodyHeight:b.clientHeight,bodyWidth:b.clientWidth,scrollWidth:b.scrollWidth};
+    });
+    assert(geometry.left>=-1&&geometry.right<=width+1,'Modal hors écran à '+width);
+    if(width<768) assert(Math.abs(geometry.left)<=1&&Math.abs(geometry.right-width)<=1,'Le modal mobile doit remplir toute la largeur à '+width);
+    assert(geometry.footerBottom<=geometry.viewportHeight+1&&geometry.bodyHeight>0,'Footer ou corps hors écran à '+width);
+    assert(geometry.scrollWidth<=geometry.bodyWidth+2,'Débordement horizontal à '+width);
+    assert.equal(historyRequests,before,'Historique chargé trop tôt');
+    await page.evaluate(()=>{const e=document.querySelector('#quick-edit-form-host #nom');e.value+=' TEST';e.dispatchEvent(new Event('input',{bubbles:true}));});
+    await page.click('[data-quick-section="inscriptions"]');
+    await page.waitForFunction(()=>document.querySelector('#quick-edit-status').textContent.includes('non')||document.querySelector('#quick-edit-status').textContent.includes('pas'));
+    assert.equal(historyRequests,before,'Changement d’onglet malgré saisie non sauvegardée');
+    await page.click('#quick-edit-discard');
+    await page.waitForSelector('.eqe-history article',{visible:true});
+    assert.equal(historyRequests,before+1);
+    const historyHeight=await page.$eval('#etudiantEditModal .modal-content',e=>e.getBoundingClientRect().height);
+    const expectedHeight=width<768?844:820;
+    assert(Math.abs(historyHeight-expectedHeight)<=3,'Hauteur instable de l’espace de travail : '+historyHeight+' / '+expectedHeight);
+    await page.screenshot({path:path.join(output,width+'-history.png')});
+    await page.click('.eqe-history article button');
+    await page.waitForSelector('#quick-edit-form-host form[data-places-info-target]',{visible:true});
+    await page.waitForFunction(()=>document.querySelector('#quick-edit-form-host #inscription-academic-section')?.dataset.mode==='lmd');
+    await page.screenshot({path:path.join(output,width+'-lmd.png')});
+    await page.evaluate(()=>{const e=document.querySelector('#quick-edit-form-host textarea[name="observations"]');e.value='Recette navigateur';e.dispatchEvent(new Event('input',{bubbles:true}));});
+    // Soumission du vrai formulaire, sans dépendre d'une valeur de test éventuellement
+    // soumise à une validation native de l'établissement : le backend est simulé ici.
+    await page.evaluate(()=>document.querySelector('#quick-edit-form-host form[data-places-info-target]').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+    await page.waitForFunction(()=>document.querySelector('#quick-edit-status').textContent.includes('Erreur simulée'));
+    assert.equal(await page.$eval('#quick-edit-form-host textarea[name="observations"]',e=>e.value),'Recette navigateur');
+    await page.evaluate(()=>document.querySelector('#quick-edit-form-host form[data-places-info-target]').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+    await page.waitForSelector('.eqe-history article',{visible:true});
+    await page.waitForFunction(()=>document.querySelector('#quick-edit-status').textContent.includes('Enregistré'));
+    await page.click('.eqe-history article button');
+    await page.waitForSelector('#quick-edit-form-host [data-quick-student]',{visible:true});
+    await page.evaluate(()=>{const e=document.querySelector('#quick-edit-form-host textarea[name="observations"]');e.value='Saisie à protéger';e.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[data-quick-student]').click();});
+    await page.waitForFunction(()=>document.querySelector('#quick-edit-status').textContent.includes('pas enregistrées'));
+    assert.equal(await page.$eval('#quick-edit-form-host textarea[name="observations"]',e=>e.value),'Saisie à protéger');
+    await page.click('#quick-edit-discard');
+    await page.waitForSelector('#quick-edit-form-host #editEtudiantForm',{visible:true});
+    assert.equal(page.url(),origin+'/');
+    assert.deepEqual(errors,[],'Erreurs JavaScript : '+errors.join('; '));
+    // Les autres modales utilisent leurs vrais templates et scripts, sans mutations de données.
+    await page.goto(origin+'/modals',{waitUntil:'networkidle0'});
+    const modalGeometries={};
+    async function openModal(id){
+     await page.evaluate(id=>{window.__modalShown=false;document.getElementById(id).addEventListener('shown.bs.modal',()=>window.__modalShown=true,{once:true});},id);
+     await page.click('[data-bs-target="#'+id+'"]');
+     await page.waitForFunction(()=>window.__modalShown===true);
+    }
+    async function captureModal(id){
+     await page.evaluate(()=>document.fonts.ready);
+     const g=await page.$eval('#'+id,e=>{const d=e.querySelector('.modal-dialog').getBoundingClientRect();const c=e.querySelector('.modal-content').getBoundingClientRect();return {left:d.left,right:d.right,bottom:c.bottom,top:c.top,width:innerWidth,height:innerHeight};});
+     assert(g.left>=-1&&g.right<=width+1&&g.bottom<=g.height+1,id+' hors écran '+width);
+     if(width<768){assert(Math.abs(g.left)<=1&&Math.abs(g.right-width)<=1,id+' doit remplir la largeur '+width);assert(Math.abs(g.bottom-g.height)<=2,id+' doit atteindre le bas '+width);}
+     modalGeometries[id]=g;
+     await page.screenshot({path:path.join(output,width+'-'+id+'.png')});
+    }
+    async function closeModal(id){
+     await page.evaluate(id=>bootstrap.Modal.getInstance(document.getElementById(id)).hide(),id);
+     await page.waitForFunction(id=>getComputedStyle(document.getElementById(id)).display==='none',{},id);
+    }
+    await openModal('exportModal');await captureModal('exportModal');
+    // La sélection vide ne doit jamais déclencher un export global.
+    await page.evaluate(()=>{const d=Alpine.$data(document.getElementById('exportModal'));d.selectedClassIds=[];});
+    await page.waitForFunction(()=>{const buttons=[...document.querySelectorAll('#exportModal .export-format-buttons button')];return buttons.length===2&&buttons.every(b=>b.disabled);});
+    await closeModal('exportModal');
+    const beforeEligible=eligibleRequests;
+    const configuredEligible=await page.$eval('#bulkReinscriptionModal',e=>Alpine.$data(e).studentsUrl);
+    assert.equal(new URL(configuredEligible,origin).href,origin+eligiblePath,'La configuration Blade doit viser le serveur de recette');
+    await openModal('bulkReinscriptionModal');
+    await page.waitForSelector('#bulkReinscriptionModal .brm-student-row',{visible:true});
+    assert.equal(eligibleRequests,beforeEligible+1,'Le chargement différé doit interroger la route Laravel réelle une fois');
+    await captureModal('bulkReinscriptionModal');await closeModal('bulkReinscriptionModal');
+    await openModal('classeSelectorModal');
+    const classButton=width<768?'#km-class-mobile button':'#classes-table-body button';
+    await page.waitForSelector(classButton,{visible:true});
+    await captureModal('classeSelectorModal');
+    await page.click(classButton);
+    await page.waitForSelector('#transfertConfirmationModal.show',{visible:true});
+    await page.waitForFunction(()=>document.getElementById('transfert-niveau-nom').textContent==='BTS 2');
+    await captureModal('transfertConfirmationModal');
+    await page.click('#confirmer-transfert-btn');
+    await page.waitForFunction(()=>document.getElementById('available-places-info').textContent.includes('12'));
+    await openModal('duplicateModal');await captureModal('duplicateModal');await closeModal('duplicateModal');
+    assert.deepEqual(errors,[],'Erreurs JavaScript modales : '+errors.join('; '));
+    report.push({width,geometry,historyLazy:true,dirtyGuard:true,lmd:true,validation422:true,save:true,modalGeometries});
+   }catch(e){await page.screenshot({path:path.join(output,width+'-failure.png')}).catch(()=>{});report.push({width,error:String(e),pageErrors:errors,failedRequests});throw e;}finally{await page.close();}
+  }
+ }finally{fs.writeFileSync(path.join(output,'report.json'),JSON.stringify(report,null,2));await browser.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());

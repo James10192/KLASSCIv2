@@ -250,6 +250,11 @@
         var method = document.createElement('input');
         method.type = 'hidden'; method.name = '_method'; method.value = 'DELETE';
         form.appendChild(token); form.appendChild(method);
+        const host = btn.closest('#quick-edit-form-host');
+        if (host) {
+            host.dispatchEvent(new CustomEvent('quick-edit:delete-accessibility', {bubbles:true, detail:{url:btn.dataset.route, token:token.value}}));
+            return;
+        }
         document.body.appendChild(form);
         form.submit();
     });

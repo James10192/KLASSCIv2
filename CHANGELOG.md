@@ -12,6 +12,18 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Fenêtres étudiants sur téléphone (9 décembre)
+- Une mise à jour d’inscription sans statut d’affectation conserve le statut existant ; les observations non transmises sont préservées (#2010).
+- Le lien de retour au profil étudiant depuis une inscription reste dans le modal et protège les modifications non enregistrées (#2010).
+- Les fenêtres adaptatives occupent réellement toute la largeur du téléphone malgré les anciennes règles globales de modales ; l’édition rapide conserve une hauteur stable entre onglets (#2010).
+- Contrôle de capacité rattaché au formulaire d’inscription et événement de transfert associé à la sélection courante (#2010).
+- La liste ne transmet plus les historiques d’inscriptions avant leur ouverture ; vérification de capacité déclenchée après le choix de classe et le dialogue de transfert (#2010).
+- Recherche de parents dans la fiche étudiant : recherche et tri sur tout le répertoire, résultats chargés par pages de 30 ; aucun parent exclu par la limite des 100 premiers (#2007).
+- Nouvelle inscription : sélection de classe en cartes sur téléphone, capacité visible, confirmation de transfert et vérification des doublons adaptées ; tableau conservé sur ordinateur (#2005).
+- Édition rapide : formulaire étudiant et inscriptions chargés à la demande, sans iframe ; enregistrement AJAX et accès direct sur téléphone (#2007).
+- Export et réinscription groupée : fenêtres adaptées au téléphone, recherche des filières et actions tactiles ; rendu bureau conservé (#2009).
+- Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
+
 ### Fiabilité académique et documents de scolarité (9 décembre)
 - Compensation LMD : même règle d'acquisition des UE pour le bulletin et sa projection ; lecture explicite des seuils conservés pour la recette historique.
 - Réconciliation LMD : une collision de moyennes sous des alias de période est signalée ; un retrait est annulé si le recalcul échoue, pour préserver le dossier.

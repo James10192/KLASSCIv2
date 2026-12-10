@@ -14,6 +14,24 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-09 · #2010 · Préservation du statut d’affectation et des observations lorsque ces champs ne sont pas transmis lors d’une mise à jour.
+
+- 2026-12-09 · #2010 · Retour au profil depuis l’inscription sans quitter l’édition rapide, avec protection de la saisie.
+
+- 2026-12-09 · #2010 · Plein écran mobile sans marge résiduelle et espace de travail stable entre les onglets d’édition rapide.
+
+- 2026-12-09 · #2010 · Vérification de capacité et transfert rattachés au formulaire et à la classe sélectionnée.
+
+- 2026-12-09 · #2010 · Sélection de classe : synchronisation du dialogue de transfert et de la capacité, liste étudiant allégée.
+
+- 2026-12-09 · #2010 · Recherche de parents existants sur tout le répertoire, tri serveur et chargement par pages dans l’édition étudiant.
+
+- 2026-12-09 · #2004 · Nouvelle inscription : sélection de classe, confirmation de transfert et doublons adaptés au téléphone ; tableau de classes conservé sur ordinateur.
+
+- 2026-12-09 · #2009 · Édition rapide étudiant et inscriptions sans iframe, accès direct sur téléphone et enregistrement AJAX.
+
+- 2026-12-09 · #2009 · Export et réinscription groupée adaptés au téléphone, recherche des filières et actions tactiles ; bureau conservé.
+
 - 2026-12-10 · #2003 · Compensation LMD : cohérence des statuts d'acquisition et des crédits entre projection et bulletin, notamment après désactivation de la compensation. Recette avant annonce.
 
 - 2026-12-10 · #2003 · Réconciliation LMD : signalement des collisions sous des alias de période et annulation du retrait de moyenne si le recalcul échoue. Recette avant annonce.

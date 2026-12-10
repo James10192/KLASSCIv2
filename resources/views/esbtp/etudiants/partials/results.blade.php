@@ -44,41 +44,11 @@
                     $latestDate = optional($latestInscription?->date_inscription)->format('d/m/Y') ?? '—';
                     $latestDateSort = optional($latestInscription?->date_inscription)->format('Y-m-d') ?? '';
 
-                    $inscriptionsPayload = $etudiant->inscriptions
-                        ->sortByDesc(function ($inscription) {
-                            return $inscription->date_inscription ?? $inscription->created_at;
-                        })
-                        ->map(function ($inscription) use ($currentYearId) {
-                            $anneeLabel = $inscription->anneeUniversitaire->name
-                                ?? $inscription->anneeUniversitaire->display_name
-                                ?? 'Année non renseignée';
-
-                            return [
-                                'id' => $inscription->id,
-                                'annee' => $anneeLabel,
-                                'classe' => $inscription->classe->name ?? 'Non assignée',
-                                'filiere' => $inscription->filiere->name ?? null,
-                                'niveau' => $inscription->niveau->name ?? null,
-                                'status' => $inscription->status,
-                                'affectation_status' => $inscription->affectation_status,
-                                'type' => $inscription->type_inscription,
-                                'is_current_year' => $currentYearId && $inscription->annee_universitaire_id == $currentYearId,
-                                'date_label' => optional($inscription->date_inscription)->format('d/m/Y'),
-                                'date_value' => optional($inscription->date_inscription)->format('Y-m-d'),
-                                'workflow_step' => $inscription->workflow_step,
-                                'paiement_validation_id' => $inscription->paiement_validation_id,
-                                'edit_url' => route('esbtp.inscriptions.edit', ['inscription' => $inscription->id, 'embedded' => 1]),
-                                'validate_url' => route('esbtp.inscriptions.valider-definitivement', ['inscription' => $inscription->id]),
-                            ];
-                        })
-                        ->values();
-
                     $studentDataset = [
                         'id' => $etudiant->id,
                         'name' => trim($etudiant->nom . ' ' . $etudiant->prenoms),
                         'matricule' => $etudiant->matricule,
                         'edit_url' => route('esbtp.etudiants.edit', ['etudiant' => $etudiant->id, 'embedded' => 1]),
-                        'inscriptions' => $inscriptionsPayload,
                     ];
 
                     $inscriptionCouranteClasse = $currentYearId ? $etudiant->inscriptions->firstWhere('annee_universitaire_id', $currentYearId) : null;
@@ -320,41 +290,11 @@
                 })->first();
                 $latestDate = optional($latestInscription?->date_inscription)->format('d/m/Y') ?? '—';
 
-                $inscriptionsPayload = $etudiant->inscriptions
-                    ->sortByDesc(function ($inscription) {
-                        return $inscription->date_inscription ?? $inscription->created_at;
-                    })
-                    ->map(function ($inscription) use ($currentYearId) {
-                        $anneeLabel = $inscription->anneeUniversitaire->name
-                            ?? $inscription->anneeUniversitaire->display_name
-                            ?? 'Année non renseignée';
-
-                        return [
-                            'id' => $inscription->id,
-                            'annee' => $anneeLabel,
-                            'classe' => $inscription->classe->name ?? 'Non assignée',
-                            'filiere' => $inscription->filiere->name ?? null,
-                            'niveau' => $inscription->niveau->name ?? null,
-                            'status' => $inscription->status,
-                            'affectation_status' => $inscription->affectation_status,
-                            'type' => $inscription->type_inscription,
-                            'is_current_year' => $currentYearId && $inscription->annee_universitaire_id == $currentYearId,
-                            'date_label' => optional($inscription->date_inscription)->format('d/m/Y'),
-                            'date_value' => optional($inscription->date_inscription)->format('Y-m-d'),
-                            'workflow_step' => $inscription->workflow_step,
-                            'paiement_validation_id' => $inscription->paiement_validation_id,
-                            'edit_url' => route('esbtp.inscriptions.edit', ['inscription' => $inscription->id, 'embedded' => 1]),
-                            'validate_url' => route('esbtp.inscriptions.valider-definitivement', ['inscription' => $inscription->id]),
-                        ];
-                    })
-                    ->values();
-
                 $studentDataset = [
                     'id' => $etudiant->id,
                     'name' => trim($etudiant->nom . ' ' . $etudiant->prenoms),
                     'matricule' => $etudiant->matricule,
                     'edit_url' => route('esbtp.etudiants.edit', ['etudiant' => $etudiant->id, 'embedded' => 1]),
-                    'inscriptions' => $inscriptionsPayload,
                 ];
 
                 $inscriptionCouranteClasse = $currentYearId ? $etudiant->inscriptions->firstWhere('annee_universitaire_id', $currentYearId) : null;

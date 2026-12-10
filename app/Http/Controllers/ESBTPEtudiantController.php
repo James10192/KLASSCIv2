@@ -585,6 +585,7 @@ class ESBTPEtudiantController extends Controller
      */
     public function update(Request $request, ESBTPEtudiant $etudiant)
     {
+        $quickEdit = $request->expectsJson() && $request->boolean('quick_edit');
         // Vérifier le token de prévention de double soumission
         $submittedToken = $request->input('form_submit_token');
         $sessionToken = session('form_submit_token');
@@ -594,6 +595,9 @@ class ESBTPEtudiantController extends Controller
                 'session_id' => session()->getId(),
                 'etudiant_id' => $etudiant->id
             ]);
+            if ($quickEdit) {
+                return response()->json(['success' => false, 'message' => 'Cette mise à jour a déjà été soumise. Rouvrez le formulaire avant de réessayer.'], 409);
+            }
             return redirect()
                 ->back()
                 ->with('warning', 'Cette mise à jour a déjà été soumise. Veuillez rafraîchir la page pour effectuer une nouvelle modification.');
@@ -658,6 +662,10 @@ class ESBTPEtudiantController extends Controller
                 'session_id' => session()->getId()
             ]);
 
+            if ($quickEdit) {
+                session()->forget('form_submit_token');
+                return response()->json(['success' => false, 'message' => 'Vérifiez les champs indiqués.', 'errors' => $validator->errors()], 422);
+            }
             return redirect()
                 ->back()
                 ->withErrors($validator)
@@ -869,6 +877,10 @@ class ESBTPEtudiantController extends Controller
 
             $successMessage = 'Informations de l\'étudiant mises à jour avec succès!';
 
+            if ($quickEdit) {
+                return response()->json(['success' => true, 'message' => $successMessage]);
+            }
+
             if ($request->boolean('embedded_mode')) {
                 return redirect()
                     ->route('esbtp.etudiants.edit', ['etudiant' => $etudiant->id, 'embedded' => 1])
@@ -895,6 +907,10 @@ class ESBTPEtudiantController extends Controller
                     'session_id' => session()->getId()
                 ]);
 
+                if ($quickEdit) {
+                    session()->forget('form_submit_token');
+                    return response()->json(['success' => false, 'message' => 'Ce matricule est déjà utilisé.', 'errors' => ['matricule' => ['Ce matricule est déjà utilisé.']]], 422);
+                }
                 return redirect()
                     ->back()
                     ->with('error', "Le matricule \"{$matriculeDupliquer}\" est déjà utilisé par un autre étudiant. Veuillez en choisir un différent.")
@@ -909,6 +925,10 @@ class ESBTPEtudiantController extends Controller
                 'session_id' => session()->getId()
             ]);
 
+            if ($quickEdit) {
+                session()->forget('form_submit_token');
+                return response()->json(['success' => false, 'message' => 'La mise à jour a échoué. Veuillez vérifier les données.'], 500);
+            }
             return redirect()
                 ->back()
                 ->with('error', 'Erreur de base de données lors de la mise à jour. Veuillez vérifier les données saisies.')
@@ -922,6 +942,10 @@ class ESBTPEtudiantController extends Controller
                 'session_id' => session()->getId()
             ]);
 
+            if ($quickEdit) {
+                session()->forget('form_submit_token');
+                return response()->json(['success' => false, 'message' => 'La mise à jour a échoué.'], 500);
+            }
             return redirect()
                 ->back()
                 ->with('error', 'Erreur lors de la mise à jour: ' . $e->getMessage())
@@ -1359,6 +1383,48 @@ class ESBTPEtudiantController extends Controller
      */
     public function searchParents(Request $request)
     {
+        // Contrat opt-in du sélecteur d'édition : ne change pas les anciens clients Select2.
+        if ($request->boolean('modal_page')) {
+            abort_unless($request->user()?->can('students.edit'), 403);
+            $data = $request->validate([
+                'q' => ['nullable', 'string', 'max:120'],
+                'filter' => ['nullable', 'in:all,nom,prenoms,telephone'],
+                'sort' => ['nullable', 'in:nom,prenoms,telephone'],
+                'direction' => ['nullable', 'in:asc,desc'],
+                'page' => ['nullable', 'integer', 'min:1'],
+                'etudiant_id' => ['nullable', 'integer', 'min:1'],
+            ]);
+            $query = ESBTPParent::query()->select(['id', 'nom', 'prenoms', 'telephone', 'email', 'profession', 'adresse']);
+            $search = trim($data['q'] ?? '');
+            $filter = $data['filter'] ?? 'all';
+
+            if ($search !== '') {
+                $columns = $filter === 'all' ? ['nom', 'prenoms', 'telephone'] : [$filter];
+                $query->where(function ($q) use ($columns, $search) {
+                    foreach ($columns as $column) {
+                        $q->orWhere($column, 'like', '%' . $search . '%');
+                    }
+                });
+            }
+
+            if (!empty($data['etudiant_id'])) {
+                $query->with(['etudiants' => fn ($q) => $q
+                    ->select(['esbtp_etudiants.id', 'esbtp_etudiants.nom', 'esbtp_etudiants.prenoms'])
+                    ->where('esbtp_etudiants.id', '!=', $data['etudiant_id'])]);
+            }
+
+            $parents = $query->orderBy($data['sort'] ?? 'nom', $data['direction'] ?? 'asc')
+                ->orderBy('id')->simplePaginate(30);
+            return response()->json([
+                'items' => $parents->getCollection()->map(fn ($p) => $p->only(['id', 'nom', 'prenoms', 'telephone', 'email', 'profession', 'adresse']) + [
+                    'etudiants' => $p->relationLoaded('etudiants')
+                        ? $p->etudiants->map(fn ($e) => $e->only(['id', 'nom', 'prenoms']))->values()
+                        : [],
+                ])->values(),
+                'pagination' => ['more' => $parents->hasMorePages()],
+            ]);
+        }
+
         $search = $request->input('q', '');
         $etudiantId = $request->input('etudiant_id');
         $page = $request->input('page', 1);
