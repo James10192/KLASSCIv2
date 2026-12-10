@@ -214,10 +214,31 @@ class JuryDeliberationService
         ]);
     }
 
-    private function appliquerAvecPolitique(ESBTPLMDJury $jury, ?array $selection): array
+    /** Revue sans écriture, soumise aux mêmes contrôles que l'application. */
+    public function revoirDecisionsAvecReference(ESBTPLMDJury $jury, int $referenceId, int $approvalId, string $empreinte): array
     {
-        return DB::transaction(function () use ($jury, $selection): array {
-            $lockedJury = $this->lockMutableJury($jury->id, true);
+        abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+
+        return $this->appliquerAvecPolitique($jury, [
+            'reference_id' => $referenceId, 'approval_id' => $approvalId, 'empreinte' => $empreinte,
+        ], true);
+    }
+
+    /** Le contrôleur doit authentifier le jeton de revue avant cet appel. */
+    public function confirmerDecisionsAvecReference(ESBTPLMDJury $jury, int $referenceId, int $approvalId, string $empreinte, string $empreinteRevue): array
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+        abort_unless(preg_match('/^[a-f0-9]{64}$/D', $empreinteRevue), 422, 'Revue de décisions invalide.');
+
+        return $this->appliquerAvecPolitique($jury, [
+            'reference_id' => $referenceId, 'approval_id' => $approvalId, 'empreinte' => $empreinte,
+        ], false, $empreinteRevue);
+    }
+
+    private function appliquerAvecPolitique(ESBTPLMDJury $jury, ?array $selection, bool $revue = false, ?string $empreinteRevue = null): array
+    {
+        return DB::transaction(function () use ($jury, $selection, $revue, $empreinteRevue): array {
+            $lockedJury = $this->lockMutableJury($jury->id, ! $revue);
             $quorum = $this->verifierQuorum($lockedJury);
             if (! $quorum['ok']) {
                 throw new \LogicException('Quorum non atteint : '.implode(', ', $quorum['reasons']).'. Complétez la composition du jury avant de calculer les décisions.');
@@ -250,14 +271,33 @@ class JuryDeliberationService
             }
             $count = 0;
             $incompletes = [];
+            $synthese = [];
+            $exemples = [];
+            $calculerEmpreinte = $revue || $empreinteRevue !== null;
+            $hash = $calculerEmpreinte ? hash_init('sha256') : null;
+            if ($hash !== null) {
+                $this->ajouterRevue($hash, [
+                    'jury' => (int) $lockedJury->id, 'acteur' => (int) auth()->id(),
+                    'classe' => (int) $lockedJury->classe_id, 'annee' => (int) $lockedJury->annee_universitaire_id,
+                    'semestre' => (int) $lockedJury->semestre, 'selection' => $selection,
+                    'cohorte' => $students->pluck('id')->map(fn ($id) => (int) $id)->all(),
+                ]);
+                foreach ($existing as $decision) {
+                    $this->ajouterRevue($hash, ['existante' => $decision->getAttributes()]);
+                }
+            }
+            if ($preuve !== null && $existing->keys()->diff($students->pluck('id'))->isNotEmpty()) {
+                throw new \LogicException('Des décisions existantes sont hors de la cohorte : vérifiez le périmètre avant application.');
+            }
 
-            $eligibles = $students->filter(function ($student) use ($existing): bool {
+            $eligibles = $students->filter(function ($student) use ($existing, $preuve): bool {
                 $decision = $existing->get($student->id);
                 if ($decision?->locked) {
                     throw new \LogicException('Une decision verrouillee ne peut pas etre modifiee.');
                 }
 
-                return ! $decision?->override_par_jury;
+                // Une dérogation approuvée est elle aussi vérifiée, sans réécriture.
+                return $preuve !== null || ! $decision?->override_par_jury;
             })->keyBy('id');
             foreach ($this->proposerPourCohorte($lockedJury, $eligibles->keys(), true, $preuve) as $id => $calculation) {
                 $student = $eligibles->get($id);
@@ -278,6 +318,41 @@ class JuryDeliberationService
                     continue;
                 }
 
+                if ($hash !== null) {
+                    $this->ajouterRevue($hash, ['etudiant' => (int) $id, 'calcul' => $calculation]);
+                }
+                if ($decision?->override_par_jury) {
+                    if (! $this->preuveConcordante($decision, $calculation)) {
+                        throw new \LogicException('Le dossier '.$id.' nécessite une nouvelle revue de la dérogation humaine.');
+                    }
+                    $finale = $decision->decision;
+                } else {
+                    $finale = $calculation['decision_auto'];
+                }
+                if ($revue) {
+                    $synthese[$finale] = ($synthese[$finale] ?? 0) + 1;
+                    if (count($exemples) < 25) {
+                        $exemples[] = [
+                            'etudiant_id' => (int) $id,
+                            'nom' => trim(($student->nom ?? '').' '.($student->prenoms ?? '')),
+                            'moyenne' => $calculation['moyenne'],
+                            'credits_obtenus' => $calculation['credits_obtenus'],
+                            'credits_attendus' => $calculation['credits_attendus'],
+                            'decision_auto' => $calculation['decision_auto'],
+                            'decision' => $finale,
+                            'mention' => $calculation['mention'],
+                            'override' => (bool) $decision?->override_par_jury,
+                        ];
+                    }
+                }
+                if ($decision?->override_par_jury) {
+                    continue;
+                }
+                if ($revue) {
+                    $count++;
+                    continue;
+                }
+
                 $attributes = $this->attributsDeDecision($calculation);
                 if ($decision) {
                     $decision->forceFill($attributes)->save();
@@ -290,8 +365,35 @@ class JuryDeliberationService
                 $count++;
             }
 
+            $empreinteCalculee = $hash === null ? null : hash_final($hash);
+            if ($empreinteRevue !== null && ! hash_equals($empreinteRevue, $empreinteCalculee)) {
+                // Même si des écritures ont été tentées, aucune ne doit survivre.
+                throw new \LogicException('Les données ont changé depuis la revue : vérifiez les décisions de nouveau.');
+            }
+            if ($revue) {
+                return [
+                    'selection' => $selection,
+                    'empreinte_revue' => $empreinteCalculee,
+                    'effectif' => $students->count(),
+                    'a_calculer' => $count,
+                    'derogations_preservees' => $students->count() - $count,
+                    'synthese' => $synthese,
+                    'exemples' => $exemples,
+                    'parametres' => $preuve['politique']->parametres(),
+                    'version' => (int) $preuve['reference']['version'],
+                    'bulletin_generation_verified' => false,
+                ];
+            }
+
             return ['ecrites' => $count, 'incompletes' => $incompletes];
         });
+    }
+
+    /** Hachage progressif, sans conserver en mémoire les calculs de toute la cohorte. */
+    private function ajouterRevue(\HashContext $hash, array $element): void
+    {
+        $json = json_encode($element, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
+        hash_update($hash, strlen($json).':'.$json);
     }
 
     /** Pourquoi un dossier ne peut pas recevoir de décision automatique, ou null. */

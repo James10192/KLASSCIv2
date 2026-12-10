@@ -101,7 +101,25 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         $approval = $approvals->demander($ref, $empreinte, 'Maquette vérifiée pour le jury');
         $this->actingAs($checker);
         $approvals->trancher($ref, $approval, $empreinte, 'approved', 'Validation indépendante');
-        $resultat = $this->service->appliquerDecisionsAvecReference($jury, $ref, $approval, $empreinte);
+        $avantRevue = DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get();
+        $statutAvant = $jury->fresh()->status;
+        $revue = $this->service->revoirDecisionsAvecReference($jury, $ref, $approval, $empreinte);
+        self::assertSame(2, $revue['effectif']);
+        self::assertSame(2, $revue['a_calculer']);
+        self::assertSame(['admission_rattrapage' => 1, 'ajourne' => 1], $revue['synthese']);
+        self::assertSame($statutAvant, $jury->fresh()->status);
+        self::assertEquals($avantRevue, DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get());
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_finale' => 13]);
+        try {
+            $this->service->confirmerDecisionsAvecReference($jury, $ref, $approval, $empreinte, $revue['empreinte_revue']);
+            self::fail('Une revue périmée ne doit pas écrire de décisions.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('changé depuis la revue', $e->getMessage());
+        }
+        self::assertEquals($avantRevue, DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get());
+        self::assertSame($statutAvant, $jury->fresh()->status);
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_finale' => 14]);
+        $resultat = $this->service->confirmerDecisionsAvecReference($jury, $ref, $approval, $empreinte, $revue['empreinte_revue']);
         self::assertSame(2, $resultat['ecrites']);
         $decision = \App\Models\ESBTPLMDJuryDecision::where('etudiant_id', 10)->firstOrFail();
         self::assertSame('admission_rattrapage', $decision->decision_auto); // 14 < 15, pas le seuil courant.
