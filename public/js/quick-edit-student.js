@@ -248,7 +248,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!payload.id || !payload.edit_url) return;
             transition(()=>{
                 student=payload; trigger=button;
-                document.getElementById('etudiantEditModalLabel').textContent='Modifier '+(student.name || 'l’étudiant')+(student.matricule?' · '+student.matricule:'');
+                document.getElementById('etudiantEditModalLabel').textContent=student.name || 'Modifier l’étudiant';
+                document.getElementById('quick-edit-identity').textContent=[student.matricule,'Édition rapide'].filter(Boolean).join(' · ');
                 instance.show(); loadForm(student.edit_url,'student');
             });
         } catch (error) { console.error('Ouverture édition rapide impossible',error); }

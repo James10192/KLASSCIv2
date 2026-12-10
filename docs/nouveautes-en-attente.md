@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2012 · Sélecteurs des fragments initialisés avec leurs options et libellés, en-tête étudiant plus compact sur téléphone.
+
 - 2026-12-10 · #2012 · Historique des inscriptions organisé en cartes lisibles et suppression des boutons de sauvegarde redondants dans le formulaire embarqué.
 
 - 2026-12-10 · #2012 · Carte de doublon lisible et actions adaptées ; recette visuelle avec résultats réels simulés et protection des textes affichés.

@@ -341,3 +341,15 @@
  #quick-edit-form-host .eqe-history-state { margin-left:48px; }
  #quick-edit-form-host .eqe-history-details { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+/* Une étiquette lisible, sans capitales forcées par le thème historique. */
+#quick-edit-form-host .form-label,#quick-edit-form-host .form-group > label { text-transform:none; letter-spacing:normal; }
+#etudiantEditModal .export-modal-title > div:last-child { min-width:0; }
+#etudiantEditModal .export-modal-title h5 { line-height:1.25; }
+#etudiantEditModal #quick-edit-identity { overflow-wrap:anywhere; }
+@media(max-width:767.98px) {
+ #etudiantEditModal .export-modal-title h5 { font-size:1rem; }
+ #etudiantEditModal .export-modal-header { gap:8px; }
+ #etudiantEditModal .export-modal-icon { width:36px; height:36px; }
+ #etudiantEditModal #quick-edit-identity { font-size:.75rem; }
+}

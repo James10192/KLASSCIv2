@@ -707,7 +707,7 @@
             <div class="export-modal-header">
                 <div class="export-modal-title">
                     <div class="export-modal-icon"><i class="fas fa-user-pen" aria-hidden="true"></i></div>
-                    <div><h5 id="etudiantEditModalLabel">Modifier l'étudiant</h5><p class="export-modal-subtitle">Édition rapide · dossier et inscriptions</p></div>
+                    <div><h5 id="etudiantEditModalLabel">Modifier l'étudiant</h5><p class="export-modal-subtitle" id="quick-edit-identity">Édition rapide · dossier et inscriptions</p></div>
                 </div>
                 <button type="button" class="export-modal-close" data-bs-dismiss="modal" aria-label="Fermer"><i class="fas fa-xmark" aria-hidden="true"></i></button>
             </div>

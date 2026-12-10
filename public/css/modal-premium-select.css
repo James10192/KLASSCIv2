@@ -17,3 +17,6 @@
 
 .km-premium-select { flex-wrap:wrap; }
 .km-premium-select .km-select-feedback { flex-basis:100%; color:#b91c1c; font-size:.78rem; padding-top:4px; }
+
+.km-premium-select .au-select-menu { z-index:1100; }
+.km-premium-select .au-select-trigger { text-transform:none; letter-spacing:normal; }

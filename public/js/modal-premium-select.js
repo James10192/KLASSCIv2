@@ -23,9 +23,14 @@
                 trigger.disabled = native.matches(':disabled');
                 trigger.setAttribute('aria-invalid', String(native.matches('.is-invalid,[aria-invalid=true]')));
                 search.hidden = native.options.length <= 8;
-                Alpine.$data(root).relireLaValeurNative?.();
+                const data = Alpine.$data(root);
+                data.relireLaValeurNative?.();
             };
             Alpine.mutateDom(() => {
+                // Le fragment et les selects dynamiques ont parfois déjà été
+                // parcourus par Alpine. Il faut réinitialiser le noeud d'origine
+                // pour enregistrer x-ref dans SON nouveau x-data (sans le cloner).
+                Alpine.destroyTree(native);
                 native.before(root);
                 root.querySelector('select').replaceWith(native);
                 native.classList.add('au-select-native');

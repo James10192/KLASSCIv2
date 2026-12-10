@@ -80,7 +80,7 @@ async function main(){
     await page.setViewport({width,height:width<768?844:1000,deviceScaleFactor:1});
     await page.setRequestInterception(true);
     page.on('request',r=>{if(r.url().startsWith(origin+'/')||r.url().startsWith('data:'))r.continue();else r.abort();});
-    page.on('pageerror',e=>errors.push(String(e)));
+    page.on('pageerror',e=>errors.push(e.stack||String(e)));
     await page.goto(origin+'/',{waitUntil:'networkidle0'});
     const before=historyRequests;
     await page.evaluate(()=>{window.__quickEditShown=false;document.getElementById('etudiantEditModal').addEventListener('shown.bs.modal',()=>window.__quickEditShown=true,{once:true});});
@@ -88,9 +88,15 @@ async function main(){
     await page.waitForSelector('#quick-edit-form-host #editEtudiantForm',{visible:true});
     await page.waitForFunction(()=>document.querySelector('#quick-edit-form-host #nationalite')?.closest('.km-premium-select'));
     await page.waitForFunction(()=>[...document.querySelectorAll('#quick-edit-form-host select')].every(e=>e.closest('.au-select')));
+    await page.waitForFunction(()=>[...document.querySelectorAll('#quick-edit-form-host .km-premium-select')].every(root=>{
+      const native=root.querySelector('select');
+      const data=Alpine.$data(root);
+      return data.$refs.native===native && data.rawOptions.length===native.options.length && data.currentValue===native.value;
+    }));
     const nationalityTrigger='#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-trigger';
     await page.click(nationalityTrigger);
     await page.waitForSelector('#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-menu',{visible:true});
+    await page.waitForSelector('#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-option:not(.au-select-option--placeholder)',{visible:true});
     await page.screenshot({path:path.join(output,width+'-nationalite-picker.png')});
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>!document.querySelector('#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-trigger')?.classList.contains('au-select-trigger--open'));
@@ -101,11 +107,14 @@ async function main(){
     const previousSex=await page.$eval('#quick-edit-form-host #sexe',e=>e.value);
     await page.click('#quick-edit-form-host .km-premium-select:has(#sexe) .au-select-trigger');
     await page.waitForFunction(()=>document.querySelector('#quick-edit-form-host .km-premium-select:has(#sexe) .au-select-trigger').getAttribute('aria-expanded')==='true');
-    await page.click('#quick-edit-form-host .km-premium-select:has(#sexe) .au-select-option:not(.au-select-option--active):not(.au-select-option--placeholder)');
+    const otherSex='#quick-edit-form-host .km-premium-select:has(#sexe) .au-select-option:not(.au-select-option--active):not(.au-select-option--placeholder)';
+    await page.waitForSelector(otherSex,{visible:true});
+    await page.click(otherSex);
     await page.waitForFunction(previous=>document.querySelector('#quick-edit-form-host #sexe').value!==previous,{},previousSex);
     assert.equal(await page.$eval('#quick-edit-form-host #editEtudiantForm',form=>new FormData(form).get('sexe')),await page.$eval('#quick-edit-form-host #sexe',e=>e.value));
     await page.click('#add-new-parent');
     await page.waitForSelector('#new-parent-card .km-premium-select .au-select-trigger',{visible:true});
+    await page.waitForFunction(()=>{const root=document.querySelector('#new-parent-card .km-premium-select');return root && Alpine.$data(root).rawOptions.length>=4;});
     await page.screenshot({path:path.join(output,width+'-parent-card.png')});
     await page.evaluate(()=>document.querySelector('#etudiantEditModal .modal-body').scrollTop=0);
     const geometry=await page.evaluate(()=>{
