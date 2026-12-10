@@ -701,10 +701,11 @@ class ESBTPAnnonceController extends Controller
     {
         $user = Auth::user();
         $etudiant = ESBTPEtudiant::where('user_id', $user->id)->firstOrFail();
-        $annonce = $this->annoncesVisiblesPour($etudiant)->findOrFail($id);
+        $visibles = $this->annoncesVisiblesPour($etudiant);
+        $annonce = (clone $visibles)->findOrFail($id);
 
         try {
-            DB::transaction(fn () => $this->enregistrerLectures($etudiant, $annonce->id));
+            DB::transaction(fn () => $this->enregistrerLectures($etudiant, $visibles, $annonce));
 
             if (request()->ajax()) {
                 return response()->json(['success' => true]);
@@ -752,24 +753,33 @@ class ESBTPAnnonceController extends Controller
     }
 
     /** Conserve la première lecture et n'écrit que pour l'audience active. */
-    private function enregistrerLectures(ESBTPEtudiant $etudiant, ?int $annonceId = null): void
-    {
+    private function enregistrerLectures(
+        ESBTPEtudiant $etudiant,
+        ?\Illuminate\Database\Eloquent\Builder $visibles = null,
+        ?ESBTPAnnonce $annonce = null
+    ): void {
         $now = now();
-        // Le pivot personnel porte déjà l'audience; aucune sous-requête sur
-        // ce même pivot dans UPDATE (MySQL/MariaDB).
-        $personnelles = ESBTPAnnonce::actives()->where('type', 'etudiant')
-            ->when($annonceId !== null, fn ($q) => $q->whereKey($annonceId))
-            ->select('esbtp_annonces.id');
+        if (!$annonce || $annonce->type === 'etudiant') {
+            // Le pivot personnel porte déjà l'audience; aucune sous-requête sur
+            // ce même pivot dans UPDATE (MySQL/MariaDB).
+            $personnelles = ESBTPAnnonce::actives()->where('type', 'etudiant')
+                ->when($annonce !== null, fn ($q) => $q->whereKey($annonce->id))
+                ->select('esbtp_annonces.id');
 
-        DB::table('esbtp_annonce_etudiant')
-            ->where('etudiant_id', $etudiant->id)
-            ->where('is_read', false)
-            ->whereIn('annonce_id', $personnelles->toBase())
-            ->update(['is_read' => true, 'read_at' => $now, 'updated_at' => $now]);
+            DB::table('esbtp_annonce_etudiant')
+                ->where('etudiant_id', $etudiant->id)
+                ->where('is_read', false)
+                ->whereIn('annonce_id', $personnelles->toBase())
+                ->update(['is_read' => true, 'read_at' => $now, 'updated_at' => $now]);
+        }
 
-        $collectives = $this->annoncesVisiblesPour($etudiant)
+        if ($annonce && $annonce->type === 'etudiant') {
+            return;
+        }
+
+        $collectives = ($visibles ?? $this->annoncesVisiblesPour($etudiant))
             ->whereIn('type', ['general', 'classe'])
-            ->when($annonceId !== null, fn ($q) => $q->whereKey($annonceId))
+            ->when($annonce !== null, fn ($q) => $q->whereKey($annonce->id))
             ->whereDoesntHave('lectures', fn ($q) => $q->where('etudiant_id', $etudiant->id))
             ->select('esbtp_annonces.id')
             ->selectRaw('?, ?, ?, ?', [$etudiant->id, $now, $now, $now]);
