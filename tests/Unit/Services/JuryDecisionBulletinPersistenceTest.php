@@ -181,6 +181,40 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         $garde = app(JuryPvIssuanceGuard::class);
         self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
 
+        // Une trace apparue après le vote exige une nouvelle revue ; une trace
+        // divergente est refusée même si les agrégats et ECUE courants concordent.
+        \Illuminate\Support\Facades\Schema::table('esbtp_lmd_bulletins', function (\Illuminate\Database\Schema\Blueprint $t): void {
+            $t->json('generation_proof')->nullable();
+        });
+        $trace = ['schema' => 2, 'source' => 'generation_lmd_agregats_effectifs',
+            'bulletin_id' => 100, 'etudiant_id' => 10, 'classe_id' => 1,
+            'annee_universitaire_id' => 1, 'semestre' => 1,
+            'moyenne' => 14, 'credits_obtenus' => 30, 'credits_attendus' => 30,
+            'unites' => [['historique_conserve' => false, 'ecues' => [['matiere_id' => 1, 'note_effective' => 14]]]]];
+        $source = \App\Models\ESBTPLMDBulletin::findOrFail(100);
+        $trace['etudiant_id'] = (int) $source->etudiant_id;
+        $trace['credits_obtenus'] = (int) $source->credits_capitalises;
+        $trace['credits_attendus'] = (int) $source->credits_totaux;
+        DB::table('esbtp_lmd_bulletins')->where('id', 100)->update(['generation_proof' => json_encode($trace, JSON_THROW_ON_ERROR)]);
+        self::assertStringContainsString('trace approuvée', implode(' ', $garde->raisonsParEtape($jury)['decisions']));
+        $revue = $this->service->revoirDecisionsAvecReference($jury, $ref, $approval, $empreinte);
+        $this->service->confirmerDecisionsAvecReference($jury, $ref, $approval, $empreinte, $revue['empreinte_revue']);
+        $preuve = $jury->decisions()->where('bulletin_id', 100)->firstOrFail()->academic_calculation_proof;
+        self::assertSame('effective_aggregates_match', $preuve['generation_trace_check']['status']);
+        self::assertFalse($preuve['bulletin_generation_verified']);
+        self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
+        $trace['unites'][0]['ecues'][0]['note_effective'] = 13;
+        DB::table('esbtp_lmd_bulletins')->where('id', 100)->update(['generation_proof' => json_encode($trace, JSON_THROW_ON_ERROR)]);
+        self::assertStringContainsString('trace approuvée', implode(' ', $garde->raisonsParEtape($jury)['decisions']));
+        try {
+            $this->service->revoirDecisionsAvecReference($jury, $ref, $approval, $empreinte);
+            self::fail('La trace de génération divergente doit être refusée.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('divergente des ECUE effectifs', $e->getMessage());
+        }
+        $trace['unites'][0]['ecues'][0]['note_effective'] = 14;
+        DB::table('esbtp_lmd_bulletins')->where('id', 100)->update(['generation_proof' => json_encode($trace, JSON_THROW_ON_ERROR)]);
+
         // Une moyenne plausible, mais incompatible avec les ECUE effectifs.
         DB::table('esbtp_lmd_bulletins')->where('id', 100)->update(['moyenne_generale' => 13]);
         $avant = DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get();

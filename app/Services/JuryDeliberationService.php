@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\LMD\AgregatDeLaPeriode;
 use App\Services\LMD\ApprovedJuryEvidence;
 use App\Services\LMD\LmdRetainedAggregateVerifier;
+use App\Services\LMD\LmdGenerationTraceCheck;
 use App\Services\LMD\LmdAcademicRuleProfile;
 use App\Services\LMD\LmdJuryDecisionPolicy;
 use App\Services\LMD\LmdDecisionProjectionService;
@@ -1189,6 +1190,14 @@ class JuryDeliberationService
             } catch (\LogicException $e) {
                 throw new \LogicException('Référence approuvée : dossier '.$etudiantId.' — '.$e->getMessage(), 0, $e);
             }
+        }
+        try {
+            $trace = LmdGenerationTraceCheck::verifier($bulletins->first(), $ecues);
+            if ($trace !== null) {
+                $calcul['academic_calculation_proof']['generation_trace_check'] = $trace;
+            }
+        } catch (\LogicException $e) {
+            throw new \LogicException('Référence approuvée : dossier '.$etudiantId.' — '.$e->getMessage(), 0, $e);
         }
         if ($preuve['inclure_ecues_revue'] ?? false) {
             $calcul['ecues_revue'] = $ecues;

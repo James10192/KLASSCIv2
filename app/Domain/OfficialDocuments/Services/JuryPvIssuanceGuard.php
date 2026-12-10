@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\LMD\AgregatDeLaPeriode;
 use App\Services\LMD\ApprovedJuryEvidence;
 use App\Services\LMD\LmdRetainedAggregateVerifier;
+use App\Services\LMD\LmdGenerationTraceCheck;
 use App\Services\LMDBulletinService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -448,6 +449,15 @@ class JuryPvIssuanceGuard
                         $agregatsConcordants = false;
                     }
                 }
+                $traceConcordante = false;
+                if ($source) {
+                    try {
+                        $traceConcordante = LmdGenerationTraceCheck::verifier($source, $ecues)
+                            == ($preuve['generation_trace_check'] ?? null);
+                    } catch (\LogicException) {
+                        // La trace est obsolète, ou ne correspond pas au bulletin.
+                    }
+                }
                 $simulation = null;
                 if ($source && $matieres !== [] && $matieres === array_column($ecues, 'matiere_id')
                     && ! collect(array_column($ecues, 'note'))->contains(fn ($note) => $note === null || ! is_finite($note) || $note < 0 || $note > 20)) {
@@ -460,7 +470,7 @@ class JuryPvIssuanceGuard
                         // La divergence sera exposée dans les motifs de préparation.
                     }
                 }
-                if (! $agregatsConcordants || $simulation === null || $simulation['decision_proposee'] === null
+                if (! $traceConcordante || ! $agregatsConcordants || $simulation === null || $simulation['decision_proposee'] === null
                     || $simulation['decision_proposee'] !== $decision->decision_auto
                     || $simulation['mention'] !== $decision->mention
                     || (! $decision->override_par_jury && $decision->decision !== $decision->decision_auto)
