@@ -99,6 +99,18 @@ Route::prefix('esbtp')->name('esbtp.')
             ])
             ->name('pilotage-academique.etudiants.show');
 
+        // Administration des références : aucun bypass de séparation des acteurs.
+        Route::prefix('academic-references')->name('academic-references.')
+            ->middleware([ForceJsonResponse::class, 'role:superAdmin', 'throttle:30,1'])
+            ->group(function () {
+                Route::get('/{reference}/approval', [\App\Http\Controllers\AcademicPilotage\AcademicReferenceApprovalController::class, 'show'])
+                    ->whereNumber('reference')->name('approval.show');
+                Route::post('/{reference}/approval', [\App\Http\Controllers\AcademicPilotage\AcademicReferenceApprovalController::class, 'store'])
+                    ->whereNumber('reference')->name('approval.store');
+                Route::post('/{reference}/approval/{approval}/decision', [\App\Http\Controllers\AcademicPilotage\AcademicReferenceApprovalController::class, 'decide'])
+                    ->whereNumber('reference')->whereNumber('approval')->name('approval.decide');
+            });
+
         Route::middleware([
             ForceJsonResponse::class,
             'permission:module.academic_pilotage.access',

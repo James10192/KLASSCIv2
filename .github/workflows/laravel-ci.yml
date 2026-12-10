@@ -519,6 +519,7 @@ jobs:
       - name: Référentiel académique conservé
         run: |
           php artisan test tests/Feature/Bts/AcademicReferenceVersionsTest.php --stop-on-failure
+          php artisan test tests/Feature/Bts/AcademicReferenceApprovalTest.php --stop-on-failure
           php artisan test tests/Feature/LMD/AcademicReferenceLmdTest.php --stop-on-failure
       - name: Saisie distante BTS et contrôle de proposition
         run: php artisan test tests/Feature/Notes/SaisieDeMoyennesCliTest.php --stop-on-failure
