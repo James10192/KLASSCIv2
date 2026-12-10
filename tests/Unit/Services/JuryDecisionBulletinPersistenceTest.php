@@ -118,6 +118,21 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         self::assertStringContainsString('trace approuvée', implode(' ', $garde->raisonsParEtape($jury)['decisions']));
         DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_finale' => 14]);
         self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
+        // Approbation perdue ou contenu altéré : refus même si les notes restent identiques.
+        DB::table('esbtp_academic_reference_approvals')->where('id', $approval)->update(['status' => 'pending']);
+        self::assertStringContainsString('Référence approuvée non utilisable', implode(' ', $garde->raisonsParEtape($jury)['decisions']));
+        DB::table('esbtp_academic_reference_approvals')->where('id', $approval)->update(['status' => 'approved']);
+        DB::table('esbtp_lmd_jury_decisions')->where('id', $decision->id)->update(['decision_auto' => 'admis']);
+        self::assertStringContainsString('trace approuvée', implode(' ', $garde->raisonsParEtape($jury)['decisions']));
+        DB::table('esbtp_lmd_jury_decisions')->where('id', $decision->id)->update(['decision_auto' => 'admission_rattrapage']);
+        $seconde = \App\Models\ESBTPLMDJuryDecision::where('etudiant_id', 11)->firstOrFail();
+        DB::table('esbtp_lmd_jury_decisions')->where('id', $seconde->id)->update(['academic_calculation_proof' => null]);
+        self::assertStringContainsString('mélange', implode(' ', $garde->raisonsParEtape($jury)['decisions']));
+        $seconde->forceFill(['academic_calculation_proof' => $seconde->academic_calculation_proof]);
+        DB::table('esbtp_lmd_jury_decisions')->where('id', $seconde->id)->update([
+            'academic_calculation_proof' => json_encode($seconde->academic_calculation_proof, JSON_THROW_ON_ERROR),
+        ]);
+        self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
         $avant = DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get();
         try {
             $this->service->appliquerDecisionsAuto($jury);

@@ -17,6 +17,7 @@ use App\Services\LMD\ApprovedJuryEvidence;
 use App\Services\LMDBulletinService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class JuryPvIssuanceGuard
 {
@@ -115,12 +116,27 @@ class JuryPvIssuanceGuard
     {
         $this->lockScopeLabels($jury);
         $members = $jury->membres()->orderBy('id')->lockForUpdate()->get();
-        $decisions = $jury->decisions()->orderBy('etudiant_id')->lockForUpdate()->get();
+        $decisions = $jury->decisions()->orderBy('id')->lockForUpdate()->get();
+        $reference = null;
+        $referenceReasons = [];
+        try {
+            $selection = ApprovedJuryEvidence::selection($decisions);
+            if ($selection !== null) {
+                $reference = ApprovedJuryEvidence::politique($jury, $selection);
+            }
+        } catch (HttpExceptionInterface | \LogicException $exception) {
+            $referenceReasons[] = 'Référence approuvée non utilisable : '.$exception->getMessage();
+        } catch (\RuntimeException $exception) {
+            if ($exception instanceof \Illuminate\Database\QueryException) {
+                throw $exception;
+            }
+            $referenceReasons[] = 'La politique académique approuvée ne peut pas être relue.';
+        }
         $bulletins = ESBTPLMDBulletin::query()->forJury($jury)->orderBy('etudiant_id')->lockForUpdate()->get();
         $sheets = $this->gradeSheetQuery($jury)->orderBy('id')->lockForUpdate()->get();
         $this->lockIdentities($members, $decisions);
 
-        return compact('jury', 'members', 'decisions', 'bulletins', 'sheets');
+        return compact('jury', 'members', 'decisions', 'bulletins', 'sheets', 'reference', 'referenceReasons');
     }
 
     private function raisonsParEtapeDeLEtat(array $state): array
@@ -131,7 +147,8 @@ class JuryPvIssuanceGuard
             'decisions' => array_merge(
                 $this->cohortReasons($state['bulletins'], $state['decisions']),
                 $this->concordanceReasons($state['bulletins'], $state['decisions']),
-                $this->approvedEvidenceReasons($state['bulletins'], $state['decisions']),
+                $state['referenceReasons'],
+                $state['referenceReasons'] === [] ? $this->approvedEvidenceReasons($state['bulletins'], $state['decisions'], $state['reference']) : [],
             ),
             'signatures' => $this->signatureReasons($state['members']),
         ];
@@ -326,13 +343,20 @@ class JuryPvIssuanceGuard
      * identiques. Ne jamais sceller une trace approuvée devenue obsolète.
      * Aucun SQL ECUE pour les décisions historiques ou courantes.
      */
-    private function approvedEvidenceReasons(Collection $bulletins, Collection $decisions): array
+    private function approvedEvidenceReasons(Collection $bulletins, Collection $decisions, ?array $reference): array
     {
         $approuvees = $decisions->filter(fn ($d) => ($d->academic_calculation_proof['source'] ?? null) === 'approved_jury_policy');
         if ($approuvees->isEmpty()) {
             return [];
         }
 
+        if ($reference === null) {
+            return ['La référence approuvée du jury ne peut pas être vérifiée.'];
+        }
+        $politique = $reference['politique'];
+        $parametres = $politique->parametres();
+        $matieres = collect($reference['reference']['contenu']->subjects)
+            ->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
         $sources = $bulletins->keyBy('id');
         $service = app(LMDBulletinService::class);
         $divergents = [];
@@ -345,7 +369,36 @@ class JuryPvIssuanceGuard
                 $source = $sources->get($decision->bulletin_id);
                 $gelee = $preuve['source_bulletins'][0] ?? [];
                 $ecues = ApprovedJuryEvidence::ecues($notes->get($decision->bulletin_id, collect()), $service);
-                if (! $source || (int) $source->etudiant_id !== (int) $decision->etudiant_id
+                $minimum = collect(array_column($ecues, 'note'))->min();
+                $simulation = null;
+                if ($source && $matieres !== [] && $matieres === array_column($ecues, 'matiere_id')
+                    && ! collect(array_column($ecues, 'note'))->contains(fn ($note) => $note === null || ! is_finite($note) || $note < 0 || $note > 20)) {
+                    try {
+                        $simulation = $politique->simuler(
+                            $source->moyenne_generale === null ? null : (float) $source->moyenne_generale,
+                            $source->credits_capitalises, $source->credits_totaux, $minimum
+                        );
+                    } catch (\InvalidArgumentException) {
+                        // La divergence sera exposée dans les motifs de préparation.
+                    }
+                }
+                if ($simulation === null || $simulation['decision_proposee'] === null
+                    || $simulation['decision_proposee'] !== $decision->decision_auto
+                    || $simulation['mention'] !== $decision->mention
+                    || (! $decision->override_par_jury && $decision->decision !== $decision->decision_auto)
+                    || ($decision->override_par_jury && trim((string) $decision->motif_override) === '')
+                    || ! isset($preuve['validation_threshold'], $preuve['eliminatory_grade'], $preuve['minimum_ecue'])
+                    || (float) $preuve['validation_threshold'] !== $parametres['validation']
+                    || (float) $preuve['eliminatory_grade'] !== $parametres['eliminatoire']
+                    || (float) $preuve['minimum_ecue'] !== (float) $minimum
+                    || ($preuve['eliminatory_detected'] ?? null) !== ($parametres['eliminatoire'] > 0 && $minimum < $parametres['eliminatoire'])
+                    || ! AgregatDeLaPeriode::moyennesConcordent(
+                        $decision->moyenne_generale === null ? null : (float) $decision->moyenne_generale,
+                        $source?->moyenne_generale === null ? null : (float) $source->moyenne_generale
+                    )
+                    || (int) $decision->credits_obtenus !== (int) $source?->credits_capitalises
+                    || (int) $decision->credits_attendus !== (int) $source?->credits_totaux
+                    || ! $source || (int) $source->etudiant_id !== (int) $decision->etudiant_id
                     || count($preuve['source_bulletins'] ?? []) !== 1
                     || (int) ($gelee['id'] ?? 0) !== (int) $source->id
                     || (int) ($gelee['classe_id'] ?? 0) !== (int) $source->classe_id
