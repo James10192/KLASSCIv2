@@ -212,6 +212,22 @@ class AcademicReferenceLmdTest extends TestCase
         self::assertFalse($trace['acquisition']['compensation_inter_ue']);
         self::assertArrayNotHasKey('generation_proof', $bulletin->toArray());
         self::assertNotContains('generation_proof', $bulletin->getFillable());
+        // Une seconde session n'est pas une évaluation normale. La trace du
+        // générateur doit conserver la source et la règle effectivement rejouée.
+        DB::table('esbtp_lmd_resultats_ecues')
+            ->where('bulletin_id', $bulletin->id)->where('matiere_id', $matiere->id)
+            ->update(['note_rattrapage' => 0]);
+        $regenere = app(\App\Services\LMDBulletinService::class)->genererBulletinLMD(
+            $etudiant->id, $classe->id, $annee->id, 3, true
+        );
+        $ecue = $regenere->fresh()->generation_proof['unites'][0]['ecues'][0];
+        self::assertEquals(0, $ecue['rattrapage']['note']);
+        self::assertFalse($ecue['rattrapage']['remplacement']);
+        self::assertEquals(5, $ecue['rattrapage']['note_finale']);
+        self::assertEquals(5, $ecue['note_effective']);
+        self::assertEquals($session, $ecue['session_normale']);
+        self::assertFalse($regenere->generation_proof['reference_verified']);
+
         self::assertSame(1, DB::table('esbtp_academic_reference_versions')->count());
         $this->expectException(\RuntimeException::class);
         app(AcademicReferenceVersions::class)->politiqueAcquisitionLmd($classe->id, $annee->id, 'S4', $id);
