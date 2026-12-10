@@ -55,7 +55,7 @@ class ResultatsContrainteActiveTest extends TestCase
                 self::assertStringContainsString('Résultats actifs en double', $exception->getMessage());
             }
             self::assertEquals($avant, DB::table('esbtp_resultats')->orderBy('id')->get()->toArray());
-        });
+        }, false);
     }
 
     public function test_la_migration_inter_alias_refuse_les_conflits_legacy_sans_mutation(): void
@@ -74,7 +74,7 @@ class ResultatsContrainteActiveTest extends TestCase
                 self::assertStringContainsString('Périodes actives en conflit', $exception->getMessage());
             }
             self::assertEquals($avant, DB::table('esbtp_resultats')->orderBy('id')->get()->toArray());
-        });
+        }, false);
     }
 
     private function assertDoublonRefuse(callable $action): void

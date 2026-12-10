@@ -7,11 +7,12 @@ namespace App\Domain\Notes;
 /** Projection de diagnostic MySQL/MariaDB, jamais utilisée pour réécrire les données. */
 final class PeriodeResultatSql
 {
-    public static function expression(): string
+    public static function expression(bool $binaire = true): string
     {
         // Comparaison binaire pour ne pas confondre une période inconnue
         // avec une variante par effet de la collation de l'instance.
-        $cle = "CAST(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(TRIM(periode)), ' ', ''), '-', ''), '_', ''), 'é', 'e') AS BINARY)";
+        $type = $binaire ? 'BINARY' : 'TEXT';
+        $cle = "CAST(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(TRIM(periode)), ' ', ''), '-', ''), '_', ''), 'é', 'e') AS {$type})";
         // CASE simple : une seule expression de nettoyage plutôt que
         // répéter le même arbre d'expressions pour chaque semestre.
         $branches = ["WHEN 'annual' THEN 'annuel'", "WHEN 'annee' THEN 'annuel'", "WHEN 'annuel' THEN 'annuel'"];

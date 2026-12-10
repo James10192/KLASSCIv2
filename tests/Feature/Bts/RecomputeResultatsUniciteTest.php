@@ -36,10 +36,12 @@ class RecomputeResultatsUniciteTest extends TestCase
         DB::enableQueryLog();
         DB::flushQueryLog();
         try {
-            $job->handle(app(NoteCalculationService::class));
+            self::assertTrue($job->handle(app(NoteCalculationService::class)));
             $lectures = collect(DB::getQueryLog())->filter(fn ($q) =>
                 preg_match('/^select\\b/i', $q['query']) && preg_match('/\\bfrom\\s+[`"]?esbtp_resultats[`"]?\\b/i', $q['query']));
             self::assertCount(1, $lectures);
+            self::assertStringContainsString('periode_metier_active', $lectures->first()['query']);
+            self::assertStringNotContainsString('CASE', strtoupper($lectures->first()['query']));
         } finally {
             DB::disableQueryLog();
             DB::flushQueryLog();
@@ -63,8 +65,15 @@ class RecomputeResultatsUniciteTest extends TestCase
         DB::table('esbtp_resultats')->insert($cle + ['periode' => '1', 'moyenne' => 0, 'coefficient' => 2]);
         $avant = DB::table('esbtp_resultats')->where($cle)->get()->toArray();
 
-        (new RecomputeStudentResultatJob($etudiant->id, $this->classe->id, $matiere->id, $this->annee->id, 'semestre1', 'manual'))
-            ->handle(app(NoteCalculationService::class));
+        self::assertFalse((new RecomputeStudentResultatJob($etudiant->id, $this->classe->id, $matiere->id, $this->annee->id, 'semestre1', 'manual'))
+            ->handle(app(NoteCalculationService::class)));
+        $couple = $cle + ['periode' => 'semestre1'];
+        $diagnostic = \App\Domain\Notes\PerimetreDeRecalcul::diagnostic($couple);
+        self::assertSame('echec', $diagnostic['statut']);
+        self::assertNull($diagnostic['avant']);
+        $bilan = (new \App\Domain\Notes\PerimetreDeRecalcul())->recalculer(collect([$couple]), 'manual');
+        self::assertSame(0, $bilan['recalcules']);
+        self::assertSame(1, $bilan['echecs']);
 
         self::assertEquals($avant, DB::table('esbtp_resultats')->where($cle)->get()->toArray());
         self::assertSame(0, DB::table('esbtp_resultats_recompute_log')->where($cle)->count());

@@ -53,14 +53,22 @@ class ESBTPResultat extends Model implements Auditable
 
     /**
      * Sélection d'une période métier pour les écritures verrouillées.
-     * Toujours borner d'abord au dossier/année/matières. La projection ne
-     * remplace pas l'index exact ; elle détecte les alias encore présents.
+     * Toujours borner d'abord au dossier/année/matières. La colonne générée
+     * couvre les actifs ; l'égalité exacte conserve les historiques utiles
+     * à la génération et les périodes inconnues égales selon la collation.
+     * Déployer la migration avant les workers/web. Aucun probe de schéma
+     * par appel ni cache de schéma partagé entre instances.
      */
     public function scopePeriodeMetier(Builder $query, string $periode): Builder
     {
         return $query->where(function (Builder $q) use ($periode): void {
-            $q->where('esbtp_resultats.periode', $periode)
-                ->orWhereRaw(\App\Domain\Notes\PeriodeResultatSql::expression().' = ?', [$periode]);
+            $q->where('esbtp_resultats.periode', $periode);
+            if ($q->getModel()->getConnection()->getDriverName() === 'sqlite') {
+                // Les fixtures unitaires SQLite ne rejouent pas les migrations MySQL.
+                $q->orWhereRaw(\App\Domain\Notes\PeriodeResultatSql::expression(false).' = ?', [$periode]);
+            } else {
+                $q->orWhere('esbtp_resultats.periode_metier_active', $periode);
+            }
         });
     }
 

@@ -115,6 +115,24 @@ class NotesRecomputeCommandTest extends TestCase
         $this->assertSame(3.0, $this->moyenneEnregistree($etudiant->id, $matiere->id));
     }
 
+    public function test_un_alias_actif_est_compte_comme_echec_et_jamais_mis_en_file(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $etudiant = $this->etudiantInscrit();
+        \App\Models\ESBTPNote::withoutEvents(fn () => $this->noter($etudiant, $this->evaluationDe($matiere), 10));
+        $cle = ['etudiant_id' => $etudiant->id, 'classe_id' => $this->classe->id,
+            'matiere_id' => $matiere->id, 'annee_universitaire_id' => $this->annee->id];
+        \Illuminate\Support\Facades\DB::table('esbtp_resultats')->insert($cle + ['periode' => '1', 'moyenne' => 0, 'coefficient' => 2]);
+        $avant = \Illuminate\Support\Facades\DB::table('esbtp_resultats')->where($cle)->get()->toArray();
+        $args = ['--classe' => $this->classe->id, '--annee' => $this->annee->id, '--periode' => 'semestre1'];
+        $this->artisan('notes:recompute', $args)->assertExitCode(1);
+        \Illuminate\Support\Facades\Queue::fake();
+        $this->artisan('notes:recompute', $args + ['--queue' => true])->assertExitCode(1);
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
+        self::assertEquals($avant, \Illuminate\Support\Facades\DB::table('esbtp_resultats')->where($cle)->get()->toArray());
+    }
+
     private function moyenneEnregistree(int $etudiantId, int $matiereId): ?float
     {
         $valeur = ESBTPResultat::where('etudiant_id', $etudiantId)

@@ -87,14 +87,16 @@ class RecomputeStudentResultatJob implements ShouldQueue
         ];
     }
 
-    public function handle(NoteCalculationService $calc): void
+    public function handle(NoteCalculationService $calc): bool
     {
+        // Le worker ignore ce retour ; le recalcul synchrone doit distinguer
+        // un refus métier d'un calcul réellement exécuté.
         try {
-            DB::transaction(function () use ($calc): void {
+            return DB::transaction(function () use ($calc): bool {
                 // Le dossier existe même lorsqu'aucun résultat n'a encore
                 // été créé. Même verrou que les saisies manuelles BTS.
                 if (! ESBTPEtudiant::withTrashed()->whereKey($this->etudiantId)->lockForUpdate()->first(['id'])) {
-                    return;
+                    return false;
                 }
 
                 // La forme sous laquelle l'agregat est ECRIT et relu.
@@ -142,7 +144,7 @@ class RecomputeStudentResultatJob implements ShouldQueue
                         'periode' => $periode,
                     ]);
 
-                    return;
+                    return false;
                 }
                 $resultatExistant = $lignes->first();
                 if ($resultatExistant && $resultatExistant->periode !== $periode) {
@@ -154,7 +156,7 @@ class RecomputeStudentResultatJob implements ShouldQueue
                         'periode' => $periode,
                     ]);
 
-                    return;
+                    return false;
                 }
 
                 $moyenneAvant = $resultatExistant?->moyenne !== null
@@ -188,7 +190,7 @@ class RecomputeStudentResultatJob implements ShouldQueue
                         ? Log::warning('RecomputeStudentResultatJob: plus aucune note, moyenne enregistree laissee en place', $contexte + ['moyenne_conservee' => $moyenneAvant])
                         : Log::info('RecomputeStudentResultatJob: aucune note, aucune ligne, rien ecrit', $contexte);
 
-                    return;
+                    return false;
                 }
 
                 // 4 bis. Absences seulement, et l'etablissement les ecarte : la
@@ -212,7 +214,7 @@ class RecomputeStudentResultatJob implements ShouldQueue
                         'source' => $this->source,
                     ]);
 
-                    return;
+                    return true;
                 }
 
                 // 5. Réutiliser la ligne verrouillée, sans seconde recherche.
@@ -246,6 +248,8 @@ class RecomputeStudentResultatJob implements ShouldQueue
                     'moyenne_apres' => $moyenneApres,
                     'source' => $this->source,
                 ]);
+
+                return true;
             });
         } catch (\Illuminate\Validation\ValidationException $e) {
             // REFUS DELIBERE, PAS UNE PANNE — donc pas de rejeu. Le garde de
@@ -263,7 +267,7 @@ class RecomputeStudentResultatJob implements ShouldQueue
                 'error' => $e->getMessage(),
             ]);
 
-            return;
+            return false;
         } catch (\Throwable $e) {
             Log::error('RecomputeStudentResultatJob: failed', [
                 'etudiant_id' => $this->etudiantId,

@@ -303,7 +303,10 @@ final class PerimetreDeRecalcul
                 return $diagnostic + ['apres' => $avant];
             }
 
-            RecomputeStudentResultatJob::dispatchSync(
+            // dispatchSync d'un ShouldQueue renvoie le résultat de la file,
+            // pas celui de handle(). Appeler le même job avec ses dépendances
+            // pour récupérer le refus réel sous verrou, sans mise en file.
+            $job = new RecomputeStudentResultatJob(
                 etudiantId: (int) $couple['etudiant_id'],
                 classeId: (int) $couple['classe_id'],
                 matiereId: (int) $couple['matiere_id'],
@@ -312,6 +315,9 @@ final class PerimetreDeRecalcul
                 source: $source,
                 triggeredBy: $declencheur,
             );
+            if (! $job->handle(app(NoteCalculationService::class))) {
+                return ['statut' => self::ECHEC, 'avant' => $avant, 'apres' => $avant, 'laissee' => null];
+            }
         } catch (\Throwable $e) {
             // Les lectures du diagnostic sont DANS le `try` : une erreur de
             // base sur un couple ne doit pas interrompre tout un lot — ni,
@@ -348,7 +354,13 @@ final class PerimetreDeRecalcul
      */
     public static function diagnostic(array $couple): array
     {
-        $ligne = self::ligneEnregistree($couple);
+        $lignes = self::lignesEnregistrees($couple);
+        $ligne = $lignes->first();
+        $periode = ESBTPEvaluation::periodeCanonique((string) $couple['periode']);
+        if ($lignes->count() > 1 || ($ligne && $ligne->periode !== $periode)) {
+            // Ne jamais présenter une valeur arbitraire comme moyenne officielle.
+            return ['statut' => self::ECHEC, 'avant' => null, 'laissee' => null];
+        }
         $avant = $ligne?->moyenne === null ? null : (float) $ligne->moyenne;
         $notes = self::notesComptables($couple);
 
@@ -423,13 +435,18 @@ final class PerimetreDeRecalcul
      */
     public static function moyenneEnregistree(array $couple): ?float
     {
-        $valeur = self::ligneEnregistree($couple)?->moyenne;
+        $lignes = self::lignesEnregistrees($couple);
+        $ligne = $lignes->first();
+        if ($lignes->count() > 1 || ($ligne && $ligne->periode !== ESBTPEvaluation::periodeCanonique((string) $couple['periode']))) {
+            return null;
+        }
+        $valeur = $ligne?->moyenne;
 
         return $valeur === null ? null : (float) $valeur;
     }
 
     /** @param array<string,mixed> $couple */
-    private static function ligneEnregistree(array $couple): ?ESBTPResultat
+    private static function lignesEnregistrees(array $couple): Collection
     {
         return ESBTPResultat::query()
             ->where('etudiant_id', $couple['etudiant_id'])
@@ -438,7 +455,7 @@ final class PerimetreDeRecalcul
             ->where('annee_universitaire_id', $couple['annee_universitaire_id'])
             // L'agregat vit sous la forme canonique : le chercher avec la
             // valeur brute (`'1'`) le manquait.
-            ->where('periode', ESBTPEvaluation::periodeCanonique((string) $couple['periode']))
-            ->first(['id', 'moyenne']);
+            ->periodeMetier(ESBTPEvaluation::periodeCanonique((string) $couple['periode']))
+            ->orderBy('id')->limit(2)->get(['id', 'moyenne', 'periode']);
     }
 }

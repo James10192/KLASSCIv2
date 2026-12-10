@@ -291,7 +291,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 ```
 
 `dry_run` liste les couples visés avec leur moyenne enregistrée et l'`issue` que
-le garde leur réservera (`recalcule`, `laissee`, `rien_a_ecrire`), comptées dans
+le garde leur réservera (`recalcule`, `laissee`, `rien_a_ecrire`, `echec`), comptées dans
 `issues` et dans le message. Il ne **prédit** pas la valeur d'après : la prédire demanderait de réécrire la sélection des notes
 à côté de celle du job, et deux formules qui divergent sont exactement le défaut
 que cette famille de bugs illustre.
@@ -319,7 +319,7 @@ elle se vérifie donc d'elle-même :
 
 ### Le job tourne sur place, pas sur la file
 
-`dispatchSync`, jamais `dispatch` : rien ne prouve qu'un worker tourne sur les
+Appel direct du même `handle()` avec ses dépendances, jamais `dispatch` pour le chemin synchrone : le retour de `dispatchSync` d'un job ShouldQueue ne transmet pas le refus métier. Rien ne prouve qu'un worker tourne sur les
 instances mutualisées — `config/queue.php` vaut `database` par défaut et
 `app/Console/Kernel.php` ne planifie aucun `queue:work`. Dispatcher aurait donné
 un correctif qui a l'air posé et ne s'exécute jamais. D'où le plafond, qui
@@ -362,6 +362,8 @@ geste explicite, **à faire après** le recalcul, sinon c'est la valeur périmé
 qu'on fige.
 
 ## Historique
+
+- **Décembre 2026** — un alias actif non canonique ou un doublon donne `echec` au diagnostic de recalcul (moyenne non arbitrée, `null`), et les refus sous verrou remontent au bilan réel. Le code de sortie de `notes:recompute` est 1 en présence d'un refus, y compris `--queue` sans mise en file pour le couple refusé. Le `--dry-run` Artisan reste une liste de périmètre, pas un diagnostic par couple ; l'API dry_run expose les issues et mutualise la lecture de la moyenne. Aucune réécriture d'alias.
 
 - **Septembre 2026 (quater)** — la suppression d'une évaluation notée recalcule
   (liste des évaluations, suppression d'une séance de devoir) ; source
