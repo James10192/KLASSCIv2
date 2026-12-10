@@ -351,6 +351,7 @@ jobs:
             tests/Unit/Photos \
             tests/Unit/Services/Master \
             tests/Unit/Services/BtsProvisionalTranscriptTest.php \
+            tests/Unit/Services/LmdGenerationSourceFreshnessTest.php \
             tests/Unit/Views/AcademicDocumentsNavigationTest.php \
             tests/Unit/Mail/GabaritRecuDesAvisParentsTest.php \
             tests/Unit/Mail/CourrielAnnonceHtmlTest.php \

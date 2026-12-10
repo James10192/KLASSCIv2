@@ -30,17 +30,21 @@ final class LmdGenerationTraceCheck
         foreach (['bulletin_id' => $bulletin->id, 'etudiant_id' => $bulletin->etudiant_id,
             'classe_id' => $bulletin->classe_id, 'annee_universitaire_id' => $bulletin->annee_universitaire_id,
             'semestre' => $bulletin->semestre] as $cle => $valeur) {
-            if (! isset($trace[$cle]) || (int) $trace[$cle] !== (int) $valeur) {
+            if (! is_int($trace[$cle] ?? null) || $trace[$cle] <= 0 || $valeur === null
+                || $trace[$cle] !== (int) $valeur) {
                 throw new LogicException('Trace de génération LMD hors périmètre.');
             }
         }
 
         if (! array_key_exists('moyenne', $trace)
             || ! self::memeNote($trace['moyenne'], $bulletin->moyenne_generale)
-            || ! isset($trace['credits_obtenus'], $trace['credits_attendus'])
-            || (int) $trace['credits_obtenus'] !== (int) $bulletin->credits_capitalises
-            || (int) $trace['credits_attendus'] !== (int) $bulletin->credits_totaux
-            || ! is_array($trace['unites'] ?? null)) {
+            || ! is_int($trace['credits_obtenus'] ?? null) || ! is_int($trace['credits_attendus'] ?? null)
+            || $bulletin->credits_capitalises === null || $bulletin->credits_totaux === null
+            || $trace['credits_obtenus'] < 0 || $trace['credits_attendus'] < 0
+            || $trace['credits_obtenus'] > $trace['credits_attendus']
+            || $trace['credits_obtenus'] !== (int) $bulletin->credits_capitalises
+            || $trace['credits_attendus'] !== (int) $bulletin->credits_totaux
+            || ! is_array($trace['unites'] ?? null) || ! array_is_list($trace['unites'])) {
             throw new LogicException('Trace de génération LMD divergente des agrégats.');
         }
 
@@ -56,13 +60,16 @@ final class LmdGenerationTraceCheck
         $retenues = [];
         $partielle = $trace['unites'] === [];
         foreach ($trace['unites'] as $ue) {
-            if (! is_array($ue) || ! is_array($ue['ecues'] ?? null)
+            if (! is_array($ue) || ! is_array($ue['ecues'] ?? null) || ! array_is_list($ue['ecues'])
                 || ! is_bool($ue['historique_conserve'] ?? null)) {
                 throw new LogicException('Trace de génération LMD incomplète ou invalide.');
             }
             $partielle = $partielle || $ue['historique_conserve'] || $ue['ecues'] === [];
             foreach ($ue['ecues'] as $ecue) {
-                $id = (int) ($ecue['matiere_id'] ?? 0);
+                if (! is_array($ecue) || ! is_int($ecue['matiere_id'] ?? null)) {
+                    throw new LogicException('Trace de génération LMD : ECUE invalide.');
+                }
+                $id = $ecue['matiere_id'];
                 if ($id <= 0 || array_key_exists($id, $retenues)
                     || ! array_key_exists('note_effective', $ecue)
                     || ! array_key_exists($id, $actuelles)

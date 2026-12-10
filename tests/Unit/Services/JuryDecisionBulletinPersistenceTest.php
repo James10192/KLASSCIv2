@@ -217,6 +217,20 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_rattrapage' => 14]);
         self::assertFalse($preuve['bulletin_generation_verified']);
         self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
+        // JSON malformé : une valeur numérique partielle et un ECUE scalaire
+        // ne doivent jamais être acceptés ni provoquer une erreur PHP 500.
+        foreach ([array_replace($trace, ['bulletin_id' => '100x']),
+            array_replace($trace, ['credits_obtenus' => (string) $trace['credits_obtenus']]),
+            array_replace($trace, ['unites' => [['historique_conserve' => false, 'ecues' => [1]]]])] as $invalide) {
+            DB::table('esbtp_lmd_bulletins')->where('id', 100)->update(['generation_proof' => json_encode($invalide, JSON_THROW_ON_ERROR)]);
+            self::assertStringContainsString('trace approuvée', implode(' ', $garde->raisonsParEtape($jury)['decisions']));
+            try {
+                $this->service->revoirDecisionsAvecReference($jury, $ref, $approval, $empreinte);
+                self::fail('La trace malformée doit être refusée.');
+            } catch (\LogicException $e) {
+                self::assertStringContainsString('Trace de génération LMD', $e->getMessage());
+            }
+        }
         $trace['unites'][0]['ecues'][0]['note_effective'] = 13;
         DB::table('esbtp_lmd_bulletins')->where('id', 100)->update(['generation_proof' => json_encode($trace, JSON_THROW_ON_ERROR)]);
         self::assertStringContainsString('trace approuvée', implode(' ', $garde->raisonsParEtape($jury)['decisions']));

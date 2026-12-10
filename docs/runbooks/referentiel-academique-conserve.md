@@ -173,3 +173,5 @@ Complément étape 7 : le rejeu de chaque session normale est comparé à la moy
 
 ### Comparaison typée des sources (complément étape 7)
 La comparaison de listes des notes normales ne fait plus appel à l'égalité faible de PHP : null et zéro restent distincts même si une absence maintenue fait toujours compter zéro. Identifiants, types et booléens stricts ; seuls les nombres JSON finis peuvent passer d'entier à flottant sans divergence. L'ordre des clés JSON est indifférent, la liste et l'identité des notes restent contrôlées. Tests unitaires de roundtrip et sept divergences ; aucune lecture SQL ni migration supplémentaire.
+
+Contrôle de structure : identifiants entiers positifs, crédits entiers non négatifs et non manquants, listes UE/ECUE et ECUE objets valides. Un JSON de trace invalide est refusé par le garde et la revue au lieu d'être converti silencieusement ou de produire une erreur de type PHP. Les tests de comparaison typée sont explicitement inscrits au job unitaire sans DB, et la garde malformée est couverte dans le test intégré. Aucune requête supplémentaire.
