@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\LMD\LmdJuryDecisionPolicy;
 use App\Services\LMD\LmdUeAcquisitionPolicy;
 use App\Services\Reinscription\BtsHistoricalDecisionPolicy;
+use InvalidArgumentException;
 use LogicException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -140,7 +141,13 @@ final class AcademicReferenceApprovals
             'decision_bts' => AcademicSystemNormalizer::BTS,
             default => throw new LogicException('Usage de référence non reconnu.'),
         };
-        abort_unless(preg_match('/^semestre[1-6]$/D', $periode)
+        $periods = new AcademicPeriodNormalizer;
+        try {
+            $canonique = $periods->normalize($periode);
+        } catch (InvalidArgumentException) {
+            abort(409, 'Période incompatible avec le calcul demandé.');
+        }
+        abort_unless($canonique === $periode && $canonique !== 'annuel'
             && ($systeme !== AcademicSystemNormalizer::BTS || $periode === 'semestre2'),
             409, 'Période incompatible avec le calcul demandé.');
 

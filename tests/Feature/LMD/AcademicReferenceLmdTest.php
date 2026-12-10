@@ -162,6 +162,30 @@ class AcademicReferenceLmdTest extends TestCase
         self::assertSame('admis_sous_condition', $jury->simuler(14.0, 24, 30, 6.0)['decision_proposee']);
         self::assertNull($jury->simuler(14.0, 30, 30, null)['decision_proposee']);
         self::assertNull($jury->simuler(null, 30, 30, 6.0)['decision_proposee']);
+        // Le calcul fondé sur une référence approuvée réutilise exactement
+        // le même contenu, même si les réglages ont changé depuis la capture.
+        Role::findOrCreate('superAdmin', 'web');
+        $maker = User::factory()->create(['is_active' => true]);
+        $checker = User::factory()->create(['is_active' => true]);
+        $maker->assignRole('superAdmin');
+        $checker->assignRole('superAdmin');
+        $approvals = app(\App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals::class);
+        $this->actingAs($maker);
+        $empreinte = $approvals->apercu($id)['empreinte'];
+        $approval = $approvals->demander($id, $empreinte, 'Validation de la maquette LMD');
+        $this->actingAs($checker);
+        $approvals->trancher($id, $approval, $empreinte, 'approved', 'Vérification indépendante');
+        DB::transaction(function () use ($approvals, $classe, $annee, $id, $approval, $empreinte, $simulation): void {
+            $acquisition = $approvals->politiquePourCalcul($id, $approval, $empreinte,
+                $classe->id, $annee->id, 'semestre3', 'acquisition_lmd');
+            self::assertSame('APC', $acquisition['politique']->statut(8.0, 11.0));
+            self::assertNull($acquisition['politique']->statut(null, 15.0));
+            $juryApprouve = $approvals->politiquePourCalcul($id, $approval, $empreinte,
+                $classe->id, $annee->id, 'semestre3', 'jury_lmd');
+            self::assertSame($simulation, $juryApprouve['politique']->simuler(14.0, 30, 30, 6.0));
+            self::assertSame($approval, $juryApprouve['approval_id']);
+            self::assertSame($empreinte, $juryApprouve['empreinte']);
+        });
         self::assertSame(1, DB::table('esbtp_academic_reference_versions')->count());
         $this->expectException(\RuntimeException::class);
         app(AcademicReferenceVersions::class)->politiqueAcquisitionLmd($classe->id, $annee->id, 'S4', $id);
