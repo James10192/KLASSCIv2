@@ -371,7 +371,18 @@ async function main(){
     assert.deepEqual(errors,[],'Erreurs JavaScript modales : '+errors.join('; '));
     // Nouveau document : contenu complet de création réellement rendu par Laravel,
     // pas le mini-formulaire de /modals. Aucun POST réel n'est envoyé.
+    // Isoler la nouvelle inscription de la classe memorisee dans /modals.
+    await page.evaluate(()=>{
+      sessionStorage.removeItem('inscription_classe_id');
+      sessionStorage.removeItem('inscription_classe_label');
+    });
+    const initialClasses=classRequests, initialFees=feeRequests, initialPlaces=allCreationPlacesRequests;
     await page.goto(origin+'/creation',{waitUntil:'networkidle0'});
+    assert.equal(await page.$eval('#classe_id',e=>e.value),'','Nouvelle inscription sans classe memorisee');
+    assert.equal(await page.$eval('#classe_display',e=>e.value),'');
+    assert.equal(classRequests,initialClasses,'Aucun catalogue avant ouverture du selecteur');
+    assert.equal(feeRequests,initialFees,'Aucun frais avant selection');
+    assert.equal(allCreationPlacesRequests,initialPlaces,'Aucun controle capacite avant selection');
     await page.waitForSelector('#inscriptionForm #nom-field',{visible:true});
     assert(await page.$eval('#inscriptionForm',form=>form.querySelectorAll('input,select,textarea').length>20),'Le formulaire complet est attendu');
     await page.screenshot({path:path.join(output,width+'-creation-formulaire.png')});
