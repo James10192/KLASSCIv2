@@ -1178,4 +1178,73 @@ class AnnonceMailPulseTest extends TestCase
         $etudiant = new \App\Models\ESBTPEtudiant(['email_personnel' => 'Eleve@ESBTP.edu.ci', 'email' => 'vrai@etudiants-ecole.ci']);
         $this->assertSame('vrai@etudiants-ecole.ci', CiblageCourrielsAnnonce::adresse($etudiant));
     }
+
+    public function test_retard_retrouve_par_reference_est_compte_sans_reexpedition_et_date_stable(): void
+    {
+        Bus::fake([EnvoyerAnnonceCourriel::class]);
+        config(['app.tenant_code' => 'esbtp-abidjan']);
+        $annonce = $this->annonce();
+        $id = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+            'annonce_id' => $annonce->id, 'email' => 'retard@etudiants-ecole.ci',
+            'status' => 'awaiting_dispatch', 'error_code' => 'submission_outcome_unknown',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $reader = Mockery::mock(MailPulseStatutsMessages::class);
+        $reader->shouldReceive('lireParReference')->once()
+            ->with("klassci-annonce-{$annonce->id}-courriel-{$id}", 'esbtp-abidjan')
+            ->andReturn([
+                'id' => 'mp-retard', 'recipient' => 'retard@etudiants-ecole.ci',
+                'status' => 'sent', 'delivered_at' => null, 'error_code' => null,
+                'delivery_delays' => [
+                    ['occurred_at' => '2026-12-01T01:00:00+00:00'],
+                    ['occurred_at' => '2026-12-01T02:00:00+00:00'],
+                ],
+            ]);
+        $reader->shouldReceive('lire')->once()->with('mp-retard')->andReturn([
+            'status' => 'sent', 'delivered_at' => null, 'error_code' => null,
+            'delivery_delays' => [['occurred_at' => '2026-12-01T01:00:00+00:00']],
+        ]);
+        $service = new SynchroniserCourrielsAnnonce($reader);
+        $this->assertSame(1, $service->synchroniser(2)['retardees']);
+        $this->assertDatabaseHas('esbtp_annonce_email_deliveries', [
+            'id' => $id, 'mailpulse_message_id' => 'mp-retard', 'status' => 'delayed',
+            'provider_delayed_at' => '2026-12-01 02:00:00', 'error_code' => null,
+        ]);
+        $service->synchroniser(2);
+        $this->assertDatabaseHas('esbtp_annonce_email_deliveries', [
+            'id' => $id, 'status' => 'delayed', 'provider_delayed_at' => '2026-12-01 02:00:00',
+        ]);
+        Bus::assertNotDispatched(EnvoyerAnnonceCourriel::class);
+    }
+
+    public function test_un_message_introuvable_ne_monopolise_pas_le_prochain_lot(): void
+    {
+        Bus::fake([EnvoyerAnnonceCourriel::class]);
+        config(['app.tenant_code' => 'esbtp-abidjan']);
+        $annonce = $this->annonce();
+        $ids = [];
+        foreach ([1, 2] as $i) {
+            $ids[$i] = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+                'annonce_id' => $annonce->id, 'email' => "rotation{$i}@etudiants-ecole.ci",
+                'status' => 'awaiting_dispatch', 'error_code' => 'submission_outcome_unknown',
+                'created_at' => now()->subDays(2), 'updated_at' => now()->subHours(3 - $i),
+            ]);
+        }
+        $reader = Mockery::mock(MailPulseStatutsMessages::class);
+        foreach ($ids as $id) {
+            $reader->shouldReceive('lireParReference')->once()->ordered()
+                ->with("klassci-annonce-{$annonce->id}-courriel-{$id}", 'esbtp-abidjan')
+                ->andReturn('introuvable');
+        }
+        $service = new SynchroniserCourrielsAnnonce($reader);
+        $this->assertSame(1, $service->synchroniser(1)['sans_preuve']);
+        $this->assertSame(1, $service->synchroniser(1)['sans_preuve']);
+        foreach ($ids as $id) {
+            $this->assertDatabaseHas('esbtp_annonce_email_deliveries', [
+                'id' => $id, 'status' => 'awaiting_dispatch', 'mailpulse_message_id' => null,
+                'error_code' => 'submission_outcome_unknown',
+            ]);
+        }
+        Bus::assertNotDispatched(EnvoyerAnnonceCourriel::class);
+    }
 }

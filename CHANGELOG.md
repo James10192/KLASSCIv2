@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Suivi des annonces (10 décembre)
+- Les retards de courriel retrouvés par référence MailPulse sont reconnus sans réexpédition ; les recherches sans preuve ne bloquent plus les autres messages du même lot (#1758).
+
 ### Fenêtres étudiants sur téléphone (9 décembre)
 - Une mise à jour d’inscription sans statut d’affectation conserve le statut existant ; les observations non transmises sont préservées (#2010).
 - Le lien de retour au profil étudiant depuis une inscription reste dans le modal et protège les modifications non enregistrées (#2010).
