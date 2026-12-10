@@ -77,6 +77,7 @@
             native.addEventListener('change',()=>{if(native.validity.valid){feedback.hidden=true;feedback.textContent='';}});
             root.addEventListener('keydown',event=>{
                 if (event.key==='Escape' && Alpine.$data(root).open) {
+                    event.preventDefault();
                     event.stopPropagation();
                     Alpine.$data(root).fermer();
                     trigger.focus();

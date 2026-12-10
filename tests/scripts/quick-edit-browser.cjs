@@ -98,6 +98,10 @@ async function main(){
     await page.waitForSelector('#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-menu',{visible:true});
     await page.waitForSelector('#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-option:not(.au-select-option--placeholder)',{visible:true});
     await page.screenshot({path:path.join(output,width+'-nationalite-picker.png')});
+    const nationaliteBefore=await page.$eval('#quick-edit-form-host #nationalite',e=>e.value);
+    await page.type('#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-search input','ivoirienne');
+    await page.waitForFunction(()=>{const p=document.querySelector('#quick-edit-form-host .km-premium-select:has(#nationalite)');const options=Alpine.$data(p).filteredOptions.filter(o=>!o.placeholder);return options.length===1&&options[0].label.toLowerCase().includes('ivoirienne');});
+    assert.equal(await page.$eval('#quick-edit-form-host #nationalite',e=>e.value),nationaliteBefore,'La recherche seule ne modifie pas la valeur');
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>!document.querySelector('#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-trigger')?.classList.contains('au-select-trigger--open'));
     await page.waitForFunction(()=>window.__quickEditShown===true);
@@ -117,6 +121,14 @@ async function main(){
     await page.click('#add-new-parent');
     await page.waitForSelector('#new-parent-card .km-premium-select .au-select-trigger',{visible:true});
     await page.waitForFunction(()=>{const root=document.querySelector('#new-parent-card .km-premium-select');return root && Alpine.$data(root).rawOptions.length>=4;});
+    const parentPicker='#new-parent-card .km-premium-select';
+    await page.click(parentPicker+' .au-select-trigger');
+    await page.waitForSelector(parentPicker+' .au-select-option:not(.au-select-option--placeholder)',{visible:true});
+    await page.screenshot({path:path.join(output,width+'-parent-picker.png')});
+    await page.click(parentPicker+' .au-select-option:not(.au-select-option--placeholder)');
+    await page.waitForFunction(()=>document.querySelector('#new-parent-card select[name="new_parent[relation]"]').value!=='');
+    assert.equal(await page.$eval('#quick-edit-form-host #editEtudiantForm',form=>new FormData(form).get('new_parent[relation]')),await page.$eval('#new-parent-card select[name="new_parent[relation]"]',e=>e.value));
+    await page.evaluate(()=>document.querySelector('#new-parent-card').scrollIntoView({block:'start'}));
     await page.screenshot({path:path.join(output,width+'-parent-card.png')});
     await page.evaluate(()=>document.querySelector('#etudiantEditModal .modal-body').scrollTop=0);
     const geometry=await page.evaluate(()=>{
@@ -137,7 +149,7 @@ async function main(){
     await page.click('#quick-edit-discard');
     await page.waitForSelector('.eqe-history article .eqe-history-identity',{visible:true});
     assert.equal(historyRequests,before+1);
-    assert.equal(await page.$('#quick-edit-form-host .eqe-history-state').then(x=>x.length),1);
+    assert.equal(await page.evaluate(()=>document.querySelectorAll('#quick-edit-form-host .eqe-history-state').length),1);
     const historyHeight=await page.$eval('#etudiantEditModal .modal-content',e=>e.getBoundingClientRect().height);
     const expectedHeight=width<768?844:820;
     assert(Math.abs(historyHeight-expectedHeight)<=3,'Hauteur instable de l’espace de travail : '+historyHeight+' / '+expectedHeight);
@@ -171,7 +183,7 @@ async function main(){
     await page.screenshot({path:path.join(output,width+'-bts-picker.png')});
     // Recharger le formulaire canonique sans envoyer le changement de cursus.
     await page.click('#quick-edit-discard');
-    await page.waitForFunction(()=>document.querySelector('#quick-edit-form-host #inscription-academic-section')?.dataset.mode==='lmd' && document.querySelector('#quick-edit-form-host #classe_id')?.value);
+    await page.waitForFunction(()=>{const c=document.querySelector('#quick-edit-form-host #classe_id');return document.querySelector('#quick-edit-form-host #inscription-academic-section')?.dataset.mode==='lmd' && c?.value && c.closest('.km-premium-select') && Alpine.$data(c.closest('.km-premium-select')).currentValue===c.value;});
 
     await page.evaluate(()=>{const e=document.querySelector('#quick-edit-form-host textarea[name="observations"]');e.value='Recette navigateur';e.dispatchEvent(new Event('input',{bubbles:true}));});
     // Soumission du vrai formulaire, sans dépendre d'une valeur de test éventuellement
@@ -257,8 +269,9 @@ async function main(){
     await captureModal('duplicateModal');await closeModal('duplicateModal');
     assert.deepEqual(errors,[],'Erreurs JavaScript modales : '+errors.join('; '));
     report.push({width,geometry,historyLazy:true,dirtyGuard:true,lmd:true,validation422:true,save:true,modalGeometries});
-   }catch(e){await page.screenshot({path:path.join(output,width+'-failure.png')}).catch(()=>{});report.push({width,error:String(e),pageErrors:errors,failedRequests});throw e;}finally{await page.close();}
+   }catch(e){await page.screenshot({path:path.join(output,width+'-failure.png')}).catch(()=>{});report.push({width,error:String(e),stack:e.stack,pageErrors:errors,failedRequests});console.error('Recette '+width+'px :',e);}finally{await page.close();}
   }
+  assert(report.length===4&&report.every(r=>!r.error),'Au moins une largeur a échoué : '+report.filter(r=>r.error).map(r=>r.width+'px '+r.error).join('; '));
  }finally{fs.writeFileSync(path.join(output,'report.json'),JSON.stringify(report,null,2));await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());
