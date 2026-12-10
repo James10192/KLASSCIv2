@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2023 · Bulletins LMD : enrichissement de la trace interne de génération avec les évaluations, poids CC/examen et règle de rattrapage réellement utilisés. Recette avant annonce.
+
 - 2026-12-10 · #2023 · Bulletins LMD : conservation interne des paramètres d’agrégation effectivement consommés à la génération, sans certification automatique des anciens bulletins. Recette avant annonce.
 
 - 2026-12-10 · #2023 · PV LMD : synthèse des règles effectivement tracées, référence et approbation, couverture du contrôle arithmétique et provenance non certifiée distinctes des paramètres observés à l’émission. Recette avant annonce.

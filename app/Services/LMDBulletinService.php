@@ -112,7 +112,7 @@ class LMDBulletinService
         int $semestre,
         bool $skipRanksAndStats = false
     ): ESBTPLMDBulletin {
-        $this->generationTrace = ['unites' => [], 'acquisition' => null];
+        $this->generationTrace = ['unites' => [], 'acquisition' => null, 'evaluations' => [], 'rattrapages' => []];
         try {
             return DB::transaction(function () use ($etudiantId, $classeId, $anneeUniversitaireId, $semestre, $skipRanksAndStats) {
 
@@ -162,7 +162,7 @@ class LMDBulletinService
                 // Trace de génération, pas une certification de référence ni des notes brutes.
                 // Ecrite avec les agrégats, dans la transaction existante.
                 $bulletin->forceFill(['generation_proof' => [
-                    'schema' => 1,
+                    'schema' => 2,
                     'source' => 'generation_lmd_agregats_effectifs',
                     'generated_at' => now()->toIso8601String(),
                     'bulletin_id' => (int) $bulletin->id,
@@ -624,7 +624,10 @@ class LMDBulletinService
                 $this->generationTrace['unites'][$ue->id]['ecues'][] = [
                     'matiere_id' => (int) $ecue->id, 'coefficient' => (float) $coeff,
                     'note_effective' => $noteEffective,
+                    'session_normale' => $this->generationTrace['evaluations'][$ecue->id] ?? null,
+                    'rattrapage' => $this->generationTrace['rattrapages'][$ecue->id] ?? null,
                 ];
+                unset($this->generationTrace['evaluations'][$ecue->id], $this->generationTrace['rattrapages'][$ecue->id]);
             }
             if ($noteEffective !== null) {
                 $totalPoints += $noteEffective * (float) $coeff;
@@ -681,10 +684,19 @@ class LMDBulletinService
         // l'etudiant perdrait des points sans message ni trace.
         if ($existant && $existant->note_rattrapage !== null) {
             $attributs['note_session_normale'] = $moyenneECUE;
+            $remplacer = (bool) $this->getSetting('lmd_rattrapage_replace', false);
             $attributs['note_finale'] = $this->noteFinaleApresRattrapage(
                 $moyenneECUE === null ? null : (float) $moyenneECUE,
-                (float) $existant->note_rattrapage
+                (float) $existant->note_rattrapage,
+                $remplacer
             );
+            if ($this->generationTrace !== null) {
+                $this->generationTrace['rattrapages'][$ecue->id] = [
+                    'note' => (float) $existant->note_rattrapage,
+                    'remplacement' => $remplacer,
+                    'note_finale' => $attributs['note_finale'],
+                ];
+            }
         }
 
         return $this->composition->reprendreOuCreer(
@@ -785,20 +797,50 @@ class LMDBulletinService
                 ->get();
         }
 
+        if ($this->generationTrace !== null) {
+            $this->generationTrace['evaluations'][$matiereId] = [
+                'mode' => 'aucune_evaluation', 'ponderation' => null, 'notes' => [],
+            ];
+        }
         if ($notes->isEmpty()) return null;
 
         $notes = $notes->filter(fn ($note) => $note->evaluation !== null);
         $profil = $profilConserve ?? $this->rules;
-        if (! $profil->ponderationAppliquee()) {
+        $ponderee = $profil->ponderationAppliquee();
+        if ($this->generationTrace !== null) {
+            // Les mêmes objets déjà chargés que le calcul ; pas de lecture de notes supplémentaire.
+            $this->generationTrace['evaluations'][$matiereId]['mode'] = $ponderee ? 'cc_examen' : 'coefficients';
+            $this->generationTrace['evaluations'][$matiereId]['notes'] = $notes->map(static function ($note): array {
+                $evaluation = $note->evaluation;
+                $absent = (bool) $note->is_absent;
+                $numerique = is_numeric($note->note);
+                return [
+                    'note_id' => (int) $note->id,
+                    'evaluation_id' => (int) $evaluation->id,
+                    'type' => (string) $evaluation->type,
+                    'valeur' => $numerique ? (float) $note->note : null,
+                    'absent' => $absent,
+                    'comptee' => $absent || $numerique,
+                    'bareme_effectif' => (float) ($evaluation->bareme ?: 20),
+                    'coefficient_effectif' => (float) ($evaluation->coefficient ?: 1),
+                ];
+            })->sortBy('note_id')->values()->all();
+        }
+        if (! $ponderee) {
             $moyenne = $this->moyenneParCoefficient($notes);
 
             return $moyenne === null ? null : round($moyenne, 2);
         }
 
         [$examens, $controles] = $notes->partition(fn ($note) => $note->evaluation->type === ESBTPEvaluation::TYPE_EXAMEN);
+        $poidsCc = max(0.0, $profil->continuousAssessmentWeight());
+        $poidsExamen = max(0.0, $profil->finalExamWeight());
+        if ($this->generationTrace !== null) {
+            $this->generationTrace['evaluations'][$matiereId]['ponderation'] = ['cc' => $poidsCc, 'examen' => $poidsExamen];
+        }
         $parties = array_filter([
-            [$this->moyenneParCoefficient($controles), max(0.0, $profil->continuousAssessmentWeight())],
-            [$this->moyenneParCoefficient($examens), max(0.0, $profil->finalExamWeight())],
+            [$this->moyenneParCoefficient($controles), $poidsCc],
+            [$this->moyenneParCoefficient($examens), $poidsExamen],
         ], fn (array $partie) => $partie[0] !== null);
         $poids = array_sum(array_column($parties, 1));
         if ($parties === []) {
@@ -806,6 +848,9 @@ class LMDBulletinService
         }
         if ($poids <= 0) {
             // Deux poids a zero : rien a ponderer, la moyenne simple reprend la main.
+            if ($this->generationTrace !== null) {
+                $this->generationTrace['evaluations'][$matiereId]['mode'] = 'repli_coefficients';
+            }
             return round((float) $this->moyenneParCoefficient($notes), 2);
         }
 

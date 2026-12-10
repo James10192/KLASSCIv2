@@ -197,6 +197,17 @@ class AcademicReferenceLmdTest extends TestCase
         self::assertEquals(5, $trace['moyenne']);
         self::assertEquals(5, $trace['unites'][0]['ecues'][0]['note_effective']);
         self::assertEquals(3, $trace['unites'][0]['ecues'][0]['coefficient']);
+        self::assertSame(2, $trace['schema']);
+        $session = $trace['unites'][0]['ecues'][0]['session_normale'];
+        self::assertSame('cc_examen', $session['mode']);
+        self::assertEquals(['cc' => 75, 'examen' => 25], $session['ponderation']);
+        self::assertCount(2, $session['notes']);
+        self::assertEquals([0, 20], array_column($session['notes'], 'valeur'));
+        self::assertSame([true, true], array_column($session['notes'], 'comptee'));
+        self::assertSame([false, false], array_column($session['notes'], 'absent'));
+        self::assertEquals([20, 20], array_column($session['notes'], 'bareme_effectif'));
+        self::assertEquals([1, 1], array_column($session['notes'], 'coefficient_effectif'));
+        self::assertNull($trace['unites'][0]['ecues'][0]['rattrapage']);
         self::assertEquals(12, $trace['acquisition']['validation']);
         self::assertFalse($trace['acquisition']['compensation_inter_ue']);
         self::assertArrayNotHasKey('generation_proof', $bulletin->toArray());
