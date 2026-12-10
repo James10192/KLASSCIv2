@@ -227,6 +227,24 @@ class AcademicReferenceLmdTest extends TestCase
         self::assertEquals(5, $ecue['note_effective']);
         self::assertEquals($session, $ecue['session_normale']);
         self::assertFalse($regenere->generation_proof['reference_verified']);
+        $rejeu = \App\Services\LMD\LmdGenerationEvaluationReplay::class;
+        self::assertSame(['status' => 'replay_match', 'ecue_count' => 1], $rejeu::verifier($regenere->generation_proof));
+        $traceAlteree = $regenere->generation_proof;
+        $traceAlteree['unites'][0]['ecues'][0]['session_normale']['notes'][0]['valeur'] = 4;
+        try {
+            $rejeu::verifier($traceAlteree);
+            self::fail('Une note source modifiée sans recalcul doit être détectée.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('diverge', $e->getMessage());
+        }
+        $traceAlteree = $regenere->generation_proof;
+        $traceAlteree['unites'][0]['ecues'][0]['rattrapage']['remplacement'] = true;
+        try {
+            $rejeu::verifier($traceAlteree);
+            self::fail('Une règle de seconde session modifiée doit être détectée.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('rattrapage LMD diverge', $e->getMessage());
+        }
 
         // La vraie génération courante ne doit pas être assimilée à la référence approuvée.
         $contenu = DB::transaction(fn () => $approvals->politiquePourCalcul($id, $approval, $empreinte,

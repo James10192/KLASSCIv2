@@ -79,6 +79,7 @@ final class LmdGenerationTraceCheck
             'schema' => 1,
             'status' => $partielle ? 'partial' : 'effective_aggregates_match',
             'trace_digest' => hash('sha256', json_encode(self::canonicaliser($trace), JSON_THROW_ON_ERROR)),
+            'evaluation_replay' => LmdGenerationEvaluationReplay::verifier($trace),
             'reference_parameters' => $partielle || $reference === null
                 ? ['status' => 'unavailable', 'differences' => []]
                 : $reference->comparerParametresGeneration($trace),
