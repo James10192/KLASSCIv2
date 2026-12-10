@@ -53,12 +53,21 @@
             root.querySelector('.au-select-menu').addEventListener('click', event=>{
                 if(event.target.closest('.au-select-option')) trigger.focus({preventScroll:true});
             });
+            // L'erreur native reste visible sur le vrai contrôle d'interface.
+            const feedback=document.createElement('span');
+            feedback.className='km-select-feedback';
+            feedback.hidden=true;
+            feedback.setAttribute('role','alert');
+            root.append(feedback);
             native.addEventListener('invalid',event=>{
                 event.preventDefault();
                 trigger.setAttribute('aria-invalid','true');
+                feedback.textContent=native.validationMessage;
+                feedback.hidden=false;
                 trigger.focus();
                 trigger.scrollIntoView({block:'nearest'});
             });
+            native.addEventListener('change',()=>{if(native.validity.valid){feedback.hidden=true;feedback.textContent='';}});
             root.addEventListener('keydown',event=>{
                 if (event.key==='Escape' && Alpine.$data(root).open) {
                     event.stopPropagation();

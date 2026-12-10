@@ -449,7 +449,7 @@
 
 
                 <div class="row">
-                    <div class="col-md-12 text-end">
+                    <div class="col-md-12 text-end eqe-inscription-submit">
                         <button type="button" class="btn btn-secondary me-2" @if($isEmbedded && request()->boolean('fragment')) data-quick-cancel @else onclick="history.back()" @endif>
                             <i class="fas fa-times me-1"></i>Annuler
                         </button>

@@ -320,3 +320,24 @@
  #quick-edit-form-host .se-section-body .form-label { margin-bottom:5px; }
  #quick-edit-form-host .eqe-student-summary { padding:12px!important; align-items:flex-start!important; }
 }
+
+/* Historique : identité et état en tête, détails utiles sur une grille compacte. */
+#quick-edit-form-host .eqe-history-heading { display:flex; align-items:center; gap:12px; }
+#quick-edit-form-host .eqe-history-icon { flex:0 0 40px; height:40px; border-radius:10px; background:#e7f0ff; color:#0453cb; display:grid; place-items:center; }
+#quick-edit-form-host .eqe-history-identity { flex:1; min-width:0; display:grid; gap:3px; }
+#quick-edit-form-host .eqe-history-identity strong { color:#0f172a; font-size:.96rem; overflow-wrap:anywhere; }
+#quick-edit-form-host .eqe-history-year { color:#64748b; font-size:.75rem; font-weight:600; }
+#quick-edit-form-host .eqe-history-state { background:#edf4ff; color:#0453cb; border-radius:6px; padding:5px 8px; font-size:.75rem; font-weight:600; white-space:nowrap; }
+#quick-edit-form-host .eqe-history-state[data-status=active] { background:#dcfce7; color:#166534; }
+#quick-edit-form-host .eqe-history-state[data-status=en_attente] { background:#fef3c7; color:#92400e; }
+#quick-edit-form-host .eqe-history-state[data-status="annulée"] { background:#fee2e2; color:#991b1b; }
+#quick-edit-form-host .eqe-history-details { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; padding:10px 0; border-block:1px solid #e2e8f0; margin:0; }
+#quick-edit-form-host .eqe-history-details dt { color:#64748b; font-size:.74rem; font-weight:500; }
+#quick-edit-form-host .eqe-history-details dd { color:#334155; font-weight:600; font-size:.84rem; margin:3px 0 0; overflow-wrap:anywhere; }
+#quick-edit-form-host .eqe-history-actions .btn { min-height:44px; }
+#quick-edit-form-host #editEtudiantForm .se-submit-wrap,#quick-edit-form-host .eqe-inscription-submit { display:none; }
+@media(max-width:767.98px) {
+ #quick-edit-form-host .eqe-history-heading { flex-wrap:wrap; gap:8px; }
+ #quick-edit-form-host .eqe-history-state { margin-left:48px; }
+ #quick-edit-form-host .eqe-history-details { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

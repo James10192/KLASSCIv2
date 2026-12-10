@@ -14,3 +14,6 @@
 .km-premium-select .au-select-search input { min-height:36px!important; padding:4px 0; }
 .km-premium-select .au-select-value { line-height:1.45; }
 .km-premium-select .au-select-trigger:focus-visible { border-color:#0453cb; box-shadow:0 0 0 3px rgba(4,83,203,.12); }
+
+.km-premium-select { flex-wrap:wrap; }
+.km-premium-select .km-select-feedback { flex-basis:100%; color:#b91c1c; font-size:.78rem; padding-top:4px; }

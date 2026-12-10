@@ -124,8 +124,9 @@ async function main(){
     await page.waitForFunction(()=>document.querySelector('#quick-edit-status').textContent.includes('non')||document.querySelector('#quick-edit-status').textContent.includes('pas'));
     assert.equal(historyRequests,before,'Changement d’onglet malgré saisie non sauvegardée');
     await page.click('#quick-edit-discard');
-    await page.waitForSelector('.eqe-history article',{visible:true});
+    await page.waitForSelector('.eqe-history article .eqe-history-identity',{visible:true});
     assert.equal(historyRequests,before+1);
+    assert.equal(await page.$('#quick-edit-form-host .eqe-history-state').then(x=>x.length),1);
     const historyHeight=await page.$eval('#etudiantEditModal .modal-content',e=>e.getBoundingClientRect().height);
     const expectedHeight=width<768?844:820;
     assert(Math.abs(historyHeight-expectedHeight)<=3,'Hauteur instable de l’espace de travail : '+historyHeight+' / '+expectedHeight);
