@@ -48,6 +48,8 @@ class OfficialDocumentServiceTest extends OfficialDocumentDatabaseTestCase
         self::assertSame($document->snapshot_sha256, hash('sha256', $canonical));
         self::assertSame(2, $snapshot['statistics']['total']);
         self::assertSame('lmd-jury-pv-v4', $snapshot['issuance']['template_version']);
+        self::assertSame($snapshot['issuance']['template_version'], $document->fresh()->template_version);
+        self::assertSame($snapshot['issuance']['renderer_version'], $document->fresh()->renderer_version);
         self::assertSame(2, $snapshot['calculation_summary']['untraced']);
         self::assertSame(0, $snapshot['calculation_summary']['generation_verified']);
         self::assertSame([], $snapshot['calculation_summary']['policies']);
@@ -140,6 +142,9 @@ class OfficialDocumentServiceTest extends OfficialDocumentDatabaseTestCase
         self::assertSame(OfficialDocument::STATUS_VALID, $second->status);
         self::assertSame($first->series_key, $second->series_key);
         self::assertSame($first->id, $second->supersedes_document_id);
+        self::assertSame($first->snapshot_sha256, $first->fresh()->snapshot_sha256);
+        self::assertSame($first->template_version, $first->fresh()->template_version);
+        self::assertSame($second->snapshot['issuance']['template_version'], $second->template_version);
         self::assertNull($first->supersedes_document_id);
     }
 

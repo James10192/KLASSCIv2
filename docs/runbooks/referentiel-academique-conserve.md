@@ -145,3 +145,5 @@ Nouveau gabarit `lmd-jury-pv-v4` : synthèse scellée construite uniquement sur 
 ### Préparation de la migration de provenance
 
 Étape CI temporaire MySQL pour produire le squelette avec `php artisan make:migration` conformément à AGENTS.md. Aucun fichier de migration manuel, aucune application de migration de provenance ni backfill dans ce commit. Le squelette doit être repris puis l'étape temporaire retirée avant livraison.
+
+Le registre officiel reprend les versions de gabarit et de moteur depuis le snapshot réellement émis, au lieu de dupliquer des constantes dans le service d'archivage. Les documents déjà archivés ne sont ni régénérés ni réétiquetés ; les tests vérifient la concordance pour une nouvelle émission et la préservation de l'empreinte et de la version du document remplacé. Aucun accès SQL supplémentaire en production.
