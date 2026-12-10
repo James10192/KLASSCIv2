@@ -228,7 +228,9 @@ final class SynchroniserCourrielsAnnonce
             ->where('email', $cible->email)
             ->where('mailpulse_request_id', $cible->mailpulse_request_id)
             ->where('mailpulse_message_id', $cible->mailpulse_message_id)
-            ->whereIn('status', ['submitted', 'awaiting_dispatch', 'delayed']);
+            ->when($cible->mailpulse_message_id === null,
+                fn ($q) => $q->where('status', 'awaiting_dispatch')->where('error_code', $cible->error_code),
+                fn ($q) => $q->whereIn('status', ['submitted', 'awaiting_dispatch', 'delayed']));
     }
 
     private function correctionRetard(array $etat, object $cible): array
