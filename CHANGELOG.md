@@ -25,6 +25,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Interface SuperAdmin de consultation et double validation des versions académiques, accessible depuis le pilotage ; filtres, historique et motifs de validation.
 - Référentiels : API de double validation par deux superAdmins distincts, avec empreinte sémantique et historique des demandes ; aucune association rétroactive automatique.
 - Compensation LMD : même règle d'acquisition des UE pour le bulletin et sa projection ; lecture explicite des seuils conservés pour la recette historique.
 - Réconciliation LMD : une collision de moyennes sous des alias de période est signalée ; un retrait est annulé si le recalcul échoue, pour préserver le dossier.

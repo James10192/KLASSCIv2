@@ -14,15 +14,50 @@ final class AcademicReferenceApprovals
 {
     private const TABLE = 'esbtp_academic_reference_approvals';
 
-    public function apercu(int $referenceId): array
+    /** Catalogue léger : aucun JSON de maquette chargé avant sélection. */
+    public function catalogue(int $anneeId, ?string $recherche, ?int $avant): array
     {
         $this->acteur();
+        $lignes = DB::table('esbtp_academic_reference_versions as r')
+            ->join('esbtp_classes as c', 'c.id', '=', 'r.classe_id')
+            ->leftJoin(self::TABLE.' as a', function ($join): void {
+                $join->on('a.reference_id', '=', 'r.id')
+                    ->whereRaw('a.id = (SELECT MAX(h.id) FROM '.self::TABLE.' h WHERE h.reference_id = r.id)');
+            })
+            ->where('r.annee_universitaire_id', $anneeId)
+            ->when($recherche !== null && $recherche !== '', fn ($q) => $q->where('c.name', 'like', '%'.$recherche.'%'))
+            ->when($avant !== null, fn ($q) => $q->where('r.id', '<', $avant))
+            ->orderByDesc('r.id')->limit(26)
+            ->get(['r.id', 'r.classe_id', 'c.name as classe', 'r.periode', 'r.systeme', 'r.version',
+                'r.capturee_le', 'a.status as statut', 'a.requested_by']);
+        $page = $lignes->take(25)->values();
+
+        return ['references' => $page, 'suivant' => $lignes->count() > 25 ? (int) $page->last()->id : null];
+    }
+
+    public function apercu(int $referenceId): array
+    {
+        $acteur = $this->acteur();
         $reference = $this->reference($referenceId, false);
+        $empreinte = $this->empreinte($reference);
+        $demandes = DB::table(self::TABLE.' as a')
+            ->leftJoin('users as m', 'm.id', '=', 'a.requested_by')
+            ->leftJoin('users as v', 'v.id', '=', 'a.decided_by')
+            ->where('a.reference_id', $referenceId)->orderByDesc('a.id')->limit(20)
+            ->get(['a.*', 'm.name as demandeur', 'v.name as validateur']);
+        $derniere = $demandes->first();
+        $distinct = $derniere && $derniere->status === 'pending' && (int) $derniere->requested_by !== (int) $acteur->id;
+        $perimee = $derniere && ! hash_equals($derniere->empreinte, $empreinte);
 
         return [
             'reference' => $this->contenu($reference),
-            'empreinte' => $this->empreinte($reference),
-            'demandes' => DB::table(self::TABLE)->where('reference_id', $referenceId)->orderByDesc('id')->limit(20)->get(),
+            'empreinte' => $empreinte, 'demandes' => $demandes,
+            'perimee' => (bool) $perimee,
+            'actions' => [
+                'demander' => ! $derniere || $derniere->status === 'rejected',
+                'approuver' => (bool) ($distinct && ! $perimee),
+                'refuser' => (bool) $distinct,
+            ],
         ];
     }
 

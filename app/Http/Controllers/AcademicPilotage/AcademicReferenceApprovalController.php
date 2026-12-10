@@ -6,9 +6,34 @@ use App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use App\Models\ESBTPAnneeUniversitaire;
+use Illuminate\Http\Response;
 
 final class AcademicReferenceApprovalController extends Controller
 {
+    public function index(Request $request): Response
+    {
+        abort_unless($request->user()?->is_active && $request->user()->hasRole('superAdmin'), 403);
+        $annees = ESBTPAnneeUniversitaire::query()->orderByDesc('start_date')->get(['id', 'name', 'is_current']);
+
+        return response()->view('esbtp.pilotage-academique.references', [
+            'annees' => $annees->pluck('name', 'id')->all(),
+            'annee' => $annees->firstWhere('is_current', true)?->id ?? $annees->first()?->id,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function catalogue(Request $request, AcademicReferenceApprovals $approvals): JsonResponse
+    {
+        $filtres = $request->validate([
+            'annee' => ['required', 'integer', 'min:1'],
+            'recherche' => ['nullable', 'string', 'max:80'],
+            'avant' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        return response()->json($approvals->catalogue((int) $filtres['annee'], $filtres['recherche'] ?? null,
+            isset($filtres['avant']) ? (int) $filtres['avant'] : null))->header('Cache-Control', 'private, no-store');
+    }
+
     public function show(int $reference, AcademicReferenceApprovals $approvals): JsonResponse
     {
         return response()->json($approvals->apercu($reference))->header('Cache-Control', 'private, no-store');

@@ -121,9 +121,12 @@ final class AcademicReferenceApprovalTest extends TestCase
             \App\Http\Middleware\PaywallMiddleware::class,
         ]);
         $url = route('esbtp.academic-references.approval.show', ['reference' => $reference]);
+        $catalogue = route('esbtp.academic-references.catalogue', ['annee' => $this->annee->id]);
+        $this->getJson($catalogue)->assertUnauthorized();
         $this->getJson($url)->assertUnauthorized();
         $this->actingAs(User::factory()->create(['is_active' => true]))->getJson($url)->assertForbidden();
         $this->actingAs($maker);
+        $this->getJson($catalogue)->assertOk()->assertJsonPath('references.0.id', $reference)->assertJsonMissingPath('references.0.contenu');
         $hash = $this->getJson($url)->assertOk()->json('empreinte');
         $id = $this->postJson($url, ['empreinte' => $hash, 'motif' => 'Validation du programme',
             'requested_by' => $checker->id])->assertCreated()->json('id');
@@ -133,6 +136,30 @@ final class AcademicReferenceApprovalTest extends TestCase
         $this->actingAs($checker)->postJson($decision, $payload)->assertOk();
         $this->assertDatabaseHas('esbtp_academic_reference_approvals', ['id' => $id,
             'requested_by' => $maker->id, 'decided_by' => $checker->id, 'status' => 'approved']);
+    }
+
+    public function test_catalogue_borne_et_actions_selon_acteur(): void
+    {
+        [$maker, $checker] = $this->acteurs();
+        $reference = $this->reference();
+        $autre = $this->reference('semestre2');
+        $service = app(AcademicReferenceApprovals::class);
+        $this->actingAs($maker);
+        $catalogue = $service->catalogue($this->annee->id, null, null);
+        self::assertSame([$autre, $reference], $catalogue['references']->pluck('id')->map(fn ($id) => (int) $id)->all());
+        self::assertNull($catalogue['suivant']);
+        self::assertFalse(property_exists($catalogue['references']->first(), 'contenu'));
+        self::assertSame([$reference], $service->catalogue($this->annee->id, null, $autre)['references']->pluck('id')->map(fn ($id) => (int) $id)->all());
+        self::assertCount(0, $service->catalogue($this->annee->id + 999, null, null)['references']);
+        $detail = $service->apercu($reference);
+        self::assertTrue($detail['actions']['demander']);
+        $id = $service->demander($reference, $detail['empreinte'], 'Validation du programme');
+        self::assertFalse($service->apercu($reference)['actions']['approuver']);
+        $this->actingAs($checker);
+        self::assertTrue($service->apercu($reference)['actions']['approuver']);
+        $service->trancher($reference, $id, $detail['empreinte'], 'approved', 'Vérification indépendante');
+        self::assertFalse($service->apercu($reference)['actions']['demander']);
+        self::assertSame('approved', $service->catalogue($this->annee->id, null, null)['references']->last()->statut);
     }
 
     private function refus(int $status, callable $action): void

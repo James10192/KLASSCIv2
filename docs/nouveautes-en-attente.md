@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2003 · Pilotage académique : accès SuperAdmin aux référentiels conservés et à leurs demandes de double validation, sans rechargement pour consulter ou décider. Recette avant annonce.
+
 - 2026-12-10 · #2003 · Référentiels académiques : contrôle à deux acteurs et traçabilité de l’approbation ; interface et recette avant annonce.
 
 - 2026-12-09 · #2010 · Préservation du statut d’affectation et des observations lorsque ces champs ne sont pas transmis lors d’une mise à jour.
