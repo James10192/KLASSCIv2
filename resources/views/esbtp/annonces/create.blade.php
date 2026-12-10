@@ -41,6 +41,21 @@
             </div>
         @endif
 
+        <noscript>
+            <div class="alert alert-info">
+                <strong>Destinataires nominatifs : {{ $etudiants->count() }} sélectionné(s).</strong>
+                <p class="mb-2">Choisissez les destinataires avant de saisir ou modifier le contenu : la recherche sans JavaScript ouvre une page séparée.</p>
+                @if($etudiants->isNotEmpty())
+                    <ul>
+                        @foreach($etudiants as $etudiant)
+                            <li>{{ $etudiant->nom }} {{ $etudiant->prenoms }} · {{ $etudiant->matricule }}</li>
+                        @endforeach
+                    </ul>
+                @endif
+                <a class="btn-acasi secondary" href="{{ route('esbtp.annonces.destinataires.recherche', ['retour' => 'create', 'selected' => $etudiants->modelKeys()]) }}">Choisir les étudiants</a>
+            </div>
+        </noscript>
+
         <form action="{{ route('esbtp.annonces.store') }}" method="POST" enctype="multipart/form-data" id="annonceForm">
             @csrf
 
@@ -124,7 +139,7 @@
                                 <div class="ac-audience">
                                     <label class="ac-audience-opt">
                                         <input type="radio" name="type" value="general" required
-                                               {{ old('type', 'general') === 'general' ? 'checked' : '' }}>
+                                               {{ old('type', request()->query('selection_repli') === '1' ? 'etudiant' : 'general') === 'general' ? 'checked' : '' }}>
                                         <span class="ac-audience-opt-head">
                                             <span class="ac-audience-opt-icon"><i class="fas fa-globe"></i></span>
                                             <span class="ac-audience-opt-name">Tous les étudiants</span>
@@ -144,7 +159,7 @@
                                     </label>
                                     <label class="ac-audience-opt">
                                         <input type="radio" name="type" value="etudiant" required
-                                               {{ old('type') === 'etudiant' ? 'checked' : '' }}>
+                                               {{ old('type', request()->query('selection_repli') === '1' ? 'etudiant' : 'general') === 'etudiant' ? 'checked' : '' }}>
                                         <span class="ac-audience-opt-head">
                                             <span class="ac-audience-opt-icon"><i class="fas fa-user-graduate"></i></span>
                                             <span class="ac-audience-opt-name">Étudiants nominatifs</span>
@@ -428,11 +443,11 @@
                                 <span class="ac-modal-title" id="etudiantsModalLabel">
                                     <i class="fas fa-user-graduate"></i> Sélectionner les étudiants
                                 </span>
-                                <span class="ac-modal-sub">Filtrez par classe puis cochez les étudiants destinataires.</span>
+                                <span class="ac-modal-sub">Recherchez par nom ou matricule, puis sélectionnez les destinataires.</span>
                             </div>
                             <div class="ac-modal-actions">
                                 <button type="button" class="ac-modal-btn-glass" id="select_all_etudiants">
-                                    <i class="fas fa-check-double"></i>Tout sélectionner
+                                    <i class="fas fa-check-double"></i>Sélectionner les résultats
                                 </button>
                                 <button type="button" class="ac-modal-btn-glass" id="clear_etudiants_selection">
                                     <i class="fas fa-eraser"></i>Vider
@@ -445,12 +460,8 @@
                         <div class="modal-body">
 
                             <div class="ac-filters ac-filters--single">
-                                <select id="classe_etudiant_filter" aria-label="Filtrer par classe">
-                                    <option value="">Toutes les classes</option>
-                                    @foreach($classes as $classe)
-                                        <option value="{{ $classe->id }}">{{ $classe->name }}</option>
-                                    @endforeach
-                                </select>
+                                <x-au-select id="classe_etudiant_filter" 
+                                    placeholder="Toutes les classes" :options="$classes->pluck('name', 'id')->all()" searchable />
                                 <button type="button" class="ac-bulk-btn reset-filters" title="Réinitialiser le filtre">
                                     <i class="fas fa-rotate-left"></i>Réinitialiser
                                 </button>
@@ -459,25 +470,33 @@
                             <div class="ac-bulk">
                                 <div class="ac-bulk-info">
                                     <i class="fas fa-list"></i>
-                                    <span id="etudiants-info"><strong>{{ $etudiants->count() }}</strong> étudiant(s) disponible(s)</span>
+                                    <span id="etudiants-info" role="status" aria-live="polite">Ouvrez la recherche pour afficher les étudiants de l’année courante.</span>
                                 </div>
                             </div>
 
                             <div class="ac-field">
+                                <label for="etudiants_search" class="ac-label">Rechercher un étudiant</label>
+                                <input id="etudiants_search" class="ac-input mb-3" type="search" maxlength="100"
+                                       placeholder="Nom, prénoms ou matricule" autocomplete="off"
+                                       aria-describedby="etudiants-info">
                                 <label for="etudiants" class="ac-label">
                                     Étudiants destinataires <span class="ac-req">*</span>
                                 </label>
                                 <select class="ac-multi-native @error('etudiants') is-invalid @enderror"
-                                        id="etudiants" name="etudiants[]" multiple>
+                                        id="etudiants" name="etudiants[]" multiple
+                                        data-search-url="{{ route('esbtp.annonces.destinataires.recherche') }}">
                                     @foreach($etudiants as $etudiant)
-                                        <option value="{{ $etudiant->id }}"
-                                                data-classe="{{ optional($etudiant->inscriptions->first())->classe_id }}"
-                                                data-current-year="{{ ($etudiant->current_inscriptions_count ?? 0) > 0 ? 1 : 0 }}"
-                                                {{ (old('etudiants') && in_array($etudiant->id, old('etudiants'))) ? 'selected' : '' }}>
-                                            {{ $etudiant->nom }} {{ $etudiant->prenoms }}
+                                        <option value="{{ $etudiant->id }}" data-current-year="{{ $etudiant->current_year ? 1 : 0 }}" selected>
+                                            {{ $etudiant->nom }} {{ $etudiant->prenoms }} · {{ $etudiant->matricule }}
                                         </option>
                                     @endforeach
                                 </select>
+                                <button type="button" class="ac-bulk-btn mt-2" id="etudiants_load_more" hidden>
+                                    <i class="fas fa-chevron-down" aria-hidden="true"></i> Charger plus
+                                </button>
+                                <button type="button" class="ac-bulk-btn mt-2" id="etudiants_retry" hidden>
+                                    <i class="fas fa-rotate-right" aria-hidden="true"></i> Réessayer
+                                </button>
                                 @error('etudiants')<div class="ac-error">{{ $message }}</div>@enderror
                             </div>
 

@@ -39,7 +39,7 @@
         duplicateItemsAllowed: false,
         renderChoiceLimit: 30,
         position: 'bottom',
-        allowHTML: true,
+        allowHTML: false,
     };
 
     function initChoices(selectEl, extra = {}) {
@@ -108,8 +108,10 @@
         }
         if (etudiantsSelect) {
             initChoices(etudiantsSelect, {
-                placeholderValue: 'Tapez pour rechercher un étudiant…',
+                placeholderValue: 'Sélectionnez les résultats de la recherche…',
                 maxItemCount: 50,
+                searchEnabled: false,
+                renderChoiceLimit: -1,
             });
         }
 
@@ -205,8 +207,8 @@
                 }
             }
 
-            if (eInst) {
-                const sel = eInst.getValue(true);
+            if (etudiantsSelect) {
+                const sel = Array.from(etudiantsSelect.selectedOptions, option => String(option.value));
                 const count = sel.length;
                 const cyCount = sel.reduce((s, v) => {
                     const o = originalEtudiantsOptions.find(it => String(it.value) === String(v));
@@ -255,29 +257,159 @@
             if (totalEl) totalEl.textContent = filtered.length;
         }
 
-        function applyEtudiantsFilter() {
-            const inst = choicesInstances['etudiants'];
-            if (!inst || originalEtudiantsOptions.length === 0) return;
-            const classeId = document.getElementById('classe_etudiant_filter')?.value || '';
-            const current  = inst.getValue(true);
+        // Recherche distante : ne conserver que les résultats demandés et les
+        // sélections. Ne jamais refaire la recherche à la frappe sans debounce.
+        const remoteInput = document.getElementById('etudiants_search');
+        const remoteClass = document.getElementById('classe_etudiant_filter');
+        const remoteInfo = document.getElementById('etudiants-info');
+        const remoteMore = document.getElementById('etudiants_load_more');
+        const remoteRetry = document.getElementById('etudiants_retry');
+        const remoteModal = document.getElementById('etudiantsModal');
+        const visibleStudents = new Map();
+        let requestSerial = 0;
+        let pendingRequest = null;
+        let debounceTimer = null;
+        let nextPage = null;
+        let retryPage = 1;
+        let opened = false;
+        let busy = false;
+        let queuedPage = null;
 
-            const filtered = originalEtudiantsOptions.filter(opt => {
-                if (classeId && opt.customProperties.classe && String(opt.customProperties.classe) !== String(classeId)) return false;
-                return true;
-            });
+        function selectedStudentIds() {
+            return Array.from(etudiantsSelect?.selectedOptions || [], option => String(option.value));
+        }
 
-            inst.clearStore();
-            inst.setChoices(filtered, 'value', 'label', true);
-            current.forEach(v => {
-                if (filtered.some(c => c.value === v)) inst.setChoiceByValue(v);
+        function renderRemoteStudents() {
+            const selected = new Set(selectedStudentIds());
+            const retained = originalEtudiantsOptions.filter(option => selected.has(String(option.value)));
+            const byId = new Map(retained.map(option => [String(option.value), { ...option, selected: true }]));
+            visibleStudents.forEach((option, id) => {
+                if (!byId.has(id)) byId.set(id, option);
             });
-            const info = document.getElementById('etudiants-info');
-            if (info) {
-                info.innerHTML = filtered.length > 0
-                    ? `<strong>${filtered.length}</strong> étudiant(s) disponible(s)`
-                    : 'Aucun étudiant disponible avec ce filtre';
+            originalEtudiantsOptions.splice(0, originalEtudiantsOptions.length, ...byId.values());
+            const inst = choicesInstances.etudiants;
+            if (inst) {
+                // Choices 11 : replaceChoices=true, replaceItems=false.
+                // Les items actifs restent intacts et ne sont pas réinjectés.
+                inst.setChoices([...byId.values()].filter(option => !selected.has(String(option.value))),
+                    'value', 'label', true, false, false);
+            } else if (etudiantsSelect) {
+                etudiantsSelect.replaceChildren(...[...byId.values()].map(option =>
+                    new Option(option.label, option.value, selected.has(String(option.value)), selected.has(String(option.value)))));
+            }
+            updateRecipientSummaries();
+        }
+
+        function cancelRemote() {
+            requestSerial++;
+            clearTimeout(debounceTimer);
+            // Le serveur PHP peut continuer même si fetch est annulé. On
+            // invalide la réponse, mais attend la fin avant toute autre lecture.
+            queuedPage = null;
+        }
+
+        async function loadStudents(page = 1) {
+            if (!opened || !etudiantsSelect?.dataset.searchUrl) return;
+            if (busy) {
+                queuedPage = page;
+                return;
+            }
+            const serial = ++requestSerial;
+            const controller = new AbortController();
+            pendingRequest = controller;
+            busy = true;
+            retryPage = page;
+            let failed = false;
+            if (remoteMore) remoteMore.disabled = true;
+            if (remoteRetry) remoteRetry.hidden = true;
+            if (remoteInfo) remoteInfo.textContent = 'Recherche en cours…';
+            try {
+                const url = new URL(etudiantsSelect.dataset.searchUrl, window.location.origin);
+                url.searchParams.set('q', remoteInput?.value.trim() || '');
+                if (remoteClass?.value) url.searchParams.set('classe_id', remoteClass.value);
+                url.searchParams.set('page', String(page));
+                const response = await fetch(url, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    signal: controller.signal,
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                });
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                const data = await response.json();
+                if (serial !== requestSerial || !opened) return;
+                if (!Array.isArray(data.data)) throw new Error('Réponse invalide');
+                if (page === 1) visibleStudents.clear();
+                data.data.forEach(student => {
+                    const id = String(student.id);
+                    visibleStudents.set(id, {
+                        value: id, label: student.label, disabled: false, selected: false,
+                        customProperties: { currentYear: student.current_year ? '1' : '0' },
+                    });
+                });
+                nextPage = data.next_page || null;
+                renderRemoteStudents();
+                if (remoteInfo) remoteInfo.textContent = visibleStudents.size
+                    ? visibleStudents.size + ' résultat(s) chargé(s)' + (nextPage ? ' — d’autres résultats sont disponibles' : '')
+                    : 'Aucun étudiant trouvé';
+                if (remoteMore) remoteMore.hidden = !nextPage;
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+                failed = true;
+                // Une surcharge ne doit pas déclencher la requête suivante.
+                // La reprise explicite utilise toujours les filtres courants.
+                retryPage = serial === requestSerial ? page : 1;
+                queuedPage = null;
+                clearTimeout(debounceTimer);
+                if (!opened) return;
+                if (remoteInfo) remoteInfo.textContent = 'Recherche indisponible. Vos sélections sont conservées.';
+                if (remoteRetry) remoteRetry.hidden = false;
+                if (remoteMore) remoteMore.hidden = true;
+            } finally {
+                busy = false;
+                pendingRequest = null;
+                if (remoteMore) remoteMore.disabled = false;
+                const suivante = queuedPage;
+                queuedPage = null;
+                if (!failed && opened && suivante !== null) loadStudents(suivante);
             }
         }
+
+        function applyEtudiantsFilter() {
+            cancelRemote();
+            visibleStudents.clear();
+            nextPage = null;
+            renderRemoteStudents();
+            if (remoteMore) remoteMore.hidden = true;
+            if (remoteRetry) remoteRetry.hidden = true;
+            if (!opened) return;
+            if (remoteInfo) remoteInfo.textContent = 'Recherche en cours…';
+            debounceTimer = setTimeout(() => loadStudents(1), 300);
+        }
+
+        remoteInput?.addEventListener('input', applyEtudiantsFilter);
+        remoteMore?.addEventListener('click', () => { if (nextPage) loadStudents(nextPage); });
+        remoteRetry?.addEventListener('click', () => loadStudents(retryPage));
+        remoteModal?.addEventListener('shown.bs.modal', () => {
+            opened = true;
+            if (!visibleStudents.size) loadStudents(1);
+        });
+        remoteModal?.addEventListener('hidden.bs.modal', () => {
+            opened = false;
+            cancelRemote();
+            // Le prochain affichage rafraîchira les résultats, pas les choix.
+            visibleStudents.clear();
+            nextPage = null;
+        });
+        remoteModal?.addEventListener('scroll', event => {
+            const el = event.target;
+            if (!el.matches?.('.modal-body, .choices__list--dropdown .choices__list')) return;
+            if (nextPage && !busy && el.scrollHeight - el.scrollTop - el.clientHeight < 80) loadStudents(nextPage);
+        }, { passive: true, capture: true });
+        window.addEventListener('pagehide', () => {
+            opened = false;
+            cancelRemote();
+            pendingRequest?.abort();
+        });
 
         document.getElementById('filiere_filter')?.addEventListener('change', applyClassesFilter);
         document.getElementById('niveau_filter')?.addEventListener('change', applyClassesFilter);
@@ -288,8 +420,9 @@
                 const f = document.getElementById('filiere_filter'); if (f) f.value = '';
                 const n = document.getElementById('niveau_filter'); if (n) n.value = '';
                 const c = document.getElementById('classe_etudiant_filter'); if (c) c.value = '';
+                if (remoteInput) remoteInput.value = '';
+                if (c) c.dispatchEvent(new Event('change', { bubbles: true }));
                 applyClassesFilter();
-                applyEtudiantsFilter();
             });
         });
 
@@ -312,9 +445,31 @@
         }
 
         document.getElementById('select_all_classes')?.addEventListener('click', () => selectAll('classes'));
-        document.getElementById('select_all_etudiants')?.addEventListener('click', () => selectAll('etudiants'));
+        document.getElementById('select_all_etudiants')?.addEventListener('click', () => {
+            const current = new Set(selectedStudentIds());
+            const remaining = 50 - current.size;
+            const candidates = [...visibleStudents.keys()].filter(id => !current.has(id));
+            const inst = choicesInstances.etudiants;
+            if (candidates.length > remaining) {
+                notifyUser('Limite de 50 étudiants. Affinez la recherche ou retirez des sélections.');
+                return;
+            }
+            candidates.forEach(id => {
+                if (inst) inst.setChoiceByValue(id);
+                else {
+                    const option = Array.from(etudiantsSelect.options).find(option => option.value === id);
+                    if (option) option.selected = true;
+                }
+            });
+            updateRecipientSummaries();
+        });
         document.getElementById('clear_classes_selection')?.addEventListener('click', () => clearAll('classes', originalClassesOptions));
-        document.getElementById('clear_etudiants_selection')?.addEventListener('click', () => clearAll('etudiants', originalEtudiantsOptions));
+        document.getElementById('clear_etudiants_selection')?.addEventListener('click', () => {
+            const inst = choicesInstances.etudiants;
+            if (inst) inst.removeActiveItems();
+            else Array.from(etudiantsSelect.options).forEach(option => { option.selected = false; });
+            renderRemoteStudents();
+        });
 
         // --- 9. Validation submit (au moins 1 classe/étudiant si type contraint) ---
         const form = document.getElementById('annonceForm');
@@ -332,9 +487,9 @@
                 }
             } else if (type === 'etudiant') {
                 const inst = choicesInstances['etudiants'];
-                if (inst && inst.getValue().length === 0) {
+                if (selectedStudentIds().length === 0 || selectedStudentIds().length > 50) {
                     e.preventDefault();
-                    notifyUser('Veuillez sélectionner au moins un étudiant.', 'warning');
+                    notifyUser('Veuillez sélectionner entre 1 et 50 étudiants.', 'warning');
                     document.querySelector('[data-bs-target="#etudiantsModal"]')?.click();
                     return;
                 }
