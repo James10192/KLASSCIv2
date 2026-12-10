@@ -12,7 +12,9 @@ final class PeriodeResultatSql
         // Comparaison binaire pour ne pas confondre une période inconnue
         // avec une variante par effet de la collation de l'instance.
         $cle = "CAST(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(TRIM(periode)), ' ', ''), '-', ''), '_', ''), 'é', 'e') AS BINARY)";
-        $branches = ["WHEN {$cle} IN ('annual', 'annee', 'annuel') THEN 'annuel'"];
+        // CASE simple : une seule expression de nettoyage plutôt que
+        // répéter le même arbre d'expressions pour chaque semestre.
+        $branches = ["WHEN 'annual' THEN 'annuel'", "WHEN 'annee' THEN 'annuel'", "WHEN 'annuel' THEN 'annuel'"];
         for ($semestre = 1; $semestre <= 14; $semestre++) {
             $variantes = [];
             foreach (['', 's', 'semester', 'semestre'] as $prefixe) {
@@ -21,10 +23,12 @@ final class PeriodeResultatSql
                     $variantes[] = "'".$prefixe.'0'.$semestre."'";
                 }
             }
-            $branches[] = "WHEN {$cle} IN (".implode(', ', $variantes).") THEN 'semestre{$semestre}'";
+            foreach ($variantes as $variante) {
+                $branches[] = "WHEN {$variante} THEN 'semestre{$semestre}'";
+            }
         }
 
         // Toute valeur non reconnue est signalée, pas assimilée à un semestre.
-        return 'CASE '.implode(' ', $branches).' ELSE NULL END';
+        return 'CASE '.$cle.' '.implode(' ', $branches).' ELSE NULL END';
     }
 }
