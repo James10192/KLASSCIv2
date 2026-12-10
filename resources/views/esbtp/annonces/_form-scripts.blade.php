@@ -111,6 +111,7 @@
                 placeholderValue: 'Sélectionnez les résultats de la recherche…',
                 maxItemCount: 50,
                 searchEnabled: false,
+                renderChoiceLimit: -1,
             });
         }
 
@@ -206,8 +207,8 @@
                 }
             }
 
-            if (eInst) {
-                const sel = eInst.getValue(true);
+            if (etudiantsSelect) {
+                const sel = Array.from(etudiantsSelect.selectedOptions, option => String(option.value));
                 const count = sel.length;
                 const cyCount = sel.reduce((s, v) => {
                     const o = originalEtudiantsOptions.find(it => String(it.value) === String(v));
@@ -272,6 +273,7 @@
         let retryPage = 1;
         let opened = false;
         let busy = false;
+        let queuedPage = null;
 
         function selectedStudentIds() {
             return Array.from(etudiantsSelect?.selectedOptions || [], option => String(option.value));
@@ -301,18 +303,23 @@
         function cancelRemote() {
             requestSerial++;
             clearTimeout(debounceTimer);
-            pendingRequest?.abort();
-            pendingRequest = null;
-            busy = false;
+            // Le serveur PHP peut continuer même si fetch est annulé. On
+            // invalide la réponse, mais attend la fin avant toute autre lecture.
+            queuedPage = null;
         }
 
         async function loadStudents(page = 1) {
-            if (!opened || busy || !etudiantsSelect?.dataset.searchUrl) return;
+            if (!opened || !etudiantsSelect?.dataset.searchUrl) return;
+            if (busy) {
+                queuedPage = page;
+                return;
+            }
             const serial = ++requestSerial;
             const controller = new AbortController();
             pendingRequest = controller;
             busy = true;
             retryPage = page;
+            let failed = false;
             if (remoteMore) remoteMore.disabled = true;
             if (remoteRetry) remoteRetry.hidden = true;
             if (remoteInfo) remoteInfo.textContent = 'Recherche en cours…';
@@ -346,16 +353,24 @@
                     : 'Aucun étudiant trouvé';
                 if (remoteMore) remoteMore.hidden = !nextPage;
             } catch (error) {
-                if (serial !== requestSerial || error.name === 'AbortError') return;
+                if (error.name === 'AbortError') return;
+                failed = true;
+                // Une surcharge ne doit pas déclencher la requête suivante.
+                // La reprise explicite utilise toujours les filtres courants.
+                retryPage = serial === requestSerial ? page : 1;
+                queuedPage = null;
+                clearTimeout(debounceTimer);
+                if (!opened) return;
                 if (remoteInfo) remoteInfo.textContent = 'Recherche indisponible. Vos sélections sont conservées.';
                 if (remoteRetry) remoteRetry.hidden = false;
                 if (remoteMore) remoteMore.hidden = true;
             } finally {
-                if (serial === requestSerial) {
-                    busy = false;
-                    pendingRequest = null;
-                    if (remoteMore) remoteMore.disabled = false;
-                }
+                busy = false;
+                pendingRequest = null;
+                if (remoteMore) remoteMore.disabled = false;
+                const suivante = queuedPage;
+                queuedPage = null;
+                if (!failed && opened && suivante !== null) loadStudents(suivante);
             }
         }
 
@@ -385,10 +400,16 @@
             visibleStudents.clear();
             nextPage = null;
         });
-        remoteModal?.querySelector('.modal-body')?.addEventListener('scroll', event => {
-            const el = event.currentTarget;
+        remoteModal?.addEventListener('scroll', event => {
+            const el = event.target;
+            if (!el.matches?.('.modal-body, .choices__list--dropdown .choices__list')) return;
             if (nextPage && !busy && el.scrollHeight - el.scrollTop - el.clientHeight < 80) loadStudents(nextPage);
-        }, { passive: true });
+        }, { passive: true, capture: true });
+        window.addEventListener('pagehide', () => {
+            opened = false;
+            cancelRemote();
+            pendingRequest?.abort();
+        });
 
         document.getElementById('filiere_filter')?.addEventListener('change', applyClassesFilter);
         document.getElementById('niveau_filter')?.addEventListener('change', applyClassesFilter);
@@ -435,7 +456,10 @@
             }
             candidates.forEach(id => {
                 if (inst) inst.setChoiceByValue(id);
-                else Array.from(etudiantsSelect.options).find(option => option.value === id).selected = true;
+                else {
+                    const option = Array.from(etudiantsSelect.options).find(option => option.value === id);
+                    if (option) option.selected = true;
+                }
             });
             updateRecipientSummaries();
         });
