@@ -187,7 +187,7 @@
                     @enderror
                     <small class="form-text text-muted">Laissez vide pour conserver la photo actuelle.</small>
                 </div>
-                <div class="col-md-2 mb-3 eqe-photo-preview" @if(!$etudiant->photo_url) hidden @endif>
+                <div class="col-md-2 mb-3 eqe-photo-preview">
                     {{-- `photo_url` et non `asset('storage/'.$etudiant->photo)` : la
                          colonne porte des formes historiques (URL complete, nom de
                          fichier nu), et concatener produisait /storage//storage/... —
