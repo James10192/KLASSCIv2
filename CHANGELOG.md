@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Le rapprochement MailPulse partage désormais son budget entre les messages avec identifiant et les soumissions incertaines, selon l’ancienneté de vérification (#2028).
+
 ### Suivi des annonces (10 décembre)
 - Les retards de courriel retrouvés par référence MailPulse sont reconnus sans réexpédition ; les recherches sans preuve ne bloquent plus les autres messages du même lot (#1758).
 

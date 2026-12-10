@@ -27,75 +27,6 @@ final class SynchroniserCourrielsAnnonce
         $deadline = hrtime(true) + max(1, min(self::MAX_BUDGET, $budget)) * 1_000_000_000;
         $bilan = ['lues' => 0, 'delivrees' => 0, 'retardees' => 0,
             'echecs' => 0, 'en_transit' => 0, 'erreurs' => 0, 'bloque' => null];
-        $cibles = DB::table('esbtp_annonce_email_deliveries')
-            ->whereNotNull('mailpulse_message_id')
-            ->whereIn('status', ['submitted', 'awaiting_dispatch', 'delayed'])
-            ->where('created_at', '>=', now()->subDays(self::FENETRE_JOURS))
-            ->orderBy('updated_at')->orderBy('id')
-            ->limit($max)->get();
-
-        $traitees = 0;
-        foreach ($cibles as $cible) {
-            if (hrtime(true) >= $deadline) {
-                $bilan['bloque'] = 'budget_epuise';
-                break;
-            }
-            $traitees++;
-            $etat = $this->statuts->lire((string) $cible->mailpulse_message_id);
-            if (is_string($etat)) {
-                if (RefusMailPulse::bloquant($etat)) {
-                    $bilan['bloque'] = $etat;
-                    break;
-                }
-                // Rotate a missing message without changing its delivery state.
-                if ($etat === 'introuvable') {
-                    $this->ligneCourante($cible)->update(['updated_at' => now()]);
-                }
-                $bilan['erreurs']++;
-                continue;
-            }
-            // "lues" counts successful upstream reads, even when a newer
-            // webhook wins the CAS or the provider state needs no SQL change.
-            // Confirmed outcome counters below remain write-confirmed only.
-            $bilan['lues']++;
-            $status = $etat['status'];
-            $ligne = $this->ligneCourante($cible);
-            $correction = ['updated_at' => now()];
-
-            $dateRemise = $this->normaliserDate($etat['delivered_at'] ?? null);
-            if (in_array($status, ['delivered', 'read'], true) && $dateRemise !== null) {
-                $correction += ['status' => 'delivered', 'provider_delivered_at' => $dateRemise, 'error_code' => null];
-            } elseif (in_array($status, ['failed', 'cancelled', 'template_required'], true)) {
-                $correction += [
-                    'status' => 'failed', 'error_code' => mb_substr($etat['error_code'] ?: $status, 0, 64),
-                    'provider_failed_at' => now(),
-                ];
-            } elseif (!empty($etat['delivery_delays'])) {
-                $correction += $this->correctionRetard($etat, $cible);
-                // A concurrent delay callback must not lose its timestamp.
-                $ligne->where('provider_delayed_at', $cible->provider_delayed_at);
-            } else {
-                if ($status === 'sent' && $cible->status === 'awaiting_dispatch') {
-                    $correction += ['status' => 'submitted', 'submitted_at' => now(), 'error_code' => null];
-                }
-            }
-            // Count only outcomes actually committed: a newer callback or an
-            // administrative recipient/reference edit may win during the GET.
-            // Never claim a delivery when the compare-and-set affected 0 rows.
-            if ($ligne->update($correction) !== 1) {
-                continue;
-            }
-            if (($correction['status'] ?? null) === 'delivered') {
-                $bilan['delivrees']++;
-            } elseif (($correction['status'] ?? null) === 'failed') {
-                $bilan['echecs']++;
-            } elseif (($correction['status'] ?? null) === 'delayed') {
-                $bilan['retardees']++;
-            } else {
-                $bilan['en_transit']++;
-            }
-        }
-
         // A crashed worker can strand 'processing' forever. Its outcome is
         // UNKNOWN, including when the provider accepted the email just before
         // the crash. Quarantine old leases; NEVER turn these back into pending.
@@ -128,32 +59,40 @@ final class SynchroniserCourrielsAnnonce
                     'updated_at' => now(),
                 ]);
 
-        // Second passage EN LECTURE SEULE : retrouver par clé initiale les
-        // soumissions HTTP dont le message_id s'est perdu. Ne jamais faire POST.
-        $reste = max(0, $max - $traitees);
-        if ($bilan['bloque'] === null && $reste > 0) {
-            $incertaines = DB::table('esbtp_annonce_email_deliveries')
-                ->whereNull('mailpulse_message_id')
-                ->where('status', 'awaiting_dispatch')
-                ->whereIn('error_code', ['submission_outcome_unknown', 'queue_outcome_unknown'])
-                ->where('created_at', '>=', now()->subDays(self::FENETRE_JOURS))
-                ->orderBy('updated_at')->orderBy('id')
-                ->limit($reste)->get();
+        // A single global age-ordered page: neither lookup mode gets
+        // priority merely because a MailPulse ID was already recorded.
+        // Quarantine is local and bounded; do it before selecting the page.
+        $tenant = trim((string) config('app.tenant_code', ''));
+        $tenantConfigure = $tenant !== '' && $tenant !== 'default';
+        $cibles = DB::table('esbtp_annonce_email_deliveries')
+            ->where('created_at', '>=', now()->subDays(self::FENETRE_JOURS))
+            ->where(function ($query) use ($tenantConfigure) {
+                $query->where(function ($q) {
+                    $q->whereNotNull('mailpulse_message_id')
+                        ->whereIn('status', ['submitted', 'awaiting_dispatch', 'delayed']);
+                });
+                if ($tenantConfigure) {
+                    $query->orWhere(function ($q) {
+                        $q->whereNull('mailpulse_message_id')
+                            ->where('status', 'awaiting_dispatch')
+                            ->whereIn('error_code', ['submission_outcome_unknown', 'queue_outcome_unknown']);
+                    });
+                }
+            })
+            ->orderBy('updated_at')->orderBy('id')
+            ->limit($max)->get();
 
-            $tenant = trim((string) config('app.tenant_code', ''));
-            foreach ($incertaines as $cible) {
-                if ($tenant === '' || $tenant === 'default') {
-                    $bilan['bloque'] = 'tenant_unconfigured';
-                    break;
-                }
-                if (hrtime(true) >= $deadline) {
-                    $bilan['bloque'] = 'budget_epuise';
-                    break;
-                }
+        foreach ($cibles as $cible) {
+            if (hrtime(true) >= $deadline) {
+                $bilan['bloque'] = 'budget_epuise';
+                break;
+            }
+            if ($cible->mailpulse_message_id === null) {
                 $reference = ReferenceCourrielAnnonce::pourRapprochement($cible, $tenant);
                 if ($reference === null) {
                     // A previously pinned reference from another school is
                     // never queried with a different tenant or re-submitted.
+                    $this->ligneCourante($cible)->update(['updated_at' => now()]);
                     $bilan['erreurs']++;
                     continue;
                 }
@@ -169,11 +108,13 @@ final class SynchroniserCourrielsAnnonce
                         $bilan['bloque'] = $etat;
                         break;
                     }
+                    $this->ligneCourante($cible)->update(['updated_at' => now()]);
                     $bilan['erreurs']++;
                     continue;
                 }
                 if (! is_string($etat['id'] ?? null) || trim($etat['id']) === ''
                     || ($etat['recipient'] ?? null) !== strtolower(trim((string) $cible->email))) {
+                    $this->ligneCourante($cible)->update(['updated_at' => now()]);
                     $bilan['erreurs']++;
                     continue;
                 }
@@ -213,7 +154,71 @@ final class SynchroniserCourrielsAnnonce
                         $bilan['en_transit']++;
                     }
                 }
+                continue;
             }
+
+            $etat = $this->statuts->lire((string) $cible->mailpulse_message_id);
+            if (is_string($etat)) {
+                if (RefusMailPulse::bloquant($etat)) {
+                    $bilan['bloque'] = $etat;
+                    break;
+                }
+                // Rotate a missing message without changing its delivery state.
+                $this->ligneCourante($cible)->update(['updated_at' => now()]);
+                $bilan['erreurs']++;
+                continue;
+            }
+            // "lues" counts successful upstream reads, even when a newer
+            // webhook wins the CAS or the provider state needs no SQL change.
+            // Confirmed outcome counters below remain write-confirmed only.
+            $bilan['lues']++;
+            $status = $etat['status'];
+            $ligne = $this->ligneCourante($cible);
+            $correction = ['updated_at' => now()];
+
+            $dateRemise = $this->normaliserDate($etat['delivered_at'] ?? null);
+            if (in_array($status, ['delivered', 'read'], true) && $dateRemise !== null) {
+                $correction += ['status' => 'delivered', 'provider_delivered_at' => $dateRemise, 'error_code' => null];
+            } elseif (in_array($status, ['failed', 'cancelled', 'template_required'], true)) {
+                $correction += [
+                    'status' => 'failed', 'error_code' => mb_substr($etat['error_code'] ?: $status, 0, 64),
+                    'provider_failed_at' => now(),
+                ];
+            } elseif (!empty($etat['delivery_delays'])) {
+                $correction += $this->correctionRetard($etat, $cible);
+                // A concurrent delay callback must not lose its timestamp.
+                $ligne->where('provider_delayed_at', $cible->provider_delayed_at);
+            } else {
+                if ($status === 'sent' && $cible->status === 'awaiting_dispatch') {
+                    $ligne->where('status', 'awaiting_dispatch');
+                    $correction += ['status' => 'submitted', 'submitted_at' => now(), 'error_code' => null];
+                }
+            }
+            // Count only outcomes actually committed: a newer callback or an
+            // administrative recipient/reference edit may win during the GET.
+            // Never claim a delivery when the compare-and-set affected 0 rows.
+            if ($ligne->update($correction) !== 1) {
+                continue;
+            }
+            if (($correction['status'] ?? null) === 'delivered') {
+                $bilan['delivrees']++;
+            } elseif (($correction['status'] ?? null) === 'failed') {
+                $bilan['echecs']++;
+            } elseif (($correction['status'] ?? null) === 'delayed') {
+                $bilan['retardees']++;
+            } else {
+                $bilan['en_transit']++;
+            }
+        }
+
+        // Keep the existing configuration signal without letting an invalid
+        // tenant starve the known-ID queue or issuing an unscoped GET.
+        if (!$tenantConfigure && $bilan['bloque'] === null
+            && DB::table('esbtp_annonce_email_deliveries')
+                ->whereNull('mailpulse_message_id')->where('status', 'awaiting_dispatch')
+                ->whereIn('error_code', ['submission_outcome_unknown', 'queue_outcome_unknown'])
+                ->where('created_at', '>=', now()->subDays(self::FENETRE_JOURS))->exists()) {
+            $bilan['bloque'] = 'tenant_unconfigured';
         }
 
         return $bilan;

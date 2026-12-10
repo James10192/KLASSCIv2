@@ -1247,4 +1247,44 @@ class AnnonceMailPulseTest extends TestCase
         }
         Bus::assertNotDispatched(EnvoyerAnnonceCourriel::class);
     }
+
+    public function test_rapprochement_partage_le_budget_par_anciennete_sans_priorite_aux_ids(): void
+    {
+        Bus::fake([EnvoyerAnnonceCourriel::class]);
+        config(['app.tenant_code' => 'esbtp-abidjan']);
+        $annonce = $this->annonce();
+        $unknown = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+            'annonce_id' => $annonce->id, 'email' => 'ancien@etudiants-ecole.ci',
+            'status' => 'awaiting_dispatch', 'error_code' => 'submission_outcome_unknown',
+            'created_at' => now()->subDays(2), 'updated_at' => now()->subHours(4),
+        ]);
+        foreach ([1, 2] as $i) {
+            DB::table('esbtp_annonce_email_deliveries')->insert([
+                'annonce_id' => $annonce->id, 'email' => "connu{$i}@etudiants-ecole.ci",
+                'status' => 'submitted', 'mailpulse_message_id' => "mp-connu{$i}",
+                'created_at' => now()->subDays(2), 'updated_at' => now()->subHours(3 - $i),
+            ]);
+        }
+        $reader = Mockery::mock(MailPulseStatutsMessages::class);
+        $reader->shouldReceive('lireParReference')->once()->ordered()
+            ->with("klassci-annonce-{$annonce->id}-courriel-{$unknown}", 'esbtp-abidjan')->andReturn('introuvable');
+        $reader->shouldReceive('lire')->once()->ordered()->with('mp-connu1')->andReturn([
+            'status' => 'sent', 'error_code' => null, 'delivered_at' => null, 'delivery_delays' => [],
+        ]);
+        $reader->shouldReceive('lire')->once()->ordered()->with('mp-connu2')->andReturn([
+            'status' => 'sent', 'error_code' => null, 'delivered_at' => null, 'delivery_delays' => [],
+        ]);
+        $service = new SynchroniserCourrielsAnnonce($reader);
+        $premier = $service->synchroniser(1);
+        $this->assertSame(1, $premier['sans_preuve']);
+        $this->assertSame(0, $premier['lues']);
+        $second = $service->synchroniser(2);
+        $this->assertSame(2, $second['lues']);
+        $this->assertSame(2, $second['en_transit']);
+        $this->assertDatabaseHas('esbtp_annonce_email_deliveries', [
+            'id' => $unknown, 'status' => 'awaiting_dispatch', 'error_code' => 'submission_outcome_unknown',
+            'mailpulse_message_id' => null,
+        ]);
+        Bus::assertNotDispatched(EnvoyerAnnonceCourriel::class);
+    }
 }
