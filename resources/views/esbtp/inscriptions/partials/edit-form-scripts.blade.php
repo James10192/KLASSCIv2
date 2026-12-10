@@ -1,14 +1,27 @@
 <script>
-    $(document).ready(function() {
+(function () {
+    const quickHost = document.currentScript?.closest('#quick-edit-form-host');
+    const root = quickHost?.querySelector('[data-quick-edit-form]') || document;
+    jQuery(function() {
+        if (quickHost && !root.isConnected) return;
+        const $ = (selector, ...args) => typeof selector === 'string' && !selector.startsWith('<')
+            ? jQuery(selector, root) : jQuery(selector, ...args);
+        $.fn = jQuery.fn;
+        const byId = id => root.querySelector('#' + CSS.escape(id));
+        const lifecycle = new AbortController();
+        if (quickHost) root.addEventListener('quick-edit:dispose', () => lifecycle.abort(), {once:true});
+
         const form = $('form[data-places-info-target]').first();
         const placesTargetId = form.data('places-info-target');
         const anneeUniversitaireId = String(form.attr('data-annee-universitaire-id') || '');
         let placesRequestId = 0;
+        let pendingPlaces = null;
+        let pendingClasse = null;
 
         // Déverrouille le select classe_id quand la case "Correction d'erreur de saisie" est cochée.
         // Event listener natif (DOM non réactif sans Alpine x-watch).
-        const correctionCheckbox = document.querySelector('input[name="correction_saisie"]');
-        const lockedClasseEl = document.getElementById('classe_id');
+        const correctionCheckbox = root.querySelector('input[name="correction_saisie"]');
+        const lockedClasseEl = byId('classe_id');
         if (correctionCheckbox && lockedClasseEl && lockedClasseEl.dataset.lockedByTc === '1') {
             const applyLock = () => {
                 lockedClasseEl.disabled = !correctionCheckbox.checked;
@@ -18,6 +31,7 @@
         }
 
         function updatePlacesInfo(classeId) {
+            if (pendingPlaces && String(classeId) === pendingClasse) return;
             const requestId = ++placesRequestId;
             const target = placesTargetId ? $('#' + placesTargetId) : $();
             if (!target.length) {
@@ -39,7 +53,8 @@
             target.text('Chargement des places disponibles...');
             target.removeClass('text-danger text-success').addClass('text-muted');
 
-            fetch(`/esbtp/classes/${encodeURIComponent(classeId)}/available-places?annee_universitaire_id=${encodeURIComponent(anneeUniversitaireId)}`)
+            pendingClasse = String(classeId);
+            const request = fetch(`/esbtp/classes/${encodeURIComponent(classeId)}/available-places?annee_universitaire_id=${encodeURIComponent(anneeUniversitaireId)}`, {signal:lifecycle.signal})
                 .then(response => {
                     if (!response.ok) {
                         throw new Error('error');
@@ -63,10 +78,11 @@
                     }
                 })
                 .catch(() => {
-                    if (requestId !== placesRequestId) return;
+                    if (lifecycle.signal.aborted || requestId !== placesRequestId) return;
                     target.text('Impossible de récupérer les places disponibles.');
                     target.removeClass('text-success text-muted').addClass('text-danger');
-                });
+                }).finally(() => { if (pendingPlaces === request) { pendingPlaces = null; pendingClasse = null; } });
+            pendingPlaces = request;
         }
 
         // Stocker toutes les options de classes pour le filtrage
@@ -76,7 +92,7 @@
         // En BTS : filtre par filiere_id + niveau_id (legacy)
         // En LMD : filtre par mention_id (optionnel) + parcours_id (optionnel) + niveau_id, scope LMD
         function getCurrentMode() {
-            var section = document.getElementById('inscription-academic-section');
+            var section = byId('inscription-academic-section');
             return section ? (section.dataset.mode || 'unknown').toUpperCase() : 'UNKNOWN';
         }
 
@@ -84,8 +100,8 @@
             // Les pickers premium au-mention-picker / au-parcours-picker exposent un input
             // hidden name="lmd_filter_mention_id" / "lmd_filter_parcours_id" en interne.
             // Lecture directe du DOM via name pour découplage du composant Alpine.
-            var mention = document.querySelector('input[name="lmd_filter_mention_id"]');
-            var parcours = document.querySelector('input[name="lmd_filter_parcours_id"]');
+            var mention = root.querySelector('input[name="lmd_filter_mention_id"]');
+            var parcours = root.querySelector('input[name="lmd_filter_parcours_id"]');
             return {
                 mention_id: mention ? mention.value : '',
                 parcours_id: parcours ? parcours.value : '',
@@ -155,16 +171,16 @@
 
         // Switch BTS|LMD selon type du niveau choisi.
         function applyModeFromNiveau() {
-            var niveauOption = document.querySelector('#niveau_id option:checked');
+            var niveauOption = root.querySelector('#niveau_id option:checked');
             if (!niveauOption) return;
             var niveauType = niveauOption.dataset.type || '';
             var newMode = (niveauType === 'Licence' || niveauType === 'Master' || niveauType === 'Doctorat') ? 'LMD' : (niveauType ? 'BTS' : '');
 
-            var section = document.getElementById('inscription-academic-section');
+            var section = byId('inscription-academic-section');
             if (section) section.dataset.mode = newMode.toLowerCase() || 'unknown';
 
-            var btsField = document.querySelector('.ins-bts-fieldset');
-            var lmdField = document.querySelector('.ins-lmd-fieldset');
+            var btsField = root.querySelector('.ins-bts-fieldset');
+            var lmdField = root.querySelector('.ins-lmd-fieldset');
             if (btsField) {
                 btsField.disabled = newMode !== 'BTS';
                 btsField.style.display = newMode === 'BTS' ? '' : 'none';
@@ -173,7 +189,7 @@
                 lmdField.disabled = newMode !== 'LMD';
                 lmdField.style.display = newMode === 'LMD' ? '' : 'none';
             }
-            var badge = document.getElementById('ins-mode-badge');
+            var badge = byId('ins-mode-badge');
             if (badge) {
                 badge.textContent = newMode || '—';
                 badge.style.background = newMode === 'LMD' ? '#0453cb' : (newMode === 'BTS' ? '#64748b' : '#cbd5e1');
@@ -187,13 +203,16 @@
             filterClasses();
             updatePlacesInfo($('#classe_id').val());
         });
-        window.addEventListener('mention:changed', function() {
+        const onLmdFilterChanged = function() {
+            if (quickHost && !root.isConnected) return;
             filterClasses();
             updatePlacesInfo($('#classe_id').val());
-        });
+        };
+        window.addEventListener('mention:changed', onLmdFilterChanged, {signal:lifecycle.signal});
+        window.addEventListener('parcours:changed', onLmdFilterChanged, {signal:lifecycle.signal});
         // Le parcours picker n'a pas de custom event mais expose un input hidden — on watch via MutationObserver
         // léger sur l'input value (Alpine update via .value=). Fallback : input event.
-        document.addEventListener('input', function(ev) {
+        root.addEventListener('input', function(ev) {
             if (ev.target && (ev.target.name === 'lmd_filter_parcours_id' || ev.target.name === 'lmd_filter_mention_id')) {
                 filterClasses();
                 updatePlacesInfo($('#classe_id').val());
@@ -203,7 +222,7 @@
         // État initial
         applyModeFromNiveau();
         filterClasses();
-        updatePlacesInfo($('#classe_id').val());
+        if ($('#classe_id').length) updatePlacesInfo($('#classe_id').val());
 
         // Avertissement si le statut est modifié à "terminée"
         $('#status').change(function() {
@@ -248,7 +267,6 @@
             classeSelect.on('change', function() {
                 updatePlacesInfo($(this).val());
             });
-            updatePlacesInfo(classeSelect.val());
         } else {
             const initialClasseId = $('input[name="classe_id"]').val();
             updatePlacesInfo(initialClasseId);
@@ -271,4 +289,5 @@
         toggleTransfertSection();
         toggleEtablissementOrigine();
     });
+})();
 </script>

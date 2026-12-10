@@ -1137,19 +1137,19 @@ class ESBTPInscriptionController extends Controller
 
         $annees = ESBTPAnneeUniversitaire::orderBy("start_date", "desc")->get();
 
-        if ($request->boolean("embedded")) {
-            return view(
-                "esbtp.inscriptions.embed.edit",
-                compact(
-                    "inscription",
-                    "filieres",
-                    "niveaux",
-                    "classes",
-                    "annees",
-                    "mentions",
-                    "parcours",
-                ),
-            );
+        $fragment = $request->ajax() && $request->boolean('fragment');
+        if ($fragment || $request->boolean("embedded")) {
+            $data = compact("inscription", "filieres", "niveaux", "classes", "annees", "mentions", "parcours") + [
+                "hideAmounts" => app(EnrollmentAmountVisibility::class)->hideAmounts(auth()->user()),
+                "confirmerStatutEtablissement" => app(\App\Services\TenantScolariteSettings::class)->confirmerStatutEtablissement(),
+            ];
+
+            if ($fragment) {
+                return response()->view('esbtp.inscriptions.embed.fragment', $data)
+                    ->header('Cache-Control', 'private, no-store');
+            }
+
+            return view("esbtp.inscriptions.embed.edit", $data);
         }
 
         return view(
@@ -1166,8 +1166,18 @@ class ESBTPInscriptionController extends Controller
      */
     public function update(Request $request, ESBTPInscription $inscription)
     {
+        $quickEdit = $request->expectsJson() && $request->boolean('quick_edit');
+        $validationResponse = static function ($errors) use ($quickEdit) {
+            if ($quickEdit) {
+                return response()->json(['success' => false, 'message' => 'Vérifiez les champs indiqués.', 'errors' => $errors], 422);
+            }
+            return redirect()->back()->withErrors($errors)->withInput();
+        };
         // Vérifier si l'inscription peut être modifiée
         if ($inscription->status === "terminée") {
+            if ($quickEdit) {
+                return response()->json(['success' => false, 'message' => 'Les inscriptions terminées ne peuvent pas être modifiées.'], 409);
+            }
             return redirect()
                 ->route("esbtp.inscriptions.show", $inscription->id)
                 ->with(
@@ -1220,25 +1230,25 @@ class ESBTPInscriptionController extends Controller
             && (int) $request->input('classe_id') !== (int) $inscription->classe_id;
 
         if ($isInTroncCommunActif && $classeChangee && ! $isCorrectionSaisie) {
-            return redirect()->back()->withErrors([
+            return $validationResponse([
                 'classe_id' => "Cet étudiant est en Tronc Commun actif. Pour l'orienter vers une spécialité, utilisez le bouton « Orienter vers une spécialité » sur sa fiche. Pour une correction d'erreur de saisie, cochez la case « Correction d'erreur ».",
-            ])->withInput();
+            ]);
         }
 
         if ($isCorrectionSaisie && ! ESBTPInscription::reaffectationAutoriseePour(Auth::user())) {
-            return redirect()->back()->withErrors([
+            return $validationResponse([
                 'correction_saisie' => "Votre compte n'a pas le droit de corriger une inscription déjà validée.",
-            ])->withInput();
+            ]);
         }
 
         if ($isCorrectionSaisie && ! $request->filled('correction_motif')) {
-            return redirect()->back()->withErrors([
+            return $validationResponse([
                 'correction_motif' => "Le motif de la correction est obligatoire pour la traçabilité.",
-            ])->withInput();
+            ]);
         }
 
         if ($validator->fails()) {
-            return redirect()->back()->withErrors($validator)->withInput();
+            return $validationResponse($quickEdit ? $validator->errors() : $validator);
         }
 
         try {
@@ -1281,9 +1291,12 @@ class ESBTPInscriptionController extends Controller
                 $data["classe_id"] ?? $inscription->classe_id;
             $inscription->date_inscription = $data["date_inscription"];
             $inscription->type_inscription = $data["type_inscription"];
-            $inscription->observations = $data["observations"];
+            $inscription->observations = array_key_exists('observations', $data)
+                ? $data['observations'] : $inscription->observations;
+            // La colonne est NOT NULL : une modification partielle ne doit pas
+            // effacer l'affectation existante. "non_affecté" reste un choix explicite.
             $inscription->affectation_status =
-                $data["affectation_status"] ?? null;
+                $data["affectation_status"] ?? $inscription->affectation_status;
             $inscription->statut_etablissement =
                 $data["statut_etablissement"] ?? $inscription->statut_etablissement;
 
@@ -1393,9 +1406,9 @@ class ESBTPInscriptionController extends Controller
                     }
                 } catch (\InvalidArgumentException $e) {
                     DB::rollBack();
-                    return redirect()->back()->withErrors([
+                    return $validationResponse([
                         'classe_id' => $e->getMessage(),
-                    ])->withInput();
+                    ]);
                 }
             }
 
@@ -1403,6 +1416,9 @@ class ESBTPInscriptionController extends Controller
 
             $successMessage = "Inscription mise à jour avec succès.";
 
+            if ($quickEdit) {
+                return response()->json(['success' => true, 'message' => $successMessage]);
+            }
             if ($request->boolean("embedded_mode")) {
                 return redirect()
                     ->route("esbtp.inscriptions.edit", [
@@ -1417,6 +1433,10 @@ class ESBTPInscriptionController extends Controller
                 ->with("success", $successMessage);
         } catch (\Exception $e) {
             DB::rollBack();
+            if ($quickEdit) {
+                report($e);
+                return response()->json(['success' => false, 'message' => 'La mise à jour de l’inscription a échoué.'], 500);
+            }
 
             return redirect()
                 ->back()

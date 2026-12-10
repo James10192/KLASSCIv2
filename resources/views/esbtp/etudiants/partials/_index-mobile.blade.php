@@ -36,7 +36,7 @@
     ];
 @endphp
 
-<div class="m-only-mobile m-screen eim-screen" x-data="eimListe({{ \Illuminate\Support\Js::from($eimCfg) }})">
+<div class="m-only-mobile m-screen eim-screen" x-data="eimListe({{ \Illuminate\Support\Js::from($eimCfg) }})" @quick-edit-saved.window="recharger()">
 
     <x-m.appbar title="Étudiants"
                 :sub="$eimListe['total'] . ' étudiant' . ($eimListe['total'] > 1 ? 's' : '')"
@@ -108,6 +108,11 @@
                         <span class="m-chip" x-bind:class="ton(e)" x-text="e.actif ? e.etat_libelle : 'Inactif'"></span>
                     </div>
                 </a>
+                @can('students.edit')
+                <button type="button" class="eim-quick-edit btn-open-edit-modal" :data-student="JSON.stringify({id:e.id,name:e.nom,matricule:e.matricule,edit_url:e.url+'/edit'})">
+                    <i class="fas fa-user-pen" aria-hidden="true"></i> Modifier
+                </button>
+                @endcan
                 <a class="eim-valider" x-show="e.a_valider_url" x-bind:href="e.a_valider_url">
                     <x-m.icon name="check" /> Inscription à valider
                 </a>

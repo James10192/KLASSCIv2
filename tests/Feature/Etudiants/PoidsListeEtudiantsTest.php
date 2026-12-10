@@ -85,6 +85,277 @@ class PoidsListeEtudiantsTest extends TestCase
         return $n;
     }
 
+    public function test_edition_embarquee_ne_charge_pas_les_referentiels_inutilises(): void
+    {
+        $etudiant = ESBTPEtudiant::factory()->create();
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $view = app(\App\Http\Controllers\ESBTPStudentController::class)->edit(
+                \Illuminate\Http\Request::create('/edit', 'GET', ['embedded' => 1]),
+                $etudiant
+            );
+            $queries = collect(DB::getQueryLog())->pluck('query')->implode("\n");
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->assertSame('esbtp.etudiants.embed.edit', $view->name());
+        $this->assertFalse($etudiant->relationLoaded('inscriptions'));
+        foreach (['esbtp_filieres', 'esbtp_niveau_etudes', 'esbtp_classes', 'esbtp_annee_universitaires'] as $table) {
+            $this->assertStringNotContainsString($table, $queries);
+        }
+    }
+
+    public function test_fragment_et_page_embarquee_partagent_le_formulaire_et_les_permissions(): void
+    {
+        $etudiant = ESBTPEtudiant::factory()->create();
+        $url = route('esbtp.etudiants.edit', ['etudiant' => $etudiant->id, 'fragment' => 1]);
+        $headers = ['X-Requested-With' => 'XMLHttpRequest'];
+        $this->get($url, $headers)->assertForbidden();
+
+        foreach (['students.edit', 'students.accessibility.view', 'students.accessibility.edit', 'students.accessibility.view_full'] as $permission) {
+            Permission::findOrCreate($permission, 'web');
+            auth()->user()->givePermissionTo($permission);
+        }
+
+        $fragment = $this->get($url, $headers)->assertOk()
+            ->assertSee('data-quick-edit-form', false)->getContent();
+        $embedded = $this->get(route('esbtp.etudiants.edit', ['etudiant' => $etudiant->id, 'embedded' => 1]))
+            ->assertOk()->getContent();
+
+        $page = $this->get(route('esbtp.etudiants.edit', $etudiant))->assertOk()->getContent();
+
+        $contract = function (string $html): array {
+            $dom = new \DOMDocument();
+            @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+            $xpath = new \DOMXPath($dom);
+            $result = [];
+            foreach ($xpath->query('//form[@id="editEtudiantForm" or @id="acc-form"]') as $form) {
+                $fields = [];
+                foreach ($xpath->query('.//input[@name]|.//select[@name]|.//textarea[@name]|.//button[@name]', $form) as $field) {
+                    $fields[] = [$field->tagName, $field->getAttribute('name'), $field->getAttribute('type'), $field->hasAttribute('required'), $field->hasAttribute('disabled'), $field->hasAttribute('readonly')];
+                }
+                $result[] = [$form->getAttribute('action'), $fields];
+            }
+
+            return $result;
+        };
+
+        $this->assertNotEmpty($contract($fragment));
+        $this->assertSame($contract($embedded), $contract($fragment));
+        $this->assertSame($contract($page), $contract($fragment));
+        $this->assertStringContainsString('id="acc-form"', $fragment);
+        $this->assertStringNotContainsString('<iframe', $fragment);
+        $this->assertStringNotContainsString('<html', $fragment);
+    }
+
+    public function test_edition_rapide_validation_json_et_aucune_iframe_dans_le_modal(): void
+    {
+        $etudiant = ESBTPEtudiant::factory()->create();
+        $url = route('esbtp.etudiants.update', $etudiant);
+        $this->putJson($url, ['quick_edit' => 1])->assertForbidden();
+
+        Permission::findOrCreate('students.edit', 'web');
+        auth()->user()->givePermissionTo('students.edit');
+
+        $this->putJson($url, ['quick_edit' => 1, 'statut' => 'invalide', 'form_submit_token' => 'test-quick-edit'])
+            ->assertUnprocessable()->assertJsonValidationErrors('statut');
+        $this->assertNull(session('form_submit_token'));
+
+        $html = $this->get(route('esbtp.etudiants.index'))->assertOk()->getContent();
+        $dom = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+        $xpath = new \DOMXPath($dom);
+        $this->assertSame(1, $xpath->query('//*[@id="quick-edit-form-host"]')->length);
+        $this->assertSame(0, $xpath->query('//*[@id="etudiantEditModal"]//iframe')->length);
+        $this->assertStringContainsString('js/quick-edit-student.js?v=', $html);
+    }
+
+    public function test_edition_rapide_etudiant_enregistre_une_mutation_reelle_et_refuse_le_doublon(): void
+    {
+        Permission::findOrCreate('students.edit', 'web');
+        auth()->user()->givePermissionTo('students.edit');
+        $etudiant = ESBTPEtudiant::factory()->create();
+        $url = route('esbtp.etudiants.update', $etudiant);
+        $payload = [
+            'quick_edit' => 1, 'statut' => 'actif',
+            'telephone' => '0700123456', 'ville' => 'Abidjan',
+            'nom' => $etudiant->nom, 'prenoms' => $etudiant->prenoms,
+            'form_submit_token' => 'recette-mutation-etudiant',
+        ];
+        $this->putJson($url, $payload)->assertOk()->assertJsonPath('success', true);
+        $this->assertSame('0700123456', $etudiant->fresh()->telephone);
+        $this->assertSame('Abidjan', $etudiant->fresh()->ville);
+        $this->putJson($url, array_replace($payload, ['telephone' => '0700654321']))
+            ->assertStatus(409)->assertJsonPath('success', false);
+        $this->assertSame('0700123456', $etudiant->fresh()->telephone);
+    }
+
+    public function test_recherche_parent_paginee_et_filtre_sur_toute_la_base(): void
+    {
+        Permission::findOrCreate('students.edit', 'web');
+        auth()->user()->givePermissionTo('students.edit');
+        $etudiant = ESBTPEtudiant::factory()->create();
+        for ($i = 0; $i < 35; $i++) {
+            \App\Models\ESBTPParent::create(['nom' => 'QPARENT', 'prenoms' => sprintf('N%03d', $i), 'telephone' => '070001' . sprintf('%04d', $i)]);
+        }
+        $parent = \App\Models\ESBTPParent::create(['nom' => 'QPARENT', 'prenoms' => 'ZZCIBLE', 'telephone' => '0700099999']);
+        $base = ['modal_page' => 1, 'q' => 'QPARENT', 'filter' => 'nom', 'sort' => 'prenoms', 'etudiant_id' => $etudiant->id];
+        $this->getJson(route('esbtp.parents.search', $base + ['page' => 1]))
+            ->assertOk()->assertJsonCount(30, 'items')->assertJsonPath('pagination.more', true);
+        $this->getJson(route('esbtp.parents.search', $base + ['page' => 2]))
+            ->assertOk()->assertJsonCount(6, 'items')->assertJsonPath('pagination.more', false);
+        $this->getJson(route('esbtp.parents.search', array_replace($base, ['q' => 'ZZCIBLE', 'filter' => 'prenoms'])))
+            ->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('items.0.id', $parent->id);
+    }
+
+    public function test_liste_ne_serialise_plus_les_historiques_du_modal(): void
+    {
+        Permission::findOrCreate('students.edit', 'web');
+        auth()->user()->givePermissionTo('students.edit');
+        $this->semer();
+        $html = $this->get(route('esbtp.etudiants.index'))->assertOk()->getContent();
+        $dom = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+        $xpath = new \DOMXPath($dom);
+        $buttons = $xpath->query('//*[@data-student]');
+        $this->assertGreaterThan(0, $buttons->length);
+        foreach ($buttons as $button) {
+            $data = json_decode($button->getAttribute('data-student'), true, 512, JSON_THROW_ON_ERROR);
+            $this->assertArrayNotHasKey('inscriptions', $data);
+            $this->assertArrayHasKey('edit_url', $data);
+        }
+    }
+
+    public function test_page_complete_et_fragment_inscription_partagent_les_champs_bts_et_lmd(): void
+    {
+        Permission::findOrCreate('inscriptions.edit', 'web');
+        Permission::findOrCreate('inscriptions.view', 'web');
+        auth()->user()->givePermissionTo(['inscriptions.edit', 'inscriptions.view']);
+        foreach (['BTS', 'LMD'] as $systeme) {
+            $attributs = ['systeme_academique' => $systeme];
+            if ($systeme === 'LMD') {
+                $niveau = \App\Models\ESBTPNiveauEtude::factory()->create(['type' => 'Licence', 'year' => 1]);
+                $filiere = ESBTPFiliere::factory()->create();
+                $domaine = \App\Models\ESBTPLMDDomaine::create(['name' => 'Domaine recette édition', 'code' => 'QE-DOM', 'is_active' => true]);
+                $mention = \App\Models\ESBTPLMDMention::create(['name' => 'Mention recette édition', 'code' => 'QE-MEN', 'domaine_id' => $domaine->id, 'is_active' => true]);
+                $parcours = \App\Models\ESBTPLMDParcours::create(['name' => 'Parcours recette édition', 'code' => 'QE-PAR', 'mention_id' => $mention->id, 'filiere_id' => $filiere->id, 'is_active' => true]);
+                $attributs += ['niveau_etude_id' => $niveau->id, 'filiere_id' => $filiere->id, 'parcours_id' => $parcours->id];
+            }
+            $classe = ESBTPClasse::factory()->create($attributs);
+            $inscription = ESBTPInscription::factory()->create([
+                'status' => 'en_attente',
+                'classe_id' => $classe->id,
+                'filiere_id' => $classe->filiere_id,
+                'niveau_id' => $classe->niveau_etude_id,
+                'annee_universitaire_id' => $classe->annee_universitaire_id,
+            ]);
+            $url = route('esbtp.inscriptions.edit', $inscription);
+            $fragment = $this->get($url . '?fragment=1', ['X-Requested-With' => 'XMLHttpRequest'])
+                ->assertOk()->assertSee('data-quick-edit-form', false)->getContent();
+            $page = $this->get($url)->assertOk()->getContent();
+            $contract = static function (string $html): array {
+                $dom = new \DOMDocument();
+                @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+                $xpath = new \DOMXPath($dom);
+                $fields = [];
+                foreach ($xpath->query('//form[@data-places-info-target]//*[@name and (self::input or self::select or self::textarea)]') as $field) {
+                    $fields[] = [$field->tagName, $field->getAttribute('name'), $field->getAttribute('type'), $field->hasAttribute('required'), $field->hasAttribute('disabled'), $field->hasAttribute('readonly')];
+                }
+                return $fields;
+            };
+            $this->assertNotEmpty($contract($fragment), $systeme);
+            $this->assertSame($contract($page), $contract($fragment), $systeme);
+            $this->assertStringContainsString('data-mode="' . strtolower($systeme) . '"', $fragment);
+            if ($systeme === 'LMD') {
+                $this->assertStringContainsString('lmd_filter_mention_id', $fragment);
+                $this->assertStringContainsString('lmd_filter_parcours_id', $fragment);
+                $this->ecrireFixtureNavigateur($inscription, $fragment);
+            }
+            $this->assertStringNotContainsString('<iframe', $fragment);
+            $this->putJson(route('esbtp.inscriptions.update', $inscription), ['quick_edit' => 1, 'status' => 'invalide'])
+                ->assertUnprocessable()->assertJsonValidationErrors('status');
+
+            $payload = [
+                'quick_edit' => 1, 'niveau_id' => $inscription->niveau_id,
+                'classe_id' => $inscription->classe_id,
+                'date_inscription' => $inscription->date_inscription->format('Y-m-d'),
+                'type_inscription' => $inscription->type_inscription,
+                'status' => 'en_attente', 'statut_etablissement' => 'ancien',
+                'observations' => 'Recette édition rapide ' . $systeme,
+            ];
+            if ($systeme === 'BTS') {
+                $payload['filiere_id'] = $inscription->filiere_id;
+            }
+            $this->putJson(route('esbtp.inscriptions.update', $inscription), $payload)
+                ->assertOk()->assertJsonPath('success', true);
+            $this->assertSame($payload['observations'], $inscription->fresh()->observations);
+            $this->assertSame('affecté', $inscription->fresh()->affectation_status);
+            unset($payload['observations']);
+            $this->putJson(route('esbtp.inscriptions.update', $inscription), $payload + ['affectation_status' => 'non_affecté'])
+                ->assertOk()->assertJsonPath('success', true);
+            $this->assertSame('non_affecté', $inscription->fresh()->affectation_status);
+            $this->assertSame('Recette édition rapide ' . $systeme, $inscription->fresh()->observations);
+        }
+    }
+
+    // Export opt-in de HTML réellement rendu par Laravel sur données de test.
+    // Aucun contenu de production ni authentification réelle n'est utilisé.
+    private function ecrireFixtureNavigateur(ESBTPInscription $inscription, string $fragment): void
+    {
+        $dir = getenv('QUICK_EDIT_BROWSER_FIXTURES');
+        if (!$dir) {
+            return;
+        }
+        Permission::findOrCreate('students.edit', 'web');
+        auth()->user()->givePermissionTo('students.edit');
+        $etudiant = $inscription->etudiant;
+        $index = $this->get(route('esbtp.etudiants.index'))->assertOk()->getContent();
+        $studentUrl = route('esbtp.etudiants.edit', $etudiant);
+        $studentFragment = $this->get($studentUrl . '?fragment=1', ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->getContent();
+        $dom = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">' . $index);
+        $modal = $dom->getElementById('etudiantEditModal');
+        $this->assertNotNull($modal);
+        if (!is_dir($dir)) {
+            mkdir($dir, 0700, true);
+        }
+        file_put_contents($dir . '/modal.html', $dom->saveHTML($modal));
+        foreach (['exportModal', 'bulkReinscriptionModal'] as $id) {
+            $node = $dom->getElementById($id);
+            $this->assertNotNull($node, $id);
+            file_put_contents($dir . '/' . $id . '.html', $dom->saveHTML($node));
+        }
+        // Conserver les scripts de configuration Blade réellement rendus.
+        $xpath = new \DOMXPath($dom);
+        foreach (['window.etuIndexConfig' => 'export-config', 'window.reinscriptionBulkModal_bulkReinscriptionModal' => 'bulk-config'] as $needle => $name) {
+            $script = $xpath->query('//script[contains(., "' . $needle . '")]')->item(0);
+            $this->assertNotNull($script, $name);
+            file_put_contents($dir . '/' . $name . '.js', $script->textContent);
+        }
+        Permission::findOrCreate('inscriptions.create', 'web');
+        auth()->user()->givePermissionTo('inscriptions.create');
+        $create = $this->get(route('esbtp.inscriptions.create'))->assertOk()->getContent();
+        $createDom = new \DOMDocument();
+        @$createDom->loadHTML('<?xml encoding="UTF-8">' . $create);
+        foreach (['classeSelectorModal', 'transfertConfirmationModal', 'duplicateModal'] as $id) {
+            $node = $createDom->getElementById($id);
+            $this->assertNotNull($node, $id);
+            file_put_contents($dir . '/' . $id . '.html', $createDom->saveHTML($node));
+        }
+        $selector = (new \DOMXPath($createDom))->query('//script[contains(., "function selectClasse(classeId, classeName)")]')->item(0);
+        $this->assertNotNull($selector);
+        file_put_contents($dir . '/class-selector.js', $selector->textContent);
+        file_put_contents($dir . '/student.html', $studentFragment);
+        file_put_contents($dir . '/inscription.html', $fragment);
+        file_put_contents($dir . '/meta.json', json_encode([
+            'eligible_url' => route('esbtp.etudiants.reinscription-eligibles'),
+            'student' => ['id' => $etudiant->id, 'name' => $etudiant->nom . ' ' . $etudiant->prenoms, 'matricule' => $etudiant->matricule, 'edit_url' => $studentUrl],
+            'inscription' => ['id' => $inscription->id, 'annee' => 'Année de test', 'classe' => $inscription->classe->name, 'status' => 'en_attente', 'edit_url' => route('esbtp.inscriptions.edit', $inscription)],
+        ], JSON_THROW_ON_ERROR));
+    }
+
     public function test_la_page_charge_sa_feuille_et_ses_scripts_au_lieu_de_les_recopier(): void
     {
         $html = $this->get(route('esbtp.etudiants.index'))->assertOk()->getContent();

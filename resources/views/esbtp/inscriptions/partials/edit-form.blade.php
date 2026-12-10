@@ -83,7 +83,7 @@
                             <span><span style="font-size:0.7rem;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:#94a3b8;display:block;">Matricule</span><strong style="color:#1e293b;">{{ $inscription->etudiant->matricule }}</strong></span>
                             <span><span style="font-size:0.7rem;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:#94a3b8;display:block;">Date de naissance</span><strong style="color:#1e293b;">{{ $inscription->etudiant->date_naissance?->format('d/m/Y') ?? 'Non renseignée' }}</strong></span>
                         </div>
-                        <a href="{{ route('esbtp.etudiants.show', $inscription->etudiant) }}" style="font-size:0.78rem;color:#0453cb;font-weight:600;margin-top:6px;display:inline-flex;align-items:center;gap:4px;">
+                        <a href="{{ route('esbtp.etudiants.show', $inscription->etudiant) }}" @if($isEmbedded && request()->boolean('fragment')) data-quick-student @endif style="font-size:0.78rem;color:#0453cb;font-weight:600;margin-top:6px;display:inline-flex;align-items:center;gap:4px;">
                             <i class="fas fa-external-link-alt" style="font-size:0.65rem;"></i> Modifier le profil étudiant
                         </a>
                     </div>
@@ -450,7 +450,7 @@
 
                 <div class="row">
                     <div class="col-md-12 text-end">
-                        <button type="button" class="btn btn-secondary me-2" onclick="history.back()">
+                        <button type="button" class="btn btn-secondary me-2" @if($isEmbedded && request()->boolean('fragment')) data-quick-cancel @else onclick="history.back()" @endif>
                             <i class="fas fa-times me-1"></i>Annuler
                         </button>
                         <button type="submit" class="btn btn-primary">

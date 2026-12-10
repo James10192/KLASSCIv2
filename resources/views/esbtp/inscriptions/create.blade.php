@@ -950,16 +950,16 @@
         <!-- =============================================
              MODAL DOUBLONS
         ============================================== -->
-        <div class="modal fade" id="duplicateModal" tabindex="-1" aria-labelledby="duplicateModalLabel" aria-hidden="true">
-            <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal fade km-modal km-fullscreen" id="duplicateModal" tabindex="-1" aria-labelledby="duplicateModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="duplicateModalLabel">
-                            <i class="fas fa-exclamation-triangle me-2"></i>
-                            Doublons potentiels détectés
-                        </h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
-                    </div>
+                    <div class="modal-header km-header">
+                <div class="km-heading"><span class="km-icon" aria-hidden="true"><i class="fas fa-user-check"></i></span><div>
+                    <h5 class="modal-title" id="duplicateModalLabel">Doublons potentiels détectés</h5>
+                    <p class="km-subtitle">Vérifiez les correspondances avant de continuer.</p>
+                </div></div>
+                <button type="button" class="km-close" data-bs-dismiss="modal" aria-label="Fermer"><i class="fas fa-times" aria-hidden="true"></i></button>
+            </div>
                     <div class="modal-body">
                         <p class="text-muted mb-3" style="font-size:13px;">
                             Les étudiants ci-dessous correspondent aux informations saisies.

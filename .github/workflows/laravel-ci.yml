@@ -462,7 +462,40 @@ jobs:
       - name: Agrégats financiers et parité historique
         run: php artisan test tests/Feature/Finances/SituationFinanciereEtudiantTest.php --stop-on-failure
       - name: Réinscriptions — chargement différé et permissions HTTP
+        env:
+          QUICK_EDIT_BROWSER_FIXTURES: ${{ runner.temp }}/quick-edit-fixtures
         run: php artisan test tests/Feature/Etudiants/PoidsListeEtudiantsTest.php --stop-on-failure
+      - name: Préparer Chromium et dépendances de la recette édition rapide
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Recette navigateur — formulaires rendus, quatre largeurs
+        env:
+          QUICK_EDIT_BROWSER_FIXTURES: ${{ runner.temp }}/quick-edit-fixtures
+          QUICK_EDIT_BROWSER_OUTPUT: ${{ runner.temp }}/quick-edit-captures
+        run: |
+          npm ci --no-audit --no-fund
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium)"
+          test -x "$CHROME_PATH"
+          mkdir -p "$QUICK_EDIT_BROWSER_FIXTURES/vendor"
+          curl --fail --silent --show-error --location --retry 3 https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/bootstrap.css"
+          curl --fail --silent --show-error --location --retry 3 https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/bootstrap.js"
+          curl --fail --silent --show-error --location --retry 3 https://code.jquery.com/jquery-3.7.1.min.js -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/jquery.js"
+          curl --fail --silent --show-error --location --retry 3 https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/select2.js"
+          curl --fail --silent --show-error --location --retry 3 https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/select2.css"
+          curl --fail --silent --show-error --location --retry 3 https://cdn.jsdelivr.net/npm/alpinejs@3.17.4/dist/cdn.min.js -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/alpine.js"
+          curl --fail --silent --show-error --location --retry 3 https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/fontawesome.css"
+          sed -i 's|../webfonts/|/vendor/|g' "$QUICK_EDIT_BROWSER_FIXTURES/vendor/fontawesome.css"
+          curl --fail --silent --show-error --location --retry 3 https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-solid-900.woff2 -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/fa-solid-900.woff2"
+          curl --fail --silent --show-error --location --retry 3 https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-regular-400.woff2 -o "$QUICK_EDIT_BROWSER_FIXTURES/vendor/fa-regular-400.woff2"
+          node tests/scripts/quick-edit-browser.cjs
+      - name: Captures et rapport de recette édition rapide
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quick-edit-browser-captures
+          path: ${{ runner.temp }}/quick-edit-captures
+          if-no-files-found: ignore
       - name: Réinscriptions — parité académique et budgets SQL
         run: php artisan test tests/Feature/Performance/ListeReinscriptionRequetesTest.php --stop-on-failure
       - name: "Caisse : montants restants et reliquats"

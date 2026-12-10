@@ -2,12 +2,12 @@
 
 <div class="form-group">
     <label for="classe_display">Classe <span class="text-danger">*</span></label>
-    <div style="display: flex; gap: 10px;">
+    <div class="km-class-trigger">
         <input type="hidden" id="classe_id" name="classe_id" value="{{ old('classe_id') }}">
         <input type="text" id="classe_display" name="classe_display" class="form-control @error('classe_id') is-invalid @enderror" value="{{ old('classe_display') }}" readonly placeholder="Aucune classe sélectionnée">
         <button class="btn btn-primary" type="button" id="selectClasseBtn" 
                 data-bs-toggle="modal" data-bs-target="#classeSelectorModal" 
-                style="min-width: 120px;">
+                >
             <i class="fas fa-search"></i> Sélectionner
         </button>
     </div>
@@ -18,14 +18,15 @@
 </div>
 
 <!-- Modal de confirmation de transfert -->
-<div class="modal fade" id="transfertConfirmationModal" tabindex="-1" aria-labelledby="transfertConfirmationModalLabel" aria-hidden="true" style="z-index: 10500 !important;">
-    <div class="modal-dialog modal-dialog-centered">
+<div class="modal fade km-modal km-sheet" id="transfertConfirmationModal" tabindex="-1" aria-labelledby="transfertConfirmationModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
-            <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title" id="transfertConfirmationModalLabel">
-                    <i class="fas fa-exchange-alt me-2"></i>Transfert d'établissement
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            <div class="modal-header km-header">
+                <div class="km-heading"><span class="km-icon" aria-hidden="true"><i class="fas fa-exchange-alt"></i></span><div>
+                    <h5 class="modal-title" id="transfertConfirmationModalLabel">Transfert d’établissement</h5>
+                    <p class="km-subtitle">Précisez le parcours de l’étudiant</p>
+                </div></div>
+                <button type="button" class="km-close" data-bs-dismiss="modal" aria-label="Fermer"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
             <div class="modal-body">
                 <div class="alert alert-info">
@@ -78,37 +79,19 @@
 <input type="hidden" id="etablissement_origine" name="etablissement_origine" value="">
 
 <!-- Modal -->
-<div class="modal fade" id="classeSelectorModal" tabindex="-1" aria-labelledby="classeSelectorModalLabel" aria-hidden="true" 
-     style="z-index: 1055 !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;">
-    <div class="modal-dialog modal-xl" style="
-        position: fixed !important;
-        top: 50% !important;
-        left: 50% !important;
-        transform: translate(-50%, -50%) !important;
-        margin: 0 !important;
-        z-index: 1060 !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        max-width: 90vw !important;
-        max-height: 90vh !important;
-        overflow: auto !important;
-    ">
-        <div class="modal-content" style="
-            backdrop-filter: none !important;
-            -webkit-backdrop-filter: none !important;
-            z-index: 1061 !important;
-            position: relative !important;
-            border: none !important;
-            border-radius: 8px !important;
-            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3) !important;
-        ">
-            <div class="modal-header">
-                <h5 class="modal-title" id="classeSelectorModalLabel">Sélectionner une Classe</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+<div class="modal fade km-modal km-fullscreen" id="classeSelectorModal" tabindex="-1" aria-labelledby="classeSelectorModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header km-header">
+                <div class="km-heading"><span class="km-icon" aria-hidden="true"><i class="fas fa-chalkboard"></i></span><div>
+                    <h5 class="modal-title" id="classeSelectorModalLabel">Sélectionner une classe</h5>
+                    <p class="km-subtitle">Recherchez une classe et vérifiez les places disponibles.</p>
+                </div></div>
+                <button type="button" class="km-close" data-bs-dismiss="modal" aria-label="Fermer"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
             <div class="modal-body">
                 <!-- Filtres pour la recherche de classe -->
-                <div class="row mb-3">
+                <div class="row g-2 mb-3 km-class-filters">
                     <div class="col-md-6">
                         <label for="classe_search_filter">Filtrer par :</label>
                         <select class="form-control" id="classe_search_filter">
@@ -124,8 +107,10 @@
                     </div>
                 </div>
                 <!-- Tableau pour afficher les classes -->
-                <div class="table-responsive">
-                    <table class="table table-striped table-hover">
+                <div id="km-classes-status" class="km-list-status" role="status" aria-live="polite"></div>
+                <div id="km-class-mobile" class="km-class-mobile" hidden></div>
+                <div class="table-responsive km-class-desktop">
+                    <table class="table table-hover km-class-table">
                         <thead>
                             <tr>
                                 <th class="sortable" data-column="name" style="cursor: pointer;">
@@ -151,175 +136,11 @@
     </div>
 </div>
 
-<style>
-/* STYLES DRASTIQUES POUR FORCER LE MODAL CLASS-SELECTOR */
-
-/* Z-index très élevé pour être sûr */
-#classeSelectorModal.modal {
-    z-index: 9999 !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-
-#classeSelectorModal .modal-dialog {
-    position: fixed !important;
-    top: 50% !important;
-    left: 50% !important;
-    transform: translate(-50%, -50%) !important;
-    margin: 0 !important;
-    z-index: 10000 !important;
-    max-width: 90vw !important;
-    max-height: 90vh !important;
-    width: auto !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-
-#classeSelectorModal .modal-content {
-    z-index: 10001 !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    position: relative !important;
-}
-
-/* Forcer le backdrop à rester derrière */
-.modal-backdrop {
-    z-index: 1040 !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-
-/* États du modal */
-#classeSelectorModal.modal.show {
-    z-index: 9999 !important;
-    display: block !important;
-    visibility: visible !important;
-    opacity: 1 !important;
-}
-
-#classeSelectorModal.modal.fade .modal-dialog {
-    transition: none !important;
-    transform: translate(-50%, -50%) !important;
-}
-
-#classeSelectorModal.modal.show .modal-dialog {
-    transform: translate(-50%, -50%) !important;
-}
-
-/* Empêcher tout backdrop-filter sur la page */
-body.modal-open * {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-
-/* Forcer la visibilité */
-#classeSelectorModal {
-    pointer-events: auto !important;
-}
-
-#classeSelectorModal .modal-dialog {
-    pointer-events: auto !important;
-}
-
-#classeSelectorModal .modal-content {
-    pointer-events: auto !important;
-}
-
-/* Debug - outline pour voir le modal */
-#classeSelectorModal .modal-content {
-    border: 2px solid red !important;
-    background: white !important;
-}
-
-/* === ANTI-CURSEUR ERRATIQUE === */
-/* Désactiver TOUTES les animations sur la page quand le modal est ouvert */
-body.modal-open * {
-    animation: none !important;
-    transition: none !important;
-}
-
-body.modal-open *:hover {
-    transform: none !important;
-    animation: none !important;
-    transition: none !important;
-}
-
-body.modal-open *::before,
-body.modal-open *::after {
-    animation: none !important;
-    transition: none !important;
-    transform: none !important;
-}
-
-/* Forcer l'arrêt de toutes les animations CSS */
-body.modal-open .btn-add-parent,
-body.modal-open .remove-parent,
-body.modal-open .card,
-body.modal-open .parent-item,
-body.modal-open .choices,
-body.modal-open .choices__item,
-body.modal-open .form-check,
-body.modal-open .section-title {
-    animation: none !important;
-    transition: none !important;
-    transform: none !important;
-}
-
-/* Empêcher les pseudo-éléments de bouger */
-body.modal-open .btn-add-parent::before,
-body.modal-open .remove-parent::before,
-body.modal-open .choices__item--selectable::before,
-body.modal-open .section-title::before,
-body.modal-open .section-title::after {
-    animation: none !important;
-    transition: none !important;
-    transform: none !important;
-    content: none !important;
-}
-
-/* Mode sécurité cursor */
-body.modal-open {
-    overflow: hidden !important;
-}
-
-body.modal-open * {
-    cursor: default !important;
-}
-
-/* Styles pour le tri et les filtres */
-.sortable:hover {
-    background-color: #f8f9fa !important;
-}
-
-.sortable i {
-    transition: color 0.2s ease;
-}
-
-.sortable:hover i {
-    color: #007bff !important;
-}
-
-.table th.sortable {
-    user-select: none;
-}
-
-/* Style pour le champ de recherche actif */
-#classe_search_query:focus {
-    border-color: #007bff;
-    box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);
-}
-
-/* Amélioration visuelle des filtres */
-.mb-3 label {
-    font-weight: 500;
-    color: #495057;
-}
-
-/* Style pour les icônes de tri actives */
-.sortable i.text-primary {
-    font-weight: bold;
-}
-</style>
+@once
+    @push('styles')
+        <link rel="stylesheet" href="{{ asset('css/adaptive-modal.css') }}?v={{ @filemtime(public_path('css/adaptive-modal.css')) ?: '1' }}">
+    @endpush
+@endonce
 
 <script>
     // Les places se comptent sur l'année choisie dans le formulaire, quand il en a une.
@@ -331,14 +152,20 @@ body.modal-open * {
     // Vérifier les places disponibles (debounced, seuils Vert/Jaune/Orange/Rouge)
     let fetchPlacesTimer = null;
     let lastFetchedClasseId = null;
+    let placesRequest = null;
+    let placesVersion = 0;
     function fetchAvailablePlaces(classeId, targetDiv) {
         if (!classeId || !targetDiv) return;
         clearTimeout(fetchPlacesTimer);
+        placesRequest?.abort();
+        const version = ++placesVersion;
         fetchPlacesTimer = setTimeout(() => {
             const annee = anneeDesPlaces();
             lastFetchedClasseId = classeId + '|' + annee;
+            const controller = new AbortController();
+            placesRequest = controller;
             fetch(`/esbtp/classes/${classeId}/available-places` + (annee ? `?annee_universitaire_id=${encodeURIComponent(annee)}` : ''), {
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, signal: controller.signal
             })
                 .then(response => {
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -346,7 +173,7 @@ body.modal-open * {
                 })
                 .then(data => {
                     // Ignorer une réponse obsolète si l'utilisateur a re-sélectionné une autre classe
-                    if (classeId + '|' + annee !== lastFetchedClasseId) return;
+                    if (controller.signal.aborted || version !== placesVersion || classeId + '|' + annee !== lastFetchedClasseId || String(document.getElementById('classe_id')?.value) !== String(classeId) || anneeDesPlaces() !== annee) return;
                     debugLog('Places disponibles:', data);
                     if (data.available_places === undefined) {
                         targetDiv.innerHTML = `<div class="alert alert-warning p-2 mt-2 mb-0" role="alert"><i class="fas fa-exclamation-circle me-1"></i>Réponse invalide du serveur.</div>`;
@@ -376,6 +203,7 @@ body.modal-open * {
                     toggleSubmitButton(available > 0);
                 })
                 .catch(error => {
+                    if (controller.signal.aborted || version !== placesVersion || classeId + '|' + annee !== lastFetchedClasseId || String(document.getElementById('classe_id')?.value) !== String(classeId) || anneeDesPlaces() !== annee) return;
                     debugError('Erreur de vérification des places:', error);
                     targetDiv.innerHTML = `<div class="alert alert-warning p-2 mt-2 mb-0" role="alert"><i class="fas fa-exclamation-circle me-1"></i>Impossible de vérifier les places disponibles. La soumission sera revalidée côté serveur.</div>`;
                     toggleSubmitButton(true);
@@ -385,7 +213,8 @@ body.modal-open * {
 
     // Bloquer/débloquer le bouton submit du formulaire
     function toggleSubmitButton(enabled) {
-        const submitBtn = document.querySelector('form button[type="submit"], form input[type="submit"]');
+        const form = document.getElementById('classe_id')?.form;
+        const submitBtn = form?.querySelector('button[type="submit"], input[type="submit"]');
         if (submitBtn) {
             submitBtn.disabled = !enabled;
             submitBtn.setAttribute('aria-disabled', String(!enabled));
@@ -393,7 +222,14 @@ body.modal-open * {
         }
     }
 
+    let selectionVersion = 0;
+    let transferVersion = null;
     function selectClasse(classeId, classeName) {
+        const version = ++selectionVersion;
+        transferVersion = null;
+        clearTimeout(fetchPlacesTimer);
+        placesRequest?.abort();
+        ++placesVersion;
         debugLog(`Classe sélectionnée : ${classeName} (ID: ${classeId})`);
         document.getElementById('classe_id').value = classeId;
         document.getElementById('classe_display').value = classeName;
@@ -405,14 +241,18 @@ body.modal-open * {
         }
 
         // Fermer le modal de sélection
-        const modal = bootstrap.Modal.getInstance(document.getElementById('classeSelectorModal'));
+        const selector = document.getElementById('classeSelectorModal');
+        const modal = bootstrap.Modal.getInstance(selector);
+        const selectorHidden = modal && selector.classList.contains('show')
+            ? new Promise(resolve => selector.addEventListener('hidden.bs.modal', resolve, {once:true}))
+            : Promise.resolve();
         if (modal) modal.hide();
 
         // Mettre à jour l'UI — spinner puis check places
         const placesInfo = document.getElementById('available-places-info');
         if (placesInfo) {
             placesInfo.innerHTML = '<div class="alert alert-light p-2 mt-2 mb-0" role="status"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Vérification des places disponibles...</div>';
-            fetchAvailablePlaces(classeId, placesInfo);
+            // Le change canonique ci-dessous déclenche le contrôle une seule fois.
         }
 
         // Vérifier si la classe nécessite confirmation de transfert (2e année ou plus)
@@ -421,18 +261,25 @@ body.modal-open * {
         })
             .then(r => r.json())
             .then(data => {
+                if (version !== selectionVersion) return;
                 debugLog('Vérification transfert:', data);
                 if (data.success && data.necessite_confirmation) {
                     document.getElementById('transfert-niveau-nom').textContent = data.niveau_nom || data.niveau_code;
-                    const transfertModal = new bootstrap.Modal(document.getElementById('transfertConfirmationModal'));
-                    transfertModal.show();
+                    const transfertModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('transfertConfirmationModal'));
+                    selectorHidden.then(() => {
+                        if (version === selectionVersion) {
+                            transferVersion = version;
+                            transfertModal.show();
+                        }
+                    });
                 } else {
-                    triggerClasseChangeEvent();
+                    triggerClasseChangeEvent(version);
                 }
             })
             .catch(error => {
+                if (version !== selectionVersion) return;
                 debugError('Erreur vérification transfert:', error);
-                triggerClasseChangeEvent();
+                triggerClasseChangeEvent(version);
             });
     }
 
@@ -465,72 +312,97 @@ body.modal-open * {
     let allClasses = [];
     let currentSort = { column: null, direction: 'asc' };
 
-    // Function to load classes
-    function loadClasses() {
-        debugLog('Loading classes...');
-        const tableBody = document.getElementById('classes-table-body');
-        tableBody.innerHTML = '<tr><td colspan="5">Chargement...</td></tr>';
+    let classListRequest = null;
+    let classListLoading = false;
 
-        // Load classes using the existing API
+    async function loadClasses() {
+        if (classListRequest) classListRequest.abort();
+        const request = new AbortController();
+        classListRequest = request;
+        classListLoading = true;
+        const status = document.getElementById('km-classes-status');
+        status.textContent = 'Chargement des classes…';
+        document.getElementById('classes-table-body').replaceChildren();
+        document.getElementById('km-class-mobile').replaceChildren();
         const anneePlaces = anneeDesPlaces();
-        fetch('/esbtp/inscriptions/getClasses' + (anneePlaces ? '?annee_places=' + encodeURIComponent(anneePlaces) : ''))
-            .then(response => {
-                debugLog('Response status:', response.status);
-                if (!response.ok) {
-                    throw new Error(`Erreur HTTP ! Statut: ${response.status}`);
-                }
-                return response.json();
-            })
-            .then(classes => {
-                debugLog('Classes loaded:', classes);
-                allClasses = classes; // Stocker toutes les classes
-                displayClasses(allClasses);
-            })
-            .catch(error => {
-                debugError('Error loading classes:', error);
-                const tableBody = document.getElementById('classes-table-body');
-                tableBody.innerHTML = '<tr><td colspan="5" class="text-center text-danger">Erreur lors du chargement des classes.</td></tr>';
+        try {
+            const response = await fetch('/esbtp/inscriptions/getClasses' + (anneePlaces ? '?annee_places=' + encodeURIComponent(anneePlaces) : ''), {
+                signal: request.signal, headers: {Accept: 'application/json'}
             });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const classes = await response.json();
+            if (classListRequest !== request) return;
+            allClasses = classes;
+            classListLoading = false;
+            filterClasses();
+        } catch (error) {
+            if (request.signal.aborted || classListRequest !== request) return;
+            allClasses = [];
+            classListLoading = false;
+            status.textContent = 'Impossible de charger les classes. ';
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'btn btn-outline-primary btn-sm';
+            retry.textContent = 'Réessayer';
+            retry.addEventListener('click', loadClasses, {once: true});
+            status.append(retry);
+        }
     }
 
-    // Function to display classes in table
     function displayClasses(classes) {
+        if (classListLoading) return;
         const tableBody = document.getElementById('classes-table-body');
-        tableBody.innerHTML = '';
-
-        if (classes.length === 0) {
-            tableBody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Aucune classe trouvée</td></tr>';
-            return;
-        }
-
-        classes.forEach(classe => {
-            const displayText = `${classe.name || ''} - ${classe.filiere_name || 'N/A'} - ${classe.niveau_name || 'N/A'}`;
+        const mobileList = document.getElementById('km-class-mobile');
+        const mobile = window.matchMedia('(max-width: 767.98px)').matches;
+        tableBody.replaceChildren();
+        mobileList.replaceChildren();
+        mobileList.hidden = !mobile;
+        document.getElementById('km-classes-status').textContent = classes.length ? classes.length + ' classe(s)' : 'Aucune classe trouvée';
+        const fragment = document.createDocumentFragment();
+        for (const classe of classes) {
+            const values = [classe.name || '', classe.filiere_name || 'N/A', classe.niveau_name || 'N/A'];
             const places = classe.places_disponibles ?? '?';
             const total = classe.places_totales ?? '?';
-            const isFull = places !== '?' && places <= 0;
-            const isLow = places !== '?' && !isFull && total !== '?' && places <= total * 0.2;
-
-            let placeBadge;
-            if (isFull) {
-                placeBadge = '<span class="badge bg-danger">Complet</span>';
-            } else if (isLow) {
-                placeBadge = `<span class="badge bg-warning text-dark">${places} / ${total}</span>`;
+            const full = places !== '?' && Number(places) <= 0;
+            const low = !full && places !== '?' && total !== '?' && Number(places) <= Number(total) * .2;
+            const badge = document.createElement('span');
+            badge.className = 'badge ' + (full ? 'bg-danger' : low ? 'bg-warning text-dark' : 'bg-success');
+            badge.textContent = full ? 'Complet' : places + ' / ' + total + ' places';
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn ' + (full ? 'btn-secondary' : 'btn-primary');
+            button.disabled = full;
+            button.textContent = full ? 'Indisponible' : 'Sélectionner';
+            button.setAttribute('aria-label', button.textContent + ' ' + values.join(' — '));
+            button.addEventListener('click', () => selectClasse(classe.id, values.join(' - ')));
+            if (mobile) {
+                const card = document.createElement('article');
+                card.className = 'km-class-card';
+                const name = document.createElement('strong');
+                name.textContent = values[0];
+                const meta = document.createElement('p');
+                meta.textContent = values.slice(1).join(' · ');
+                const actions = document.createElement('div');
+                actions.className = 'km-class-actions';
+                actions.append(badge, button);
+                card.append(name, meta, actions);
+                fragment.append(card);
             } else {
-                placeBadge = `<span class="badge bg-success">${places} / ${total}</span>`;
+                const row = document.createElement('tr');
+                for (const value of values) {
+                    const cell = document.createElement('td');
+                    cell.textContent = value;
+                    row.append(cell);
+                }
+                const capacity = document.createElement('td');
+                capacity.append(badge);
+                const action = document.createElement('td');
+                action.append(button);
+                row.append(capacity, action);
+                fragment.append(row);
             }
-
-            const btnClass = isFull ? 'btn-secondary' : 'btn-primary';
-            const btnDisabled = isFull ? 'disabled' : '';
-            const btnTitle = isFull ? 'title="Classe complète"' : '';
-
-            tableBody.innerHTML += `<tr class="${isFull ? 'table-light text-muted' : ''}">
-                <td>${classe.name || ''}</td>
-                <td>${classe.filiere_name || 'N/A'}</td>
-                <td>${classe.niveau_name || 'N/A'}</td>
-                <td class="text-center">${placeBadge}</td>
-                <td><button type="button" class="btn btn-sm ${btnClass}" ${btnDisabled} ${btnTitle} onclick="selectClasse(${classe.id}, '${displayText.replace(/'/g, "\\'")}')">Sélectionner</button></td>
-            </tr>`;
-        });
+        }
+        (mobile ? mobileList : tableBody).append(fragment);
     }
 
     // Function to filter classes
@@ -602,12 +474,12 @@ body.modal-open * {
     // Function to update sort icons
     function updateSortIcons(activeColumn, direction) {
         // Reset all icons
-        document.querySelectorAll('.sortable i').forEach(icon => {
+        document.querySelectorAll('#classeSelectorModal .sortable i').forEach(icon => {
             icon.className = 'fas fa-sort text-muted';
         });
 
         // Update active column icon
-        const activeHeader = document.querySelector(`[data-column="${activeColumn}"] i`);
+        const activeHeader = document.querySelector(`#classeSelectorModal [data-column="${activeColumn}"] i`);
         if (activeHeader) {
             if (direction === 'asc') {
                 activeHeader.className = 'fas fa-sort-up text-primary';
@@ -632,7 +504,7 @@ body.modal-open * {
         }
 
         // Sort headers click event listeners
-        document.querySelectorAll('.sortable').forEach(header => {
+        document.querySelectorAll('#classeSelectorModal .sortable').forEach(header => {
             header.addEventListener('click', function() {
                 const column = this.getAttribute('data-column');
                 let direction = 'asc';
@@ -673,140 +545,11 @@ body.modal-open * {
         });
     });
 
-    // Add AJAX loading logic for classes when modal opens
-    document.getElementById('classeSelectorModal').addEventListener('show.bs.modal', function () {
-        debugLog('Modal show event triggered');
-        loadClasses();
-        
-        // STOPPER TOUTES LES ANIMATIONS pour éviter curseur erratique
-        document.body.style.setProperty('overflow', 'hidden', 'important');
-        
-        // Ajouter classe spéciale pour désactiver animations
-        document.body.classList.add('modal-open-safe');
-        
-        // Désactiver toutes les animations CSS
-        const style = document.createElement('style');
-        style.id = 'anti-cursor-style';
-        style.textContent = `
-            * { 
-                animation: none !important; 
-                transition: none !important; 
-                transform: none !important;
-            }
-            *:hover { 
-                transform: none !important; 
-                animation: none !important; 
-            }
-            *::before, *::after { 
-                animation: none !important; 
-                transition: none !important; 
-                transform: none !important; 
-            }
-        `;
-        document.head.appendChild(style);
-    });
-
-    // SOLUTION DRASTIQUE - Forcer le modal au premier plan avec z-index élevé
-    document.getElementById('classeSelectorModal').addEventListener('shown.bs.modal', function () {
-        debugLog('Modal shown - Applying FORCE fixes');
-        
-        const modal = document.getElementById('classeSelectorModal');
-        const modalDialog = modal.querySelector('.modal-dialog');
-        const modalContent = modal.querySelector('.modal-content');
-        
-        // Z-index très élevé pour être sûr d'être au-dessus
-        modal.style.setProperty('z-index', '9999', 'important');
-        modalDialog.style.setProperty('z-index', '10000', 'important');
-        modalContent.style.setProperty('z-index', '10001', 'important');
-        
-        // Centrage parfait en position fixed
-        modalDialog.style.setProperty('position', 'fixed', 'important');
-        modalDialog.style.setProperty('top', '50%', 'important');
-        modalDialog.style.setProperty('left', '50%', 'important');
-        modalDialog.style.setProperty('transform', 'translate(-50%, -50%)', 'important');
-        modalDialog.style.setProperty('margin', '0', 'important');
-        modalDialog.style.setProperty('width', 'auto', 'important');
-        modalDialog.style.setProperty('max-width', '90vw', 'important');
-        modalDialog.style.setProperty('max-height', '90vh', 'important');
-        
-        // Supprimer backdrop-filter
-        modal.style.setProperty('backdrop-filter', 'none', 'important');
-        modal.style.setProperty('-webkit-backdrop-filter', 'none', 'important');
-        modalDialog.style.setProperty('backdrop-filter', 'none', 'important');
-        modalDialog.style.setProperty('-webkit-backdrop-filter', 'none', 'important');
-        modalContent.style.setProperty('backdrop-filter', 'none', 'important');
-        modalContent.style.setProperty('-webkit-backdrop-filter', 'none', 'important');
-        
-        // Forcer le backdrop à rester en arrière
-        const backdrop = document.querySelector('.modal-backdrop');
-        if (backdrop) {
-            backdrop.style.setProperty('z-index', '1040', 'important');
-            backdrop.style.setProperty('backdrop-filter', 'none', 'important');
-            backdrop.style.setProperty('-webkit-backdrop-filter', 'none', 'important');
-        }
-        
-        // Rendre le modal cliquable
-        modal.style.setProperty('pointer-events', 'auto', 'important');
-        modalDialog.style.setProperty('pointer-events', 'auto', 'important');
-        modalContent.style.setProperty('pointer-events', 'auto', 'important');
-        
-        debugLog('FORCE fixes applied - Modal should be visible and centered');
-    });
-
-    // SOLUTION ALTERNATIVE - Si la première ne marche pas, forcer manuellement
-    document.getElementById('selectClasseBtn').addEventListener('click', function() {
-        debugLog('Button clicked - Setting up manual modal fix');
-        
-        // Attendre que Bootstrap ouvre le modal
-        setTimeout(() => {
-            const modal = document.getElementById('classeSelectorModal');
-            const modalDialog = modal.querySelector('.modal-dialog');
-            
-            // Appliquer le fix manuellement après un délai
-            if (modal && modalDialog) {
-                debugLog('Applying manual modal fixes...');
-                
-                // Supprimer la classe fade temporairement pour éviter les animations
-                modal.classList.remove('fade');
-                
-                // Appliquer les styles directement
-                modal.style.display = 'block';
-                modal.style.zIndex = '9999';
-                modal.style.backgroundColor = 'rgba(0,0,0,0.5)';
-                
-                modalDialog.style.position = 'fixed';
-                modalDialog.style.top = '50%';
-                modalDialog.style.left = '50%';
-                modalDialog.style.transform = 'translate(-50%, -50%)';
-                modalDialog.style.zIndex = '10000';
-                modalDialog.style.margin = '0';
-                modalDialog.style.width = 'auto';
-                modalDialog.style.maxWidth = '90vw';
-                modalDialog.style.maxHeight = '90vh';
-                
-                // Remettre la classe fade après
-                setTimeout(() => {
-                    modal.classList.add('fade');
-                }, 100);
-            }
-        }, 200);
-    });
-
-    // RÉTABLIR LES ANIMATIONS quand le modal se ferme
-    document.getElementById('classeSelectorModal').addEventListener('hidden.bs.modal', function () {
-        debugLog('Modal hidden - Restoring animations');
-
-        // Retirer la classe spéciale
-        document.body.classList.remove('modal-open-safe');
-
-        // Supprimer le style anti-cursor
-        const antiCursorStyle = document.getElementById('anti-cursor-style');
-        if (antiCursorStyle) {
-            antiCursorStyle.remove();
-        }
-
-        // Rétablir le scroll
-        document.body.style.overflow = '';
+    // Bootstrap owns the backdrop, scroll lock and focus lifecycle.
+    document.getElementById('classeSelectorModal').addEventListener('show.bs.modal', loadClasses);
+    const classMobileMedia = window.matchMedia('(max-width: 767.98px)');
+    classMobileMedia.addEventListener('change', () => {
+        if (document.getElementById('classeSelectorModal').classList.contains('show') && !classListLoading) filterClasses();
     });
 
     // ============================================
@@ -814,8 +557,9 @@ body.modal-open * {
     // ============================================
 
     // Fonction helper pour déclencher l'événement de changement de classe
-    function triggerClasseChangeEvent() {
+    function triggerClasseChangeEvent(version = selectionVersion) {
         setTimeout(() => {
+            if (version !== selectionVersion) return;
             const classeElement = document.getElementById('classe_id');
             if (classeElement) {
                 const changeEvent = new Event('change', { bubbles: true });
@@ -888,13 +632,15 @@ body.modal-open * {
                 const transfertModal = bootstrap.Modal.getInstance(document.getElementById('transfertConfirmationModal'));
                 transfertModal.hide();
 
-                // Déclencher l'événement de changement de classe pour charger les frais
-                triggerClasseChangeEvent();
+                // Le dialogue hidden.bs.modal déclenche le change canonique après fermeture.
             });
         }
 
         // Reset du modal quand il se ferme
         document.getElementById('transfertConfirmationModal')?.addEventListener('hidden.bs.modal', function() {
+            // Même en cas de fermeture sans confirmation, terminer la vérification de capacité.
+            if (transferVersion === selectionVersion) triggerClasseChangeEvent(transferVersion);
+            transferVersion = null;
             // Reset du formulaire
             document.getElementById('transfert_non').checked = true;
             document.getElementById('etablissement_origine_input').value = '';
