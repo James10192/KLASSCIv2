@@ -103,7 +103,9 @@ final class ApprovedAnnualJuryEvidence
             $minimum = $minimum === null ? (float) $preuve['minimum_ecue'] : min($minimum, (float) $preuve['minimum_ecue']);
             $sources[] = ['semestre' => $semestre, 'reference_id' => $preuve['reference_id'],
                 'approval_id' => $preuve['approval_id'], 'empreinte' => $preuve['empreinte'],
-                'bulletin' => $source, 'ecue_digest' => $preuve['ecue_digest']];
+                'bulletin' => $source, 'ecue_count' => $preuve['ecue_count'], 'ecue_digest' => $preuve['ecue_digest'],
+                'aggregate_verification' => $preuve['aggregate_verification'],
+                'generation_trace_check' => $preuve['generation_trace_check'] ?? null];
         }
         $moyenne = AgregatDeLaPeriode::moyenne($bulletins);
         $obtenus = AgregatDeLaPeriode::creditsObtenus($bulletins);

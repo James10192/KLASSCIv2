@@ -350,6 +350,26 @@ class AcademicReferenceLmdTest extends TestCase
             ['semestre' => 3, 'reference_id' => $id, 'approval_id' => $approval, 'empreinte' => $empreinte],
         ];
         $serviceJury = app(\App\Services\JuryDeliberationService::class);
+        foreach ([[$selections[0]], [$selections[0], $selections[0]]] as $incomplete) {
+            try {
+                $serviceJury->revoirDecisionsAnnuellesAvecReferences($juryAnnuel, $incomplete);
+                self::fail('Une sélection annuelle incomplète ou dupliquée doit être refusée.');
+            } catch (\LogicException $e) {
+                self::assertMatchesRegularExpression('/référence approuvée|invalide ou dupliquée/', $e->getMessage());
+            }
+        }
+        // Le choix d'une politique annuelle incompatible n'est jamais implicite.
+        $regles = ['validation' => 10, 'eliminatoire' => 5, 'bareme_mentions' => [
+            ['min' => 0, 'max' => 20, 'label' => 'Bien', 'slug' => 'bien'],
+        ]];
+        $politique = \App\Services\LMD\LmdJuryDecisionPolicy::depuisReference($regles);
+        try {
+            \App\Services\LMD\ApprovedAnnualJuryEvidence::politiqueCommune([$politique,
+                \App\Services\LMD\LmdJuryDecisionPolicy::depuisReference(array_replace($regles, ['validation' => 11]))]);
+            self::fail('Deux politiques divergentes doivent être refusées.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('politique annuelle explicite', $e->getMessage());
+        }
         try {
             $serviceJury->revoirDecisionsAnnuellesAvecReferences($juryAnnuel, $selections);
             self::fail('Un bulletin S4 manquant doit bloquer la revue annuelle.');
@@ -365,6 +385,17 @@ class AcademicReferenceLmdTest extends TestCase
         self::assertSame(18, $revue['exemples'][0]['credits_attendus']);
         self::assertSame('admis_sous_condition', $revue['exemples'][0]['decision_auto']);
         self::assertSame([$id, $idS4], array_column($revue['exemples'][0]['sources'], 'reference_id'));
+        self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $revue['empreinte_revue']);
+        self::assertSame($revue['empreinte_revue'], $serviceJury->revoirDecisionsAnnuellesAvecReferences(
+            $juryAnnuel, array_reverse($selections))['empreinte_revue']);
+        self::assertSame('replay_match', $revue['exemples'][0]['sources'][0]['generation_trace_check']['evaluation_replay']['status']);
+        // La correction de rattrapage ne change pas le max, mais change la preuve annuelle.
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', $regenere->id)->where('matiere_id', $matiere->id)
+            ->update(['note_rattrapage' => 1]);
+        app(\App\Services\LMDBulletinService::class)->genererBulletinLMD($etudiant->id, $classe->id, $annee->id, 3, true);
+        $revueModifiee = $serviceJury->revoirDecisionsAnnuellesAvecReferences($juryAnnuel, $selections);
+        self::assertSame($revue['exemples'][0]['moyenne'], $revueModifiee['exemples'][0]['moyenne']);
+        self::assertNotSame($revue['empreinte_revue'], $revueModifiee['empreinte_revue']);
         self::assertFalse($revue['bulletin_generation_verified']);
         self::assertSame(0, $juryAnnuel->decisions()->count());
         self::assertSame('preparation', $juryAnnuel->fresh()->status);

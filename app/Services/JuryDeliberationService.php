@@ -258,6 +258,20 @@ class JuryDeliberationService
             }
             $synthese = [];
             $exemples = [];
+            $hash = hash_init('sha256');
+            $references = [];
+            foreach ($annuel['preuves'] as $semestre => $preuve) {
+                $references[] = ['semestre' => $semestre, 'reference_id' => $preuve['reference']['id'],
+                    'approval_id' => $preuve['approval_id'], 'empreinte' => $preuve['empreinte']];
+            }
+            $this->ajouterRevue($hash, ['schema' => 'annual-review-v1', 'jury' => (int) $locked->id,
+                'acteur' => (int) auth()->id(), 'classe' => (int) $locked->classe_id,
+                'annee' => (int) $locked->annee_universitaire_id, 'parcours' => $locked->parcours_id,
+                'references' => $references, 'parametres' => $annuel['politique']->parametres(),
+                'cohorte' => $students->pluck('id')->map(fn ($id) => (int) $id)->all()]);
+            foreach ($existantes as $decision) {
+                $this->ajouterRevue($hash, ['existante' => $decision->getAttributes()]);
+            }
             foreach ($students->pluck('id')->chunk(100) as $lot) {
                 $parSemestre = [];
                 foreach ($annuel['preuves'] as $semestre => $preuve) {
@@ -271,6 +285,7 @@ class JuryDeliberationService
                         $calculs[$semestre] = $parSemestre[$semestre][$id];
                     }
                     $calcul = ApprovedAnnualJuryEvidence::composer($calculs, $annuel['semestres'], $annuel['politique']);
+                    $this->ajouterRevue($hash, ['etudiant' => (int) $id, 'calcul' => $calcul]);
                     $code = $calcul['decision_auto'];
                     $synthese[$code] = ($synthese[$code] ?? 0) + 1;
                     if (count($exemples) < 25) {
@@ -279,6 +294,7 @@ class JuryDeliberationService
                 }
             }
             return ['source' => 'annual_approved_reference_preview', 'semestres' => $annuel['semestres'],
+                'references' => $references, 'empreinte_revue' => hash_final($hash),
                 'effectif' => $students->count(), 'synthese' => $synthese, 'exemples' => $exemples,
                 'parametres' => $annuel['politique']->parametres(), 'bulletin_generation_verified' => false];
         });
