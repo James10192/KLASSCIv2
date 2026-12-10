@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2012 · Carte de doublon lisible et actions adaptées ; recette visuelle avec résultats réels simulés et protection des textes affichés.
+
 - 2026-12-10 · #2012 · Cartes compactes, recherche de filières sur tous les écrans et sélection clavier/tactile des contrôles.
 
 - 2026-12-10 · #2012 · Sélecteurs premium, champs, cartes et confirmations dans les fenêtres étudiant et inscription.

@@ -72,3 +72,9 @@
  #duplicateModal .dupe-info { min-width:0; overflow-wrap:anywhere; }
  #duplicateModal .dupe-meta { flex-wrap:wrap; }
 }
+
+#duplicateModal .dupe-avatar { background:#e7f0ff!important; color:#0453cb; border-radius:10px; }
+#duplicateModal .dupe-name { font-size:.95rem; color:#0f172a; line-height:1.4; overflow-wrap:anywhere; }
+#duplicateModal .dupe-meta { color:#64748b; line-height:1.5; }
+#duplicateModal .dupe-score-label { font-size:.78rem; font-weight:600; }
+#duplicateModal .dupe-card:hover { box-shadow:none; }
