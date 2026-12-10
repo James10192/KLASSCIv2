@@ -268,6 +268,16 @@ class AcademicReferenceLmdTest extends TestCase
                 self::assertStringContainsString('seconde session LMD ont changé', $e->getMessage());
             }
         }
+        $resultats->first()->note_rattrapage = 0;
+        // Deux colonnes erronées concordent entre elles et la finale n'a pas bougé.
+        $resultats->first()->moyenne = 4;
+        $resultats->first()->note_session_normale = 4;
+        try {
+            $controle::verifier($regenere, $ecues, null, null, $resultats);
+            self::fail('Le rattrapage ne doit pas masquer une moyenne normale erronée.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('moyenne de session normale enregistrée', $e->getMessage());
+        }
         $rejeu = \App\Services\LMD\LmdGenerationEvaluationReplay::class;
         self::assertSame(['status' => 'replay_match', 'ecue_count' => 1], $rejeu::verifier($regenere->generation_proof));
         $traceAlteree = $regenere->generation_proof;

@@ -80,7 +80,7 @@ final class LmdGenerationTraceCheck
             'schema' => 1,
             'status' => $partielle ? 'partial' : 'effective_aggregates_match',
             'trace_digest' => hash('sha256', json_encode(self::canonicaliser($trace), JSON_THROW_ON_ERROR)),
-            'evaluation_replay' => LmdGenerationEvaluationReplay::verifier($trace),
+            'evaluation_replay' => LmdGenerationEvaluationReplay::verifier($trace, $resultatsCourants),
             'normal_source_freshness' => LmdGenerationSourceFreshness::verifier($trace, $sourcesActuelles),
             'retake_source_freshness' => self::verifierRattrapage($trace, $resultatsCourants),
             'reference_parameters' => $partielle || $reference === null

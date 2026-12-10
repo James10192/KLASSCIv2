@@ -5,18 +5,20 @@ declare(strict_types=1);
 namespace App\Services\LMD;
 
 use App\Models\ESBTPEvaluation;
+use Illuminate\Support\Collection;
 use LogicException;
 
 /** Rejeu pur des notes figées dans une trace V2, sans relire les notes actuelles. */
 final class LmdGenerationEvaluationReplay
 {
-    public static function verifier(array $trace): array
+    public static function verifier(array $trace, ?Collection $resultats = null): array
     {
         if (($trace['schema'] ?? null) !== 2) {
             return ['status' => 'unavailable', 'ecue_count' => 0];
         }
         $nombre = 0;
         $incomplet = false;
+        $parMatiere = $resultats?->keyBy('matiere_id');
         foreach ($trace['unites'] as $ue) {
             if ($ue['historique_conserve'] || $ue['ecues'] === []) {
                 $incomplet = true;
@@ -28,6 +30,13 @@ final class LmdGenerationEvaluationReplay
                     continue;
                 }
                 $normale = self::session($session);
+                if ($parMatiere !== null) {
+                    $resultat = $parMatiere->get($ecue['matiere_id']);
+                    if (! $resultat || ! array_key_exists('moyenne', $resultat->getAttributes())
+                        || ! self::concorde($normale, $resultat->moyenne)) {
+                        throw new LogicException('Le rejeu LMD diverge de la moyenne de session normale enregistrée.');
+                    }
+                }
                 $rattrapage = $ecue['rattrapage'];
                 $finale = $normale;
                 if ($rattrapage !== null) {
