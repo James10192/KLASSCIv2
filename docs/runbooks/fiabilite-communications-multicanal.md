@@ -208,3 +208,7 @@ Les intents d'absence contiennent la séance et la date, et passent par
 Présences ; une absence corrigée en présent, une suppression ou une séance
 absente annulent l'envoi et sa reprise, avec motif dédié. Les événements
 d'autres domaines ne sont pas bloqués par ce contrôle.
+
+## Protection des intentions contre un worker périmé (candidat #1579)
+
+Le numéro `attempts` sert de génération de bail : acquisition et lecture de la génération dans une courte transaction SQL, puis traitement hors transaction. Toutes les écritures de sortie sont conditionnées par `id`, `status=processing`, `attempts` acquis. Une ancienne exécution ne peut plus écraser une reprise. Un bail expiré à huit tentatives est clôturé au niveau intention avec `IntentAttemptsExhausted`, jamais interprété comme un refus ou une livraison fournisseur. Le garde ne rend pas à lui seul les effets réseau exactly-once : les identités de livraison et l'idempotence canal restent impératives. Aucun changement de flag ni de schéma. Tester la concurrence réelle sur MariaDB/MySQL et les limites LWS avant activation. La transaction d'acquisition ne contient aucun appel externe.

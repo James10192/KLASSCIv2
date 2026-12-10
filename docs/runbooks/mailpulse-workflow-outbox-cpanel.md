@@ -61,3 +61,7 @@ MailPulse : l'intention est seulement écrite dans MySQL et la commande cron
 la traite au prochain passage. Avec une vraie queue asynchrone, le job accélère
 la prise en charge, mais n'est pas nécessaire à la récupération. Un cron qui
 n'est pas lancé est donc bloquant pour la diffusion : surveiller son pouls.
+
+### Budget de passage et concurrence (candidat #1579)
+
+Le cron utilise `--limit=5 --budget=45` par défaut. La commande cesse d'admettre de nouvelles intentions après 45 secondes mesurées par horloge monotone, hors sélection initiale. Elle ne tue pas l'intention en cours et ne constitue donc pas un timeout dur : contrôler aussi les délais des appels réseau, la durée totale d'une intention, la lease et la durée du verrou scheduler sur LWS. Les lignes non commencées restent disponibles, sans incrément de tentative. La génération `attempts` protège les écritures de fin d'un worker périmé et borne les acquisitions à huit ; elle ne remplace pas l'idempotence par canal. Vérifier les durées et la concurrence en recette avant activation.
