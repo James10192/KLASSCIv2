@@ -104,7 +104,10 @@
     </tbody>
 </table>
 
-<h2>4. Statistiques et règles appliquées</h2>
+<h2>4. Statistiques et paramètres académiques</h2>
+@if(($snapshot['rules_origin'] ?? null) === 'settings_at_issuance_not_calculation_proof')
+    <p class="muted">Paramètres observés lors de l’émission du PV, distincts des règles effectivement tracées lors du calcul de chaque décision. Ils ne certifient pas la génération des bulletins sources.</p>
+@endif
 <table class="info">
     <tr><td class="label">Effectif délibéré</td><td>{{ $snapshot['statistics']['total'] }}</td></tr>
     <tr><td class="label">Moyenne de la cohorte</td><td>{{ number_format((float) ($snapshot['statistics']['average'] ?? 0), 2, ',', ' ') }}</td></tr>

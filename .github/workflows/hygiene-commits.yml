@@ -782,3 +782,23 @@ jobs:
 
       - name: Créer le schéma du premier au dernier fichier
         run: php artisan migrate:fresh --force
+
+      - name: Intégrité SQL et génération des résultats BTS sur les deux moteurs
+        run: |
+          php artisan test tests/Feature/Bts/ResultatsContrainteActiveTest.php --stop-on-failure
+          php artisan test tests/Feature/Bts/ResultatsConcurrenceSqlTest.php --stop-on-failure
+          php artisan test tests/Feature/Bts/ResultatsIndexPeriodePrototypeTest.php --stop-on-failure
+          php artisan test tests/Feature/Bts/RecomputeResultatsUniciteTest.php --stop-on-failure
+          php artisan test tests/Feature/Notes/NotesRecomputeCommandTest.php --stop-on-failure
+          php artisan test tests/Feature/API/CLI/BtsTroncCommunCliTest.php --stop-on-failure
+          php artisan test tests/Feature/Bts/PersistResultatsCleUniqueTest.php --stop-on-failure
+          php artisan test tests/Feature/Console/ResultatsUniciteAuditTest.php --stop-on-failure
+          php artisan test tests/Feature/Console/ResultatsNormaliserPeriodesTest.php --stop-on-failure
+          php artisan test tests/Feature/Notes/SaisieDeMoyennesCliTest.php --stop-on-failure
+          php artisan test tests/Feature/Bts/RestaurationResultatsTest.php --stop-on-failure
+          php artisan test tests/Feature/Bts/AcademicReferenceVersionsTest.php --stop-on-failure
+          php artisan test tests/Feature/Bts/AcademicReferenceApprovalTest.php --stop-on-failure
+          php artisan test tests/Feature/LMD/AcademicReferenceLmdTest.php --stop-on-failure
+          php artisan test tests/Unit/Services/JuryDecisionBulletinPersistenceTest.php --stop-on-failure
+          php artisan test tests/Unit/Services/LMD/LMDBulletinServiceCompensationTest.php --stop-on-failure
+          php artisan test tests/Unit/Services/LMD/LmdBulletinProjectionServiceCompensationTest.php --stop-on-failure

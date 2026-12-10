@@ -307,24 +307,34 @@ class LMDBulletinService
         int $semestre,
         int $anneeUniversitaireId
     ): void {
-        $periodeVariants = $this->getPeriodeVariants($semestre);
-
-        $this->preloadedNotes = ESBTPNote::where('etudiant_id', $etudiantId)
-            ->where('classe_id', $classeId)
-            ->whereHas('evaluation', function ($q) use ($periodeVariants, $anneeUniversitaireId) {
-                $q->whereIn('periode', $periodeVariants)
-                  ->where('annee_universitaire_id', $anneeUniversitaireId)
-                  ->where('status', ESBTPEvaluation::STATUS_COMPLETED);
-            })
-            ->with('evaluation')
-            ->get()
-            ->groupBy('matiere_id');
+        $this->preloadedNotes = $this->notesDuSemestreParEcue($etudiantId, $classeId, $semestre, $anneeUniversitaireId);
 
         $this->preloadedEnseignants = ESBTPEvaluation::where('classe_id', $classeId)
             ->where('annee_universitaire_id', $anneeUniversitaireId)
             ->whereNotNull('enseignant_id')
             ->distinct()
             ->pluck('enseignant_id', 'matiere_id');
+    }
+
+    /**
+     * Lecture commune au bulletin et au diagnostic : les notes d'un seul
+     * étudiant, en une lecture groupée, selon les mêmes périodes et statuts.
+     * Aucun bulletin n'est créé ni modifié.
+     */
+    public function notesDuSemestreParEcue(int $etudiantId, int $classeId, int $semestre, int $anneeUniversitaireId): Collection
+    {
+        $periodeVariants = $this->getPeriodeVariants($semestre);
+
+        return ESBTPNote::where('etudiant_id', $etudiantId)
+            ->where('classe_id', $classeId)
+            ->whereHas('evaluation', function ($q) use ($periodeVariants, $anneeUniversitaireId) {
+                $q->whereIn('periode', $periodeVariants)
+                    ->where('annee_universitaire_id', $anneeUniversitaireId)
+                    ->where('status', ESBTPEvaluation::STATUS_COMPLETED);
+            })
+            ->with('evaluation')
+            ->get()
+            ->groupBy('matiere_id');
     }
 
     /**
@@ -647,13 +657,13 @@ class LMDBulletinService
      *
      * Un zero est une note : seul `null` signifie « pas de note ».
      */
-    public function noteFinaleApresRattrapage(?float $noteSessionNormale, ?float $noteRattrapage): ?float
+    public function noteFinaleApresRattrapage(?float $noteSessionNormale, ?float $noteRattrapage, ?bool $remplacer = null): ?float
     {
         if ($noteRattrapage === null) {
             return null;
         }
 
-        if ((bool) $this->getSetting('lmd_rattrapage_replace', false)) {
+        if ($remplacer ?? (bool) $this->getSetting('lmd_rattrapage_replace', false)) {
             return $noteRattrapage;
         }
 
@@ -708,7 +718,8 @@ class LMDBulletinService
         int $classeId,
         int $semestre,
         int $anneeUniversitaireId,
-        ?\Illuminate\Support\Collection $preloadedNotes = null
+        ?\Illuminate\Support\Collection $preloadedNotes = null,
+        ?LmdAcademicRuleProfile $profilConserve = null
     ): ?float {
         if ($preloadedNotes !== null) {
             $notes = $preloadedNotes;
@@ -729,7 +740,8 @@ class LMDBulletinService
         if ($notes->isEmpty()) return null;
 
         $notes = $notes->filter(fn ($note) => $note->evaluation !== null);
-        if (! $this->rules->ponderationAppliquee()) {
+        $profil = $profilConserve ?? $this->rules;
+        if (! $profil->ponderationAppliquee()) {
             $moyenne = $this->moyenneParCoefficient($notes);
 
             return $moyenne === null ? null : round($moyenne, 2);
@@ -737,8 +749,8 @@ class LMDBulletinService
 
         [$examens, $controles] = $notes->partition(fn ($note) => $note->evaluation->type === ESBTPEvaluation::TYPE_EXAMEN);
         $parties = array_filter([
-            [$this->moyenneParCoefficient($controles), max(0.0, $this->rules->continuousAssessmentWeight())],
-            [$this->moyenneParCoefficient($examens), max(0.0, $this->rules->finalExamWeight())],
+            [$this->moyenneParCoefficient($controles), max(0.0, $profil->continuousAssessmentWeight())],
+            [$this->moyenneParCoefficient($examens), max(0.0, $profil->finalExamWeight())],
         ], fn (array $partie) => $partie[0] !== null);
         $poids = array_sum(array_column($parties, 1));
         if ($parties === []) {
@@ -759,6 +771,11 @@ class LMDBulletinService
         $totalCoeff = 0;
 
         foreach ($notes as $note) {
+            // Une ligne sans valeur et sans absence déclarée ne constitue
+            // pas un zéro. Une absence réelle conserve la règle LMD existante.
+            if (! $note->is_absent && ! is_numeric($note->note)) {
+                continue;
+            }
             $eval = $note->evaluation;
             $bareme = $eval->bareme ?: 20;
             $coeffEval = $eval->coefficient ?: 1;
@@ -804,9 +821,7 @@ class LMDBulletinService
      */
     public function appliquerCompensation(array $resultatsUEs, ?float $moyenneGenerale): int
     {
-        $threshold = $this->getValidationThreshold();
-        $compensationEnabled = $this->rules->interUeCompensationEnabled();
-        $compensationMinimum = $this->rules->interUeCompensationMinimum();
+        $politique = $this->rules->politiqueAcquisitionUE();
         $creditsCapitalises = 0;
         $apcIds = [];
         $naqIds = [];
@@ -815,21 +830,14 @@ class LMDBulletinService
         foreach ($resultatsUEs as $resultat) {
             if ($resultat->moyenne === null) continue;
 
-            if ((float) $resultat->moyenne >= $threshold) {
+            $statut = $politique->statut((float) $resultat->moyenne, $moyenneGenerale);
+            if ($statut === ESBTPLMDResultatUE::STATUT_AQ) {
                 $aqIds[] = $resultat->id;
                 $creditsCapitalises += $resultat->credit;
-            } elseif (
-                $compensationEnabled
-                && (float) $resultat->moyenne >= $compensationMinimum
-                && $moyenneGenerale !== null
-                && $moyenneGenerale >= $threshold
-            ) {
-                // Compensation: APC, seulement au-dessus du plancher de l'UE.
+            } elseif ($statut === ESBTPLMDResultatUE::STATUT_APC) {
                 $apcIds[] = $resultat->id;
                 $creditsCapitalises += $resultat->credit;
-            }
-            else {
-                // Re-appliquer la règle sur un résultat antérieurement marqué APC.
+            } else {
                 $naqIds[] = $resultat->id;
             }
         }

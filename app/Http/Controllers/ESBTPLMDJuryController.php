@@ -16,6 +16,10 @@ use App\Models\ESBTPLMDParcours;
 use App\Models\ESBTPLMDSession;
 use App\Models\User;
 use App\Services\JuryDeliberationService;
+use App\Services\LMD\JuryDecisionPresentation;
+use App\Services\LMD\JuryReviewToken;
+use App\Services\LMD\JuryReviewProjection;
+use Illuminate\Support\Facades\DB;
 use App\Services\Security\SeparationOfDutiesService;
 use App\Support\ListeInfinie;
 use Illuminate\Http\JsonResponse;
@@ -227,6 +231,75 @@ class ESBTPLMDJuryController extends Controller
         ]);
     }
 
+    /** Catalogue limité au périmètre exact du jury, sans contenu de maquette. */
+    public function referencesCalcul(ESBTPLMDJury $jury): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+        abort_if($jury->isLocked(), 409, 'Le jury est verrouillé.');
+        $avant = request()->validate(['avant' => ['nullable', 'integer', 'min:1']])['avant'] ?? null;
+        $epinglee = $jury->decisions()->where('academic_calculation_proof->source', 'approved_jury_policy')
+            ->orderBy('id')->first(['id', 'academic_calculation_proof'])?->academic_calculation_proof;
+        $lignes = collect();
+        if ($jury->classe_id && $jury->semestre) {
+            $lignes = DB::table('esbtp_academic_reference_versions as r')
+                ->join('esbtp_academic_reference_approvals as a', 'a.reference_id', '=', 'r.id')
+                ->where('r.classe_id', $jury->classe_id)->where('r.annee_universitaire_id', $jury->annee_universitaire_id)
+                ->where('r.periode', 'semestre'.$jury->semestre)->where('r.systeme', 'LMD')
+                ->where('a.status', 'approved')
+                ->whereRaw('a.id = (SELECT MAX(h.id) FROM esbtp_academic_reference_approvals h WHERE h.reference_id = r.id)')
+                ->when($epinglee !== null, fn ($q) => $q->where('r.id', $epinglee['reference_id'])->where('a.id', $epinglee['approval_id']))
+                ->when($avant !== null && $epinglee === null, fn ($q) => $q->where('r.version', '<', (int) $avant))
+                ->orderByDesc('r.version')->limit(26)
+                ->get(['r.id as reference_id', 'r.version', 'r.capturee_le', 'a.id as approval_id', 'a.empreinte']);
+        }
+
+        $page = $lignes->take(25)->values();
+
+        return response()->json([
+            'references' => $page, 'limite_atteinte' => $lignes->count() > 25,
+            'suivant' => $lignes->count() > 25 ? (int) $page->last()->version : null,
+            'reference_epinglee' => $epinglee !== null,
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    public function revoirReference(Request $request, ESBTPLMDJury $jury): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+        $data = $request->validate([
+            'reference_id' => ['required', 'integer', 'min:1'],
+            'approval_id' => ['required', 'integer', 'min:1'],
+            'empreinte' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/D'],
+        ]);
+        try {
+            $revue = $this->delib->revoirDecisionsAvecReference($jury, (int) $data['reference_id'], (int) $data['approval_id'], $data['empreinte'], true);
+        } catch (\LogicException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+        try {
+            $revue['projection'] = JuryReviewProjection::conserver($revue['exemples']);
+        } catch (\RuntimeException $e) {
+            Log::warning('Projection temporaire de revue indisponible.', ['jury_id' => $jury->id]);
+            return response()->json(['success' => false, 'message' => 'La revue détaillée est temporairement indisponible. Réessayez.'], 503);
+        }
+        $revue['exemples'] = array_slice($revue['exemples'], 0, 25);
+        $revue['suivant'] = $revue['effectif'] > 25 ? 2 : null;
+        $revue['jeton'] = JuryReviewToken::creer((int) $jury->id, (int) auth()->id(), $revue);
+        unset($revue['empreinte_revue'], $revue['projection']);
+
+        return response()->json($revue)->header('Cache-Control', 'no-store');
+    }
+
+    public function pageRevueReference(Request $request, ESBTPLMDJury $jury): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+        abort_if($jury->isLocked(), 409, 'Le jury est verrouillé.');
+        $data = $request->validate(['jeton' => ['required', 'string', 'max:4096'], 'page' => ['required', 'integer', 'min:1', 'max:1000000']]);
+        $revue = JuryReviewToken::lire($data['jeton'], (int) $jury->id, (int) auth()->id());
+
+        return response()->json(JuryReviewProjection::page($revue['projection'] ?? null, (int) $data['page']))
+            ->header('Cache-Control', 'no-store');
+    }
+
     public function appliquerAuto(ESBTPLMDJury $jury): JsonResponse
     {
         abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
@@ -239,8 +312,25 @@ class ESBTPLMDJuryController extends Controller
             ], 422);
         }
 
+        $data = request()->validate([
+            'jeton_revue' => ['nullable', 'string', 'max:4096'],
+            // La sélection approuvée ne doit jamais venir de paramètres libres à l'application.
+            'reference_id' => ['prohibited'], 'approval_id' => ['prohibited'], 'empreinte' => ['prohibited'],
+        ]);
         try {
-            $resultat = $this->delib->appliquerDecisionsAutoDetaillees($jury);
+            if (! empty($data['jeton_revue'])) {
+                $revue = JuryReviewToken::lire($data['jeton_revue'], (int) $jury->id, (int) auth()->id());
+                $selection = $revue['selection'];
+                $resultat = $this->delib->confirmerDecisionsAvecReference($jury, $selection['reference_id'],
+                    $selection['approval_id'], $selection['empreinte'], $revue['empreinte_revue']);
+            } else {
+                $resultat = $this->delib->appliquerDecisionsAutoDetaillees($jury);
+            }
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            if ($e->getStatusCode() === 403) {
+                throw $e;
+            }
+            return response()->json(['success' => false, 'message' => $e->getMessage()], $e->getStatusCode());
         } catch (\LogicException $e) {
             // Quorum, jury verrouillé : des refus métier dont le message est fait pour l'écran.
             return response()->json([
@@ -254,6 +344,7 @@ class ESBTPLMDJuryController extends Controller
         }
 
         $incompletes = $resultat['incompletes'];
+        $actualise = $jury->fresh('decisions.etudiant');
 
         return response()->json([
             'success' => true,
@@ -261,9 +352,11 @@ class ESBTPLMDJuryController extends Controller
             'incompletes' => $incompletes,
             'message' => $resultat['ecrites'].' décision(s) calculée(s).'
                 .($incompletes === [] ? '' : ' '.count($incompletes).' dossier(s) incomplet(s) sans décision automatique : complétez les notes ou tranchez à la main avec un motif.'),
-            'stats' => $this->delib->buildStatistiques($jury->fresh('decisions')),
-            'readiness' => $this->delib->verifierReadiness($jury->fresh()),
-        ]);
+            'stats' => $this->delib->buildStatistiques($actualise),
+            'readiness' => $this->delib->verifierReadiness($actualise),
+            'decisions' => $actualise->decisions->map(fn ($d) => JuryDecisionPresentation::ligne($d))->values(),
+            'statut' => $actualise->libelleStatut(),
+        ])->header('Cache-Control', 'no-store');
     }
 
     public function overrideDecision(Request $request, ESBTPLMDJury $jury, ESBTPEtudiant $etudiant): JsonResponse
@@ -271,36 +364,7 @@ class ESBTPLMDJuryController extends Controller
         abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
 
         $data = $request->validate([
-            'decision' => ['required', \Illuminate\Validation\Rule::in(ESBTPLMDJuryDecision::DECISIONS)],
-            'motif' => ['required', 'string', 'min:5', 'max:1000'],
-            'vote_resultat' => ['nullable', 'in:unanime,majorite,partage_voix_president'],
-        ]);
-
-        try {
-            $decision = $this->delib->overrideDecision(
-                $jury, $etudiant, $data['decision'], $data['motif'], $data['vote_resultat'] ?? null
-            );
-        } catch (\Throwable $e) {
-            Log::warning('Échec de la décision manuelle du jury.', ['jury_id' => $jury->id, 'exception' => $e]);
-            return response()->json(['success' => false, 'message' => 'La décision n a pas pu être enregistrée.'], 422);
-        }
-
-        return response()->json([
-            'success' => true,
-            'decision' => [
-                'id' => $decision->id,
-                'etudiant_id' => $decision->etudiant_id,
-                'decision_auto' => $decision->decision_auto,
-                'decision_auto_label' => ESBTPLMDJuryDecision::libelleDecision($decision->decision_auto),
-                'decision' => $decision->decision,
-                'decision_label' => ESBTPLMDJuryDecision::libelleDecision($decision->decision),
-                'mention' => $decision->mention,
-                'mention_label' => ESBTPLMDJuryDecision::libelleMention($decision->mention),
-                'override_par_jury' => $decision->override_par_jury,
-                'motif_override' => $decision->motif_override,
-                'vote_resultat' => $decision->vote_resultat,
-                'moyenne_generale' => $decision->moyenne_generale,
-            ],
+            'decision' => JuryDecisionPresentation::ligne($decision->load('etudiant')),
             'stats' => $this->delib->buildStatistiques($jury->fresh('decisions')),
             'readiness' => $this->delib->verifierReadiness($jury->fresh()),
         ]);
@@ -380,14 +444,18 @@ class ESBTPLMDJuryController extends Controller
         }
 
         $document = $this->officialDocuments->existingJuryPv($jury);
+        $actualise = $jury->fresh();
         return response()->json([
             'success' => true,
+            'jury' => $this->etatJury($actualise),
             'pv' => [
-                'numero' => $jury->fresh()->pv_numero,
+                'numero' => $actualise->pv_numero,
                 'reference' => $document?->reference,
                 'version' => $document?->version,
                 'status' => $document?->status,
-                'genere_at' => $jury->fresh()->pv_genere_at?->toIso8601String(),
+                'genere_at' => $actualise->pv_genere_at?->toIso8601String(),
+                'checksum_sha256' => $document?->checksum_sha256,
+                'issued_at' => $document?->issued_at?->toIso8601String(),
                 'download_url' => route('esbtp.lmd.jurys.pv-download', $jury),
             ],
         ]);
@@ -458,8 +526,12 @@ class ESBTPLMDJuryController extends Controller
             ], 422);
         }
 
+        $actualise = $jury->fresh('decisions.etudiant');
         return response()->json([
             'success' => true,
+            'jury' => $this->etatJury($actualise),
+            'decisions' => $actualise->decisions->map(fn ($d) => JuryDecisionPresentation::ligne($d))->values(),
+            'stats' => $this->delib->buildStatistiques($actualise),
             'message' => 'PV rectificatif emis. La version precedente est conservee comme remplacee.',
             'document' => [
                 'reference' => $document->reference,
@@ -467,7 +539,7 @@ class ESBTPLMDJuryController extends Controller
                 'status' => $document->status,
                 'checksum_sha256' => $document->checksum_sha256,
                 'issued_at' => $document->issued_at?->toIso8601String(),
-                'pv_numero' => $jury->fresh()->pv_numero,
+                'pv_numero' => $actualise->pv_numero,
                 'supersedes_document_id' => $document->supersedes_document_id,
             ],
         ]);
@@ -489,12 +561,21 @@ class ESBTPLMDJuryController extends Controller
 
         return response()->json([
             'success' => true,
-            'jury' => [
-                'id' => $jury->id,
-                'status' => $jury->fresh()->status,
-                'publie_at' => $jury->fresh()->publie_at?->toIso8601String(),
-            ],
+            'jury' => $this->etatJury($jury->fresh()),
         ]);
+    }
+
+    private function etatJury(ESBTPLMDJury $jury): array
+    {
+        return [
+            'id' => (int) $jury->id,
+            'status' => $jury->status,
+            'statut' => $jury->libelleStatut(),
+            'locked' => $jury->isLocked(),
+            'pv_numero' => $jury->pv_numero,
+            'pv_genere' => $jury->pv_genere_at !== null,
+            'publie_at' => $jury->publie_at?->toIso8601String(),
+        ];
     }
     public function pvDownload(ESBTPLMDJury $jury): RedirectResponse
     {

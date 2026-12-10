@@ -1,0 +1,193 @@
+<?php
+
+namespace Tests\Feature\LMD;
+
+use App\Domain\AcademicPilotage\Services\AcademicReferenceVersions;
+use App\Helpers\SettingsHelper;
+use App\Models\ESBTPAnneeUniversitaire;
+use App\Models\ESBTPClasse;
+use App\Models\ESBTPEtudiant;
+use App\Models\ESBTPEvaluation;
+use App\Models\ESBTPLMDParcours;
+use App\Models\ESBTPMatiere;
+use App\Models\ESBTPNiveauEtude;
+use App\Models\ESBTPNote;
+use App\Models\ESBTPPlanificationAcademique;
+use App\Models\User;
+use App\Services\LMD\LMDImportService;
+use App\Services\Reinscription\MoyennesEcueReinscription;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+use Spatie\Permission\Models\Role;
+
+class AcademicReferenceLmdTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_jury_refuse_une_reference_partielle(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        \App\Services\LMD\LmdJuryDecisionPolicy::depuisReference(['validation' => 10, 'eliminatoire' => 5]);
+    }
+
+    public function test_jury_refuse_un_bareme_ambigu(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        \App\Services\LMD\LmdJuryDecisionPolicy::depuisReference([
+            'validation' => 10, 'eliminatoire' => 5,
+            'bareme_mentions' => [
+                ['min' => 0, 'max' => 14, 'label' => 'Passable', 'slug' => 'passable'],
+                ['min' => 14, 'max' => 20, 'label' => 'Bien', 'slug' => 'bien'],
+            ],
+        ]);
+    }
+
+    public function test_capture_du_parcours_et_calcul_avec_les_regles_conservees(): void
+    {
+        $enseignant = User::factory()->create(['id' => 1]);
+        Role::findOrCreate('enseignant', 'web');
+        $enseignant->assignRole('enseignant');
+        $annee = ESBTPAnneeUniversitaire::factory()->create([
+            'is_current' => true, 'start_date' => today()->subMonth(), 'end_date' => today()->addMonths(6),
+        ]);
+        foreach (['LPA' => 'ECUE-PA', 'LPV' => 'ECUE-PV'] as $code => $ecue) {
+            app(LMDImportService::class)->import([
+                'domaine' => ['name' => 'Sciences Agronomiques', 'code' => 'SA'],
+                'mention' => ['name' => 'Productions', 'code' => 'PVA'],
+                'parcours' => ['name' => $code, 'code' => $code, 'credits_licence' => 180],
+                'filiere' => ['name' => $code, 'code' => 'F'.$code],
+                'niveaux' => [['name' => 'Licence 2', 'year' => 2]],
+                'ues' => [[
+                    'code' => 'UE-COMMUNE', 'name' => 'Unite partagee', 'credit' => 6,
+                    'niveau_year' => 2, 'semestre' => 3,
+                    'ecues' => [['code' => $ecue, 'name' => 'Element '.$ecue, 'credit_ecue' => 3]],
+                ]],
+            ]);
+        }
+
+        $parcours = ESBTPLMDParcours::where('code', 'LPA')->firstOrFail();
+        $niveau = ESBTPNiveauEtude::where('year', 2)->where('type', 'Licence')->firstOrFail();
+        $classe = ESBTPClasse::factory()->create([
+            'filiere_id' => $parcours->filiere_id, 'parcours_id' => $parcours->id,
+            'niveau_etude_id' => $niveau->id, 'annee_universitaire_id' => $annee->id,
+        ])->fresh();
+        self::assertTrue($classe->isLMD());
+        self::assertEquals($parcours->id, $classe->parcours_id);
+
+        SettingsHelper::setOrCreate('lmd_ponderation_cc_examen', '1');
+        SettingsHelper::setOrCreate('lmd_cc_weight', '25');
+        SettingsHelper::setOrCreate('lmd_exam_weight', '75');
+        SettingsHelper::setOrCreate('lmd_rattrapage_replace', '1');
+        SettingsHelper::setOrCreate('lmd_validation_threshold', '10');
+        SettingsHelper::setOrCreate('lmd_note_eliminatoire', '5');
+        SettingsHelper::setOrCreate('appreciation_scale_lmd', json_encode([
+            ['min' => 0, 'max' => 13.99, 'label' => 'Passable'],
+            ['min' => 14, 'max' => 20, 'label' => 'Bien'],
+        ], JSON_THROW_ON_ERROR));
+        SettingsHelper::setOrCreate('lmd_compensation_inter_ue', '1');
+        SettingsHelper::setOrCreate('lmd_compensation_inter_ue_minimum', '8');
+
+        $versions = app(AcademicReferenceVersions::class);
+        $id = $versions->capturer($classe->id, $annee->id, 'S3', 'Validation de la maquette');
+        $reference = $versions->pourCouverture($classe, $annee->id, 'semestre3');
+        self::assertSame($id, $reference['reference_id']);
+        self::assertSame(['ECUE-PA'], $reference['subjects']->pluck('code')->all());
+        $matiere = ESBTPMatiere::where('code', 'ECUE-PA')->firstOrFail();
+        $parametres = $reference['subjects']->first()->getAttribute('reference_lmd');
+        self::assertSame(6, $parametres['credit_ue']);
+        self::assertSame(3, $parametres['credit_ecue']);
+        self::assertEquals(3, $parametres['coefficient_ecue']);
+        self::assertSame('pivot', $parametres['origine']);
+
+        // Un ECUE ne peut être évalué sans enseignant confirmé dans le planning.
+        ESBTPPlanificationAcademique::updateOrCreate([
+            'annee_universitaire_id' => $annee->id, 'filiere_id' => $classe->filiere_id,
+            'niveau_etude_id' => $classe->niveau_etude_id, 'matiere_id' => $matiere->id, 'semestre' => 3,
+        ], [
+            'volume_horaire_total' => 30, 'coefficient' => 3, 'credits_ects' => 3,
+            'enseignant_principal_id' => $enseignant->id,
+            'statut' => ESBTPPlanificationAcademique::STATUT_PLANIFIE, 'is_active' => true,
+            'created_by' => $enseignant->id,
+        ]);
+
+        $etudiant = ESBTPEtudiant::factory()->create();
+        foreach (['devoir' => 0, 'examen' => 20] as $type => $note) {
+            $evaluation = ESBTPEvaluation::factory()->create([
+                'matiere_id' => $matiere->id, 'classe_id' => $classe->id,
+                'annee_universitaire_id' => $annee->id, 'periode' => 'semestre3',
+                'status' => ESBTPEvaluation::STATUS_COMPLETED, 'type' => $type, 'bareme' => 20, 'coefficient' => 1,
+            ]);
+            self::assertSame((int) $enseignant->id, (int) $evaluation->enseignant_id);
+            ESBTPNote::withoutEvents(fn () => ESBTPNote::create([
+                'evaluation_id' => $evaluation->id, 'etudiant_id' => $etudiant->id,
+                'matiere_id' => $matiere->id, 'classe_id' => $classe->id,
+                'note' => $note, 'is_absent' => false,
+            ]));
+        }
+
+        SettingsHelper::setOrCreate('lmd_cc_weight', '75');
+        SettingsHelper::setOrCreate('lmd_exam_weight', '25');
+        SettingsHelper::setOrCreate('lmd_rattrapage_replace', '0');
+        SettingsHelper::setOrCreate('lmd_validation_threshold', '12');
+        SettingsHelper::setOrCreate('lmd_note_eliminatoire', '8');
+        SettingsHelper::setOrCreate('appreciation_scale_lmd', json_encode([
+            ['min' => 0, 'max' => 15.99, 'label' => 'Passable'],
+            ['min' => 16, 'max' => 20, 'label' => 'Très Bien'],
+        ], JSON_THROW_ON_ERROR));
+        SettingsHelper::setOrCreate('lmd_compensation_inter_ue', '0');
+        $this->app->forgetScopedInstances();
+
+        $lecture = app(MoyennesEcueReinscription::class);
+        $matieres = [['id' => $matiere->id, 'name' => $matiere->name]];
+        $courante = $lecture->pour($etudiant->id, $classe->id, $annee->id, 3, $matieres)->get($matiere->id);
+        $conservee = $lecture->pour($etudiant->id, $classe->id, $annee->id, 3, $matieres, $reference['regles_lmd_conservees'])->get($matiere->id);
+        self::assertEquals(5, $courante['moyenne']);
+        self::assertSame('calcul_lmd_courant', $courante['source']);
+        self::assertEquals(15, $conservee['moyenne']);
+        self::assertSame('calcul_lmd_regles_conservees', $conservee['source']);
+        $historique = app(AcademicReferenceVersions::class)->politiqueAcquisitionLmd($classe->id, $annee->id, 'S3', $id);
+        $actuelle = app(\App\Services\LMD\LmdAcademicRuleProfile::class)->politiqueAcquisitionUE();
+        self::assertSame('APC', $historique->statut(8.0, 11.0));
+        self::assertSame('NAQ', $actuelle->statut(8.0, 11.0));
+        self::assertSame('AQ', $historique->statut(10.0, 11.0));
+        self::assertSame('NAQ', $actuelle->statut(10.0, 11.0));
+        self::assertSame('NAQ', $historique->statut(0.0, 15.0));
+        self::assertNull($historique->statut(null, 15.0));
+        $jury = app(AcademicReferenceVersions::class)->politiqueJuryLmd($classe->id, $annee->id, 'S3', $id);
+        $simulation = $jury->simuler(14.0, 30, 30, 6.0);
+        self::assertSame('admis', $simulation['decision_proposee']);
+        self::assertSame('bien', $simulation['mention']);
+        self::assertSame('ajourne', $jury->simuler(14.0, 30, 30, 0.0)['decision_proposee']);
+        self::assertSame('admis_sous_condition', $jury->simuler(14.0, 24, 30, 6.0)['decision_proposee']);
+        self::assertNull($jury->simuler(14.0, 30, 30, null)['decision_proposee']);
+        self::assertNull($jury->simuler(null, 30, 30, 6.0)['decision_proposee']);
+        // Le calcul fondé sur une référence approuvée réutilise exactement
+        // le même contenu, même si les réglages ont changé depuis la capture.
+        Role::findOrCreate('superAdmin', 'web');
+        $maker = User::factory()->create(['is_active' => true]);
+        $checker = User::factory()->create(['is_active' => true]);
+        $maker->assignRole('superAdmin');
+        $checker->assignRole('superAdmin');
+        $approvals = app(\App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals::class);
+        $this->actingAs($maker);
+        $empreinte = $approvals->apercu($id)['empreinte'];
+        $approval = $approvals->demander($id, $empreinte, 'Validation de la maquette LMD');
+        $this->actingAs($checker);
+        $approvals->trancher($id, $approval, $empreinte, 'approved', 'Vérification indépendante');
+        DB::transaction(function () use ($approvals, $classe, $annee, $id, $approval, $empreinte, $simulation): void {
+            $acquisition = $approvals->politiquePourCalcul($id, $approval, $empreinte,
+                $classe->id, $annee->id, 'semestre3', 'acquisition_lmd');
+            self::assertSame('APC', $acquisition['politique']->statut(8.0, 11.0));
+            self::assertNull($acquisition['politique']->statut(null, 15.0));
+            $juryApprouve = $approvals->politiquePourCalcul($id, $approval, $empreinte,
+                $classe->id, $annee->id, 'semestre3', 'jury_lmd');
+            self::assertSame($simulation, $juryApprouve['politique']->simuler(14.0, 30, 30, 6.0));
+            self::assertSame($approval, $juryApprouve['approval_id']);
+            self::assertSame($empreinte, $juryApprouve['empreinte']);
+        });
+        self::assertSame(1, DB::table('esbtp_academic_reference_versions')->count());
+        $this->expectException(\RuntimeException::class);
+        app(AcademicReferenceVersions::class)->politiqueAcquisitionLmd($classe->id, $annee->id, 'S4', $id);
+    }
+}

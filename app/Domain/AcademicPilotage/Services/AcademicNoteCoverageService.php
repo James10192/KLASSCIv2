@@ -47,6 +47,7 @@ final class AcademicNoteCoverageService
         ?string $system,
         ?int $classId,
         ?Collection $allowedClassIds = null,
+        ESBTPInscription|Collection|null $inscription = null,
     ): array {
         if ($refus = $this->refusAvantLaClasse($yearId, $classId, $allowedClassIds)) {
             return $refus;
@@ -64,14 +65,30 @@ final class AcademicNoteCoverageService
             return $refus;
         }
 
-        $attendu = $this->expectedSubjects->forClasse($classe, $period);
+        // Les dossiers explicites de réinscription consultent le référentiel
+        // conservé ; Pilotage courant ne change pas de contrat.
+        $attendu = $inscription !== null
+            ? app(AcademicReferenceVersions::class)->pourCouverture($classe, (int) $yearId, $period)
+            : $this->expectedSubjects->forClasse($classe, $period);
         $subjects = $attendu['subjects'];
-        $students = $this->activeStudents($yearId, $classId, $period, $classe);
-        $evaluations = $this->evaluations($yearId, $period, $classId);
+        // Le dossier individuel reçoit l'inscription historique déjà élue
+        // par son appelant autorisé. Ne pas charger une cohorte entière.
+        $selection = $inscription instanceof Collection ? $inscription : ($inscription ? collect([$inscription]) : null);
+        if ($selection !== null && ($attendu['semestre'] === null || $selection->isEmpty()
+            || $selection->contains(fn ($i) => ! ($i instanceof ESBTPInscription) || (int) $i->annee_universitaire_id !== $yearId || ! $i->etudiant_id))) {
+            return $this->empty('Inscription ou période individuelle incohérente.');
+        }
+        $students = $selection !== null
+            ? \Illuminate\Database\Eloquent\Collection::make($selection->all())->loadMissing('etudiant')->filter(fn ($i) => $i->etudiant !== null)->unique('etudiant_id')->values()
+            : $this->activeStudents($yearId, $classId, $period, $classe);
+        $studentIds = $selection !== null ? $students->pluck('etudiant_id')->map(fn ($id) => (int) $id)->all() : null;
+        $evaluations = $this->evaluations($yearId, $period, $classId, $studentIds);
         $futureEvaluations = $this->futureEvaluations($yearId, $period, $classId);
-        $entries = $this->resolvedEntries($evaluations->pluck('id'));
+        $entries = $this->resolvedEntries($evaluations->pluck('id'), $studentIds);
 
-        $enseignants = $this->contacts->pourLaClasse($classe, $yearId, $attendu['semestre'], $subjects);
+        $enseignants = $inscription === null
+            ? $this->contacts->pourLaClasse($classe, $yearId, $attendu['semestre'], $subjects)
+            : [];
 
         return $this->buildPayload(
             $classe,
@@ -334,7 +351,7 @@ final class AcademicNoteCoverageService
         ];
     }
 
-    private function evaluations(int $yearId, string $period, int $classId): Collection
+    private function evaluations(int $yearId, string $period, int $classId, ?array $studentIds = null): Collection
     {
         return ESBTPEvaluation::query()
             ->where('classe_id', $classId)
@@ -364,12 +381,15 @@ final class AcademicNoteCoverageService
             // bon sens — on compte trop plutot que pas assez.
             ->where(function ($scope): void {
                 $scope->whereNull('date_evaluation')
-                    ->orWhereDate('date_evaluation', '<=', now());
+                    // Borne exclusive de demain : même journée incluse,
+                    // sans DATE(colonne), pour permettre un accès par index.
+                    ->orWhere('date_evaluation', '<', now()->addDay()->startOfDay());
             })
             ->with([
                 'matiere' => fn ($query) => $query->withTrashed()->select('id', 'name', 'code'),
                 'notes' => fn ($query) => $query
                     ->whereNull('archived_at')
+                    ->when($studentIds !== null, fn ($q) => $q->whereIn('etudiant_id', $studentIds))
                     ->with(['createdBy:id,name', 'updatedBy:id,name']),
             ])
             ->orderBy('matiere_id')
@@ -397,13 +417,13 @@ final class AcademicNoteCoverageService
                     $scope->whereNull('status')->orWhere('status', '!=', ESBTPEvaluation::STATUS_CANCELLED);
                 }),
             )
-            ->whereDate('date_evaluation', '>', now())
+            ->where('date_evaluation', '>=', now()->addDay()->startOfDay())
             ->with(['matiere' => fn ($query) => $query->withTrashed()->select('id', 'name', 'code')])
             ->orderBy('date_evaluation')
             ->get();
     }
 
-    private function resolvedEntries(Collection $evaluationIds): Collection
+    private function resolvedEntries(Collection $evaluationIds, ?array $studentIds = null): Collection
     {
         if ($evaluationIds->isEmpty() || ! Schema::hasTable('esbtp_grade_sheets') || ! Schema::hasTable('esbtp_grade_sheet_entries')) {
             return collect();
@@ -412,6 +432,7 @@ final class AcademicNoteCoverageService
         return DB::table('esbtp_grade_sheet_entries as entries')
             ->join('esbtp_grade_sheets as sheets', 'sheets.id', '=', 'entries.grade_sheet_id')
             ->whereIn('sheets.evaluation_id', $evaluationIds)
+            ->when($studentIds !== null, fn ($q) => $q->whereIn('entries.etudiant_id', $studentIds))
             ->whereNull('sheets.deleted_at')
             ->whereIn('entries.status', [
                 GradeSheetEntryStatus::ENTERED->value,
@@ -475,17 +496,16 @@ final class AcademicNoteCoverageService
             $enseignants,
         ));
 
+        $idsAttendus = $subjects->pluck('id')->map(fn ($id) => (int) $id)->flip();
         $orphanRows = $evaluations
-            ->filter(fn (ESBTPEvaluation $evaluation) => ! $subjects->contains('id', (int) $evaluation->matiere_id))
+            ->filter(fn (ESBTPEvaluation $evaluation) => ! $idsAttendus->has((int) $evaluation->matiere_id))
             ->groupBy(fn (ESBTPEvaluation $evaluation) => (int) $evaluation->matiere_id)
             ->map(function (Collection $items) use ($indexPour, $entries, $enseignants): array {
                 $evaluation = $items->first();
                 $matiere = $evaluation?->matiere;
-                // Relation absente (ancienne matière soft-deleted ou donnée
-                // historique) : on tente encore le vrai libellé avant un ID.
-                if (! $matiere && $evaluation?->matiere_id) {
-                    $matiere = ESBTPMatiere::withTrashed()->find((int) $evaluation->matiere_id);
-                }
+                // La relation est déjà chargée avec withTrashed(). Une
+                // matière introuvable restera identifiée par son ID, sans
+                // refaire la même requête pour chaque matière orpheline.
 
                 return $this->subjectRow($matiere, $items, collect(), $indexPour, $entries, true, $enseignants);
             })
@@ -525,6 +545,10 @@ final class AcademicNoteCoverageService
                 'etat' => (string) $attendu['maquette_etat'],
                 'semestre' => $attendu['semestre'],
                 'systeme' => (string) $attendu['systeme'],
+                'reference_id' => $attendu['reference_id'] ?? null,
+                'reference_version' => $attendu['reference_version'] ?? null,
+                'reference_capturee_le' => $attendu['reference_capturee_le'] ?? null,
+                'regles_lmd_conservees' => $attendu['regles_lmd_conservees'] ?? null,
             ],
             'summary' => $this->resume(
                 $subjects,
@@ -695,6 +719,7 @@ final class AcademicNoteCoverageService
             'id' => (int) $evaluation->id,
             'title' => $evaluation->titre ?: ($evaluation->type ?: 'Évaluation'),
             'type' => $evaluation->type,
+            'bareme' => $evaluation->bareme,
             'date' => optional($evaluation->date_evaluation)->toDateString(),
             'expected_count' => $students->count(),
             'treated_count' => $treated->count(),

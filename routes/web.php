@@ -566,32 +566,32 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
             Route::resource('roles', \App\Http\Controllers\ESBTP\RoleController::class)->middleware(['role:superAdmin']);
         });
 
-        Route::middleware(['auth', 'permission:admin.access|identity.direct_studies|identity.registrar|identity.registrar_clerk|identity.enrollment_officer', 'paywall'])->group(function () {
-
-            // Certificats et attestations : documents de SCOLARITE, donc
-            // ouverts aux memes cles que les bulletins. Restes derriere le seul
-            // admin.access, ils renvoyaient « Acces restreint » au service et a la
-            // responsable scolarite — dont le metier est precisement de les tirer.
+        // Accès individuel aux documents, sans identité métier imposée.
+        Route::middleware(['auth', 'paywall'])->group(function () {
             Route::get('/etudiants/{etudiant}/certificat-preview', [ESBTPEtudiantController::class, 'previewCertificat'])
                 ->name('etudiants.certificat.preview')
-                ->middleware(['permission:students.view']);
+                ->middleware(['permission:documents.view|documents.print|documents.approve|certificates.view|certificates.print']);
             Route::get('/etudiants/{etudiant}/certificat', [ESBTPEtudiantController::class, 'genererCertificat'])
                 ->name('etudiants.certificat')
-                ->middleware(['permission:students.view']);
+                ->middleware(['permission:documents.print|certificates.print', 'throttle:60,1']);
             Route::get('/etudiants/{etudiant}/certificat/preview-pdf', [ESBTPEtudiantController::class, 'previewCertificatPdf'])
                 ->name('etudiants.certificat.preview-pdf')
-                ->middleware(['permission:students.view', 'throttle:60,1']);
-            Route::patch('/etudiants/{etudiant}/certificat/moyenne-historique/{inscription}', [ESBTPEtudiantController::class, 'enregistrerMoyenneAnnuelleHistorique'])->name('etudiants.certificat.moyenne-historique')->middleware(['permission:students.view', 'permission:bulletins.edit']);
+                ->middleware(['permission:documents.print|certificates.print', 'throttle:60,1']);
+            Route::patch('/etudiants/{etudiant}/certificat/moyenne-historique/{inscription}', [ESBTPEtudiantController::class, 'enregistrerMoyenneAnnuelleHistorique'])->name('etudiants.certificat.moyenne-historique')->middleware(['permission:documents.view|documents.print|documents.approve|certificates.view|certificates.print', 'permission:students.view', 'permission:bulletins.edit']);
             // Routes pour les attestations de frÃ©quentation
             Route::get('/etudiants/{etudiant}/attestation-frequentation-preview', [ESBTPEtudiantController::class, 'previewAttestationFrequentation'])
                 ->name('etudiants.attestation-frequentation.preview')
-                ->middleware(['permission:students.view']);
+                ->middleware(['permission:documents.view|documents.print|documents.approve|attestations.view|attestations.print']);
             Route::get('/etudiants/{etudiant}/attestation-frequentation', [ESBTPEtudiantController::class, 'genererAttestationFrequentation'])
                 ->name('etudiants.attestation-frequentation')
-                ->middleware(['permission:students.view']);
+                ->middleware(['permission:documents.print|attestations.print', 'throttle:60,1']);
             Route::get('/etudiants/{etudiant}/attestation-frequentation/preview-pdf', [ESBTPEtudiantController::class, 'previewAttestationFrequentationPdf'])
                 ->name('etudiants.attestation-frequentation.preview-pdf')
-                ->middleware(['permission:students.view', 'throttle:60,1']);
+                ->middleware(['permission:documents.print|attestations.print', 'throttle:60,1']);
+
+        });
+
+        Route::middleware(['auth', 'permission:admin.access|identity.direct_studies|identity.registrar|identity.registrar_clerk|identity.enrollment_officer', 'paywall'])->group(function () {
 
             // Routes pour les filiÃ¨res â€” gates per-mÃ©thode (avant: middleware OR'd cassÃ© qui laissait passer view â†’ write)
             // /!\ Les routes statiques (create) DOIVENT Ãªtre dÃ©clarÃ©es AVANT les routes paramÃ©trÃ©es ({filiere})
@@ -2930,9 +2930,7 @@ Route::middleware(['auth', 'permission:admin.access|identity.direct_studies|iden
         ->name('esbtp.bulletins.moyennes-sans-note.destroy');
 
     // Routes spÃ©ciales moyennes
-    Route::get('/esbtp-special/bulletins/moyennes-preview', [ESBTPResultatController::class, 'previewMoyennes'])->name('esbtp.bulletins.moyennes-preview');
-    Route::post('/esbtp-special/bulletins/moyennes-update', [ESBTPResultatController::class, 'updateMoyennes'])->name('esbtp.bulletins.moyennes-update');
-    Route::delete('/esbtp-special/bulletins/moyennes-delete', [ESBTPResultatController::class, 'deleteMoyenne'])->name('esbtp.bulletins.moyennes-delete');
+
     Route::get('/esbtp-special/bulletins/edit-absences', [ESBTPBulletinConfigController::class, 'editAbsences'])->name('esbtp.bulletins.edit-absences');
     Route::post('/esbtp-special/bulletins/save-absences', [ESBTPBulletinConfigController::class, 'saveAbsences'])->name('esbtp.bulletins.save-absences');
     Route::get('/esbtp-special/bulletins/generate', [ESBTPBulletinController::class, 'generate'])->name('esbtp.bulletins.generate-special');
@@ -2945,6 +2943,15 @@ Route::middleware(['auth', 'permission:admin.access|identity.direct_studies|iden
 // PrÃ©requis bulletin configurables via la gestion des rÃ´les.
 // La permission bulletins.configure doit donner accÃ¨s uniquement Ã  config-matieres
 // et edit-professeurs, pas aux Ã©tapes plus sensibles comme les absences/moyennes.
+Route::middleware(['auth', 'paywall'])->group(function () {
+    Route::get('/esbtp-special/bulletins/moyennes-preview', [ESBTPResultatController::class, 'previewMoyennes'])
+        ->middleware('permission:bulletins.edit')->name('esbtp.bulletins.moyennes-preview');
+    Route::post('/esbtp-special/bulletins/moyennes-update', [ESBTPResultatController::class, 'updateMoyennes'])
+        ->middleware(['permission:bulletins.edit', 'throttle:30,1'])->name('esbtp.bulletins.moyennes-update');
+    Route::delete('/esbtp-special/bulletins/moyennes-delete', [ESBTPResultatController::class, 'deleteMoyenne'])
+        ->middleware(['permission:bulletins.delete', 'throttle:20,1'])->name('esbtp.bulletins.moyennes-delete');
+});
+
 Route::middleware(['auth', 'permission:bulletins.configure'])->group(function () {
     Route::get('/esbtp-special/bulletins/config-matieres', [ESBTPBulletinConfigController::class, 'configMatieresTypeFormation'])->name('esbtp.bulletins.config-matieres');
     Route::post('/esbtp-special/bulletins/save-config-matieres', [ESBTPBulletinConfigController::class, 'saveConfigMatieresTypeFormation'])->name('esbtp.bulletins.save-config-matieres');
@@ -3639,6 +3646,15 @@ Route::prefix('esbtp/lmd/jurys')->name('esbtp.lmd.jurys.')
             ->name('membres.signer');
 
         // DÃ©libÃ©ration
+        Route::get('/{jury}/decisions/references', [\App\Http\Controllers\ESBTPLMDJuryController::class, 'referencesCalcul'])
+            ->middleware(['permission:lmd.jury.deliberate', 'throttle:30,1'])
+            ->name('decisions.references');
+        Route::post('/{jury}/decisions/revue-reference', [\App\Http\Controllers\ESBTPLMDJuryController::class, 'revoirReference'])
+            ->middleware(['permission:lmd.jury.deliberate', 'throttle:10,1'])
+            ->name('decisions.revue-reference');
+        Route::post('/{jury}/decisions/revue-reference/page', [\App\Http\Controllers\ESBTPLMDJuryController::class, 'pageRevueReference'])
+            ->middleware(['permission:lmd.jury.deliberate', 'throttle:60,1'])
+            ->name('decisions.revue-reference.page');
         Route::post('/{jury}/decisions/auto', [\App\Http\Controllers\ESBTPLMDJuryController::class, 'appliquerAuto'])
             ->middleware(['permission:lmd.jury.deliberate', 'throttle:10,1'])
             ->name('decisions.auto');

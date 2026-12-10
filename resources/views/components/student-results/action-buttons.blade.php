@@ -33,7 +33,7 @@
             @endif
 
             @if(isset($classe) && $classe)
-                @if(auth()->user()->hasAnyPermission(['admin.access', 'identity.school_manager']))
+                @if(auth()->user()->can('bulletins.edit'))
                     <a href="{{ route('esbtp.bulletins.moyennes-preview', ['etudiant_id' => $etudiant->id, 'classe_id' => $classe->id, 'periode' => $workflowPeriode, 'annee_universitaire_id' => $annee_id]) }}"
                        class="sr-action-btn">
                         <div class="sr-action-btn-icon sr-action-btn-icon--warning">

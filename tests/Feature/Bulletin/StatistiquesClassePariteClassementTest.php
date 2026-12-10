@@ -95,15 +95,15 @@ class StatistiquesClassePariteClassementTest extends TestCase
         $this->noter($second, $evaluationGenerale, 14);
         $this->noter($second, $evaluationTechnique, 14);
 
-        ESBTPResultat::create([
+        // Le recalcul de la note peut déjà avoir créé cette moyenne.
+        // Le scénario vérifie une modification manuelle, pas un doublon.
+        ESBTPResultat::updateOrCreate([
             'etudiant_id' => $premier->id,
             'classe_id' => $this->classe->id,
             'matiere_id' => $generale->id,
             'annee_universitaire_id' => $this->annee->id,
             'periode' => 'semestre1',
-            'moyenne' => 12,
-            'coefficient' => 1,
-        ]);
+        ], ['moyenne' => 12, 'coefficient' => 1]);
         $this->seedConfiguredBulletin(
             $premier->id, $this->classe->id, $this->annee->id, 'semestre1',
             [$generale->id], [$technique->id]

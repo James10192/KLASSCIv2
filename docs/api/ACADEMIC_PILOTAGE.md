@@ -10,6 +10,18 @@ Filtres : `year_id`, `period`, `system`, `class_id`.
 
 La réponse contient notamment `summary`, `classes`, `alerts`, `sheets`, `students`, `actor_activity`, `scope` et `freshness`. `actor_activity.actors` expose les compteurs `notes_entered`, `notes_updated`, `notes_touched`, `subjects_count`, `classes_count` et `sheets_completed` calculés depuis les notes et fiches réelles.
 
+## Couverture des notes (bandeau embarqué)
+
+`GET /esbtp/pilotage-academique/classes/{classe}/couverture`
+
+Paramètres : `annee_universitaire_id`, `periode`, `recalculer` (facultatif).
+
+- Lecture : `academic_health.view` ou `academic_health.view_own`, sans activation du module Pilotage.
+- Périmètre : `academic_pilotage.view_all` ou `academic_sheets.view` pour le périmètre global ; sinon classes autorisées selon les affectations et activités académiques.
+- Un acteur hors périmètre reçoit HTTP 403 avant toute lecture du cache. Le droit `view_own` seul ne donne pas accès aux notes chiffrées ni à leurs auteurs.
+- Le recalcul forcé exige en plus `academic_health.recalculate` ; limitation de fréquence inchangée.
+- Le tableau de bord conserve ses propres permissions.
+
 ## Synchronisation
 
 `POST /esbtp/pilotage-academique/synchronize`
@@ -43,4 +55,11 @@ Une transition interdite retourne `422` avec le code `academic_pilotage.invalid_
 
 ## Historique
 
+- 2026-12-09 : le bandeau de couverture devient accessible indépendamment du module Pilotage ; périmètre et permission de recalcul inchangés. Aucun changement de format de réponse.
+
 - 2026-07-14 : ajout de la synchronisation globale bornée, du graphe de transitions, de la réconciliation automatique des alertes et des métriques d'activité des correcteurs.
+
+
+### Lecture individuelle de réinscription et performance SQL
+
+Le détail AJAX réutilise l'élection du dossier source sans calcul financier. Les requêtes de couverture comparent la date d'évaluation à la borne exclusive de demain (journée locale incluse), sans envelopper la colonne dans DATE(). Les matières attendues sont indexées en mémoire par ID ; les évaluations dont la matière manque ne déclenchent pas une seconde recherche d'une relation déjà chargée avec les suppressions douces. Les plans EXPLAIN sur les données des écoles restent à mesurer ; aucun index supplémentaire n'est ajouté à l'aveugle.

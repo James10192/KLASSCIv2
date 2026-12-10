@@ -13,3 +13,8 @@ Route nommée `esbtp.reinscription.api.bulk-execute`. La mutation exige explicit
 - 2026-12-01 : restriction de sécurité du POST : les clients qui n'ont que l'accès général au module doivent obtenir `inscriptions.create` avant toute écriture. Aucun changement de schéma JSON ou des routes de lecture.
 
 - 2026-12-01 : route interne additive destinée au chargement différé du modal du tableau de bord ; aucun changement du contrat de la route existante de la liste des étudiants.
+
+
+### Provenance académique du preview
+
+Le résultat compact des analyses groupées conserve la source, les moyennes semestrielles et le nombre de notes déjà lues ; il ne transporte pas les collections complètes de notes. La projection du preview est la même que sur la fiche individuelle. Aucun recalcul par étudiant n'est ajouté pour cette provenance. Un résultat d'analyse absent est signalé comme indisponible, jamais comme une décision fiable.
