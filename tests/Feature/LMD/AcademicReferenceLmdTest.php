@@ -25,6 +25,24 @@ class AcademicReferenceLmdTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_jury_refuse_une_reference_partielle(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        \App\Services\LMD\LmdJuryDecisionPolicy::depuisReference(['validation' => 10, 'eliminatoire' => 5]);
+    }
+
+    public function test_jury_refuse_un_bareme_ambigu(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        \App\Services\LMD\LmdJuryDecisionPolicy::depuisReference([
+            'validation' => 10, 'eliminatoire' => 5,
+            'bareme_mentions' => [
+                ['min' => 0, 'max' => 14, 'label' => 'Passable', 'slug' => 'passable'],
+                ['min' => 14, 'max' => 20, 'label' => 'Bien', 'slug' => 'bien'],
+            ],
+        ]);
+    }
+
     public function test_capture_du_parcours_et_calcul_avec_les_regles_conservees(): void
     {
         $enseignant = User::factory()->create(['id' => 1]);
@@ -62,6 +80,11 @@ class AcademicReferenceLmdTest extends TestCase
         SettingsHelper::setOrCreate('lmd_exam_weight', '75');
         SettingsHelper::setOrCreate('lmd_rattrapage_replace', '1');
         SettingsHelper::setOrCreate('lmd_validation_threshold', '10');
+        SettingsHelper::setOrCreate('lmd_note_eliminatoire', '5');
+        SettingsHelper::setOrCreate('appreciation_scale_lmd', json_encode([
+            ['min' => 0, 'max' => 13.99, 'label' => 'Passable'],
+            ['min' => 14, 'max' => 20, 'label' => 'Bien'],
+        ], JSON_THROW_ON_ERROR));
         SettingsHelper::setOrCreate('lmd_compensation_inter_ue', '1');
         SettingsHelper::setOrCreate('lmd_compensation_inter_ue_minimum', '8');
 
@@ -107,6 +130,11 @@ class AcademicReferenceLmdTest extends TestCase
         SettingsHelper::setOrCreate('lmd_exam_weight', '25');
         SettingsHelper::setOrCreate('lmd_rattrapage_replace', '0');
         SettingsHelper::setOrCreate('lmd_validation_threshold', '12');
+        SettingsHelper::setOrCreate('lmd_note_eliminatoire', '8');
+        SettingsHelper::setOrCreate('appreciation_scale_lmd', json_encode([
+            ['min' => 0, 'max' => 15.99, 'label' => 'Passable'],
+            ['min' => 16, 'max' => 20, 'label' => 'Très Bien'],
+        ], JSON_THROW_ON_ERROR));
         SettingsHelper::setOrCreate('lmd_compensation_inter_ue', '0');
         $this->app->forgetScopedInstances();
 
@@ -126,6 +154,14 @@ class AcademicReferenceLmdTest extends TestCase
         self::assertSame('NAQ', $actuelle->statut(10.0, 11.0));
         self::assertSame('NAQ', $historique->statut(0.0, 15.0));
         self::assertNull($historique->statut(null, 15.0));
+        $jury = app(AcademicReferenceVersions::class)->politiqueJuryLmd($classe->id, $annee->id, 'S3', $id);
+        $simulation = $jury->simuler(14.0, 30, 30, 6.0);
+        self::assertSame('admis', $simulation['decision_proposee']);
+        self::assertSame('bien', $simulation['mention']);
+        self::assertSame('ajourne', $jury->simuler(14.0, 30, 30, 0.0)['decision_proposee']);
+        self::assertSame('admis_sous_condition', $jury->simuler(14.0, 24, 30, 6.0)['decision_proposee']);
+        self::assertNull($jury->simuler(14.0, 30, 30, null)['decision_proposee']);
+        self::assertNull($jury->simuler(null, 30, 30, 6.0)['decision_proposee']);
         self::assertSame(1, DB::table('esbtp_academic_reference_versions')->count());
         $this->expectException(\RuntimeException::class);
         app(AcademicReferenceVersions::class)->politiqueAcquisitionLmd($classe->id, $annee->id, 'S4', $id);

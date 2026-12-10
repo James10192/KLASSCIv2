@@ -17,6 +17,7 @@ use App\Models\ESBTPLMDResultatECUE;
 use App\Models\User;
 use App\Services\LMD\AgregatDeLaPeriode;
 use App\Services\LMD\LmdAcademicRuleProfile;
+use App\Services\LMD\LmdJuryDecisionPolicy;
 use App\Services\LMD\LmdDecisionProjectionService;
 use App\Services\LMDBulletinService;
 use Illuminate\Support\Collection;
@@ -120,7 +121,7 @@ class JuryDeliberationService
             $raisons[] = $raisonEliminatoire;
         }
 
-        [$decision, $raisonsDeLaDecision] = $this->trancherLaDecision(
+        [$decision, $raisonsDeLaDecision] = LmdJuryDecisionPolicy::trancher(
             $moyenne,
             $creditsDisponibles,
             $creditsObtenus,
@@ -140,18 +141,6 @@ class JuryDeliberationService
             'raisons' => $raisons,
             'bulletin_id' => $bulletin?->id,
         ];
-    }
-
-    private function canonicalMentionFromSlug(string $slug): ?string
-    {
-        return match (true) {
-            $slug === 'excellent' => 'excellent',
-            $slug === 'tres-bien' => 'tres_bien',
-            $slug === 'bien' => 'bien',
-            $slug === 'assez-bien' => 'assez_bien',
-            $slug === 'passable' => 'passable',
-            default => null,
-        };
     }
 
     /**
@@ -287,60 +276,6 @@ class JuryDeliberationService
         return [false, null];
     }
 
-    /**
-     * La décision elle-même, et la phrase qui la motive.
-     *
-     * Extraite de `calculerDecisionAuto()` pour la ramener sous le seuil de
-     * lisibilité du projet : le mélange « rassembler les données » puis
-     * « trancher » dans une seule méthode rendait chaque branche difficile à
-     * relire, sur du code qui décide du sort académique d'un étudiant.
-     *
-     * L'ordre des branches est significatif et ne doit pas être réarrangé : la
-     * note éliminatoire est évaluée AVANT le test de la moyenne, faute de quoi
-     * un étudiant rattrapé verrait sa moyenne monter tout en restant ajourné.
-     *
-     * @return array{0: string, 1: list<string>}
-     */
-    private function trancherLaDecision(
-        ?float $moyenne,
-        bool $creditsDisponibles,
-        ?int $creditsObtenus,
-        ?int $creditsAttendus,
-        bool $hasEliminatoire,
-        float $seuilValidation,
-    ): array {
-        if ($moyenne === null) {
-            return ['defere', ['Moyenne non calculee']];
-        }
-
-        if (! $creditsDisponibles) {
-            return ['defere', ['Credits manquants sur bulletin']];
-        }
-
-        if ($hasEliminatoire) {
-            return ['ajourne', ['Note eliminatoire detectee']];
-        }
-
-        if ($moyenne >= $seuilValidation && $creditsObtenus >= $creditsAttendus) {
-            return ['admis', [sprintf(
-                'Moyenne %.2f >= %.2f, credits %d/%d',
-                $moyenne, $seuilValidation, $creditsObtenus, $creditsAttendus
-            )]];
-        }
-
-        if ($moyenne >= $seuilValidation) {
-            return ['admis_sous_condition', [sprintf(
-                'Moyenne %.2f OK mais credits %d/%d insuffisants',
-                $moyenne, $creditsObtenus, $creditsAttendus
-            )]];
-        }
-
-        return ['admission_rattrapage', [sprintf(
-            'Moyenne %.2f < %.2f, eligible 2e session',
-            $moyenne, $seuilValidation
-        )]];
-    }
-
     /** La mention n'existe que pour un admis ; ailleurs elle n'aurait pas de sens. */
     private function mentionSiAdmis(string $decision, ?float $moyenne): ?string
     {
@@ -350,7 +285,7 @@ class JuryDeliberationService
 
         $classification = app(AppreciationScaleService::class)->classificationFor($moyenne, 'lmd', '');
 
-        return $this->canonicalMentionFromSlug($classification['slug']);
+        return LmdJuryDecisionPolicy::mentionCanonique($classification['slug']);
     }
 
     /**

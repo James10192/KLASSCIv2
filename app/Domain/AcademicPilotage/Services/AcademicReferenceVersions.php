@@ -11,7 +11,9 @@ use App\Models\ESBTPConfigMatiere;
 use App\Models\ESBTPMatiereCoefficient;
 use App\Models\ESBTPMatiere;
 use App\Models\ESBTPRegleAcademique;
+use App\Services\AppreciationScaleService;
 use App\Services\BtsBulletinPolicy;
+use App\Services\LMD\LmdJuryDecisionPolicy;
 use App\Services\BulletinService;
 use App\Services\Reinscription\BtsHistoricalDecisionPolicy;
 use App\Services\LMD\LmdAcademicRuleProfile;
@@ -177,6 +179,28 @@ final class AcademicReferenceVersions
         return LmdUeAcquisitionPolicy::depuisReference($contenu['regles_observees']);
     }
 
+    /** Simulation semestrielle : aucune association implicite au jury annuel. */
+    public function politiqueJuryLmd(int $classeId, int $anneeId, string $periode, int $referenceId): LmdJuryDecisionPolicy
+    {
+        $periode = $this->periods->normalize($periode);
+        if ($this->periods->semesterNumber($periode) === null || $referenceId < 1) {
+            throw new InvalidArgumentException('Semestre et référence LMD explicite requis.');
+        }
+        $reference = DB::table('esbtp_academic_reference_versions')->where([
+            'id' => $referenceId, 'classe_id' => $classeId, 'annee_universitaire_id' => $anneeId,
+            'periode' => $periode, 'systeme' => AcademicSystemNormalizer::LMD,
+        ])->first(['contenu']);
+        if (! $reference) {
+            throw new RuntimeException('Référence de jury LMD absente ou hors périmètre.');
+        }
+        $contenu = json_decode($reference->contenu, true, 512, JSON_THROW_ON_ERROR);
+        if (($contenu['schema'] ?? null) !== 1 || ! is_array($contenu['regles_observees'] ?? null)) {
+            throw new RuntimeException('Règles de jury LMD conservées illisibles.');
+        }
+
+        return LmdJuryDecisionPolicy::depuisReference($contenu['regles_observees']);
+    }
+
     /** Rejouer une politique explicite de fin d'année, jamais la dernière par défaut. */
     public function politiqueDecisionBts(int $classeId, int $anneeId, int $referenceId): BtsHistoricalDecisionPolicy
     {
@@ -262,6 +286,7 @@ final class AcademicReferenceVersions
             return [
                 'validation' => $this->lmd->validationThreshold(),
                 'eliminatoire' => $this->lmd->eliminatoryGrade(),
+                'bareme_mentions' => app(AppreciationScaleService::class)->scale('lmd'),
                 'compensation_inter_ue' => $this->lmd->interUeCompensationEnabled(),
                 'minimum_inter_ue' => $this->lmd->interUeCompensationMinimum(),
                 'compensation_intra_ue' => $this->lmd->intraUeCompensationEnabled(),
