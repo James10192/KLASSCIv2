@@ -306,7 +306,13 @@ async function main(){
     await page.$eval(query,e=>{e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));});
     const rows=width<992?'#km-class-mobile article':'#classes-table-body tr';
     await page.waitForFunction(sel=>document.querySelectorAll(sel).length===2,{},rows);
-    assert.equal(await page.$eval(rows+' button:disabled',buttons=>buttons.length),1,'Une classe pleine ne peut pas être sélectionnée');
+    const classStates=await page.evaluate(sel=>[...document.querySelectorAll(sel)].map(row=>{
+      const button=row.querySelector('button');
+      return {text:row.textContent,disabled:button?.matches(':disabled')===true};
+    }),rows);
+    assert.equal(classStates.filter(row=>row.disabled).length,1,'Une seule classe doit être indisponible');
+    assert(classStates.some(row=>row.text.includes('Classe complète')&&row.disabled),'La classe complète doit être désactivée');
+    assert(classStates.some(row=>row.text.includes('Classe recette')&&!row.disabled),'La classe disponible doit rester sélectionnable');
     await page.type(query,'genie civil');
     await page.waitForFunction(sel=>document.querySelectorAll(sel).length===1&&document.querySelector(sel).textContent.includes('Classe recette'),{},rows);
     assert.equal(classRequests,beforeClasses+1,'Les filtres restent locaux');
