@@ -151,4 +151,38 @@ class LecturesAnnoncesTest extends TestCase
         $this->assertSame(200, $controleur->markAsRead($personnelLu)->getStatusCode());
         $this->assertSame($date, DB::table('esbtp_annonce_etudiant')->where('annonce_id', $personnelLu)->value('read_at'));
     }
+
+    public function test_notification_generale_traverse_deux_lots_sans_requete_utilisateur_par_etudiant(): void
+    {
+        $auteur = \App\Models\User::factory()->create();
+        ESBTPEtudiant::factory()->create(['user_id' => $auteur->id]);
+        ESBTPEtudiant::factory()->create(['user_id' => null]);
+        $destinataires = [];
+        for ($i = 0; $i < 201; $i++) {
+            $user = \App\Models\User::factory()->create();
+            ESBTPEtudiant::factory()->create(['user_id' => $user->id]);
+            $destinataires[] = $user->id;
+        }
+
+        $annonce = ESBTPAnnonce::create([
+            'titre' => 'Budget SQL notifications', 'contenu' => 'Test sans transport externe',
+            'type' => 'general', 'date_publication' => now(), 'is_published' => true, 'priorite' => 0,
+        ]);
+        $service = new NotificationService();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $service->notifyNewAnnouncement($annonce, $auteur);
+            $requetes = DB::getQueryLog();
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        $lignes = DB::table('custom_notifications')->where('title', 'Nouvelle annonce: '.$annonce->titre)
+            ->orderBy('user_id')->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        sort($destinataires);
+        $this->assertSame($destinataires, $lignes);
+        $lecturesUtilisateurs = array_filter($requetes, fn ($q) => preg_match('/^\s*select\b.*\bfrom\s+[\x60"]?users[\x60"]?\s/is', $q['query']));
+        $this->assertCount(2, $lecturesUtilisateurs, 'Une seule lecture des utilisateurs par lot de 200.');
+    }
 }
