@@ -91,7 +91,7 @@ async function main(){
     await page.waitForFunction(()=>[...document.querySelectorAll('#quick-edit-form-host .km-premium-select')].every(root=>{
       const native=root.querySelector('select');
       const data=Alpine.$data(root);
-      return data.$refs.native===native && data.rawOptions.length===native.options.length && data.currentValue===native.value;
+      return data.$refs.native===native && data.rawOptions.length===new Set(Array.from(native.options,o=>o.value)).size && data.currentValue===native.value;
     }));
     const nationalityTrigger='#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-trigger';
     await page.click(nationalityTrigger);
@@ -100,7 +100,16 @@ async function main(){
     await page.screenshot({path:path.join(output,width+'-nationalite-picker.png')});
     const nationaliteBefore=await page.$eval('#quick-edit-form-host #nationalite',e=>e.value);
     await page.type('#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-search input','ivoirienne');
-    await page.waitForFunction(()=>{const p=document.querySelector('#quick-edit-form-host .km-premium-select:has(#nationalite)');const options=Alpine.$data(p).filteredOptions.filter(o=>!o.placeholder);return options.length===1&&options[0].label.toLowerCase().includes('ivoirienne');});
+    await page.waitForFunction(()=>{const p=document.querySelector('#quick-edit-form-host .km-premium-select:has(#nationalite)');const options=Alpine.$data(p).filteredOptions.filter(o=>!o.placeholder);return options.length===1&&options[0].value==='Ivoirienne';});
+    const nationaliteMenu='#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-menu';
+    await page.waitForFunction(sel=>{const visible=[...document.querySelectorAll(sel+' .au-select-option:not(.au-select-option--placeholder)')].filter(e=>e.getClientRects().length);return visible.length===1&&visible[0].textContent.toLowerCase().includes('ivoirienne');},{},nationaliteMenu);
+    await page.screenshot({path:path.join(output,width+'-nationalite-search.png')});
+    await page.click(nationaliteMenu+' .au-select-search-clear');
+    await page.type(nationaliteMenu+' input','beninoise');
+    await page.waitForFunction(sel=>[...document.querySelectorAll(sel+' .au-select-option:not(.au-select-option--placeholder)')].some(e=>e.textContent.includes('Béninoise')&&e.getClientRects().length),{},nationaliteMenu);
+    await page.click(nationaliteMenu+' .au-select-search-clear');
+    await page.type(nationaliteMenu+' input','zzzzintrouvable');
+    await page.waitForSelector(nationaliteMenu+' .au-select-empty',{visible:true});
     assert.equal(await page.$eval('#quick-edit-form-host #nationalite',e=>e.value),nationaliteBefore,'La recherche seule ne modifie pas la valeur');
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>!document.querySelector('#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-trigger')?.classList.contains('au-select-trigger--open'));
@@ -169,7 +178,7 @@ async function main(){
     assert(cascade.bts,'Fixture BTS nécessaire au test de cascade');
     const niveauPicker='#quick-edit-form-host .km-premium-select:has(#niveau_id)';
     async function chooseLevel(value){
-      const optionIndex=await page.$eval(niveauPicker+' select',(e,v)=>[...e.options].findIndex(o=>o.value===v),value);
+      const optionIndex=await page.$eval(niveauPicker,(e,v)=>Alpine.$data(e).rawOptions.findIndex(o=>o.value===v),value);
       assert(optionIndex>=0);
       await page.click(niveauPicker+' .au-select-trigger');
       const selector=niveauPicker+' .au-select-options .au-select-option:nth-child('+(optionIndex+1)+')';
