@@ -46,7 +46,7 @@
             {{-- Row 1 : Matricule, Nom, Prénoms --}}
             <div class="row">
                 <div class="col-md-4 mb-3" id="matriculeContainer">
-                    <label for="matricule" class="form-label">
+                    <label for="matriculeInput" class="form-label">
                         Matricule
                         <span id="matriculeMode" class="badge bg-info ms-1"></span>
                     </label>

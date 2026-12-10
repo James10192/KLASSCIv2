@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2012 · Matricule lisible intégralement dans son champ et actions de vérification accessibles sur petit écran.
+
 - 2026-12-10 · #2012 · Les listes premium suivent la cascade niveau, filière et classe, sans réinitialiser les valeurs ou les droits de saisie.
 
 - 2026-12-10 · #2012 · Sélecteurs des fragments initialisés avec leurs options et libellés, en-tête étudiant plus compact sur téléphone.

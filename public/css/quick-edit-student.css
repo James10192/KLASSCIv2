@@ -353,3 +353,13 @@
  #etudiantEditModal .export-modal-icon { width:36px; height:36px; }
  #etudiantEditModal #quick-edit-identity { font-size:.75rem; }
 }
+
+/* À faible largeur, le matricule a besoin de toute sa colonne.
+   Les actions restent explicites, sous le champ et non à sa place. */
+#quick-edit-form-host #matriculeContainer .input-group { display:flex; flex-wrap:wrap; gap:6px; }
+#quick-edit-form-host #matriculeContainer .input-group > #matriculeInput { flex:1 1 100%; width:100%; min-width:0; border-radius:10px; }
+#quick-edit-form-host #matriculeContainer .input-group > button { margin:0; padding:6px 12px; border-radius:8px; font-size:.8rem; min-height:36px; background:#fff; color:#0453cb; border:1px solid #dce3ef; }
+#quick-edit-form-host #matriculeContainer .input-group > button:hover { border-color:#93b4e8; background:#f0f4ff; }
+@media(max-width:767.98px) {
+ #quick-edit-form-host #matriculeContainer .input-group > button { min-height:44px; }
+}

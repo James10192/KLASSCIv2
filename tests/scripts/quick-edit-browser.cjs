@@ -103,6 +103,8 @@ async function main(){
     await page.waitForFunction(()=>window.__quickEditShown===true);
     await page.evaluate(()=>document.fonts.ready);
     await page.evaluate(()=>document.querySelector('#etudiantEditModal .modal-body').scrollTop=0);
+    const matriculeGeometry=await page.$eval('#quick-edit-form-host #matriculeInput',e=>({width:e.getBoundingClientRect().width,group:e.parentElement.getBoundingClientRect().width}));
+    assert(matriculeGeometry.width>=matriculeGeometry.group-2,'Le matricule doit conserver sa largeur de lecture');
     await page.screenshot({path:path.join(output,width+'-student.png')});
     const previousSex=await page.$eval('#quick-edit-form-host #sexe',e=>e.value);
     await page.click('#quick-edit-form-host .km-premium-select:has(#sexe) .au-select-trigger');
