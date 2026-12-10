@@ -1287,4 +1287,54 @@ class AnnonceMailPulseTest extends TestCase
         ]);
         Bus::assertNotDispatched(EnvoyerAnnonceCourriel::class);
     }
+
+    public function test_diagnostic_ancien_est_pagine_local_et_sans_effet_sur_les_livraisons(): void
+    {
+        Bus::fake([EnvoyerAnnonceCourriel::class]);
+        $annonce = $this->annonce();
+        $autre = $this->annonce();
+        $ancien = now()->subDays(31);
+        $ids = [];
+        foreach (['pending', 'awaiting_dispatch', 'delayed', 'delivered', 'failed'] as $statut) {
+            $ids[$statut] = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+                'annonce_id' => $annonce->id, 'email' => "{$statut}@etudiants-ecole.ci",
+                'status' => $statut, 'created_at' => $ancien, 'updated_at' => $ancien,
+            ]);
+        }
+        foreach ([[$autre->id, $ancien], [$annonce->id, now()->subDays(29)]] as $i => [$idAnnonce, $date]) {
+            DB::table('esbtp_annonce_email_deliveries')->insert([
+                'annonce_id' => $idAnnonce, 'email' => "hors-perimetre{$i}@etudiants-ecole.ci",
+                'status' => 'delayed', 'created_at' => $date, 'updated_at' => $date,
+            ]);
+        }
+        $reader = Mockery::mock(MailPulseStatutsMessages::class);
+        $reader->shouldNotReceive('lire');
+        $reader->shouldNotReceive('lireParReference');
+        $this->app->instance(MailPulseStatutsMessages::class, $reader);
+        $service = app(SynchroniserCourrielsAnnonce::class);
+        $avant = DB::table('esbtp_annonce_email_deliveries')->orderBy('id')->get()->toArray();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $page = $service->diagnostiquerAnciennes($annonce->id, 0, 2);
+            $sql = DB::getQueryLog();
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        $this->assertCount(1, $sql);
+        $this->assertStringNotContainsString('count(', strtolower($sql[0]['query']));
+        $this->assertSame(['total_page' => 2, 'statuts' => ['awaiting_dispatch' => 1, 'pending' => 1],
+            'apres_id' => $ids['awaiting_dispatch']], $page);
+
+        $this->artisan('annonces:synchroniser-courriels', [
+            '--diagnostic' => true, '--annonce' => $annonce->id, '--apres-id' => $page['apres_id'], '--max' => 2,
+        ])->expectsOutput('Livraisons anciennes non terminales — lignes de cette page : 1')
+            ->expectsOutput('delayed : 1')->expectsOutput('Fin de la sélection.')->assertExitCode(0);
+        $this->artisan('annonces:synchroniser-courriels', ['--diagnostic' => true])->assertExitCode(2);
+        $this->artisan('annonces:synchroniser-courriels', ['--annonce' => $annonce->id])->assertExitCode(2);
+        $this->assertEquals($avant, DB::table('esbtp_annonce_email_deliveries')->orderBy('id')->get()->toArray());
+        Bus::assertNotDispatched(EnvoyerAnnonceCourriel::class);
+    }
 }

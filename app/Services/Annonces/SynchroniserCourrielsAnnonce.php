@@ -224,6 +224,37 @@ final class SynchroniserCourrielsAnnonce
         return $bilan;
     }
 
+    /**
+     * Diagnostic local des lignes non terminales hors fenêtre automatique.
+     * Uniquement à la demande, par annonce et curseur : aucun GET/POST
+     * MailPulse, aucune écriture, aucun COUNT global ni adresse exportée.
+     *
+     * @return array{total_page:int,statuts:array<string,int>,apres_id:?int}
+     */
+    public function diagnostiquerAnciennes(int $annonceId, int $apresId = 0, int $max = 60): array
+    {
+        if ($annonceId < 1 || $apresId < 0) {
+            throw new \InvalidArgumentException('Annonce ou curseur invalide.');
+        }
+
+        $max = max(1, min(self::MAX_LECTURES, $max));
+        $lignes = DB::table('esbtp_annonce_email_deliveries')
+            ->where('annonce_id', $annonceId)
+            ->where('id', '>', $apresId)
+            ->where('created_at', '<', now()->subDays(self::FENETRE_JOURS))
+            ->whereIn('status', ['pending', 'retrying', 'processing', 'submitted', 'awaiting_dispatch', 'delayed'])
+            ->orderBy('id')
+            ->limit($max + 1)
+            ->get(['id', 'status']);
+        $page = $lignes->take($max);
+
+        return [
+            'total_page' => $page->count(),
+            'statuts' => $page->countBy('status')->sortKeys()->all(),
+            'apres_id' => $lignes->count() > $max ? (int) $page->last()->id : null,
+        ];
+    }
+
     /** Same identity guard for both read-only lookup paths. */
     private function ligneCourante(object $cible): \Illuminate\Database\Query\Builder
     {
