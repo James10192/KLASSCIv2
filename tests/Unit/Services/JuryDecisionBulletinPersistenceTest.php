@@ -139,6 +139,8 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
             $t->unsignedBigInteger('matiere_id');
             $t->decimal('moyenne', 5, 2)->nullable();
             $t->decimal('note_finale', 5, 2)->nullable();
+            $t->decimal('note_rattrapage', 5, 2)->nullable();
+            $t->decimal('note_session_normale', 5, 2)->nullable();
             $t->softDeletes();
         });
         DB::table('esbtp_lmd_resultats_ecues')->insert([
@@ -195,12 +197,24 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         $trace['etudiant_id'] = (int) $source->etudiant_id;
         $trace['credits_obtenus'] = (int) $source->credits_capitalises;
         $trace['credits_attendus'] = (int) $source->credits_totaux;
+        $trace['unites'][0]['ecues'][0]['rattrapage'] = ['note' => 14, 'remplacement' => false, 'note_finale' => 14];
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_rattrapage' => 14, 'note_session_normale' => 2]);
         DB::table('esbtp_lmd_bulletins')->where('id', 100)->update(['generation_proof' => json_encode($trace, JSON_THROW_ON_ERROR)]);
         self::assertStringContainsString('trace approuvée', implode(' ', $garde->raisonsParEtape($jury)['decisions']));
         $revue = $this->service->revoirDecisionsAvecReference($jury, $ref, $approval, $empreinte);
         $this->service->confirmerDecisionsAvecReference($jury, $ref, $approval, $empreinte, $revue['empreinte_revue']);
         $preuve = $jury->decisions()->where('bulletin_id', 100)->firstOrFail()->academic_calculation_proof;
         self::assertSame('effective_aggregates_match', $preuve['generation_trace_check']['status']);
+        self::assertSame('current_sources_match', $preuve['generation_trace_check']['retake_source_freshness']['status']);
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_rattrapage' => 0]);
+        self::assertStringContainsString('trace approuvée', implode(' ', $garde->raisonsParEtape($jury)['decisions']));
+        try {
+            $this->service->revoirDecisionsAvecReference($jury, $ref, $approval, $empreinte);
+            self::fail('La correction de seconde session non répercutée doit être détectée.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('seconde session LMD ont changé', $e->getMessage());
+        }
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_rattrapage' => 14]);
         self::assertFalse($preuve['bulletin_generation_verified']);
         self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
         $trace['unites'][0]['ecues'][0]['note_effective'] = 13;
@@ -238,6 +252,8 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
             $t->unsignedBigInteger('matiere_id');
             $t->decimal('moyenne', 5, 2)->nullable();
             $t->decimal('note_finale', 5, 2)->nullable();
+            $t->decimal('note_rattrapage', 5, 2)->nullable();
+            $t->decimal('note_session_normale', 5, 2)->nullable();
             $t->softDeletes();
         });
         DB::table('esbtp_lmd_resultats_ecues')->insert([
@@ -484,6 +500,8 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
             $t->unsignedBigInteger('matiere_id');
             $t->decimal('moyenne', 5, 2)->nullable();
             $t->decimal('note_finale', 5, 2)->nullable();
+            $t->decimal('note_rattrapage', 5, 2)->nullable();
+            $t->decimal('note_session_normale', 5, 2)->nullable();
             $t->softDeletes();
         });
         DB::table('esbtp_lmd_resultats_ecues')->insert([

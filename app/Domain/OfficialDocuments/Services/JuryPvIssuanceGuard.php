@@ -432,7 +432,7 @@ class JuryPvIssuanceGuard
         $divergents = [];
         foreach ($approuvees->sortBy('bulletin_id')->chunk(100) as $lot) {
             $notes = ESBTPLMDResultatECUE::query()->whereIn('bulletin_id', $lot->pluck('bulletin_id')->unique())
-                ->orderBy('id')->lockForUpdate()->get(['id', 'bulletin_id', 'matiere_id', 'moyenne', 'note_finale'])
+                ->orderBy('id')->lockForUpdate()->get(['id', 'bulletin_id', 'matiere_id', 'moyenne', 'note_finale', 'note_rattrapage', 'note_session_normale'])
                 ->groupBy('bulletin_id');
             $sourcesActuelles = LmdGenerationSourceFreshness::charger(
                 $lot->map(fn ($d) => $sources->get($d->bulletin_id))->filter()->values(), $matieres, $service
@@ -441,7 +441,8 @@ class JuryPvIssuanceGuard
                 $preuve = $decision->academic_calculation_proof;
                 $source = $sources->get($decision->bulletin_id);
                 $gelee = $preuve['source_bulletins'][0] ?? [];
-                $ecues = ApprovedJuryEvidence::ecues($notes->get($decision->bulletin_id, collect()), $service);
+                $resultatsCourants = $notes->get($decision->bulletin_id, collect());
+                $ecues = ApprovedJuryEvidence::ecues($resultatsCourants, $service);
                 $minimum = collect(array_column($ecues, 'note'))->min();
                 $agregatsConcordants = $verificateurAgregats === null
                     && ! isset($preuve['aggregate_verification']);
@@ -456,7 +457,7 @@ class JuryPvIssuanceGuard
                 $traceConcordante = false;
                 if ($source) {
                     try {
-                        $traceConcordante = LmdGenerationTraceCheck::verifier($source, $ecues, $verificateurAgregats, $sourcesActuelles[$source->id] ?? null)
+                        $traceConcordante = LmdGenerationTraceCheck::verifier($source, $ecues, $verificateurAgregats, $sourcesActuelles[$source->id] ?? null, $resultatsCourants)
                             == ($preuve['generation_trace_check'] ?? null);
                     } catch (\LogicException) {
                         // La trace est obsolète, ou ne correspond pas au bulletin.

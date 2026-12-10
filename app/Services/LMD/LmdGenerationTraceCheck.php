@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\LMD;
 
 use App\Models\ESBTPLMDBulletin;
+use Illuminate\Support\Collection;
 use LogicException;
 
 /**
@@ -14,7 +15,7 @@ use LogicException;
  */
 final class LmdGenerationTraceCheck
 {
-    public static function verifier(ESBTPLMDBulletin $bulletin, array $ecues, ?LmdRetainedAggregateVerifier $reference = null, ?array $sourcesActuelles = null): ?array
+    public static function verifier(ESBTPLMDBulletin $bulletin, array $ecues, ?LmdRetainedAggregateVerifier $reference = null, ?array $sourcesActuelles = null, ?Collection $resultatsCourants = null): ?array
     {
         $trace = $bulletin->generation_proof;
         if ($trace === null) {
@@ -81,10 +82,47 @@ final class LmdGenerationTraceCheck
             'trace_digest' => hash('sha256', json_encode(self::canonicaliser($trace), JSON_THROW_ON_ERROR)),
             'evaluation_replay' => LmdGenerationEvaluationReplay::verifier($trace),
             'normal_source_freshness' => LmdGenerationSourceFreshness::verifier($trace, $sourcesActuelles),
+            'retake_source_freshness' => self::verifierRattrapage($trace, $resultatsCourants),
             'reference_parameters' => $partielle || $reference === null
                 ? ['status' => 'unavailable', 'differences' => []]
                 : $reference->comparerParametresGeneration($trace),
         ];
+    }
+
+    /** Compare la seconde session même quand la meilleure note reste inchangée. */
+    private static function verifierRattrapage(array $trace, ?Collection $resultats): array
+    {
+        if (($trace['schema'] ?? null) !== 2 || $resultats === null) {
+            return ['status' => 'unavailable', 'ecue_count' => 0];
+        }
+        $parMatiere = $resultats->keyBy('matiere_id');
+        $nombre = 0;
+        $partielle = false;
+        foreach ($trace['unites'] as $ue) {
+            $partielle = $partielle || $ue['historique_conserve'] || $ue['ecues'] === [];
+            foreach ($ue['ecues'] as $ecue) {
+                if (! array_key_exists('rattrapage', $ecue)) {
+                    $partielle = true;
+                    continue;
+                }
+                $resultat = $parMatiere->get($ecue['matiere_id']);
+                if (! $resultat || array_diff(['note_rattrapage', 'note_session_normale', 'note_finale', 'moyenne'], array_keys($resultat->getAttributes())) !== []) {
+                    throw new LogicException('Sources de seconde session LMD non chargées.');
+                }
+                $rattrapage = $ecue['rattrapage'];
+                if ($rattrapage !== null && (! is_array($rattrapage)
+                    || ! isset($rattrapage['note']) || ! array_key_exists('note_finale', $rattrapage))) {
+                    throw new LogicException('Trace de seconde session LMD invalide.');
+                }
+                if (! self::memeNote($rattrapage['note'] ?? null, $resultat->note_rattrapage)
+                    || ! self::memeNote($rattrapage['note_finale'] ?? null, $resultat->note_finale)
+                    || ($rattrapage !== null && ! self::memeNote($resultat->moyenne, $resultat->note_session_normale))) {
+                    throw new LogicException('Les sources de seconde session LMD ont changé depuis la génération.');
+                }
+                $nombre++;
+            }
+        }
+        return ['status' => $nombre === 0 ? 'unavailable' : ($partielle ? 'partial' : 'current_sources_match'), 'ecue_count' => $nombre];
     }
 
     private static function memeNote(mixed $a, mixed $b): bool

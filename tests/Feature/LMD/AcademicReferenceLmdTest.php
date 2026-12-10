@@ -253,6 +253,21 @@ class AcademicReferenceLmdTest extends TestCase
                 DB::table('esbtp_notes')->where('id', $noteId)->update(['note' => 0]);
             }
         });
+        $controle = \App\Services\LMD\LmdGenerationTraceCheck::class;
+        $resultats = \App\Models\ESBTPLMDResultatECUE::where('bulletin_id', $regenere->id)->get();
+        $ecues = [['matiere_id' => (int) $matiere->id, 'note' => 5.0]];
+        self::assertSame(['status' => 'current_sources_match', 'ecue_count' => 1],
+            $controle::verifier($regenere, $ecues, null, null, $resultats)['retake_source_freshness']);
+        foreach ([1, null] as $correction) {
+            // Le max(5, 1) reste 5 ; zéro effacé n'est pas non plus un zéro.
+            $resultats->first()->note_rattrapage = $correction;
+            try {
+                $controle::verifier($regenere, $ecues, null, null, $resultats);
+                self::fail('Une modification sans changement de moyenne doit être détectée.');
+            } catch (\LogicException $e) {
+                self::assertStringContainsString('seconde session LMD ont changé', $e->getMessage());
+            }
+        }
         $rejeu = \App\Services\LMD\LmdGenerationEvaluationReplay::class;
         self::assertSame(['status' => 'replay_match', 'ecue_count' => 1], $rejeu::verifier($regenere->generation_proof));
         $traceAlteree = $regenere->generation_proof;

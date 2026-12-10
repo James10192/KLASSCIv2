@@ -1147,7 +1147,8 @@ class JuryDeliberationService
                 $bulletinIds = $retenus->flatMap(fn ($liste) => $liste->pluck('id'))->values();
                 $ecues = ESBTPLMDResultatECUE::whereIn('bulletin_id', $bulletinIds)->orderBy('id')
                     ->when($preuve !== null, fn ($q) => $q->lockForUpdate())
-                    ->get(['id', 'bulletin_id', 'matiere_id', 'note_finale', 'moyenne'])->groupBy('bulletin_id');
+                    ->get($preuve === null ? ['id', 'bulletin_id', 'matiere_id', 'note_finale', 'moyenne']
+                        : ['id', 'bulletin_id', 'matiere_id', 'note_finale', 'moyenne', 'note_rattrapage', 'note_session_normale'])->groupBy('bulletin_id');
             }
             $sourcesActuelles = $preuve === null ? [] : LmdGenerationSourceFreshness::charger(
                 $retenus->flatMap(fn ($liste) => $liste)->values(), $attendues, $this->bulletins()
@@ -1197,7 +1198,7 @@ class JuryDeliberationService
             }
         }
         try {
-            $trace = LmdGenerationTraceCheck::verifier($bulletins->first(), $ecues, $verificateurAgregats, $sourcesActuelles);
+            $trace = LmdGenerationTraceCheck::verifier($bulletins->first(), $ecues, $verificateurAgregats, $sourcesActuelles, $notes);
             if ($trace !== null) {
                 $calcul['academic_calculation_proof']['generation_trace_check'] = $trace;
             }
