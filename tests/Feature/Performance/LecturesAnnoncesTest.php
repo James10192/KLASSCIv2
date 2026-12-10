@@ -78,4 +78,77 @@ class LecturesAnnoncesTest extends TestCase
             }
         }
     }
+
+    public function test_marquer_tout_preserve_la_premiere_lecture_et_exclut_les_annonces_invisibles(): void
+    {
+        $user = \App\Models\User::factory()->create();
+        $etudiant = ESBTPEtudiant::factory()->create(['user_id' => $user->id]);
+        $autre = ESBTPEtudiant::factory()->create();
+        \App\Models\ESBTPAnneeUniversitaire::factory()->create(['is_current' => true]);
+        $this->actingAs($user);
+        request()->headers->set('X-Requested-With', 'XMLHttpRequest');
+        $controleur = new ESBTPAnnonceController($this->createMock(NotificationService::class));
+        $date = '2026-12-01 08:00:00';
+        $creer = fn (array $attributs) => DB::table('esbtp_annonces')->insertGetId(array_merge([
+            'titre' => 'Test lecture', 'contenu' => 'Test', 'type' => 'general',
+            'is_published' => true, 'date_publication' => now()->subDay(),
+            'created_at' => now(), 'updated_at' => now(),
+        ], $attributs));
+
+        $general = $creer([]);
+        $dejaLu = $creer([]);
+        $expire = $creer(['date_expiration' => now()->subHour()]);
+        $futur = $creer(['date_publication' => now()->addDay()]);
+        $brouillon = $creer(['is_published' => false]);
+        $classeInaccessible = $creer(['type' => 'classe']);
+        $personnel = $creer(['type' => 'etudiant']);
+        $personnelLu = $creer(['type' => 'etudiant']);
+        $personnelAutre = $creer(['type' => 'etudiant']);
+        $personnelExpire = $creer(['type' => 'etudiant', 'date_expiration' => now()->subHour()]);
+
+        DB::table('esbtp_annonce_lectures')->insert([
+            'annonce_id' => $dejaLu, 'etudiant_id' => $etudiant->id, 'read_at' => $date,
+        ]);
+        foreach ([[$personnel, $etudiant->id, false], [$personnelLu, $etudiant->id, true],
+            [$personnelAutre, $autre->id, false], [$personnelExpire, $etudiant->id, false]] as [$id, $eleve, $lu]) {
+            DB::table('esbtp_annonce_etudiant')->insert([
+                'annonce_id' => $id, 'etudiant_id' => $eleve, 'is_read' => $lu, 'read_at' => $lu ? $date : null,
+            ]);
+        }
+
+        for ($i = 0; $i < 2; $i++) {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            try {
+                $response = $controleur->markAllAsRead();
+                $writes = array_filter(DB::getQueryLog(), fn ($q) => preg_match('/^\s*(update|insert)\b/i', $q['query']));
+            } finally {
+                DB::disableQueryLog();
+                DB::flushQueryLog();
+            }
+            $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+            $this->assertCount(2, $writes);
+        }
+        $this->assertSame($date, DB::table('esbtp_annonce_lectures')->where('annonce_id', $dejaLu)->where('etudiant_id', $etudiant->id)->value('read_at'));
+        $this->assertSame($date, DB::table('esbtp_annonce_etudiant')->where('annonce_id', $personnelLu)->value('read_at'));
+        $this->assertDatabaseHas('esbtp_annonce_lectures', ['annonce_id' => $general, 'etudiant_id' => $etudiant->id]);
+        $this->assertDatabaseHas('esbtp_annonce_etudiant', ['annonce_id' => $personnel, 'is_read' => true]);
+        foreach ([$expire, $futur, $brouillon, $classeInaccessible] as $id) {
+            $this->assertDatabaseMissing('esbtp_annonce_lectures', ['annonce_id' => $id, 'etudiant_id' => $etudiant->id]);
+        }
+        foreach ([$personnelAutre, $personnelExpire] as $id) {
+            $this->assertDatabaseHas('esbtp_annonce_etudiant', ['annonce_id' => $id, 'is_read' => false]);
+        }
+
+        foreach ([$expire, $futur, $brouillon, $classeInaccessible, $personnelAutre] as $id) {
+            try {
+                $controleur->markAsRead($id);
+                $this->fail('Une annonce invisible ne doit pas être accessible par son ID.');
+            } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+                $this->assertTrue(true);
+            }
+        }
+        $this->assertSame(200, $controleur->markAsRead($personnelLu)->getStatusCode());
+        $this->assertSame($date, DB::table('esbtp_annonce_etudiant')->where('annonce_id', $personnelLu)->value('read_at'));
+    }
 }
