@@ -514,25 +514,31 @@ class ESBTPAnnonceController extends Controller
      */
     private function marquerLecture($messages, ESBTPEtudiant $etudiant): void
     {
-        foreach ($messages as $message) {
-            if ($message->type == 'etudiant') {
-                $pivot = $message->etudiants()->wherePivot('etudiant_id', $etudiant->id)->first();
-                if ($pivot) {
-                    $message->is_read = (bool) $pivot->pivot->is_read;
-                    $message->read_at = $pivot->pivot->read_at;
-                } else {
-                    $message->is_read = false;
-                    $message->read_at = null;
-                }
-            } else {
-                // Pour les messages généraux et de classe, vérifier dans la table pivot
-                $readStatus = DB::table('esbtp_annonce_lectures')
-                    ->where('annonce_id', $message->id)
-                    ->where('etudiant_id', $etudiant->id)
-                    ->first();
+        $tranche = $messages->getCollection();
+        $personnelles = $tranche->where('type', 'etudiant');
+        $collectives = $tranche->where('type', '!=', 'etudiant');
 
-                $message->is_read = $readStatus ? true : false;
-                $message->read_at = $readStatus ? $readStatus->read_at : null;
+        // Une lecture de la relation avec ses scopes et son pivot par tranche,
+        // plutôt qu'une jointure et une hydratation pour chaque annonce.
+        if ($personnelles->isNotEmpty()) {
+            $personnelles->load(['etudiants' => fn ($q) => $q
+                ->where('esbtp_etudiants.id', $etudiant->id)
+                ->select('esbtp_etudiants.id')]);
+        }
+        $lectures = $collectives->isEmpty() ? collect() : DB::table('esbtp_annonce_lectures')
+            ->where('etudiant_id', $etudiant->id)
+            ->whereIn('annonce_id', $collectives->modelKeys())
+            ->pluck('read_at', 'annonce_id');
+
+        foreach ($tranche as $message) {
+            if ($message->type == 'etudiant') {
+                $pivot = $message->etudiants->first()?->pivot;
+                $message->is_read = (bool) ($pivot?->is_read ?? false);
+                $message->read_at = $pivot?->read_at;
+                $message->unsetRelation('etudiants');
+            } else {
+                $message->is_read = $lectures->has($message->id);
+                $message->read_at = $lectures->get($message->id);
             }
         }
     }
@@ -650,7 +656,7 @@ class ESBTPAnnonceController extends Controller
         }
 
         // Statistiques globales (pas seulement page courante) avec builders frais
-        $totalCount = (clone $baseBuilder)->count();
+        $totalCount = $messages->total();
 
         $unreadCount = (clone $baseBuilder)
             ->where(function($q) use ($etudiant) {
