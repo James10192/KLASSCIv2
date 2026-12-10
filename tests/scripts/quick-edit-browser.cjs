@@ -182,18 +182,24 @@ async function main(){
     assert(cascade.bts,'Fixture BTS nécessaire au test de cascade');
     const niveauPicker='#quick-edit-form-host .km-premium-select:has(#niveau_id)';
     async function chooseLevel(value){
-      const optionIndex=await page.$eval(niveauPicker,(e,v)=>Alpine.$data(e).rawOptions.findIndex(o=>o.value===v),value);
-      assert(optionIndex>=0);
       await page.click(niveauPicker+' .au-select-trigger');
-      const selector=niveauPicker+' .au-select-options .au-select-option:nth-child('+(optionIndex+1)+')';
+      const selector=await page.evaluate((root,v)=>root+' .au-select-option[data-option-value="'+CSS.escape(v)+'"]',niveauPicker,value);
       await page.waitForSelector(selector,{visible:true});
       await page.click(selector);
-      await page.waitForFunction(v=>document.querySelector('#quick-edit-form-host #niveau_id').value===v,{},value);
+      await page.waitForFunction(v=>{
+        const native=document.querySelector('#quick-edit-form-host #niveau_id');
+        return native.value===v && Alpine.$data(native.closest('.km-premium-select')).currentValue===v;
+      },{},value);
+      assert.equal(await page.$eval('#quick-edit-form-host form[data-places-info-target]',form=>new FormData(form).get('niveau_id')),value,'Le niveau choisi doit être soumis');
     }
     await chooseLevel(cascade.bts);
-    await page.waitForFunction(()=>document.querySelector('#quick-edit-form-host #inscription-academic-section').dataset.mode==='bts'&&!document.querySelector('#quick-edit-form-host .ins-bts-fieldset .au-select-trigger').disabled);
+    await page.waitForFunction(()=>document.querySelector('#quick-edit-form-host #inscription-academic-section').dataset.mode==='bts'&&!document.querySelector('#quick-edit-form-host .ins-bts-fieldset .au-select-trigger').matches(':disabled'));
     assert(await page.$eval('#quick-edit-form-host #classe_id',e=>[...e.options].every(o=>!o.value||o.dataset.systeme!=='LMD')));
     await page.screenshot({path:path.join(output,width+'-bts-picker.png')});
+    await chooseLevel(cascade.initial);
+    await page.waitForFunction(()=>document.querySelector('#quick-edit-form-host #inscription-academic-section').dataset.mode==='lmd');
+    assert(await page.$eval('#quick-edit-form-host #classe_id',e=>[...e.options].every(o=>!o.value||o.dataset.systeme==='LMD')));
+    await page.screenshot({path:path.join(output,width+'-lmd-return.png')});
     // Recharger le formulaire canonique sans envoyer le changement de cursus.
     await page.click('#quick-edit-discard');
     await page.waitForFunction(()=>{const c=document.querySelector('#quick-edit-form-host #classe_id');return document.querySelector('#quick-edit-form-host #inscription-academic-section')?.dataset.mode==='lmd' && c?.value && c.closest('.km-premium-select') && Alpine.$data(c.closest('.km-premium-select')).currentValue===c.value;});

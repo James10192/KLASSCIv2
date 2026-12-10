@@ -94,6 +94,7 @@
                     @mouseenter="focusedIndex = idx"
                     @click="select(opt)"
                     role="option"
+                    :data-option-value="opt.value"
                     :aria-selected="(opt.value === currentValue).toString()">
                     <span class="au-select-option-label" x-text="opt.label"></span>
                     <i class="fas fa-check au-select-option-check" x-show="opt.value === currentValue"></i>
