@@ -298,8 +298,17 @@ async function main(){
     await page.waitForSelector('#classeSelectorModal .au-select-menu',{visible:true});
     await page.screenshot({path:path.join(output,width+'-class-picker.png')});
     await page.keyboard.press('Escape');
-    const classButton=width<768?'#km-class-mobile button':'#classes-table-body button';
+    const classButton=width<992?'#km-class-mobile button':'#classes-table-body button';
     await page.waitForSelector(classButton,{visible:true});
+    const cardLayout=await page.$eval('#km-class-mobile',e=>!e.hidden&&getComputedStyle(e).display!=='none');
+    assert.equal(cardLayout,width<992,'La tablette doit utiliser les cartes, pas un tableau tronqué');
+    const classAction=await page.$eval(classButton,e=>{
+      const rect=e.getBoundingClientRect(), body=e.closest('.modal-body').getBoundingClientRect();
+      return {left:rect.left,right:rect.right,bodyLeft:body.left,bodyRight:body.right,height:rect.height,
+        clickable:e.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2))};
+    });
+    assert(classAction.left>=classAction.bodyLeft-1&&classAction.right<=classAction.bodyRight+1&&classAction.clickable,'Action de sélection entièrement visible et cliquable');
+    if(width<992) assert(classAction.height>=44,'Cible tactile de sélection');
     await captureModal('classeSelectorModal');
     await page.click(classButton);
     await page.waitForSelector('#transfertConfirmationModal.show',{visible:true});

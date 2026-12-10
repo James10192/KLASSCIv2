@@ -27,7 +27,6 @@
 @media(max-width:767.98px) {
   .km-class-trigger { flex-direction:column; }
   .km-class-trigger button { min-height:44px; width:100%; }
-  .km-class-desktop { display:none; }
   .km-modal.modal.show { padding:0 !important; }
   .km-modal.modal.show .modal-dialog.modal-dialog-centered { width:100% !important; max-width:100% !important; min-height:0; }
   .km-modal.km-fullscreen.modal.show { align-items:stretch !important; }
@@ -43,6 +42,12 @@
   .km-modal input:not([type=radio]):not([type=checkbox]),.km-modal select { min-height:44px; font-size:16px; }
   .km-modal .form-check { min-height:44px; }
   .km-class-filters > div { width:100%; }
+}
+
+/* La modale Bootstrap reste etroite en tablette : carte lisible jusqu'au seuil lg. */
+@media(max-width:991.98px) {
+  .km-class-desktop { display:none; }
+  .km-class-actions .btn { min-height:44px; white-space:normal; }
 }
 
 .km-modal .modal-body { background:#f8fafc; }

@@ -355,7 +355,7 @@
         if (classListLoading) return;
         const tableBody = document.getElementById('classes-table-body');
         const mobileList = document.getElementById('km-class-mobile');
-        const mobile = window.matchMedia('(max-width: 767.98px)').matches;
+        const mobile = window.matchMedia('(max-width: 991.98px)').matches;
         tableBody.replaceChildren();
         mobileList.replaceChildren();
         mobileList.hidden = !mobile;
@@ -549,7 +549,7 @@
 
     // Bootstrap owns the backdrop, scroll lock and focus lifecycle.
     document.getElementById('classeSelectorModal').addEventListener('show.bs.modal', loadClasses);
-    const classMobileMedia = window.matchMedia('(max-width: 767.98px)');
+    const classMobileMedia = window.matchMedia('(max-width: 991.98px)');
     classMobileMedia.addEventListener('change', () => {
         if (document.getElementById('classeSelectorModal').classList.contains('show') && !classListLoading) filterClasses();
     });
