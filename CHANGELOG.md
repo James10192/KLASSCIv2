@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Centre d'annonces (10 décembre)
+- Création et édition des annonces : recherche des étudiants par nom ou matricule, filtres, sélection conservée et chargement par pages, avec repli HTML accessible. (#2022, #2015).
+
 ### Fenêtres étudiants sur téléphone (9 décembre)
 - Une mise à jour d’inscription sans statut d’affectation conserve le statut existant ; les observations non transmises sont préservées (#2010).
 - Le lien de retour au profil étudiant depuis une inscription reste dans le modal et protège les modifications non enregistrées (#2010).
