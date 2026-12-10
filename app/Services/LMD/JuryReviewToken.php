@@ -16,6 +16,7 @@ final class JuryReviewToken
             'schema' => 1, 'jury' => $juryId, 'acteur' => $acteurId,
             'expire' => now()->addMinutes(10)->timestamp,
             'selection' => $revue['selection'], 'empreinte_revue' => $revue['empreinte_revue'],
+            'projection' => $revue['projection'] ?? null,
         ], JSON_THROW_ON_ERROR));
     }
 

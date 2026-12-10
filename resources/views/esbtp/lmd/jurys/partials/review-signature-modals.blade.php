@@ -17,7 +17,7 @@
                             <span x-show="review.pinned">Référence épinglée du jury</span>
                         </button>
                     </template>
-                    <p class="juy-review-muted" x-show="review.limited">25 versions les plus récentes affichées.</p>
+                    <button type="button" class="juy-btn juy-btn--secondary" x-show="review.nextReference" :disabled="busy" @click="chargerReferencesSuivantes()">Charger les versions précédentes</button>
                     <p class="juy-review-muted" x-show="review.pinned && review.references.length === 0">La référence épinglée n’est plus disponible : contactez le SuperAdmin.</p>
                 </div>
             </template>
@@ -33,11 +33,15 @@
                     <div class="juy-review-chips">
                         <template x-for="[code, total] in Object.entries(review.preview.synthese)" :key="code"><span class="juy-dec-chip" x-text="(decisionLabels[code] || code)+' : '+total"></span></template>
                     </div>
-                    <p class="juy-review-muted" x-text="'Aperçu de '+review.preview.exemples.length+' dossier(s) sur '+review.preview.effectif+' — la synthèse couvre toute la cohorte.'"></p>
+                    <p class="juy-review-muted" x-text="'Dossiers '+((review.page-1)*25+1)+' à '+Math.min(review.page*25,review.preview.effectif)+' sur '+review.preview.effectif+' — revue complète consultable.'"></p>
                     <div class="juy-review-table">
                         <template x-for="item in review.preview.exemples" :key="item.etudiant_id">
                             <div class="juy-review-row"><strong x-text="item.nom || 'Étudiant #'+item.etudiant_id"></strong><span x-text="Number(item.moyenne).toFixed(2)+' /20 · '+item.credits_obtenus+'/'+item.credits_attendus+' crédits'"></span><span x-text="decisionLabels[item.decision] || item.decision"></span></div>
                         </template>
+                    </div>
+                    <div class="juy-review-chips" style="justify-content:space-between">
+                        <button type="button" class="juy-btn juy-btn--secondary" :disabled="busy || review.page <= 1" @click="chargerPageRevue(review.page-1)">Précédent</button>
+                        <button type="button" class="juy-btn juy-btn--secondary" :disabled="busy || !review.preview.suivant" @click="chargerPageRevue(review.preview.suivant)">Suivant</button>
                     </div>
                     <p class="juy-review-muted">Une modification des données avant confirmation impose une nouvelle revue.</p>
                 </div>

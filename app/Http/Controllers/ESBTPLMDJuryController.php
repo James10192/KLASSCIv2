@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\JuryDeliberationService;
 use App\Services\LMD\JuryDecisionPresentation;
 use App\Services\LMD\JuryReviewToken;
+use App\Services\LMD\JuryReviewProjection;
 use Illuminate\Support\Facades\DB;
 use App\Services\Security\SeparationOfDutiesService;
 use App\Support\ListeInfinie;
@@ -235,6 +236,7 @@ class ESBTPLMDJuryController extends Controller
     {
         abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
         abort_if($jury->isLocked(), 409, 'Le jury est verrouillé.');
+        $avant = request()->validate(['avant' => ['nullable', 'integer', 'min:1']])['avant'] ?? null;
         $epinglee = $jury->decisions()->where('academic_calculation_proof->source', 'approved_jury_policy')
             ->orderBy('id')->first(['id', 'academic_calculation_proof'])?->academic_calculation_proof;
         $lignes = collect();
@@ -246,12 +248,16 @@ class ESBTPLMDJuryController extends Controller
                 ->where('a.status', 'approved')
                 ->whereRaw('a.id = (SELECT MAX(h.id) FROM esbtp_academic_reference_approvals h WHERE h.reference_id = r.id)')
                 ->when($epinglee !== null, fn ($q) => $q->where('r.id', $epinglee['reference_id'])->where('a.id', $epinglee['approval_id']))
+                ->when($avant !== null && $epinglee === null, fn ($q) => $q->where('r.version', '<', (int) $avant))
                 ->orderByDesc('r.version')->limit(26)
                 ->get(['r.id as reference_id', 'r.version', 'r.capturee_le', 'a.id as approval_id', 'a.empreinte']);
         }
 
+        $page = $lignes->take(25)->values();
+
         return response()->json([
-            'references' => $lignes->take(25)->values(), 'limite_atteinte' => $lignes->count() > 25,
+            'references' => $page, 'limite_atteinte' => $lignes->count() > 25,
+            'suivant' => $lignes->count() > 25 ? (int) $page->last()->version : null,
             'reference_epinglee' => $epinglee !== null,
         ])->header('Cache-Control', 'no-store');
     }
@@ -265,14 +271,33 @@ class ESBTPLMDJuryController extends Controller
             'empreinte' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/D'],
         ]);
         try {
-            $revue = $this->delib->revoirDecisionsAvecReference($jury, (int) $data['reference_id'], (int) $data['approval_id'], $data['empreinte']);
+            $revue = $this->delib->revoirDecisionsAvecReference($jury, (int) $data['reference_id'], (int) $data['approval_id'], $data['empreinte'], true);
         } catch (\LogicException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         }
+        try {
+            $revue['projection'] = JuryReviewProjection::conserver($revue['exemples']);
+        } catch (\RuntimeException $e) {
+            Log::warning('Projection temporaire de revue indisponible.', ['jury_id' => $jury->id]);
+            return response()->json(['success' => false, 'message' => 'La revue détaillée est temporairement indisponible. Réessayez.'], 503);
+        }
+        $revue['exemples'] = array_slice($revue['exemples'], 0, 25);
+        $revue['suivant'] = $revue['effectif'] > 25 ? 2 : null;
         $revue['jeton'] = JuryReviewToken::creer((int) $jury->id, (int) auth()->id(), $revue);
-        unset($revue['empreinte_revue']);
+        unset($revue['empreinte_revue'], $revue['projection']);
 
         return response()->json($revue)->header('Cache-Control', 'no-store');
+    }
+
+    public function pageRevueReference(Request $request, ESBTPLMDJury $jury): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+        abort_if($jury->isLocked(), 409, 'Le jury est verrouillé.');
+        $data = $request->validate(['jeton' => ['required', 'string', 'max:4096'], 'page' => ['required', 'integer', 'min:1', 'max:1000000']]);
+        $revue = JuryReviewToken::lire($data['jeton'], (int) $jury->id, (int) auth()->id());
+
+        return response()->json(JuryReviewProjection::page($revue['projection'] ?? null, (int) $data['page']))
+            ->header('Cache-Control', 'no-store');
     }
 
     public function appliquerAuto(ESBTPLMDJury $jury): JsonResponse
