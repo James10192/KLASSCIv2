@@ -72,7 +72,7 @@
                    x-model="search"
                    x-ref="searchInput"
                    @click.stop
-                   @keydown.escape.stop="fermer()"
+                   @keydown.escape.stop.prevent="fermerEtRestaurerFocus()"
                    @keydown.arrow-down.prevent="focusNextOption()"
                    @keydown.arrow-up.prevent="focusPreviousOption()"
                    @keydown.enter.prevent="selectFocused()"
@@ -393,9 +393,11 @@ if (typeof window.auSelect !== 'function') {
                 this.positionMenu(true);
                 this.$nextTick(() => {
                     window.requestAnimationFrame(() => {
+                        if (!this.open || !this._declencheur?.isConnected) return;
                         this.verifierAncrage();
                         this.positionMenu(true);
-                        this.$refs.searchInput?.focus();
+                        const search = this.$refs.searchInput;
+                        if (search?.getClientRects().length) search.focus({preventScroll:true});
                     });
                 });
                 this.surveillerAncrage();
@@ -423,6 +425,12 @@ if (typeof window.auSelect !== 'function') {
                 this.cancelReposition();
                 this.cesserSurveillanceAncrage();
                 this.rapatrierLeMenu();
+            },
+            fermerEtRestaurerFocus() {
+                this.fermer();
+                if (this._declencheur?.isConnected && !this._declencheur.matches(':disabled')) {
+                    this._declencheur.focus({preventScroll:true});
+                }
             },
             /**
              * `@click.outside` ne connait que la racine du composant. Quand le
@@ -718,7 +726,7 @@ if (typeof window.auSelect !== 'function') {
              */
             select(opt) {
                 this._value = opt.placeholder ? '' : opt.value;
-                this.fermer();
+                this.fermerEtRestaurerFocus();
                 this.search = '';
             },
             selectFocused() {

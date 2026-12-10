@@ -57,10 +57,7 @@
                 if (!trigger.disabled) trigger.focus();
             };
             if (label?.htmlFor === native.id && native.id) label.addEventListener('click', onLabelClick);
-            root.querySelector('.au-select-menu').addEventListener('click', event=>{
-                if(event.target.closest('.au-select-option')) trigger.focus({preventScroll:true});
-            });
-            // L'erreur native reste visible sur le vrai contrôle d'interface.
+             // L'erreur native reste visible sur le vrai contrôle d'interface.
             const feedback=document.createElement('span');
             feedback.className='km-select-feedback';
             feedback.hidden=true;
@@ -79,8 +76,7 @@
                 if (event.key==='Escape' && Alpine.$data(root).open) {
                     event.preventDefault();
                     event.stopPropagation();
-                    Alpine.$data(root).fermer();
-                    trigger.focus();
+                    Alpine.$data(root).fermerEtRestaurerFocus();
                 }
             },true);
             const data = Alpine.$data(root);

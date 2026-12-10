@@ -113,6 +113,24 @@ async function main(){
     assert.equal(await page.$eval('#quick-edit-form-host #nationalite',e=>e.value),nationaliteBefore,'La recherche seule ne modifie pas la valeur');
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>!document.querySelector('#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-trigger')?.classList.contains('au-select-trigger--open'));
+    await page.waitForFunction(sel=>document.activeElement===document.querySelector(sel),{},nationalityTrigger);
+    assert(await page.$eval('#etudiantEditModal',e=>e.classList.contains('show')),'Escape ne doit fermer que le menu');
+    // Sélection réelle au clavier après recherche et retour au déclencheur.
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(sel=>document.activeElement===document.querySelector(sel+' input'),{},nationaliteMenu);
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type('beninoise');
+    await page.waitForFunction(sel=>[...document.querySelectorAll(sel+' .au-select-option:not(.au-select-option--placeholder)')].some(e=>e.dataset.optionValue==='Béninoise'),{},nationaliteMenu);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(sel=>document.activeElement===document.querySelector(sel)&&document.querySelector('#quick-edit-form-host #nationalite').value==='Béninoise',{},nationalityTrigger);
+    assert.equal(await page.$eval('#quick-edit-form-host #editEtudiantForm',form=>new FormData(form).get('nationalite')),'Béninoise');
+    await page.screenshot({path:path.join(output,width+'-nationalite-keyboard.png')});
+    // Rétablir la nationalité initiale sans modifier la fixture.
+    await page.click(nationalityTrigger);
+    const initialNationality=await page.evaluate((sel,value)=>sel+' .au-select-option[data-option-value="'+CSS.escape(value)+'"]',nationaliteMenu,nationaliteBefore);
+    await page.waitForSelector(initialNationality,{visible:true});
+    await page.click(initialNationality);
+    await page.waitForFunction(value=>document.querySelector('#quick-edit-form-host #nationalite').value===value,{},nationaliteBefore);
     await page.waitForFunction(()=>window.__quickEditShown===true);
     await page.evaluate(()=>document.fonts.ready);
     await page.evaluate(()=>document.querySelector('#etudiantEditModal .modal-body').scrollTop=0);
@@ -261,6 +279,16 @@ async function main(){
     await page.click('#bulkReinscriptionModal .brm-result-card .brm-dd-trigger');
     await page.waitForSelector('#bulkReinscriptionModal .brm-result-card .brm-dd-menu',{visible:true});
     await page.screenshot({path:path.join(output,width+'-bulk-decision-picker.png')});
+    const decision='#bulkReinscriptionModal .brm-result-card .brm-stat .brm-dd';
+    const lastDecision=decision+' .brm-dd-menu .brm-dd-item:last-child';
+    await page.$eval(lastDecision,e=>e.scrollIntoView({block:'nearest',inline:'nearest'}));
+    await page.waitForFunction(sel=>{const e=document.querySelector(sel),r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));},{},lastDecision);
+    await page.screenshot({path:path.join(output,width+'-bulk-decision-scroll.png')});
+    await page.click(lastDecision);
+    await page.waitForFunction(sel=>document.querySelector(sel+' .brm-dd-trigger').textContent.includes('Redoublement'),{},decision);
+    await page.click(decision+' .brm-dd-trigger');
+    await page.click(decision+' .brm-dd-menu .brm-dd-item:first-child');
+    await page.waitForFunction(sel=>document.querySelector(sel+' .brm-dd-trigger').textContent.includes('Auto'),{},decision);
     await closeModal('bulkReinscriptionModal');
     await openModal('classeSelectorModal');
     await page.waitForSelector('#classeSelectorModal .km-premium-select .au-select-trigger',{visible:true});
