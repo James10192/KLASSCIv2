@@ -207,7 +207,7 @@ class Kernel extends ConsoleKernel
 
         // Durable workflow intents survive an unavailable queue worker.
         // Short bounded passes are suitable for cPanel shared hosting.
-        $schedule->command('mailpulse:drain-workflow-intents --limit=5')
+        $schedule->command('mailpulse:drain-workflow-intents --limit=5 --budget=45')
             ->everyMinute()
             ->withoutOverlapping(10)
             ->name('mailpulse-drain-workflow-intents')

@@ -245,4 +245,28 @@ final class MailPulseWorkflowIntentOutboxTest extends TestCase
         $this->assertNull($row->lease_until);
         $this->assertSame([], $outbox->dueIds(5));
     }
+
+    public function test_cron_stops_admitting_intents_after_its_time_budget(): void
+    {
+        $outbox = app(MailPulseWorkflowIntentOutbox::class);
+        $first = $outbox->record(MailPulseWorkflowIntent::paymentReceived(125));
+        $second = $outbox->record(MailPulseWorkflowIntent::paymentReceived(126));
+        $runner = Mockery::mock(MailPulseWorkflowIntentRunner::class);
+        $runner->shouldReceive('run')->once()->withArgs(
+            fn (MailPulseWorkflowIntent $intent): bool => $intent->payload['paiement_id'] === 125
+        )->andReturnUsing(function () {
+            // Deliberate simulated slow work, no provider or network.
+            usleep(1_100_000);
+        });
+        $this->app->instance(MailPulseWorkflowIntentRunner::class, $runner);
+        $this->app->instance(MailPulseWorkflowPolicy::class, $this->enabledPolicy());
+
+        $this->artisan('mailpulse:drain-workflow-intents', ['--limit' => 5, '--budget' => 1])
+            ->expectsOutput('Budget de reprise atteint ; les intentions restantes restent disponibles.')
+            ->assertExitCode(0);
+        $this->assertSame('processed', DB::table('mailpulse_workflow_intents')->find($first)->status);
+        $this->assertSame('queued', DB::table('mailpulse_workflow_intents')->find($second)->status);
+        $this->assertSame(0, (int) DB::table('mailpulse_workflow_intents')->find($second)->attempts);
+        $this->assertSame([$second], $outbox->dueIds(5));
+    }
 }
