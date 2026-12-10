@@ -186,6 +186,19 @@ class ESBTPAnnonceController extends Controller
         return view('esbtp.annonces.index', compact('annonces', 'stats', 'auteurs'));
     }
 
+    private function selectionDestinatairesRepli(): ?array
+    {
+        if (request()->query('selection_repli') !== '1') {
+            return null;
+        }
+        $filtres = request()->validate([
+            'destinataires' => 'nullable|array|max:50',
+            'destinataires.*' => 'integer|min:1',
+        ]);
+
+        return $filtres['destinataires'] ?? [];
+    }
+
     /**
      * Affiche le formulaire de création d'une annonce.
      *
@@ -199,7 +212,8 @@ class ESBTPAnnonceController extends Controller
             }])
             ->orderBy('name')
             ->get();
-        $etudiants = app(RechercheDestinatairesAnnonce::class)->selection((array) old('etudiants', []));
+        $idsRepli = $this->selectionDestinatairesRepli();
+        $etudiants = app(RechercheDestinatairesAnnonce::class)->selection((array) old('etudiants', $idsRepli ?? []));
         $filieres = ESBTPFiliere::where('is_active', true)->orderBy('name')->get();
         $niveaux = ESBTPNiveauEtude::where('is_active', true)->orderBy('name')->get();
 
@@ -364,9 +378,10 @@ class ESBTPAnnonceController extends Controller
 
         // Chargement des données avec même structure que create
         $classes = ESBTPClasse::where('is_active', true)->orderBy('name')->get();
+        $idsRepli = $this->selectionDestinatairesRepli();
         $ids = session()->hasOldInput('etudiants')
             ? (array) old('etudiants', [])
-            : $annonce->etudiants()->pluck('esbtp_etudiants.id')->all();
+            : ($idsRepli ?? $annonce->etudiants()->pluck('esbtp_etudiants.id')->all());
         $etudiants = app(RechercheDestinatairesAnnonce::class)->selection($ids);
         $filieres = ESBTPFiliere::where('is_active', true)->orderBy('name')->get();
         $niveaux = ESBTPNiveauEtude::where('is_active', true)->orderBy('name')->get();

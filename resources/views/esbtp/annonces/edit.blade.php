@@ -114,7 +114,7 @@
     // Helpers d'état pour la vue
     $isPublished = (bool) $annonce->is_published;
     $isExpired   = $annonce->isExpired();
-    $oldType     = old('type', $annonce->type ?? 'general');
+    $oldType     = old('type', request()->query('selection_repli') === '1' ? 'etudiant' : ($annonce->type ?? 'general'));
     $oldClasses  = old('classes', $annonce->classes->pluck('id')->map(fn ($id) => (string) $id)->all());
     $existingFile = $annonce->piece_jointe ?? null;
     $existingFileName = $existingFile ? basename($existingFile) : null;
@@ -204,6 +204,21 @@
                 <div>{{ session('error') }}</div>
             </div>
         @endif
+
+        <noscript>
+            <div class="alert alert-info">
+                <strong>Destinataires nominatifs : {{ $etudiants->count() }} sélectionné(s).</strong>
+                <p class="mb-2">Choisissez les destinataires avant de saisir ou modifier le contenu : la recherche sans JavaScript ouvre une page séparée.</p>
+                @if($etudiants->isNotEmpty())
+                    <ul>
+                        @foreach($etudiants as $etudiant)
+                            <li>{{ $etudiant->nom }} {{ $etudiant->prenoms }} · {{ $etudiant->matricule }}</li>
+                        @endforeach
+                    </ul>
+                @endif
+                <a class="btn-acasi secondary" href="{{ route('esbtp.annonces.destinataires.recherche', ['retour' => 'edit', 'annonce_id' => $annonce->id, 'selected' => $etudiants->modelKeys()]) }}">Choisir les étudiants</a>
+            </div>
+        </noscript>
 
         <form action="{{ route('esbtp.annonces.update', $annonce) }}" method="POST"
               enctype="multipart/form-data" id="annonceForm">

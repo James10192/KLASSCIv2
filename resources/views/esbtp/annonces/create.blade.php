@@ -41,6 +41,21 @@
             </div>
         @endif
 
+        <noscript>
+            <div class="alert alert-info">
+                <strong>Destinataires nominatifs : {{ $etudiants->count() }} sélectionné(s).</strong>
+                <p class="mb-2">Choisissez les destinataires avant de saisir ou modifier le contenu : la recherche sans JavaScript ouvre une page séparée.</p>
+                @if($etudiants->isNotEmpty())
+                    <ul>
+                        @foreach($etudiants as $etudiant)
+                            <li>{{ $etudiant->nom }} {{ $etudiant->prenoms }} · {{ $etudiant->matricule }}</li>
+                        @endforeach
+                    </ul>
+                @endif
+                <a class="btn-acasi secondary" href="{{ route('esbtp.annonces.destinataires.recherche', ['retour' => 'create', 'selected' => $etudiants->modelKeys()]) }}">Choisir les étudiants</a>
+            </div>
+        </noscript>
+
         <form action="{{ route('esbtp.annonces.store') }}" method="POST" enctype="multipart/form-data" id="annonceForm">
             @csrf
 
@@ -124,7 +139,7 @@
                                 <div class="ac-audience">
                                     <label class="ac-audience-opt">
                                         <input type="radio" name="type" value="general" required
-                                               {{ old('type', 'general') === 'general' ? 'checked' : '' }}>
+                                               {{ old('type', request()->query('selection_repli') === '1' ? 'etudiant' : 'general') === 'general' ? 'checked' : '' }}>
                                         <span class="ac-audience-opt-head">
                                             <span class="ac-audience-opt-icon"><i class="fas fa-globe"></i></span>
                                             <span class="ac-audience-opt-name">Tous les étudiants</span>
@@ -144,7 +159,7 @@
                                     </label>
                                     <label class="ac-audience-opt">
                                         <input type="radio" name="type" value="etudiant" required
-                                               {{ old('type') === 'etudiant' ? 'checked' : '' }}>
+                                               {{ old('type', request()->query('selection_repli') === '1' ? 'etudiant' : 'general') === 'etudiant' ? 'checked' : '' }}>
                                         <span class="ac-audience-opt-head">
                                             <span class="ac-audience-opt-icon"><i class="fas fa-user-graduate"></i></span>
                                             <span class="ac-audience-opt-name">Étudiants nominatifs</span>
