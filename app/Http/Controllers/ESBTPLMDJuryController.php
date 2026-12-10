@@ -287,7 +287,11 @@ class ESBTPLMDJuryController extends Controller
             ], 422);
         }
 
-        $data = request()->validate(['jeton_revue' => ['nullable', 'string', 'max:4096']]);
+        $data = request()->validate([
+            'jeton_revue' => ['nullable', 'string', 'max:4096'],
+            // La sélection approuvée ne doit jamais venir de paramètres libres à l'application.
+            'reference_id' => ['prohibited'], 'approval_id' => ['prohibited'], 'empreinte' => ['prohibited'],
+        ]);
         try {
             if (! empty($data['jeton_revue'])) {
                 $revue = JuryReviewToken::lire($data['jeton_revue'], (int) $jury->id, (int) auth()->id());

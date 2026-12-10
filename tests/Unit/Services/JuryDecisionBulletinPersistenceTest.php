@@ -33,6 +33,33 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         );
     }
 
+    public function test_jeton_revue_est_authentifie_et_borne_au_compte_et_au_jury(): void
+    {
+        $classe = \App\Services\LMD\JuryReviewToken::class;
+        $revue = ['selection' => ['reference_id' => 10, 'approval_id' => 12, 'empreinte' => str_repeat('a', 64)],
+            'empreinte_revue' => str_repeat('b', 64)];
+        $jeton = $classe::creer(1, 2, $revue);
+        self::assertSame($revue['selection'], $classe::lire($jeton, 1, 2)['selection']);
+        self::assertSame($revue['empreinte_revue'], $classe::lire($jeton, 1, 2)['empreinte_revue']);
+        foreach ([[$jeton, 2, 2], [$jeton, 1, 3], ['jeton-invalide', 1, 2]] as [$valeur, $jury, $acteur]) {
+            try {
+                $classe::lire($valeur, $jury, $acteur);
+                self::fail('Le jeton ne doit pas être accepté.');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+                self::assertSame(409, $exception->getStatusCode());
+            }
+        }
+        $this->travel(11)->minutes();
+        try {
+            $classe::lire($jeton, 1, 2);
+            self::fail('Le jeton expiré ne doit pas être accepté.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            self::assertSame(409, $exception->getStatusCode());
+        } finally {
+            $this->travelBack();
+        }
+    }
+
     public function test_auto_decision_persists_the_resolved_bulletin_id(): void
     {
         $jury = $this->seedScopedJury();
@@ -104,6 +131,24 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         $avantRevue = DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get();
         $statutAvant = $jury->fresh()->status;
         $revue = $this->service->revoirDecisionsAvecReference($jury, $ref, $approval, $empreinte);
+        $this->app->instance(JuryDeliberationService::class, $this->service);
+        $controleur = app(\App\Http\Controllers\ESBTPLMDJuryController::class);
+        $catalogue = $controleur->referencesCalcul($jury)->getData(true);
+        self::assertCount(1, $catalogue['references']);
+        self::assertEquals($ref, $catalogue['references'][0]['reference_id']);
+        self::assertArrayNotHasKey('contenu', $catalogue['references'][0]);
+        self::assertFalse($catalogue['reference_epinglee']);
+        $horsPerimetre = clone $jury;
+        $horsPerimetre->semestre = 2;
+        self::assertSame([], $controleur->referencesCalcul($horsPerimetre)->getData(true)['references']);
+        $requete = \Illuminate\Http\Request::create('/', 'POST', [
+            'reference_id' => $ref, 'approval_id' => $approval, 'empreinte' => $empreinte,
+        ]);
+        $reponse = $controleur->revoirReference($requete, $jury);
+        $revueHttp = $reponse->getData(true);
+        self::assertArrayNotHasKey('empreinte_revue', $revueHttp);
+        self::assertSame($revue['empreinte_revue'], \App\Services\LMD\JuryReviewToken::lire($revueHttp['jeton'], (int) $jury->id, (int) $checker->id)['empreinte_revue']);
+        self::assertStringContainsString('no-store', $reponse->headers->get('Cache-Control'));
         self::assertSame(2, $revue['effectif']);
         self::assertSame(2, $revue['a_calculer']);
         self::assertSame(['admission_rattrapage' => 1, 'ajourne' => 1], $revue['synthese']);
