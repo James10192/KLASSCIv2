@@ -42,9 +42,9 @@
                 <div class="se-section-desc">Identité, état civil et coordonnées de l'étudiant</div>
             </div>
         </div>
-        <div class="se-section-body">
+        <div class="se-section-body eqe-personal-fields">
             {{-- Row 1 : Matricule, Nom, Prénoms --}}
-            <div class="row">
+            <div class="row eqe-personal-row">
                 <div class="col-md-4 mb-3" id="matriculeContainer">
                     <label for="matriculeInput" class="form-label">
                         Matricule
@@ -87,7 +87,7 @@
             </div>
 
             {{-- Row 2 : Genre, Date naissance, Lieu naissance --}}
-            <div class="row">
+            <div class="row eqe-personal-row">
                 <div class="col-md-4 mb-3">
                     <label for="sexe" class="form-label">Genre</label>
                     <select class="form-select" id="sexe" name="sexe" {{ auth()->user()->can('students.edit') ? '' : 'disabled' }}>
@@ -115,7 +115,7 @@
             </div>
 
             {{-- Row 3 : Nationalité --}}
-            <div class="row">
+            <div class="row eqe-personal-row">
                 <div class="col-md-4 mb-3">
                     <label for="nationalite" class="form-label">Nationalité</label>
                     <select class="form-select @error('nationalite') is-invalid @enderror" id="nationalite" name="nationalite" {{ auth()->user()->can('students.edit') ? '' : 'disabled' }}>
@@ -135,7 +135,7 @@
             </div>
 
             {{-- Row 4 : Téléphone --}}
-            <div class="row">
+            <div class="row eqe-personal-row">
                 <div class="col-md-4 mb-3">
                     <label for="telephone" class="form-label">Téléphone <span class="text-danger">*</span></label>
                     <input type="text" class="form-control @error('telephone') is-invalid @enderror" id="telephone" name="telephone" value="{{ old('telephone', $etudiant->telephone) }}" required>
@@ -146,7 +146,7 @@
             </div>
 
             {{-- Row 5 : Email, Ville, Commune --}}
-            <div class="row">
+            <div class="row eqe-personal-row">
                 <div class="col-md-4 mb-3">
                     <label for="email_personnel" class="form-label">Email</label>
                     <input type="email" class="form-control @error('email_personnel') is-invalid @enderror" id="email_personnel" name="email_personnel" value="{{ old('email_personnel', $etudiant->email_personnel) }}">
@@ -171,7 +171,7 @@
             </div>
 
             {{-- Row 6 : Adresse, Photo, Photo preview --}}
-            <div class="row">
+            <div class="row eqe-personal-tail">
                 <div class="col-md-4 mb-3">
                     <label for="adresse" class="form-label">Adresse complète</label>
                     <input type="text" class="form-control @error('adresse') is-invalid @enderror" id="adresse" name="adresse" value="{{ old('adresse', $etudiant->adresse) }}">
@@ -187,7 +187,7 @@
                     @enderror
                     <small class="form-text text-muted">Laissez vide pour conserver la photo actuelle.</small>
                 </div>
-                <div class="col-md-2 mb-3">
+                <div class="col-md-2 mb-3 eqe-photo-preview" @if(!$etudiant->photo_url) hidden @endif>
                     {{-- `photo_url` et non `asset('storage/'.$etudiant->photo)` : la
                          colonne porte des formes historiques (URL complete, nom de
                          fichier nu), et concatener produisait /storage//storage/... —

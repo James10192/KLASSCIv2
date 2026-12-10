@@ -118,6 +118,10 @@ async function main(){
     await page.evaluate(()=>document.querySelector('#etudiantEditModal .modal-body').scrollTop=0);
     const matriculeGeometry=await page.$eval('#quick-edit-form-host #matriculeInput',e=>({width:e.getBoundingClientRect().width,group:e.parentElement.getBoundingClientRect().width}));
     assert(matriculeGeometry.width>=matriculeGeometry.group-2,'Le matricule doit conserver sa largeur de lecture');
+    const personalGrid=await page.$eval('#quick-edit-form-host .eqe-personal-fields',e=>getComputedStyle(e).gridTemplateColumns.split(' ').length);
+    assert.equal(personalGrid,width<768?1:width<1100?2:3,'Grille adaptative des informations personnelles');
+    const positions=await page.evaluate(()=>['#nationalite','#telephone','#email_personnel'].map(sel=>{const e=document.querySelector('#quick-edit-form-host '+sel);const r=(e.closest('.au-select')||e).getBoundingClientRect();return {left:r.left,top:r.top};}));
+    if(width>=1100)assert(Math.abs(positions[0].top-positions[1].top)<5&&Math.abs(positions[1].top-positions[2].top)<5,'Nationalité, téléphone et email doivent partager une ligne sur desktop');
     await page.screenshot({path:path.join(output,width+'-student.png')});
     const previousSex=await page.$eval('#quick-edit-form-host #sexe',e=>e.value);
     await page.click('#quick-edit-form-host .km-premium-select:has(#sexe) .au-select-trigger');

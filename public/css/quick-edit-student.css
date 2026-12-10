@@ -380,3 +380,22 @@
  #etudiantEditModal .eqe-footer:has(#quick-edit-save[hidden]) [data-bs-dismiss=modal] { grid-column:1/-1; grid-row:1; }
  #quick-edit-form-host .parent-card .remove-parent { min-width:44px; min-height:44px; }
 }
+
+/* Une seule structure Blade : redistribution des cellules dans la fenêtre.
+   Les lignes historiques restent intactes dans la page complète. */
+#quick-edit-form-host .eqe-personal-fields { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+#quick-edit-form-host .eqe-personal-fields > .eqe-personal-row { display:contents; }
+#quick-edit-form-host .eqe-personal-fields > .eqe-personal-row > * { width:auto; max-width:none; min-width:0; padding:0; margin:0!important; }
+#quick-edit-form-host .eqe-personal-tail { grid-column:1/-1; display:grid; grid-template-columns:minmax(0,1fr); gap:12px; margin:0; }
+#quick-edit-form-host .eqe-personal-tail > * { width:auto; max-width:none; min-width:0; padding:0; margin:0!important; }
+#quick-edit-form-host .eqe-photo-preview[hidden] { display:none!important; }
+#quick-edit-form-host .eqe-personal-fields :is(.form-control,.au-select-trigger) { font-size:.9rem; }
+@media(min-width:768px) {
+ #quick-edit-form-host .eqe-personal-fields,#quick-edit-form-host .eqe-personal-tail { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 16px; }
+}
+@media(min-width:1100px) {
+ #quick-edit-form-host .eqe-personal-fields,#quick-edit-form-host .eqe-personal-tail { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media(max-width:767.98px) {
+ #quick-edit-form-host .eqe-personal-fields :is(.form-control,.au-select-trigger) { font-size:16px; }
+}
