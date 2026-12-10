@@ -84,6 +84,41 @@ final class LmdGenerationSourceFreshness
         return $resultat;
     }
 
+    /**
+     * JSON SQL peut décoder 0.0 en entier 0, mais jamais assimiler null à 0.
+     * Les types non numériques et les clés sont comparés strictement ; seuls
+     * les nombres JSON finis peuvent changer de représentation int/float.
+     */
+    private static function memesSources(array $figees, array $actuelles): bool
+    {
+        if (! array_is_list($figees) || ! array_is_list($actuelles) || count($figees) !== count($actuelles)) {
+            return false;
+        }
+        $numeriques = ['valeur', 'bareme_effectif', 'coefficient_effectif'];
+        foreach ($actuelles as $index => $actuelle) {
+            $figee = $figees[$index];
+            if (! is_array($figee) || count($figee) !== count($actuelle)) {
+                return false;
+            }
+            foreach ($actuelle as $cle => $valeur) {
+                if (! array_key_exists($cle, $figee)) {
+                    return false;
+                }
+                $ancienne = $figee[$cle];
+                if (in_array($cle, $numeriques, true) && $ancienne !== null && $valeur !== null) {
+                    if ((! is_int($ancienne) && ! is_float($ancienne)) || (! is_int($valeur) && ! is_float($valeur))
+                        || ! is_finite((float) $ancienne) || ! is_finite((float) $valeur)
+                        || (float) $ancienne !== (float) $valeur) {
+                        return false;
+                    }
+                } elseif ($ancienne !== $valeur) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /** Compare valeurs et identité, pas seulement une moyenne qui pourrait rester identique. */
     public static function verifier(array $trace, ?array $actuelles): array
     {
@@ -101,7 +136,7 @@ final class LmdGenerationSourceFreshness
                     continue;
                 }
                 $notes = $actuelles[(int) $ecue['matiere_id']] ?? [];
-                if ($figees != $notes) {
+                if (! self::memesSources($figees, $notes)) {
                     throw new LogicException('Les notes sources normales LMD ont changé depuis la génération.');
                 }
                 $nombre++;

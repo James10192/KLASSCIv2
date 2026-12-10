@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2023 · Jury LMD : comparaison typée des notes sources, notamment zéro et valeur absente même si l'absence déclarée ne change pas. Recette avant annonce.
+
 - 2026-12-10 · #2023 · Jury LMD : vérification de la moyenne normale rejouée indépendamment de la note finale de rattrapage. Recette avant annonce.
 
 - 2026-12-10 · #2023 · Jury LMD : détection des modifications de seconde session non répercutées, même si la meilleure note reste identique. Recette avant annonce.
