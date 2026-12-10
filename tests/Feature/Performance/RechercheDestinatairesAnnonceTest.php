@@ -121,4 +121,32 @@ class RechercheDestinatairesAnnonceTest extends TestCase
         $this->assertFalse((bool) $edit->first()->current_year);
         $this->assertNotContains($autre->id, $edit->modelKeys());
     }
+
+    public function test_repli_html_applique_la_selection_sans_creer_d_annonce(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo(['admin.access', 'annonces.create']);
+        $this->actingAs($user);
+        $annee = ESBTPAnneeUniversitaire::factory()->create(['is_current' => true]);
+        ESBTPAnneeUniversitaire::flushCurrentCache();
+        $classe = ESBTPClasse::factory()->create();
+        $etudiant = ESBTPEtudiant::factory()->create(['nom' => 'RepliAnnonce']);
+        $this->inscrire($etudiant, $annee, $classe);
+        $ancien = ESBTPEtudiant::factory()->create();
+        $avant = ESBTPAnnonce::count();
+        $params = ['retour' => 'create', 'selected' => [$ancien->id], 'q' => 'RepliAnnonce'];
+        $this->get(route('esbtp.annonces.destinataires.recherche', $params))
+            ->assertOk()->assertViewIs('esbtp.annonces.destinataires-repli')
+            ->assertSee('RepliAnnonce')->assertSee('Appliquer la sélection');
+
+        $destination = route('esbtp.annonces.create', [
+            'selection_repli' => '1', 'destinataires' => [$etudiant->id],
+        ]);
+        $this->get(route('esbtp.annonces.destinataires.recherche', $params + [
+            'ajouter' => [$etudiant->id], 'retirer' => [$ancien->id], 'action' => 'retour',
+        ]))->assertRedirect($destination);
+        $this->get($destination)->assertOk()->assertViewHas('etudiants',
+            fn ($selection) => $selection->modelKeys() === [$etudiant->id]);
+        $this->assertSame($avant, ESBTPAnnonce::count());
+    }
 }
