@@ -186,6 +186,21 @@ class AcademicReferenceLmdTest extends TestCase
             self::assertSame($approval, $juryApprouve['approval_id']);
             self::assertSame($empreinte, $juryApprouve['empreinte']);
         });
+        // Génération réelle sous les réglages courants : ne pas attribuer la référence approuvée.
+        $bulletin = app(\App\Services\LMDBulletinService::class)->genererBulletinLMD(
+            $etudiant->id, $classe->id, $annee->id, 3, true
+        );
+        $trace = $bulletin->fresh()->generation_proof;
+        self::assertSame('generation_lmd_agregats_effectifs', $trace['source']);
+        self::assertFalse($trace['reference_verified']);
+        self::assertSame((int) $bulletin->id, $trace['bulletin_id']);
+        self::assertEquals(5, $trace['moyenne']);
+        self::assertEquals(5, $trace['unites'][0]['ecues'][0]['note_effective']);
+        self::assertEquals(3, $trace['unites'][0]['ecues'][0]['coefficient']);
+        self::assertEquals(12, $trace['acquisition']['validation']);
+        self::assertFalse($trace['acquisition']['compensation_inter_ue']);
+        self::assertArrayNotHasKey('generation_proof', $bulletin->toArray());
+        self::assertNotContains('generation_proof', $bulletin->getFillable());
         self::assertSame(1, DB::table('esbtp_academic_reference_versions')->count());
         $this->expectException(\RuntimeException::class);
         app(AcademicReferenceVersions::class)->politiqueAcquisitionLmd($classe->id, $annee->id, 'S4', $id);

@@ -33,6 +33,13 @@ final class LmdUeAcquisitionPolicy
         return new self((float) $regles['validation'], $regles['compensation_inter_ue'], (float) $regles['minimum_inter_ue']);
     }
 
+    /** Paramètres de cette instance de politique, sans relecture de réglages. */
+    public function parametres(): array
+    {
+        return ['validation' => $this->seuil, 'compensation_inter_ue' => $this->compensation,
+            'minimum_inter_ue' => $this->minimum];
+    }
+
     /** null signifie moyenne absente ; zéro reste une note. */
     public function statut(?float $moyenneUE, ?float $moyenneGenerale): ?string
     {

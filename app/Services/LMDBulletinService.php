@@ -52,6 +52,9 @@ class LMDBulletinService
     /** Cache des settings LMD pour eviter des requetes repetees. */
     protected array $settings = [];
 
+    /** Trace partielle des valeurs réellement consommées, limitée à une génération. */
+    private ?array $generationTrace = null;
+
     /** Pre-loaded notes grouped by matiere_id (avoid N+1). */
     protected ?\Illuminate\Support\Collection $preloadedNotes = null;
 
@@ -109,73 +112,97 @@ class LMDBulletinService
         int $semestre,
         bool $skipRanksAndStats = false
     ): ESBTPLMDBulletin {
-        return DB::transaction(function () use ($etudiantId, $classeId, $anneeUniversitaireId, $semestre, $skipRanksAndStats) {
+        $this->generationTrace = ['unites' => [], 'acquisition' => null];
+        try {
+            return DB::transaction(function () use ($etudiantId, $classeId, $anneeUniversitaireId, $semestre, $skipRanksAndStats) {
 
-            $existant = ESBTPLMDBulletin::query()
-                ->where('etudiant_id', $etudiantId)
-                ->where('classe_id', $classeId)
-                ->where('annee_universitaire_id', $anneeUniversitaireId)
-                ->where('semestre', $semestre)
-                ->lockForUpdate()
-                ->first();
-            if ($existant && $existant->is_published) {
-                throw new \RuntimeException('Ce bulletin LMD est publié : régénération interdite.');
-            }
+                $existant = ESBTPLMDBulletin::query()
+                    ->where('etudiant_id', $etudiantId)
+                    ->where('classe_id', $classeId)
+                    ->where('annee_universitaire_id', $anneeUniversitaireId)
+                    ->where('semestre', $semestre)
+                    ->lockForUpdate()
+                    ->first();
+                if ($existant && $existant->is_published) {
+                    throw new \RuntimeException('Ce bulletin LMD est publié : régénération interdite.');
+                }
 
-            $classe = ESBTPClasse::with(['parcours.mention.domaine', 'parcours.filiere', 'niveau'])->findOrFail($classeId);
+                $classe = ESBTPClasse::with(['parcours.mention.domaine', 'parcours.filiere', 'niveau'])->findOrFail($classeId);
 
-            // 0. La composition du semestre, lue AVANT la moindre écriture.
-            // Un bulletin qu'on va refuser de recalculer ne doit pas non plus
-            // voir son en-tête réécrit ni son horodatage bougé : ce sont
-            // justement les deux signaux qui feraient croire qu'il a été traité.
-            $ues = $this->getUEsForSemestre($classe, $semestre);
-            $this->refuserSurUneMaquetteVide($etudiantId, $classeId, $anneeUniversitaireId, $semestre, $ues);
+                // 0. La composition du semestre, lue AVANT la moindre écriture.
+                // Un bulletin qu'on va refuser de recalculer ne doit pas non plus
+                // voir son en-tête réécrit ni son horodatage bougé : ce sont
+                // justement les deux signaux qui feraient croire qu'il a été traité.
+                $ues = $this->getUEsForSemestre($classe, $semestre);
+                $this->refuserSurUneMaquetteVide($etudiantId, $classeId, $anneeUniversitaireId, $semestre, $ues);
 
-            // 1. Creer ou mettre a jour le bulletin
-            $bulletin = $this->poserEnTeteDuBulletin($classe, $etudiantId, $classeId, $anneeUniversitaireId, $semestre);
+                // 1. Creer ou mettre a jour le bulletin
+                $bulletin = $this->poserEnTeteDuBulletin($classe, $etudiantId, $classeId, $anneeUniversitaireId, $semestre);
 
-            $this->prechargerNotesEtEnseignants($etudiantId, $classeId, $semestre, $anneeUniversitaireId);
+                $this->prechargerNotesEtEnseignants($etudiantId, $classeId, $semestre, $anneeUniversitaireId);
 
-            // 3. Calculer les resultats par UE et ECUE
-            $resultatsUEs = [];
-            $creditsTotaux = 0;
+                // 3. Calculer les resultats par UE et ECUE
+                $resultatsUEs = [];
+                $creditsTotaux = 0;
 
-            foreach ($ues as $ue) {
-                $resultatUE = $this->calculerResultatUE($bulletin, $ue, $etudiantId, $classeId, $semestre, $anneeUniversitaireId, $classe->parcours_id ? (int) $classe->parcours_id : null);
-                $resultatsUEs[] = $resultatUE;
-                $creditsTotaux += $ue->creditEffectif();
-            }
+                foreach ($ues as $ue) {
+                    $resultatUE = $this->calculerResultatUE($bulletin, $ue, $etudiantId, $classeId, $semestre, $anneeUniversitaireId, $classe->parcours_id ? (int) $classe->parcours_id : null);
+                    $resultatsUEs[] = $resultatUE;
+                    $creditsTotaux += $ue->creditEffectif();
+                }
 
-            $this->composition->elaguerLesUnites($bulletin, $resultatsUEs);
+                $this->composition->elaguerLesUnites($bulletin, $resultatsUEs);
 
-            // 4. Calculer la moyenne generale ponderee par credits
-            $moyenneGenerale = $this->calculerMoyenneGenerale($resultatsUEs);
+                // 4. Calculer la moyenne generale ponderee par credits
+                $moyenneGenerale = $this->calculerMoyenneGenerale($resultatsUEs);
 
-            // 5. Appliquer la compensation inter-UE
-            $creditsCapitalises = $this->appliquerCompensation($resultatsUEs, $moyenneGenerale);
+                // 5. Appliquer la compensation inter-UE
+                $creditsCapitalises = $this->appliquerCompensation($resultatsUEs, $moyenneGenerale);
 
-            // 6. Mettre a jour le bulletin
-            $bulletin->update([
-                'moyenne_generale' => $moyenneGenerale,
-                'credits_capitalises' => $creditsCapitalises,
-                'credits_totaux' => $creditsTotaux,
-                'updated_by' => auth()->id(),
-            ]);
+                // Trace de génération, pas une certification de référence ni des notes brutes.
+                // Ecrite avec les agrégats, dans la transaction existante.
+                $bulletin->forceFill(['generation_proof' => [
+                    'schema' => 1,
+                    'source' => 'generation_lmd_agregats_effectifs',
+                    'generated_at' => now()->toIso8601String(),
+                    'bulletin_id' => (int) $bulletin->id,
+                    'etudiant_id' => $etudiantId,
+                    'classe_id' => $classeId,
+                    'annee_universitaire_id' => $anneeUniversitaireId,
+                    'semestre' => $semestre,
+                    'unites' => array_values($this->generationTrace['unites']),
+                    'acquisition' => $this->generationTrace['acquisition'],
+                    'moyenne' => $moyenneGenerale,
+                    'credits_obtenus' => $creditsCapitalises,
+                    'credits_attendus' => $creditsTotaux,
+                    'reference_verified' => false,
+                ]]);
 
-            // 7. Calculer les rangs et stats (skip si batch — sera fait une seule fois apres la boucle)
-            if (!($skipRanksAndStats ?? false)) {
-                $this->calculerRangsClasse($classeId, $anneeUniversitaireId, $semestre);
-                $this->calculerStatsPromo($classeId, $anneeUniversitaireId, $semestre);
-            }
+                // 6. Mettre a jour le bulletin
+                $bulletin->update([
+                    'moyenne_generale' => $moyenneGenerale,
+                    'credits_capitalises' => $creditsCapitalises,
+                    'credits_totaux' => $creditsTotaux,
+                    'updated_by' => auth()->id(),
+                ]);
 
-            return $bulletin->fresh([
-                'resultatsUEs.uniteEnseignement',
-                'resultatsUEs.resultatsECUEs.matiere',
-                'etudiant',
-                'classe',
-                'deliberation',
-            ]);
-        });
+                // 7. Calculer les rangs et stats (skip si batch — sera fait une seule fois apres la boucle)
+                if (!($skipRanksAndStats ?? false)) {
+                    $this->calculerRangsClasse($classeId, $anneeUniversitaireId, $semestre);
+                    $this->calculerStatsPromo($classeId, $anneeUniversitaireId, $semestre);
+                }
+
+                return $bulletin->fresh([
+                    'resultatsUEs.uniteEnseignement',
+                    'resultatsUEs.resultatsECUEs.matiere',
+                    'etudiant',
+                    'classe',
+                    'deliberation',
+                ]);
+            });
+        } finally {
+            $this->generationTrace = null;
+        }
     }
 
     public function studentIdsForGenerationCohort(int $classeId, int $anneeUniversitaireId): Collection
@@ -503,6 +530,13 @@ class LMDBulletinService
             ]
         );
 
+        if ($this->generationTrace !== null) {
+            $this->generationTrace['unites'][$ue->id] = [
+                'ue_id' => (int) $ue->id, 'credit' => (int) $resultatUE->credit,
+                'ecues' => [], 'moyenne' => null, 'historique_conserve' => false,
+            ];
+        }
+
         // Calculer les resultats de chaque ECUE — pivot prioritaire, fallback HasMany.
         // Le parcours decide de la composition : sans lui, un element propre a une
         // autre maquette entrerait dans cette moyenne, et un element surcharge y
@@ -519,6 +553,10 @@ class LMDBulletinService
         // continue de les compter — et ferait bouger la moyenne générale du
         // bulletin, donc la frontière entre admis et admis sous condition.
         if ($this->composition->elaguerLesElements($resultatUE, $resultatsECUEs)) {
+            if ($this->generationTrace !== null) {
+                $this->generationTrace['unites'][$ue->id]['historique_conserve'] = true;
+                $this->generationTrace['unites'][$ue->id]['moyenne'] = $resultatUE->moyenne === null ? null : (float) $resultatUE->moyenne;
+            }
             return $resultatUE;
         }
 
@@ -526,6 +564,10 @@ class LMDBulletinService
         $moyenneUE = $totalCoefficients > 0
             ? round($totalPoints / $totalCoefficients, 2)
             : null;
+
+        if ($this->generationTrace !== null) {
+            $this->generationTrace['unites'][$ue->id]['moyenne'] = $moyenneUE;
+        }
 
         // Statut initial (AQ si >= seuil, NAQ sinon — APC sera applique apres)
         $threshold = $this->getValidationThreshold();
@@ -576,9 +618,15 @@ class LMDBulletinService
 
             $noteEffective = $this->noteEffectiveECUE($resultatECUE);
 
+            // Priorité: pivot coefficient > matière coefficient_ecue > matière coefficient > 1
+            $coeff = $ecue->pivot?->coefficient_ecue ?? $ecue->coefficient_ecue ?? $ecue->coefficient ?? 1;
+            if ($this->generationTrace !== null) {
+                $this->generationTrace['unites'][$ue->id]['ecues'][] = [
+                    'matiere_id' => (int) $ecue->id, 'coefficient' => (float) $coeff,
+                    'note_effective' => $noteEffective,
+                ];
+            }
             if ($noteEffective !== null) {
-                // Priorité: pivot coefficient > matière coefficient_ecue > matière coefficient > 1
-                $coeff = $ecue->pivot?->coefficient_ecue ?? $ecue->coefficient_ecue ?? $ecue->coefficient ?? 1;
                 $totalPoints += $noteEffective * (float) $coeff;
                 $totalCoefficients += (float) $coeff;
             }
@@ -822,6 +870,9 @@ class LMDBulletinService
     public function appliquerCompensation(array $resultatsUEs, ?float $moyenneGenerale): int
     {
         $politique = $this->rules->politiqueAcquisitionUE();
+        if ($this->generationTrace !== null) {
+            $this->generationTrace['acquisition'] = $politique->parametres();
+        }
         $creditsCapitalises = 0;
         $apcIds = [];
         $naqIds = [];
