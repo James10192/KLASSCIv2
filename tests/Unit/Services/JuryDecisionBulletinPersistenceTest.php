@@ -64,6 +64,16 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         $jeton = $classe::creer(1, 2, $revue);
         self::assertSame($revue['selection'], $classe::lire($jeton, 1, 2)['selection']);
         self::assertSame($revue['empreinte_revue'], $classe::lire($jeton, 1, 2)['empreinte_revue']);
+        $rectification = $classe::creer(1, 2, $revue, 'rectification', 17);
+        self::assertSame(17, $classe::lire($rectification, 1, 2, 'rectification', 17)['document_id']);
+        foreach ([[$rectification, 'calcul', null], [$rectification, 'rectification', 18], [$jeton, 'rectification', 17]] as [$valeur, $usage, $document]) {
+            try {
+                $classe::lire($valeur, 1, 2, $usage, $document);
+                self::fail('Le jeton ne doit pas pouvoir changer de finalité ou de PV.');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+                self::assertSame(409, $exception->getStatusCode());
+            }
+        }
         foreach ([[$jeton, 2, 2], [$jeton, 1, 3], ['jeton-invalide', 1, 2]] as [$valeur, $jury, $acteur]) {
             try {
                 $classe::lire($valeur, $jury, $acteur);

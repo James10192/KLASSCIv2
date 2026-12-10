@@ -3693,6 +3693,9 @@ Route::prefix('esbtp/lmd/jurys')->name('esbtp.lmd.jurys.')
         Route::post('/{jury}/pv/reconcilier', [\App\Http\Controllers\ESBTPLMDJuryController::class, 'reconcileLegacyPv'])
             ->middleware(['permission:lmd.jury.documents.reconcile', 'throttle:5,1'])
             ->name('pv-reconcile');
+        Route::post('/{jury}/pv/revoir-rectification', [\App\Http\Controllers\ESBTPLMDJuryController::class, 'revoirRectificationPv'])
+            ->middleware(['permission:lmd.jury.publish', 'throttle:10,1'])
+            ->name('pv-revoir-rectification');
         Route::post('/{jury}/pv/rectifier', [\App\Http\Controllers\ESBTPLMDJuryController::class, 'rectifierPv'])
             ->middleware(['permission:lmd.jury.publish', 'throttle:5,1'])
             ->name('pv-rectify');

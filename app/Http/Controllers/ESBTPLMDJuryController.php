@@ -6,6 +6,7 @@ use App\Domain\OfficialDocuments\Services\OfficialDocumentDownloadService;
 use App\Domain\OfficialDocuments\Services\LegacyJuryPvReconciliationService;
 use App\Domain\OfficialDocuments\Services\JuryPvRenderer;
 use App\Domain\OfficialDocuments\Services\OfficialDocumentService;
+use App\Domain\OfficialDocuments\Models\OfficialDocument;
 use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPClasse;
 use App\Models\ESBTPEtudiant;
@@ -460,12 +461,54 @@ class ESBTPLMDJuryController extends Controller
             ],
         ]);
     }
+    public function revoirRectificationPv(ESBTPLMDJury $jury): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.publish'), 403);
+        try {
+            $resultat = DB::transaction(function () use ($jury): array {
+                $locked = ESBTPLMDJury::query()->lockForUpdate()->findOrFail($jury->id);
+                $document = $this->officialDocuments->existingJuryPv($locked);
+                abort_unless($document, 422, 'Aucun PV officiel existant ne peut être rectifié.');
+                $document = OfficialDocument::query()->lockForUpdate()->findOrFail($document->id);
+                abort_unless($document->isAccessible(true), 409, 'Le PV a changé.');
+                if ($message = $this->sod->violation('lmd.jury.rectify_pv', $document->issued_by, auth()->user())) {
+                    abort(403, $message);
+                }
+                if (! $this->pvSousReferenceApprouvee($document)) {
+                    return ['requise' => false];
+                }
+                $revue = $this->delib->revoirRectificationApprouvee($locked);
+                $revue['jeton'] = JuryReviewToken::creer((int) $locked->id, (int) auth()->id(), $revue, 'rectification', (int) $document->id);
+                unset($revue['empreinte_revue'], $revue['selection']);
+
+                return ['requise' => true, 'version_pv' => (int) $document->version] + $revue;
+            });
+        } catch (\LogicException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json($resultat)->header('Cache-Control', 'no-store');
+    }
+
+    private function pvSousReferenceApprouvee(OfficialDocument $document): bool
+    {
+        return collect($document->snapshot['decisions'] ?? [])->contains(
+            fn ($d) => ($d['calculation_proof']['source'] ?? null) === 'approved_jury_policy'
+        );
+    }
+
     public function rectifierPv(Request $request, ESBTPLMDJury $jury): JsonResponse
     {
         abort_unless(auth()->user()?->can('lmd.jury.publish'), 403);
 
         $data = $request->validate([
             'motif' => ['required', 'string', 'min:12', 'max:1000'],
+            'jeton_rectification' => ['nullable', 'string', 'max:4096'],
+            'votes' => ['sometimes', 'array'],
+            'votes.*.etudiant_id' => ['required', 'integer', 'min:1', 'distinct'],
+            'votes.*.decision' => ['required', \Illuminate\Validation\Rule::in(ESBTPLMDJuryDecision::DECISIONS)],
+            'votes.*.motif' => ['required', 'string', 'min:5', 'max:1000'],
+            'votes.*.vote_resultat' => ['required', \Illuminate\Validation\Rule::in(ESBTPLMDJuryDecision::VOTE_RESULTATS)],
         ]);
 
         $previousDocument = $this->officialDocuments->existingJuryPv($jury);
@@ -499,10 +542,25 @@ class ESBTPLMDJuryController extends Controller
             // On ne peut pas non plus interroger le garde AVANT de rouvrir : il
             // signalerait la divergence que la réouverture vient précisément
             // réparer, et aucune rectification ne passerait jamais.
-            $document = \Illuminate\Support\Facades\DB::transaction(function () use ($jury, $data) {
-                $this->delib->rouvrirLaDeliberation($jury, $data['motif']);
+            $document = DB::transaction(function () use ($jury, $data, $previousDocument) {
+                $locked = ESBTPLMDJury::query()->lockForUpdate()->findOrFail($jury->id);
+                $actuel = $this->officialDocuments->existingJuryPv($locked);
+                abort_unless($actuel && (int) $actuel->id === (int) $previousDocument->id, 409, 'Le PV a changé. Recommencez la revue.');
+                $actuel = OfficialDocument::query()->lockForUpdate()->findOrFail($actuel->id);
+                abort_unless($actuel->isAccessible(true), 409, 'Le PV a changé.');
+                if ($message = $this->sod->violation('lmd.jury.rectify_pv', $actuel->issued_by, auth()->user())) {
+                    abort(403, $message);
+                }
+                if ($this->pvSousReferenceApprouvee($actuel)) {
+                    abort_unless(! empty($data['jeton_rectification']), 409, 'Une revue du PV approuvé est obligatoire.');
+                    $revue = JuryReviewToken::lire($data['jeton_rectification'], (int) $locked->id, (int) auth()->id(), 'rectification', (int) $actuel->id);
+                    $this->delib->confirmerRectificationApprouvee($locked, $data['motif'], $revue['empreinte_revue'], $data['votes'] ?? []);
+                } else {
+                    abort_if(! empty($data['jeton_rectification']) || ! empty($data['votes']), 422, 'Votes hors périmètre.');
+                    $this->delib->rouvrirLaDeliberation($locked, $data['motif']);
+                }
 
-                return $this->officialDocuments->issueJuryPv($jury, auth()->user(), $data['motif']);
+                return $this->officialDocuments->issueJuryPv($locked, auth()->user(), $data['motif']);
             });
         } catch (\App\Domain\OfficialDocuments\Exceptions\JuryPvNotIssuableException $e) {
             // Ce refus-là est utile : il nomme ce qui manque. L'avaler dans le
@@ -518,6 +576,10 @@ class ESBTPLMDJuryController extends Controller
                 'message' => 'Le PV rectificatif ne peut pas etre emis en l etat.',
                 'reasons' => $e->reasons,
             ], 422);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], $e->getStatusCode());
+        } catch (\LogicException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
             Log::error('Echec de la rectification du PV officiel.', ['jury_id' => $jury->id, 'exception' => $e]);
             return response()->json([

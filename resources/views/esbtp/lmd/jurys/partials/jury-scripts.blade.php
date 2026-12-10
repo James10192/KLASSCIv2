@@ -351,21 +351,45 @@ function jurySalle(juryId) {
             this.reviewOpen = true;
         },
 
-        requestRectification() {
+        async requestRectification() {
+            if (this.busy) return;
             this.review = {
                 kind: 'rectify',
                 title: 'Émettre un PV rectificatif',
                 message: 'Une nouvelle version officielle sera générée. La version actuelle restera archivée avec le statut remplacé.',
                 actionLabel: 'Émettre le rectificatif',
-                member: null,
-                motif: ''
+                member: null, motif: '', rectification: null, votes: [], index: 0, error: '',
             };
             this.reviewOpen = true;
+            await this.chargerRectification();
         },
 
-        async rectifierPv(motif) {
+        async chargerRectification() {
+            if (this.busy) return;
+            this.review.error = '';
+            this.review.rectification = null;
             try {
-                const data = await this.post(this.rectificationEndpoint, { motif });
+                const data = await this.post('{{ route('esbtp.lmd.jurys.pv-revoir-rectification', $jury) }}');
+                this.review.rectification = data;
+                this.review.votes = (data.derogations_a_revoir || []).map(d => ({
+                    etudiant_id: d.etudiant_id, decision: '', motif: '', vote_resultat: '',
+                }));
+                this.review.index = 0;
+            } catch (e) {
+                this.review.error = e.message;
+            }
+        },
+
+        rectificationComplete() {
+            return !!this.review.rectification && this.review.motif.trim().length >= 12
+                && this.review.votes.every(v => v.decision && v.motif.trim().length >= 5 && v.vote_resultat);
+        },
+
+        async rectifierPv(review) {
+            try {
+                const data = await this.post(this.rectificationEndpoint, {
+                    motif: review.motif, jeton_rectification: review.rectification?.jeton || null, votes: review.votes,
+                });
                 const document = data.document;
                 this.officialDocument = {
                     ...(this.officialDocument || {}),
@@ -386,8 +410,11 @@ function jurySalle(juryId) {
                 this.decisions = data.decisions;
                 this.stats = data.stats;
                 this.tab = 'pv';
+                this.reviewOpen = false;
                 this.toast('success', data.message || 'PV rectificatif émis.');
             } catch (e) {
+                this.review.error = e.message;
+                this.review.rectification = null;
                 this.toast('error', e.message);
             }
         },
@@ -414,6 +441,10 @@ function jurySalle(juryId) {
                 await this.appliquerAuto(review);
                 return;
             }
+            if (review.kind === 'rectify') {
+                if (this.rectificationComplete()) await this.rectifierPv(review);
+                return;
+            }
             this.reviewOpen = false;
             if (review.kind === 'remove') {
                 await this.removeMembre(review.member);
@@ -423,9 +454,6 @@ function jurySalle(juryId) {
             }
             if (review.kind === 'publish') {
                 await this.publier();
-            }
-            if (review.kind === 'rectify') {
-                await this.rectifierPv(review.motif);
             }
         },
 

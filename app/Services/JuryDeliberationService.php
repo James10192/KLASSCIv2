@@ -547,6 +547,7 @@ class JuryDeliberationService
                 if (! $quorum['ok']) {
                     throw new \LogicException('Quorum non atteint : '.implode(', ', $quorum['reasons']));
                 }
+                $preuve['inclure_ecues_revue'] = true;
                 $hash = hash_init('sha256');
                 $this->ajouterRevue($hash, [
                     'usage' => 'rectification_approuvee', 'jury' => (int) $lockedJury->id,
@@ -622,6 +623,7 @@ class JuryDeliberationService
                                 'credits_attendus' => $calculation['credits_attendus'],
                                 'ancien_minimum_ecue' => $decision->academic_calculation_proof['minimum_ecue'] ?? null,
                                 'nouveau_minimum_ecue' => $calculation['academic_calculation_proof']['minimum_ecue'] ?? null,
+                                'ecues_actuelles' => $calculation['ecues_revue'],
                             ];
                             continue;
                         }
@@ -651,9 +653,14 @@ class JuryDeliberationService
             $calculee = $hash === null ? null : hash_final($hash);
             if ($revue) {
                 $noms = $eligibles->keyBy('id');
+                $matieres = collect($preuve['reference']['contenu']->subjects)->keyBy('id');
                 foreach ($dossiers as &$dossier) {
                     $student = $noms->get($dossier['etudiant_id']);
                     $dossier['nom'] = trim(($student->nom ?? '').' '.($student->prenoms ?? ''));
+                    foreach ($dossier['ecues_actuelles'] as &$ecue) {
+                        $ecue['nom'] = $matieres->get($ecue['matiere_id'])->name ?? ('ECUE #'.$ecue['matiere_id']);
+                    }
+                    unset($ecue);
                 }
                 unset($dossier);
 
@@ -1098,6 +1105,9 @@ class JuryDeliberationService
             'ecue_count' => count($attendues),
             'ecue_digest' => ApprovedJuryEvidence::empreinte($ecues),
         ]);
+        if ($preuve['inclure_ecues_revue'] ?? false) {
+            $calcul['ecues_revue'] = $ecues;
+        }
 
         return $calcul;
     }

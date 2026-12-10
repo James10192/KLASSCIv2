@@ -136,6 +136,12 @@ Une référence épinglée exclut le repli sur les réglages courants. La confir
 
 L'émission, la rectification et la publication retournent désormais un objet `jury` avec `id`, `status`, `statut`, `locked`, `pv_numero`, `pv_genere`, `publie_at`; la rectification retourne aussi `decisions` et `stats`. La publication d'un PV sous référence approuvée revérifie la preuve, les ECUE et la concordance des décisions verrouillées avec le snapshot scellé avant toute projection vers les bulletins. En cas de divergence, réponse 422 avec `reasons`, aucune projection. Les PV historiques sans preuve approuvée conservent leur parcours.
 
+## Rectification d'un PV sous référence approuvée
+
+POST `esbtp.lmd.jurys.pv-revoir-rectification` : permission publication, et délibération pour un PV approuvé ; séparation des tâches contrôlée. Retour `requise: false` pour le parcours historique, sinon `requise: true`, `version_pv`, `effectif`, `recalculees`, `derogations_a_revoir` (anciennes décisions, nouveaux calculs, notes effectives actuelles) et `jeton` valable 10 minutes, lié au compte, au jury, à l'ID de document et à l'usage rectification. Aucune écriture de décision lors de la revue.
+
+POST `esbtp.lmd.jurys.pv-rectify` : `motif` (12–1000 caractères), `jeton_rectification` obligatoire pour le PV approuvé, `votes` contenant exactement les dossiers obsolètes (`etudiant_id`, `decision`, `motif` de 5–1000 caractères, `vote_resultat` canonique). 403 si permission ou séparation des tâches, 409 si PV ou jeton différent/expiré, 422 si divergence ou votes incomplets. Le serveur relit le PV courant sous verrou, réexécute la revue et émet le rectificatif dans une même transaction ; aucune modification implicite des votes historiques.
+
 ## Historique
 
 ### 2026-12-10
