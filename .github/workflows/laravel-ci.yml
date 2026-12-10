@@ -213,7 +213,7 @@ jobs:
 
       - name: Publier les reçus fictifs de recette visuelle
         if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: receipt-visual-a4
           path: storage/app/receipt-visual/*.pdf
@@ -491,7 +491,7 @@ jobs:
           node tests/scripts/quick-edit-browser.cjs
       - name: Captures et rapport de recette édition rapide
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: quick-edit-browser-captures
           path: ${{ runner.temp }}/quick-edit-captures
