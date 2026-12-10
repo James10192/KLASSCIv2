@@ -821,9 +821,7 @@ class LMDBulletinService
      */
     public function appliquerCompensation(array $resultatsUEs, ?float $moyenneGenerale): int
     {
-        $threshold = $this->getValidationThreshold();
-        $compensationEnabled = $this->rules->interUeCompensationEnabled();
-        $compensationMinimum = $this->rules->interUeCompensationMinimum();
+        $politique = $this->rules->politiqueAcquisitionUE();
         $creditsCapitalises = 0;
         $apcIds = [];
         $naqIds = [];
@@ -832,21 +830,14 @@ class LMDBulletinService
         foreach ($resultatsUEs as $resultat) {
             if ($resultat->moyenne === null) continue;
 
-            if ((float) $resultat->moyenne >= $threshold) {
+            $statut = $politique->statut((float) $resultat->moyenne, $moyenneGenerale);
+            if ($statut === ESBTPLMDResultatUE::STATUT_AQ) {
                 $aqIds[] = $resultat->id;
                 $creditsCapitalises += $resultat->credit;
-            } elseif (
-                $compensationEnabled
-                && (float) $resultat->moyenne >= $compensationMinimum
-                && $moyenneGenerale !== null
-                && $moyenneGenerale >= $threshold
-            ) {
-                // Compensation: APC, seulement au-dessus du plancher de l'UE.
+            } elseif ($statut === ESBTPLMDResultatUE::STATUT_APC) {
                 $apcIds[] = $resultat->id;
                 $creditsCapitalises += $resultat->credit;
-            }
-            else {
-                // Re-appliquer la règle sur un résultat antérieurement marqué APC.
+            } else {
                 $naqIds[] = $resultat->id;
             }
         }

@@ -61,6 +61,9 @@ class AcademicReferenceLmdTest extends TestCase
         SettingsHelper::setOrCreate('lmd_cc_weight', '25');
         SettingsHelper::setOrCreate('lmd_exam_weight', '75');
         SettingsHelper::setOrCreate('lmd_rattrapage_replace', '1');
+        SettingsHelper::setOrCreate('lmd_validation_threshold', '10');
+        SettingsHelper::setOrCreate('lmd_compensation_inter_ue', '1');
+        SettingsHelper::setOrCreate('lmd_compensation_inter_ue_minimum', '8');
 
         $versions = app(AcademicReferenceVersions::class);
         $id = $versions->capturer($classe->id, $annee->id, 'S3', 'Validation de la maquette');
@@ -103,6 +106,8 @@ class AcademicReferenceLmdTest extends TestCase
         SettingsHelper::setOrCreate('lmd_cc_weight', '75');
         SettingsHelper::setOrCreate('lmd_exam_weight', '25');
         SettingsHelper::setOrCreate('lmd_rattrapage_replace', '0');
+        SettingsHelper::setOrCreate('lmd_validation_threshold', '12');
+        SettingsHelper::setOrCreate('lmd_compensation_inter_ue', '0');
         $this->app->forgetScopedInstances();
 
         $lecture = app(MoyennesEcueReinscription::class);
@@ -113,6 +118,16 @@ class AcademicReferenceLmdTest extends TestCase
         self::assertSame('calcul_lmd_courant', $courante['source']);
         self::assertEquals(15, $conservee['moyenne']);
         self::assertSame('calcul_lmd_regles_conservees', $conservee['source']);
+        $historique = app(AcademicReferenceVersions::class)->politiqueAcquisitionLmd($classe->id, $annee->id, 'S3', $id);
+        $actuelle = app(\App\Services\LMD\LmdAcademicRuleProfile::class)->politiqueAcquisitionUE();
+        self::assertSame('APC', $historique->statut(8.0, 11.0));
+        self::assertSame('NAQ', $actuelle->statut(8.0, 11.0));
+        self::assertSame('AQ', $historique->statut(10.0, 11.0));
+        self::assertSame('NAQ', $actuelle->statut(10.0, 11.0));
+        self::assertSame('NAQ', $historique->statut(0.0, 15.0));
+        self::assertNull($historique->statut(null, 15.0));
         self::assertSame(1, DB::table('esbtp_academic_reference_versions')->count());
+        $this->expectException(\RuntimeException::class);
+        app(AcademicReferenceVersions::class)->politiqueAcquisitionLmd($classe->id, $annee->id, 'S4', $id);
     }
 }

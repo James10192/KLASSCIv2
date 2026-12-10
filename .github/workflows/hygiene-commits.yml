@@ -798,3 +798,5 @@ jobs:
           php artisan test tests/Feature/Bts/RestaurationResultatsTest.php --stop-on-failure
           php artisan test tests/Feature/Bts/AcademicReferenceVersionsTest.php --stop-on-failure
           php artisan test tests/Feature/LMD/AcademicReferenceLmdTest.php --stop-on-failure
+          php artisan test tests/Unit/Services/LMD/LMDBulletinServiceCompensationTest.php --stop-on-failure
+          php artisan test tests/Unit/Services/LMD/LmdBulletinProjectionServiceCompensationTest.php --stop-on-failure

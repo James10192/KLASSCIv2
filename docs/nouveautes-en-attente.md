@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2003 · Compensation LMD : cohérence des statuts d'acquisition et des crédits entre projection et bulletin, notamment après désactivation de la compensation. Recette avant annonce.
+
 - 2026-12-10 · #2003 · Réconciliation LMD : signalement des collisions sous des alias de période et annulation du retrait de moyenne si le recalcul échoue. Recette avant annonce.
 
 - 2026-12-09 · #2003 · Saisie et génération BTS : les périodes historiques non canoniques sont signalées et bloquent la modification concernée au lieu de créer un doublon. Recette avant annonce.

@@ -12,6 +12,7 @@ use App\Models\ESBTPMatiereCoefficient;
 use App\Models\ESBTPMatiere;
 use App\Models\ESBTPRegleAcademique;
 use App\Services\LMD\LmdAcademicRuleProfile;
+use App\Services\LMD\LmdUeAcquisitionPolicy;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
@@ -142,6 +143,35 @@ final class AcademicReferenceVersions
             'regles_lmd_conservees' => $systeme === AcademicSystemNormalizer::LMD
                 ? self::reglesLmdPourCalcul($contenu['regles_observees'] ?? []) : null,
         ];
+    }
+
+    /**
+     * Politique historique explicite, sans lecture des réglages actuels.
+     * Ne lie pas implicitement un bulletin ou un jury à la dernière capture.
+     */
+    public function politiqueAcquisitionLmd(int $classeId, int $anneeId, string $periode, int $referenceId): LmdUeAcquisitionPolicy
+    {
+        $periode = $this->periods->normalize($periode);
+        if ($this->periods->semesterNumber($periode) === null || $referenceId < 1) {
+            throw new InvalidArgumentException('Semestre et référence explicite requis.');
+        }
+
+        $reference = DB::table('esbtp_academic_reference_versions')->where([
+            'id' => $referenceId, 'classe_id' => $classeId, 'annee_universitaire_id' => $anneeId,
+            'periode' => $periode, 'systeme' => AcademicSystemNormalizer::LMD,
+        ])->first(['contenu']);
+        if (! $reference) {
+            throw new RuntimeException('Référence LMD absente ou hors périmètre.');
+        }
+
+        // MySQL JSON peut réordonner/reformater l'objet. L'empreinte V1
+        // de capture n'est pas une signature vérifiable des octets relus.
+        $contenu = json_decode($reference->contenu, true, 512, JSON_THROW_ON_ERROR);
+        if (($contenu['schema'] ?? null) !== 1 || ! is_array($contenu['regles_observees'] ?? null)) {
+            throw new RuntimeException('Règles LMD conservées illisibles.');
+        }
+
+        return LmdUeAcquisitionPolicy::depuisReference($contenu['regles_observees']);
     }
 
     /** Un ancien instantané partiel ne doit pas mélanger règles anciennes et actuelles. */

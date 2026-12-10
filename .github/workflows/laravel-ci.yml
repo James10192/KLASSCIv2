@@ -511,6 +511,7 @@ jobs:
           php artisan test tests/Feature/AcademicPilotage/SuiviDesNotesLmdTest.php --filter=test_diagnostic_reinscription_lmd_moyennes_zero_manquant_et_bulletin_fige --stop-on-failure
           php artisan test tests/Unit/Services/LMD/LMDBulletinServiceNotesEtPeriodesTest.php --stop-on-failure
           php artisan test tests/Unit/Services/LMD/LMDBulletinServiceCompensationTest.php --stop-on-failure
+          php artisan test tests/Unit/Services/LMD/LmdBulletinProjectionServiceCompensationTest.php --stop-on-failure
           php artisan test tests/Feature/LMD/PonderationCcExamenTest.php --stop-on-failure
       - name: Couverture des notes — droits, cache et recalcul
         run: php artisan test tests/Feature/AcademicPilotage/CouvertureEndpointTest.php --stop-on-failure
