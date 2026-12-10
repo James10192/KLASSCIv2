@@ -258,6 +258,8 @@ jobs:
       - name: Recherche HTTP caisse sérialisée
         if: github.event_name == 'pull_request'
         run: node --test tests/js/caisse-inscriptions-http.test.cjs
+      - name: Annonces — recherche distante et surcharge HTTP
+        run: node --test tests/js/annonces-destinataires-http.test.cjs
 
       - name: Recherche rendez-vous — lectures sérialisées
         if: github.event_name == 'pull_request'
