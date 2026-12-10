@@ -195,4 +195,54 @@ final class MailPulseWorkflowIntentOutboxTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         MailPulseWorkflowIntent::restore('unknown_event', []);
     }
+
+    public function test_superseded_worker_cannot_overwrite_a_new_claim_even_if_it_succeeds_or_fails(): void
+    {
+        $outbox = app(MailPulseWorkflowIntentOutbox::class);
+        foreach ([false, true] as $throws) {
+            $id = $outbox->record(MailPulseWorkflowIntent::paymentReceived(123));
+            $runner = Mockery::mock(MailPulseWorkflowIntentRunner::class);
+            $runner->shouldReceive('run')->once()->andReturnUsing(function () use ($id, $throws) {
+                // Simulate expiry followed by another worker acquiring the row
+                // before the former worker finishes its external work.
+                DB::table('mailpulse_workflow_intents')->where('id', $id)->update([
+                    'attempts' => 2, 'lease_until' => now()->addMinutes(10),
+                ]);
+                if ($throws) {
+                    throw new \RuntimeException('old claim failed');
+                }
+            });
+            $this->assertFalse($outbox->process($id, $runner, $this->enabledPolicy()));
+            $row = DB::table('mailpulse_workflow_intents')->find($id);
+            $this->assertSame('processing', $row->status);
+            $this->assertSame(2, (int) $row->attempts);
+            $this->assertNotNull($row->lease_until);
+            $this->assertNull($row->processed_at);
+            $this->assertNull($row->last_error);
+        }
+    }
+
+    public function test_expired_eighth_claim_is_terminal_without_a_ninth_dispatch(): void
+    {
+        $outbox = app(MailPulseWorkflowIntentOutbox::class);
+        $id = $outbox->record(MailPulseWorkflowIntent::paymentReceived(124));
+        DB::table('mailpulse_workflow_intents')->where('id', $id)->update([
+            'status' => 'processing', 'attempts' => 8,
+            'lease_until' => now()->addMinute(),
+        ]);
+        $runner = Mockery::mock(MailPulseWorkflowIntentRunner::class);
+        $runner->shouldNotReceive('run');
+        $policy = $this->enabledPolicy();
+        $this->assertFalse($outbox->process($id, $runner, $policy));
+        $this->assertSame('processing', DB::table('mailpulse_workflow_intents')->find($id)->status);
+        DB::table('mailpulse_workflow_intents')->where('id', $id)->update(['lease_until' => now()->subMinute()]);
+        $this->assertSame([$id], $outbox->dueIds(5));
+        $this->assertFalse($outbox->process($id, $runner, $policy));
+        $row = DB::table('mailpulse_workflow_intents')->find($id);
+        $this->assertSame('failed', $row->status);
+        $this->assertSame(8, (int) $row->attempts);
+        $this->assertSame('IntentAttemptsExhausted', $row->last_error);
+        $this->assertNull($row->lease_until);
+        $this->assertSame([], $outbox->dueIds(5));
+    }
 }
