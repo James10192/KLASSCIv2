@@ -350,8 +350,14 @@ async function main(){
       const host=document.getElementById('duplicate-modal-content');
       window.klassciRenderDuplicateCards(host,[{full_name:'<b>texte</b>',matricule:'TEST001',score:88,show_url:'javascript:alert(1)'}]);
       if(host.querySelector('.dupe-name b')||host.querySelector('.mark-duplicate').dataset.showUrl!=='#')throw Error('Le contenu serveur doit rester du texte et les URLs locales');
+      window.klassciRenderDuplicateCards(host,[{full_name:'Dossier de test',score:88,show_url:location.origin+'//example.invalid/fiche'}]);
+      const destination=host.querySelector('.mark-duplicate').dataset.showUrl;
+      if(new URL(destination,location.href).origin!==location.origin)throw Error('Le chemin double slash ne doit pas changer d’origine au clic');
+      window.klassciRenderDuplicateCards(host,[{full_name:'Dossier de test',score:88,show_url:'https://example.invalid/fiche'}]);
+      if(host.querySelector('.mark-duplicate').dataset.showUrl!=='#')throw Error('Origine externe refusee');
       window.klassciRenderDuplicateCards(host,[{full_name:'Dossier de test',matricule:'TEST001',date_naissance:'2004-05-15',sexe:'F',score:88,confidence:'probable',breakdown:{nom:40,prenoms:35,date:13},show_url:'/esbtp/etudiants/17'}]);
     });
+    assert.equal(await page.$eval('#duplicate-modal-content .view-duplicate',e=>e.dataset.showUrl),origin+'/esbtp/etudiants/17','La fiche locale doit rester accessible');
     await openModal('duplicateModal');
     await page.waitForSelector('#duplicateModal .dupe-card',{visible:true});
     await captureModal('duplicateModal');await closeModal('duplicateModal');

@@ -1352,7 +1352,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const viewBtn = e.target.closest('.view-duplicate');
         if (viewBtn) {
             const url = viewBtn.getAttribute('data-show-url');
-            if (url && url !== '#') window.open(url, '_blank');
+            if (url && url !== '#') window.open(url, '_blank', 'noopener');
         }
     });
 

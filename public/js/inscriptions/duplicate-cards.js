@@ -41,7 +41,11 @@
             try {
                 if (item.show_url) {
                     const url = new URL(item.show_url, location.href);
-                    if (url.origin === location.origin && ['http:','https:'].includes(url.protocol)) showUrl = url.pathname + url.search + url.hash;
+                    if (url.origin === location.origin && ['http:','https:'].includes(url.protocol)) {
+                        // Conserver l'origine validee : un pathname commencant par //
+                        // serait autrement reinterprete comme une autre origine au clic.
+                        showUrl = url.origin + url.pathname + url.search + url.hash;
+                    }
                 }
             } catch (_) { /* Pas de navigation externe. */ }
 
