@@ -783,12 +783,6 @@ jobs:
       - name: Créer le schéma du premier au dernier fichier
         run: php artisan migrate:fresh --force
 
-      - name: Générer le squelette Artisan de la contrainte inter-alias (candidat #2003)
-        run: |
-          php artisan make:migration enforce_unique_normalized_active_esbtp_resultats --table=esbtp_resultats --no-interaction
-          find database/migrations -name '*_enforce_unique_normalized_active_esbtp_resultats.php' -print -exec cat {} \;
-          rm database/migrations/*_enforce_unique_normalized_active_esbtp_resultats.php
-
       - name: Intégrité SQL et génération des résultats BTS sur les deux moteurs
         run: |
           php artisan test tests/Feature/Bts/ResultatsContrainteActiveTest.php --stop-on-failure

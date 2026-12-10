@@ -8,11 +8,12 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Tests\Feature\Bts\Concerns\MonteUneClasseBts;
+use Tests\Feature\Bts\Concerns\AvecResultatsLegacy;
 use Tests\TestCase;
 
 class ResultatsNormaliserPeriodesTest extends TestCase
 {
-    use MonteUneClasseBts, RefreshDatabase;
+    use AvecResultatsLegacy, MonteUneClasseBts, RefreshDatabase;
 
     private function dossier(): array
     {
@@ -69,11 +70,14 @@ class ResultatsNormaliserPeriodesTest extends TestCase
             '--acteur' => (string) $acteur->id, '--motif' => 'Régularisation validée en recette'];
         DB::table('esbtp_resultats')->where('id', $id)->update(['moyenne' => 12]);
         self::assertSame('plan_perime', $this->appel($options, 1)['statut']);
-        DB::table('esbtp_resultats')->insert(array_replace($base, ['periode' => 'semestre1', 'moyenne' => 12]));
-        $avant = DB::table('esbtp_resultats')->orderBy('id')->get()->toArray();
-        self::assertSame(1, $this->appel($args, 1)['conflits']);
-        self::assertSame('conflit', $this->appel($options, 1)['statut']);
-        self::assertEquals($avant, DB::table('esbtp_resultats')->orderBy('id')->get()->toArray());
+        $this->avecResultatsLegacy(function () use ($args, $base, $options): void {
+            DB::table('esbtp_resultats')->insert($base);
+            DB::table('esbtp_resultats')->insert(array_replace($base, ['periode' => 'semestre1', 'moyenne' => 12]));
+            $avant = DB::table('esbtp_resultats')->orderBy('id')->get()->toArray();
+            self::assertSame(1, $this->appel($args, 1)['conflits']);
+            self::assertSame('conflit', $this->appel($options, 1)['statut']);
+            self::assertEquals($avant, DB::table('esbtp_resultats')->orderBy('id')->get()->toArray());
+        });
         $this->artisan('resultats:normaliser-periodes', $args + ['--appliquer' => true])->assertExitCode(2);
     }
 }

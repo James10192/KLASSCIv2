@@ -58,6 +58,25 @@ class ResultatsContrainteActiveTest extends TestCase
         });
     }
 
+    public function test_la_migration_inter_alias_refuse_les_conflits_legacy_sans_mutation(): void
+    {
+        $this->avecResultatsLegacy(function (): void {
+            $cle = ['etudiant_id' => 1, 'classe_id' => 1, 'matiere_id' => 1, 'annee_universitaire_id' => 1,
+                'periode' => 'semestre1', 'moyenne' => 0];
+            DB::table('esbtp_resultats')->insert($cle);
+            DB::table('esbtp_resultats')->insert(array_replace($cle, ['periode' => 'S-01', 'moyenne' => 15]));
+            $avant = DB::table('esbtp_resultats')->orderBy('id')->get()->toArray();
+            $migration = require database_path('migrations/2026_12_10_013406_enforce_unique_normalized_active_esbtp_resultats.php');
+            try {
+                $migration->up();
+                self::fail('La migration devait refuser le conflit inter-alias.');
+            } catch (\RuntimeException $exception) {
+                self::assertStringContainsString('Périodes actives en conflit', $exception->getMessage());
+            }
+            self::assertEquals($avant, DB::table('esbtp_resultats')->orderBy('id')->get()->toArray());
+        });
+    }
+
     private function assertDoublonRefuse(callable $action): void
     {
         try {
@@ -65,7 +84,7 @@ class ResultatsContrainteActiveTest extends TestCase
             self::fail('La contrainte unique active devait refuser cette écriture.');
         } catch (QueryException $exception) {
             self::assertSame(1062, (int) ($exception->errorInfo[1] ?? 0));
-            self::assertStringContainsString('esbtp_resultats_unique_active', $exception->getMessage());
+            self::assertMatchesRegularExpression('/esbtp_resultats_unique_(active|periode)/', $exception->getMessage());
         }
     }
 }

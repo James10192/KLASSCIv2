@@ -2,13 +2,12 @@
 
 namespace Tests\Feature\Bts;
 
-use App\Domain\Notes\PeriodeResultatSql;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-/** Prototype DDL isolé : jamais de modification de la vraie table de résultats. */
+/** Contrôle de la migration réelle sur une copie isolée du schéma. */
 class ResultatsIndexPeriodePrototypeTest extends TestCase
 {
     use RefreshDatabase;
@@ -28,10 +27,6 @@ class ResultatsIndexPeriodePrototypeTest extends TestCase
 
         try {
             $a->statement("CREATE TABLE `{$table}` LIKE esbtp_resultats");
-            $a->statement("ALTER TABLE `{$table}`
-                ADD COLUMN periode_metier_active VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin
-                    GENERATED ALWAYS AS (CASE WHEN deleted_at IS NULL AND archived_at IS NULL THEN (".PeriodeResultatSql::expression().") ELSE NULL END) VIRTUAL,
-                ADD UNIQUE INDEX esbtp_resultats_unique_periode (etudiant_id, classe_id, matiere_id, annee_universitaire_id, periode_metier_active)");
             $b->statement('SET SESSION innodb_lock_wait_timeout = 1');
 
             $cle = ['etudiant_id' => 1, 'classe_id' => 1, 'matiere_id' => 1,

@@ -87,7 +87,7 @@ class ResultatsConcurrenceSqlTest extends TestCase
         } catch (QueryException $exception) {
             self::assertSame($code, (int) ($exception->errorInfo[1] ?? 0));
             if ($code === 1062) {
-                self::assertStringContainsString('esbtp_resultats_unique_active', $exception->getMessage());
+                self::assertMatchesRegularExpression('/esbtp_resultats_unique_(active|periode)/', $exception->getMessage());
             }
         }
     }
