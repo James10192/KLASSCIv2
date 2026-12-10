@@ -465,6 +465,8 @@ jobs:
         env:
           QUICK_EDIT_BROWSER_FIXTURES: ${{ runner.temp }}/quick-edit-fixtures
         run: php artisan test tests/Feature/Etudiants/PoidsListeEtudiantsTest.php --stop-on-failure
+      - name: Annonces in-app — lectures groupées et isolation
+        run: php artisan test tests/Feature/Performance/LecturesAnnoncesTest.php --stop-on-failure
       - name: Préparer Chromium et dépendances de la recette édition rapide
         uses: actions/setup-node@v4
         with:

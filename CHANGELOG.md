@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Centre d'annonces (10 décembre)
+- Le compteur des annonces non lues reflète les lectures réelles ; les annonces inactives ou hors audience sont exclues, et les suppressions passent par le centre d’annonces. (#2021, #2016).
+
 ### Fenêtres étudiants sur téléphone (9 décembre)
 - Une mise à jour d’inscription sans statut d’affectation conserve le statut existant ; les observations non transmises sont préservées (#2010).
 - Le lien de retour au profil étudiant depuis une inscription reste dans le modal et protège les modifications non enregistrées (#2010).

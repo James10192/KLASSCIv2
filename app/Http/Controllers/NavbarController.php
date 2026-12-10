@@ -9,6 +9,8 @@ use App\Models\ESBTPEvaluation;
 use App\Models\ESBTPNote;
 use App\Models\Notification;
 use App\Services\EvaluationGradingShortcutService;
+use App\Services\Annonces\AudienceAnnoncesEtudiant;
+use Illuminate\Support\Facades\DB;
 use App\Services\EvaluationPublishShortcutService;
 use App\Services\TimetableShortcutService;
 use App\Support\PorteDeRoute;
@@ -290,22 +292,17 @@ class NavbarController extends Controller
     {
         $user = auth()->user();
         $messages = collect();
+        $unreadCount = 0;
+        $canMarkAll = false;
+
+        if (!$user->canAny(['annonces.view', 'annonces.create', 'annonces.edit'])) {
+            return response()->json(['messages' => [], 'unread_count' => 0, 'can_mark_all_read' => false]);
+        }
 
         if ($user->can('admin.access') || $user->can('identity.school_manager') || $user->can('identity.coordinate')) {
             // Messages pour admin/secrétaire/coordinateur - récupérer les annonces qui leur sont destinées
-            $messages = ESBTPAnnonce::with('createdBy') // Charger la relation créateur
-                ->where(function ($query) {
-                    // Annonces destinées aux administrateurs (ni étudiants généraux, ni classes, ni étudiants spécifiques)
-                    // Pour l'instant, les administrateurs ne voient que les annonces générales (à adapter selon besoins)
-                    $query->where('type', '!=', 'general')
-                        ->where('type', '!=', 'classe')
-                        ->where('type', '!=', 'etudiant');
-                })
-                ->orWhere(function ($query) {
-                    // Ou bien, inclure toutes les annonces mais avec un système de destinataires pour admin
-                    // Cette partie peut être étendue selon les besoins métier
-                    $query->whereNull('type'); // Annonces sans type spécifique (pour admin)
-                })
+            $messages = ESBTPAnnonce::actives()->with('createdBy:id,name') // Charger la relation créateur
+                ->where(fn ($q) => $q->whereNotIn('type', ['general', 'classe', 'etudiant'])->orWhereNull('type'))
                 ->orderBy('created_at', 'desc')
                 ->limit(10) // Augmenté car le filtrage peut réduire les résultats
                 ->get()
@@ -321,70 +318,42 @@ class NavbarController extends Controller
                         'message' => \Str::limit($annonce->contenu, 50),
                         'sender' => $annonce->createdBy ? explode(' ', $annonce->createdBy->name)[0].' '.(explode(' ', $annonce->createdBy->name)[1] ?? '') : 'Système',
                         'time' => $annonce->created_at->diffForHumans(),
-                        'read' => $annonce->created_at->lt(now()->subDay()), // Marquer comme lu si plus de 24h
+                        'read' => true, // Aucun état individuel historique pour le personnel.
                         'url' => route('esbtp.annonces.show', $annonce->id),
                         'avatar' => null,
                     ];
                 });
-        } elseif ($user->can('identity.student')) {
-            // Messages pour étudiant - récupérer seulement les annonces qui leur sont destinées
+        } elseif ($user->can('identity.student') && $user->can('annonces.view')) {
             $etudiant = ESBTPEtudiant::where('user_id', $user->id)->first();
-            $classeId = $etudiant ? $etudiant->inscriptions()->anneeEnCours()->latest()->value('classe_id') : null;
+            if ($etudiant) {
+                $audience = app(AudienceAnnoncesEtudiant::class);
+                $visibles = $audience->visibles($etudiant);
+                $unreadCount = $audience->nonLues(clone $visibles, $etudiant)->count();
+                $canMarkAll = true;
 
-            $messages = ESBTPAnnonce::with('createdBy') // Seul le créateur est utilisé pour le rendu ; whereHas filtre les destinataires.
-                ->where(function ($query) use ($etudiant, $classeId) {
-                    // Annonces générales pour tous les étudiants
-                    $query->where('type', 'general');
-
-                    // Si l'étudiant existe, ajouter les annonces pour sa classe
-                    if ($classeId) {
-                        $query->orWhere(function ($subQuery) use ($classeId) {
-                            $subQuery->where('type', 'classe')
-                                ->whereHas('classes', function ($classQuery) use ($classeId) {
-                                    $classQuery->where('esbtp_classes.id', $classeId);
-                                });
-                        });
-                    }
-
-                    // Annonces destinées spécifiquement à cet étudiant
-                    if ($etudiant) {
-                        $query->orWhere(function ($subQuery) use ($etudiant) {
-                            $subQuery->where('type', 'etudiant')
-                                ->whereHas('etudiants', function ($etudiantQuery) use ($etudiant) {
-                                    $etudiantQuery->where('esbtp_etudiants.id', $etudiant->id);
-                                });
-                        });
-                    }
-                })
-                ->orderBy('created_at', 'desc')
-                ->limit(5)
-                ->get()
-                ->map(function ($annonce) {
-                    return [
+                $messages = $visibles->select(['id', 'titre', 'contenu', 'type', 'created_by', 'created_at'])
+                    ->with('createdBy:id,name')
+                    ->withExists([
+                        'etudiants as lecture_personnelle' => fn ($q) => $q->where('esbtp_etudiants.id', $etudiant->id)
+                            ->where('esbtp_annonce_etudiant.is_read', true),
+                        'lectures as lecture_collective' => fn ($q) => $q->where('esbtp_etudiants.id', $etudiant->id),
+                    ])
+                    ->orderByDesc('created_at')->orderByDesc('id')->limit(5)->get()
+                    ->map(fn ($annonce) => [
                         'id' => $annonce->id,
                         'title' => $annonce->titre,
                         'message' => \Str::limit($annonce->contenu, 50),
-                        'sender' => $annonce->createdBy ? explode(' ', $annonce->createdBy->name)[0].' '.(explode(' ', $annonce->createdBy->name)[1] ?? '') : 'Administration',
+                        'sender' => $annonce->createdBy?->name ?? 'Administration',
                         'time' => $annonce->created_at->diffForHumans(),
-                        'read' => $annonce->created_at->lt(now()->subDay()), // Marquer comme lu si plus de 24h
+                        'read' => (bool) ($annonce->type === 'etudiant' ? $annonce->lecture_personnelle : $annonce->lecture_collective),
                         'url' => route('esbtp.mes-annonces.index'),
                         'avatar' => null,
-                    ];
-                });
+                    ]);
+            }
         } elseif ($user->can('identity.teach')) {
             // Messages pour enseignant - récupérer les annonces qui leur sont destinées
-            $messages = ESBTPAnnonce::with('createdBy') // Charger la relation créateur
-                ->where(function ($query) {
-                    // Les enseignants ne voient que les annonces destinées aux administrateurs/personnel
-                    // (pas celles pour étudiants spécifiquement)
-                    $query->where('type', '!=', 'general')
-                        ->where('type', '!=', 'classe')
-                        ->where('type', '!=', 'etudiant');
-                })
-                ->orWhere(function ($query) {
-                    // Ou annonces générales pour le personnel
-                    $query->whereNull('type'); // Annonces sans type spécifique
-                })
+            $messages = ESBTPAnnonce::actives()->with('createdBy:id,name') // Charger la relation créateur
+                ->where(fn ($q) => $q->whereNotIn('type', ['general', 'classe', 'etudiant'])->orWhereNull('type'))
                 ->orderBy('created_at', 'desc')
                 ->limit(5)
                 ->get()
@@ -395,18 +364,17 @@ class NavbarController extends Controller
                         'message' => \Str::limit($annonce->contenu, 50),
                         'sender' => $annonce->createdBy ? explode(' ', $annonce->createdBy->name)[0].' '.(explode(' ', $annonce->createdBy->name)[1] ?? '') : 'Administration',
                         'time' => $annonce->created_at->diffForHumans(),
-                        'read' => $annonce->created_at->lt(now()->subDay()), // Marquer comme lu si plus de 24h
+                        'read' => true, // Aucun état individuel historique pour le personnel.
                         'url' => route('esbtp.annonces.show', $annonce->id),
                         'avatar' => null,
                     ];
                 });
         }
 
-        $unreadCount = $messages->where('read', false)->count();
-
         return response()->json([
             'messages' => $messages,
             'unread_count' => $unreadCount,
+            'can_mark_all_read' => $canMarkAll,
         ]);
     }
 
@@ -554,46 +522,24 @@ class NavbarController extends Controller
      */
     public function markAllMessagesAsRead()
     {
-        // Pour les annonces (messages), on ne peut pas vraiment les marquer comme lus
-        // car elles n'ont pas de champ is_read dans notre système
-        // On pourrait ajouter une table pivot user_announcement_read si nécessaire
+        $user = auth()->user();
+        abort_unless($user->can('identity.student') && $user->can('annonces.view')
+            && !$user->canAny(['admin.access', 'identity.school_manager', 'identity.coordinate']), 403);
+        $etudiant = ESBTPEtudiant::where('user_id', $user->id)->firstOrFail();
+        DB::transaction(fn () => app(AudienceAnnoncesEtudiant::class)->enregistrer($etudiant));
 
-        return response()->json(['success' => true, 'message' => 'Tous les messages marqués comme lus']);
+        return response()->json(['success' => true]);
     }
 
-    /**
-     * Supprimer un message/annonce
-     */
+    /** Les suppressions sont réservées au centre d'annonces et à ses règles métier. */
     public function deleteMessage($id)
     {
-        $user = auth()->user();
-
-        // Seuls les admins/secrétaires peuvent supprimer des annonces
-        if ($user->hasAnyPermission(['admin.access', 'identity.school_manager'])) {
-            $annonce = ESBTPAnnonce::findOrFail($id);
-            $annonce->delete();
-
-            return response()->json(['success' => true]);
-        }
-
-        return response()->json(['success' => false], 403);
+        return response()->json(['success' => false, 'message' => 'Gérez les annonces depuis le centre d’annonces.'], 403);
     }
 
-    /**
-     * Supprimer tous les messages/annonces
-     */
     public function deleteAllMessages()
     {
-        $user = auth()->user();
-
-        // Seuls les admins/secrétaires peuvent supprimer toutes les annonces
-        if ($user->hasAnyPermission(['admin.access', 'identity.school_manager'])) {
-            ESBTPAnnonce::truncate(); // Supprimer toutes les annonces
-
-            return response()->json(['success' => true]);
-        }
-
-        return response()->json(['success' => false], 403);
+        return response()->json(['success' => false, 'message' => 'La suppression globale des annonces depuis la navbar est interdite.'], 403);
     }
 
     /**

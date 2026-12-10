@@ -565,21 +565,17 @@ class NotificationService
     public function notifyNewAnnouncement(ESBTPAnnonce $annonce, ?User $sentBy = null): void
     {
         try {
-            $etudiants = collect();
-
-            // Déterminer les destinataires selon le type d'annonce
-            if ($annonce->type == 'general') {
-                $etudiants = ESBTPEtudiant::whereHas('user')->get();
-            } elseif ($annonce->type == 'classe') {
-                $etudiants = ESBTPEtudiant::whereHas('user')
-                    ->whereHas('inscriptions', function($query) use ($annonce) {
-                        $query->anneeEnCours()
-                            ->whereIn('classe_id', $annonce->classes->pluck('id'));
-                    })
-                    ->get();
-            } elseif ($annonce->type == 'etudiant') {
-                $etudiants = $annonce->etudiants()->whereHas('user')->get();
-            }
+            // Conserver les trois audiences historiques sans matérialiser toute
+            // la population. La relation personnelle conserve ses scopes.
+            $destinataires = match ($annonce->type) {
+                'general' => ESBTPEtudiant::query(),
+                'classe' => ESBTPEtudiant::whereHas('inscriptions', function ($query) use ($annonce) {
+                    $query->anneeEnCours()
+                        ->whereIn('classe_id', $annonce->classes->pluck('id'));
+                }),
+                'etudiant' => $annonce->etudiants(),
+                default => null,
+            };
 
             // Déterminer le type de notification selon la priorité
             $notificationType = 'info';
@@ -594,19 +590,29 @@ class NotificationService
             $link = route('esbtp.mes-annonces.index');
 
             $notifiedCount = 0;
-            foreach ($etudiants as $etudiant) {
-                if ($etudiant->user && (!$sentBy || $etudiant->user->id !== $sentBy->id)) {
-                    $this->createNotification($etudiant->user, $title, $message, $notificationType, $link, $sentBy);
-                    $notifiedCount++;
-                }
-            }
+            $totalEtudiants = 0;
+            $destinataires?->whereHas('user')
+                ->select('esbtp_etudiants.id', 'esbtp_etudiants.user_id')
+                ->with('user:id')
+                ->chunkById(200, function ($tranche) use (
+                    $sentBy, $title, $message, $notificationType, $link, &$notifiedCount, &$totalEtudiants
+                ) {
+                    $totalEtudiants += $tranche->count();
+                    foreach ($tranche as $etudiant) {
+                        if ($etudiant->user && (!$sentBy || $etudiant->user->id !== $sentBy->id)) {
+                            if ($this->createNotification($etudiant->user, $title, $message, $notificationType, $link, $sentBy)) {
+                                $notifiedCount++;
+                            }
+                        }
+                    }
+                }, 'esbtp_etudiants.id', 'id');
 
             Log::info('Notifications envoyées pour nouvelle annonce', [
                 'annonce_id' => $annonce->id,
                 'titre' => $annonce->titre,
                 'type' => $annonce->type,
                 'etudiants_notifies' => $notifiedCount,
-                'total_etudiants' => $etudiants->count()
+                'total_etudiants' => $totalEtudiants
             ]);
         } catch (\Exception $e) {
             Log::error('Erreur lors de l\'envoi des notifications d\'annonce', [
