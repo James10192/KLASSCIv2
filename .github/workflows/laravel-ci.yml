@@ -501,6 +501,7 @@ jobs:
         run: |
           php artisan test tests/Feature/Bts/RecomputeResultatsUniciteTest.php --stop-on-failure
           php artisan test tests/Feature/Notes/NotesRecomputeCommandTest.php --stop-on-failure
+          php artisan test tests/Feature/API/CLI/BtsTroncCommunCliTest.php --stop-on-failure
       - name: Parité annuelle BTS et certificat historique
         run: |
           php artisan test tests/Feature/Documents/CertificatMoyenneAnnuelleHistoriqueTest.php --stop-on-failure

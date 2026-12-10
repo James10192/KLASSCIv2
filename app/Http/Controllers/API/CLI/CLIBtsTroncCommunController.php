@@ -725,23 +725,29 @@ class CLIBtsTroncCommunController extends BaseApiController
         float $moyenne,
         int $userId
     ): ESBTPResultat {
-        return ESBTPResultat::updateOrCreate(
-            [
-                'etudiant_id' => $etudiantId,
-                'classe_id' => $classeId,
-                'matiere_id' => $matiereId,
-                'periode' => $periode,
-                'annee_universitaire_id' => $anneeId,
-            ],
-            [
-                'moyenne' => $moyenne,
-                'coefficient' => 1,
-                'rang' => 1,
-                'appreciation' => $this->bulletinService->getAppreciation($moyenne),
-                'created_by' => $userId,
-                'updated_by' => $userId,
-            ]
-        );
+        $cle = ['etudiant_id' => $etudiantId, 'classe_id' => $classeId,
+            'matiere_id' => $matiereId, 'annee_universitaire_id' => $anneeId];
+        $lignes = ESBTPResultat::where($cle)->periodeMetier($periode)
+            ->orderBy('id')->limit(2)->lockForUpdate()->get();
+        $ligne = $lignes->first();
+        if ($lignes->count() > 1 || ($ligne && $ligne->periode !== $periode)) {
+            // La transaction du seed annule aussi les notes et bulletins.
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'resultats' => 'Période historique non canonique ou doublon : régularisez le dossier avant le seed.',
+            ]);
+        }
+
+        $ligne ??= new ESBTPResultat($cle + ['periode' => $periode, 'created_by' => $userId]);
+        $ligne->fill([
+            'moyenne' => $moyenne,
+            'coefficient' => 1,
+            'rang' => 1,
+            'appreciation' => $this->bulletinService->getAppreciation($moyenne),
+            'updated_by' => $userId,
+        ]);
+        $ligne->save();
+
+        return $ligne;
     }
 
     private function upsertBulletin(

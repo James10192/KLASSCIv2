@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Réconciliation LMD : une collision de moyennes sous des alias de période est signalée ; un retrait est annulé si le recalcul échoue, pour préserver le dossier.
 - Saisies BTS et recalcul : refus des résultats actifs sous un alias de période plutôt que création d’une seconde moyenne ; historique inchangé.
 - Retour de classe : restauration des résultats de l’année sous verrou étudiant, conflits entre moyennes archivées/vivantes ou alias signalés sans choisir ni écraser une valeur.
 - Saisie distante BTS (CLI et assistant) : verrou étudiant, lectures groupées, coefficient manquant refusé, contrôle de l'état présenté avant mutation ; aucune suppression des historiques.

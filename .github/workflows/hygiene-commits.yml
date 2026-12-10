@@ -790,6 +790,7 @@ jobs:
           php artisan test tests/Feature/Bts/ResultatsIndexPeriodePrototypeTest.php --stop-on-failure
           php artisan test tests/Feature/Bts/RecomputeResultatsUniciteTest.php --stop-on-failure
           php artisan test tests/Feature/Notes/NotesRecomputeCommandTest.php --stop-on-failure
+          php artisan test tests/Feature/API/CLI/BtsTroncCommunCliTest.php --stop-on-failure
           php artisan test tests/Feature/Bts/PersistResultatsCleUniqueTest.php --stop-on-failure
           php artisan test tests/Feature/Console/ResultatsUniciteAuditTest.php --stop-on-failure
           php artisan test tests/Feature/Console/ResultatsNormaliserPeriodesTest.php --stop-on-failure

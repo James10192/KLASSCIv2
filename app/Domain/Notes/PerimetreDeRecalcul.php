@@ -101,7 +101,11 @@ final class PerimetreDeRecalcul
      */
     private function couplesDesMoyennesEnregistrees(): Collection
     {
-        return ESBTPResultat::query()
+        $query = ESBTPResultat::query();
+        $projection = $query->getModel()->getConnection()->getDriverName() === 'sqlite'
+            ? PeriodeResultatSql::expression(false) : 'periode_metier_active';
+
+        return $query
             ->whereNotNull('etudiant_id')
             ->whereNotNull('classe_id')
             ->whereNotNull('matiere_id')
@@ -109,16 +113,18 @@ final class PerimetreDeRecalcul
             ->when($this->classeId, fn ($q, $v) => $q->where('classe_id', $v))
             ->when($this->matiereId, fn ($q, $v) => $q->where('matiere_id', $v))
             ->when($this->etudiantId, fn ($q, $v) => $q->where('etudiant_id', $v))
-            ->when($this->periode, fn ($q, $v) => $q->whereIn('periode', ESBTPEvaluation::aliasDePeriode($v)))
+            ->when($this->periode, fn ($q, $v) => $q->periodeMetier(ESBTPEvaluation::periodeCanonique($v)))
             ->when($this->anneeUniversitaireId, fn ($q, $v) => $q->where('annee_universitaire_id', $v))
-            ->where('periode', '!=', 'annuel')
-            ->get(['etudiant_id', 'classe_id', 'matiere_id', 'annee_universitaire_id', 'periode'])
+            ->whereRaw("COALESCE({$projection}, periode) <> ?", ['annuel'])
+            ->select('etudiant_id', 'classe_id', 'matiere_id', 'annee_universitaire_id', 'periode')
+            ->selectRaw("{$projection} AS periode_canonique")
+            ->get()
             ->map(fn (ESBTPResultat $r) => [
                 'etudiant_id' => (int) $r->etudiant_id,
                 'classe_id' => (int) $r->classe_id,
                 'matiere_id' => (int) $r->matiere_id,
                 'annee_universitaire_id' => (int) $r->annee_universitaire_id,
-                'periode' => ESBTPEvaluation::periodeCanonique((string) $r->periode),
+                'periode' => $r->periode_canonique ?? ESBTPEvaluation::periodeCanonique((string) $r->periode),
             ])
             ->values();
     }

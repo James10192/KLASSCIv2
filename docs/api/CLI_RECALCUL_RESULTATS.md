@@ -363,6 +363,8 @@ qu'on fige.
 
 ## Historique
 
+- **Décembre 2026 (bis)** — un alias de résultat actif isolé est sélectionné même sans note dans le semestre demandé ; les alias annuels sont exclus de la sélection des moyennes. La fusion ECUE détecte aussi ces variantes, et un retrait de moyenne en collision est annulé si le recalcul échoue. Le périmètre des évaluations et le contrat API demeurent inchangés.
+
 - **Décembre 2026** — un alias actif non canonique ou un doublon donne `echec` au diagnostic de recalcul (moyenne non arbitrée, `null`), et les refus sous verrou remontent au bilan réel. Le code de sortie de `notes:recompute` est 1 en présence d'un refus, y compris `--queue` sans mise en file pour le couple refusé. Le `--dry-run` Artisan reste une liste de périmètre, pas un diagnostic par couple ; l'API dry_run expose les issues et mutualise la lecture de la moyenne. Aucune réécriture d'alias.
 
 - **Septembre 2026 (quater)** — la suppression d'une évaluation notée recalcule
