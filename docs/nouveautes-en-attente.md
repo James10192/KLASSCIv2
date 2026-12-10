@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2023 · Jury LMD : détection des corrections de notes normales non répercutées sur les bulletins tracés, lecture groupée avant calcul et PV. Recette avant annonce.
+
 - 2026-12-10 · #2023 · Jury LMD : contrôle interne du rejeu des évaluations conservées, des pondérations et du rattrapage ; une divergence empêche l'émission approuvée. Recette avant annonce.
 
 - 2026-12-10 · #2023 · Jury LMD : comparaison interne des paramètres de génération aux règles et à la maquette approuvées, sans certification automatique. Recette avant annonce.

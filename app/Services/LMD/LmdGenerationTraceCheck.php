@@ -14,7 +14,7 @@ use LogicException;
  */
 final class LmdGenerationTraceCheck
 {
-    public static function verifier(ESBTPLMDBulletin $bulletin, array $ecues, ?LmdRetainedAggregateVerifier $reference = null): ?array
+    public static function verifier(ESBTPLMDBulletin $bulletin, array $ecues, ?LmdRetainedAggregateVerifier $reference = null, ?array $sourcesActuelles = null): ?array
     {
         $trace = $bulletin->generation_proof;
         if ($trace === null) {
@@ -80,6 +80,7 @@ final class LmdGenerationTraceCheck
             'status' => $partielle ? 'partial' : 'effective_aggregates_match',
             'trace_digest' => hash('sha256', json_encode(self::canonicaliser($trace), JSON_THROW_ON_ERROR)),
             'evaluation_replay' => LmdGenerationEvaluationReplay::verifier($trace),
+            'normal_source_freshness' => LmdGenerationSourceFreshness::verifier($trace, $sourcesActuelles),
             'reference_parameters' => $partielle || $reference === null
                 ? ['status' => 'unavailable', 'differences' => []]
                 : $reference->comparerParametresGeneration($trace),

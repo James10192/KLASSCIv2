@@ -19,6 +19,7 @@ use App\Services\LMD\AgregatDeLaPeriode;
 use App\Services\LMD\ApprovedJuryEvidence;
 use App\Services\LMD\LmdRetainedAggregateVerifier;
 use App\Services\LMD\LmdGenerationTraceCheck;
+use App\Services\LMD\LmdGenerationSourceFreshness;
 use App\Services\LMD\LmdAcademicRuleProfile;
 use App\Services\LMD\LmdJuryDecisionPolicy;
 use App\Services\LMD\LmdDecisionProjectionService;
@@ -1148,19 +1149,23 @@ class JuryDeliberationService
                     ->when($preuve !== null, fn ($q) => $q->lockForUpdate())
                     ->get(['id', 'bulletin_id', 'matiere_id', 'note_finale', 'moyenne'])->groupBy('bulletin_id');
             }
+            $sourcesActuelles = $preuve === null ? [] : LmdGenerationSourceFreshness::charger(
+                $retenus->flatMap(fn ($liste) => $liste)->values(), $attendues, $this->bulletins()
+            );
             foreach ($lot as $id) {
                 $liste = $retenus->get($id, collect());
                 $notes = $liste->flatMap(fn ($b) => $ecues->get($b->id, collect()))->sortBy('id')->values();
                 $calcul = $this->proposerPour($liste, $notes, $seuils, $tracer || $preuve !== null);
                 if ($preuve !== null) {
-                    $calcul = $this->completerPreuveApprouvee($calcul, $liste, $notes, $preuve, $attendues, $id, $verificateurAgregats);
+                    $calcul = $this->completerPreuveApprouvee($calcul, $liste, $notes, $preuve, $attendues, $id, $verificateurAgregats,
+                        $sourcesActuelles[$liste->first()?->id] ?? null);
                 }
                 yield $id => $calcul;
             }
         }
     }
 
-    private function completerPreuveApprouvee(array $calcul, Collection $bulletins, Collection $notes, array $preuve, array $attendues, int $etudiantId, ?LmdRetainedAggregateVerifier $verificateurAgregats): array
+    private function completerPreuveApprouvee(array $calcul, Collection $bulletins, Collection $notes, array $preuve, array $attendues, int $etudiantId, ?LmdRetainedAggregateVerifier $verificateurAgregats, ?array $sourcesActuelles): array
     {
         // Une maquette approuvée n'atteste pas la génération des bulletins.
         // Vérifier au minimum la couverture exacte et les valeurs consommées.
@@ -1192,7 +1197,7 @@ class JuryDeliberationService
             }
         }
         try {
-            $trace = LmdGenerationTraceCheck::verifier($bulletins->first(), $ecues, $verificateurAgregats);
+            $trace = LmdGenerationTraceCheck::verifier($bulletins->first(), $ecues, $verificateurAgregats, $sourcesActuelles);
             if ($trace !== null) {
                 $calcul['academic_calculation_proof']['generation_trace_check'] = $trace;
             }

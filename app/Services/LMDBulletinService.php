@@ -812,18 +812,10 @@ class LMDBulletinService
             $this->generationTrace['evaluations'][$matiereId]['mode'] = $ponderee ? 'cc_examen' : 'coefficients';
             $this->generationTrace['evaluations'][$matiereId]['notes'] = $notes->map(static function ($note): array {
                 $evaluation = $note->evaluation;
-                $absent = (bool) $note->is_absent;
-                $numerique = is_numeric($note->note);
-                return [
-                    'note_id' => (int) $note->id,
-                    'evaluation_id' => (int) $evaluation->id,
-                    'type' => (string) $evaluation->type,
-                    'valeur' => $numerique ? (float) $note->note : null,
-                    'absent' => $absent,
-                    'comptee' => $absent || $numerique,
-                    'bareme_effectif' => (float) ($evaluation->bareme ?: 20),
-                    'coefficient_effectif' => (float) ($evaluation->coefficient ?: 1),
-                ];
+                return \App\Services\LMD\LmdGenerationSourceFreshness::projection(
+                    (int) $note->id, (int) $evaluation->id, (string) $evaluation->type,
+                    $note->note, (bool) $note->is_absent, $evaluation->bareme, $evaluation->coefficient
+                );
             })->sortBy('note_id')->values()->all();
         }
         if (! $ponderee) {

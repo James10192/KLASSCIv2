@@ -17,6 +17,7 @@ use App\Services\LMD\AgregatDeLaPeriode;
 use App\Services\LMD\ApprovedJuryEvidence;
 use App\Services\LMD\LmdRetainedAggregateVerifier;
 use App\Services\LMD\LmdGenerationTraceCheck;
+use App\Services\LMD\LmdGenerationSourceFreshness;
 use App\Services\LMDBulletinService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -433,6 +434,9 @@ class JuryPvIssuanceGuard
             $notes = ESBTPLMDResultatECUE::query()->whereIn('bulletin_id', $lot->pluck('bulletin_id')->unique())
                 ->orderBy('id')->lockForUpdate()->get(['id', 'bulletin_id', 'matiere_id', 'moyenne', 'note_finale'])
                 ->groupBy('bulletin_id');
+            $sourcesActuelles = LmdGenerationSourceFreshness::charger(
+                $lot->map(fn ($d) => $sources->get($d->bulletin_id))->filter()->values(), $matieres, $service
+            );
             foreach ($lot as $decision) {
                 $preuve = $decision->academic_calculation_proof;
                 $source = $sources->get($decision->bulletin_id);
@@ -452,7 +456,7 @@ class JuryPvIssuanceGuard
                 $traceConcordante = false;
                 if ($source) {
                     try {
-                        $traceConcordante = LmdGenerationTraceCheck::verifier($source, $ecues, $verificateurAgregats)
+                        $traceConcordante = LmdGenerationTraceCheck::verifier($source, $ecues, $verificateurAgregats, $sourcesActuelles[$source->id] ?? null)
                             == ($preuve['generation_trace_check'] ?? null);
                     } catch (\LogicException) {
                         // La trace est obsolète, ou ne correspond pas au bulletin.

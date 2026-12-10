@@ -227,6 +227,32 @@ class AcademicReferenceLmdTest extends TestCase
         self::assertEquals(5, $ecue['note_effective']);
         self::assertEquals($session, $ecue['session_normale']);
         self::assertFalse($regenere->generation_proof['reference_verified']);
+        $sources = \App\Services\LMD\LmdGenerationSourceFreshness::class;
+        DB::transaction(function () use ($sources, $regenere, $matiere): void {
+            $service = app(\App\Services\LMDBulletinService::class);
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            try {
+                $actuelles = $sources::charger(collect([$regenere]), [(int) $matiere->id], $service);
+                self::assertCount(1, DB::getQueryLog());
+            } finally {
+                DB::disableQueryLog();
+                DB::flushQueryLog();
+            }
+            $trace = $regenere->generation_proof;
+            self::assertSame(['status' => 'current_sources_match', 'ecue_count' => 1], $sources::verifier($trace, $actuelles[$regenere->id]));
+            $noteId = $trace['unites'][0]['ecues'][0]['session_normale']['notes'][0]['note_id'];
+            DB::table('esbtp_notes')->where('id', $noteId)->update(['note' => 4]);
+            try {
+                $actuelles = $sources::charger(collect([$regenere]), [(int) $matiere->id], $service);
+                $sources::verifier($trace, $actuelles[$regenere->id]);
+                self::fail('Une correction de note non répercutée doit être détectée.');
+            } catch (\LogicException $e) {
+                self::assertStringContainsString('ont changé', $e->getMessage());
+            } finally {
+                DB::table('esbtp_notes')->where('id', $noteId)->update(['note' => 0]);
+            }
+        });
         $rejeu = \App\Services\LMD\LmdGenerationEvaluationReplay::class;
         self::assertSame(['status' => 'replay_match', 'ecue_count' => 1], $rejeu::verifier($regenere->generation_proof));
         $traceAlteree = $regenere->generation_proof;
