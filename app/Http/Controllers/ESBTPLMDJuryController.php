@@ -280,6 +280,13 @@ class ESBTPLMDJuryController extends Controller
             $decision = $this->delib->overrideDecision(
                 $jury, $etudiant, $data['decision'], $data['motif'], $data['vote_resultat'] ?? null
             );
+        } catch (\LogicException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            if ($e->getStatusCode() === 403) {
+                throw $e;
+            }
+            return response()->json(['success' => false, 'message' => $e->getMessage()], $e->getStatusCode());
         } catch (\Throwable $e) {
             Log::warning('Échec de la décision manuelle du jury.', ['jury_id' => $jury->id, 'exception' => $e]);
             return response()->json(['success' => false, 'message' => 'La décision n a pas pu être enregistrée.'], 422);

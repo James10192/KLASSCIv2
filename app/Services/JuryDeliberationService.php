@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Domain\AcademicPilotage\Models\GradeSheet;
-use App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals;
 use App\Domain\OfficialDocuments\Services\JuryPvIssuanceGuard;
 use App\Domain\OfficialDocuments\Services\OfficialDocumentIntegrityService;
 use App\Domain\OfficialDocuments\Services\OfficialDocumentService;
@@ -232,14 +231,7 @@ class JuryDeliberationService
                 ->keyBy('etudiant_id');
             $preuve = null;
             if ($selection !== null) {
-                if (! $lockedJury->classe_id || ! $lockedJury->semestre) {
-                    throw new \LogicException('Une référence unique exige un jury de classe semestriel.');
-                }
-                $preuve = app(AcademicReferenceApprovals::class)->politiquePourCalcul(
-                    $selection['reference_id'], $selection['approval_id'], $selection['empreinte'],
-                    (int) $lockedJury->classe_id, (int) $lockedJury->annee_universitaire_id,
-                    'semestre'.$lockedJury->semestre, 'jury_lmd'
-                );
+                $preuve = ApprovedJuryEvidence::politique($lockedJury, $selection);
                 if ($students->isEmpty()) {
                     throw new \LogicException('Aucun étudiant dans le périmètre du jury.');
                 }
@@ -413,9 +405,8 @@ class JuryDeliberationService
                 ->get()
                 ->keyBy('etudiant_id');
 
-            if ($decisions->contains(fn ($d) => ($d->academic_calculation_proof['source'] ?? null) === 'approved_jury_policy')) {
-                throw new \LogicException('La rectification sous référence approuvée exige un parcours de revue dédié.');
-            }
+            $selection = ApprovedJuryEvidence::selection($decisions);
+            $preuve = $selection === null ? null : ApprovedJuryEvidence::politique($lockedJury, $selection);
 
             // Le déverrouillage proprement dit. Sans lui, le recalcul plus bas
             // lèverait « Une decision verrouillee ne peut pas etre modifiee ».
@@ -425,7 +416,7 @@ class JuryDeliberationService
 
             $recalculees = 0;
             $preservees = 0;
-            $eligibles = $this->getEtudiantsForJury($lockedJury)->sortBy('id')->filter(function ($student) use ($decisions, &$preservees): bool {
+            $eligibles = $this->getEtudiantsForJury($lockedJury)->sortBy('id')->filter(function ($student) use ($decisions, $preuve, &$preservees): bool {
                 $decision = $decisions->get($student->id);
                 if ($decision === null) {
                     return false;
@@ -433,17 +424,29 @@ class JuryDeliberationService
                 if ($decision->override_par_jury) {
                     $preservees++;
 
-                    return false;
+                    // Vérifier aussi la preuve d'une décision humaine approuvée,
+                    // sans réécrire le vote ni les agrégats sous-jacents.
+                    return $preuve !== null;
                 }
 
                 return true;
             });
-            foreach ($this->proposerPourCohorte($lockedJury, $eligibles->pluck('id'), true) as $id => $calculation) {
+            if ($preuve !== null && $eligibles->count() !== $decisions->count()) {
+                throw new \LogicException('Rectification impossible : le périmètre des décisions approuvées a changé.');
+            }
+            foreach ($this->proposerPourCohorte($lockedJury, $eligibles->pluck('id'), true, $preuve) as $id => $calculation) {
                 $decision = $decisions->get($id);
                 if ($raison = $this->raisonDIncompletude($calculation)) {
                     // Ne pas transformer un dossier incomplet en décision de
                     // déféré ni déverrouiller partiellement un jury scellé.
                     throw new \LogicException('Rectification impossible : dossier '.$id.' incomplet. '.$raison);
+                }
+                if ($decision->override_par_jury) {
+                    if (! $this->preuveConcordante($decision, $calculation)) {
+                        throw new \LogicException('Rectification impossible : le dossier '.$id.' nécessite une nouvelle revue de la dérogation humaine.');
+                    }
+
+                    continue;
                 }
                 $decision->forceFill($this->attributsDeDecision($calculation))->save();
                 $recalculees++;
@@ -487,9 +490,28 @@ class JuryDeliberationService
             if ($decision?->locked) {
                 throw new \LogicException('Une decision verrouillee ne peut pas etre modifiee.');
             }
-            if (($decision?->academic_calculation_proof['source'] ?? null) === 'approved_jury_policy'
-                || $lockedJury->decisions()->where('academic_calculation_proof->source', 'approved_jury_policy')->exists()) {
-                throw new \LogicException('La dérogation sous référence approuvée exige un parcours de revue dédié.');
+            $approuvee = ($decision?->academic_calculation_proof['source'] ?? null) === 'approved_jury_policy';
+            if ($approuvee || $lockedJury->decisions()->where('academic_calculation_proof->source', 'approved_jury_policy')->exists()) {
+                abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+                if (! $approuvee) {
+                    throw new \LogicException('Calculez d’abord la décision de cet étudiant avec la référence approuvée du jury.');
+                }
+                $selection = ApprovedJuryEvidence::selection($lockedJury->decisions()->orderBy('id')->lockForUpdate()->get());
+                $preuve = ApprovedJuryEvidence::politique($lockedJury, $selection);
+                $calculs = iterator_to_array($this->proposerPourCohorte($lockedJury, collect([$etudiant->id]), true, $preuve));
+                $calculation = $calculs[$etudiant->id];
+                if (! $this->preuveConcordante($decision, $calculation)) {
+                    throw new \LogicException('Les données de la décision approuvée ont changé : une nouvelle revue est obligatoire avant dérogation.');
+                }
+                // Le vote porte sur la décision effectivement présentée au jury.
+                // Garder la preuve et la proposition automatique intactes.
+                $decision->forceFill([
+                    'decision' => $nouvelleDecision, 'override_par_jury' => true,
+                    'motif_override' => trim($motif), 'vote_resultat' => $voteResultat,
+                    'updated_by' => auth()->id(),
+                ])->save();
+
+                return $decision;
             }
             if (! $decision) {
                 $calculation = $this->calculerDecisionAuto($etudiant, $lockedJury, true);
@@ -862,6 +884,21 @@ class JuryDeliberationService
         ]);
 
         return $calcul;
+    }
+
+    /** Comparaison sémantique : JSON SQL peut modifier l'ordre des clés et les types numériques. */
+    private function preuveConcordante(ESBTPLMDJuryDecision $decision, array $calcul): bool
+    {
+        return $decision->academic_calculation_proof == $calcul['academic_calculation_proof']
+            && $decision->decision_auto === $calcul['decision_auto']
+            && $decision->mention === $calcul['mention']
+            && (int) $decision->bulletin_id === (int) $calcul['bulletin_id']
+            && AgregatDeLaPeriode::moyennesConcordent(
+                $decision->moyenne_generale === null ? null : (float) $decision->moyenne_generale,
+                $calcul['moyenne']
+            )
+            && (int) $decision->credits_obtenus === $calcul['credits_obtenus']
+            && (int) $decision->credits_attendus === $calcul['credits_attendus'];
     }
 
     private function resolveBulletins(ESBTPEtudiant $etudiant, ESBTPLMDJury $jury): Collection

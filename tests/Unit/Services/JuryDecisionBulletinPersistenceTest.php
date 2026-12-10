@@ -128,7 +128,6 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         $seconde = \App\Models\ESBTPLMDJuryDecision::where('etudiant_id', 11)->firstOrFail();
         DB::table('esbtp_lmd_jury_decisions')->where('id', $seconde->id)->update(['academic_calculation_proof' => null]);
         self::assertStringContainsString('mélange', implode(' ', $garde->raisonsParEtape($jury)['decisions']));
-        $seconde->forceFill(['academic_calculation_proof' => $seconde->academic_calculation_proof]);
         DB::table('esbtp_lmd_jury_decisions')->where('id', $seconde->id)->update([
             'academic_calculation_proof' => json_encode($seconde->academic_calculation_proof, JSON_THROW_ON_ERROR),
         ]);
@@ -146,6 +145,32 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
             self::fail('Une note manquante doit annuler toute la cohorte.');
         } catch (\LogicException $e) {
             self::assertStringContainsString('incomplet', $e->getMessage());
+        }
+        self::assertEquals($avant, DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get());
+
+        // La décision manuelle conserve la politique et les données revues.
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 101)->update(['moyenne' => 9, 'note_finale' => 0]);
+        $decision = $this->service->overrideDecision($jury, ESBTPEtudiant::findOrFail(10),
+            'admis_sous_condition', 'Vote motivé du jury', 'majorite');
+        self::assertTrue($decision->override_par_jury);
+        self::assertSame('admission_rattrapage', $decision->decision_auto);
+        self::assertSame('admis_sous_condition', $decision->decision);
+        self::assertSame($empreinte, $decision->academic_calculation_proof['empreinte']);
+        self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
+        // Rectification automatique sous la même référence, sans retoucher le vote.
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 101)->update(['note_finale' => 16]);
+        self::assertSame(1, $this->service->rouvrirLaDeliberation($jury, 'Note rectifiée'));
+        self::assertSame('admis_sous_condition', $decision->fresh()->decision);
+        self::assertSame($empreinte, $seconde->fresh()->academic_calculation_proof['empreinte']);
+        self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
+        // Une dérogation devenue obsolète ne peut pas être reconduite implicitement.
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_finale' => 13]);
+        $avant = DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get();
+        try {
+            $this->service->rouvrirLaDeliberation($jury, 'Note de la dérogation rectifiée');
+            self::fail('Une nouvelle revue du vote doit être exigée.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('nouvelle revue', $e->getMessage());
         }
         self::assertEquals($avant, DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get());
     }
