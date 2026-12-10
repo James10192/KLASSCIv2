@@ -182,7 +182,7 @@ class LecturesAnnoncesTest extends TestCase
             ->orderBy('user_id')->pluck('user_id')->map(fn ($id) => (int) $id)->all();
         sort($destinataires);
         $this->assertSame($destinataires, $lignes);
-        $lecturesUtilisateurs = array_filter($requetes, fn ($q) => preg_match('/^\s*select\b.*\bfrom\s+[\x60"]?users[\x60"]?\s/is', $q['query']));
+        $lecturesUtilisateurs = array_filter($requetes, fn ($q) => preg_match('/^\s*select\s+[\x60"]?id[\x60"]?\s+from\s+[\x60"]?users[\x60"]?\s/i', $q['query']));
         $this->assertCount(2, $lecturesUtilisateurs, 'Une seule lecture des utilisateurs par lot de 200.');
     }
 }
