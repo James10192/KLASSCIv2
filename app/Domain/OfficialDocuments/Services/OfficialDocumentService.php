@@ -5,6 +5,7 @@ namespace App\Domain\OfficialDocuments\Services;
 use App\Domain\OfficialDocuments\Models\OfficialDocument;
 use App\Models\ESBTPLMDJury;
 use App\Models\User;
+use App\Services\LMD\LmdDecisionProjectionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
@@ -52,6 +53,13 @@ class OfficialDocumentService
                 $this->assertReplacementReason($current, $supersessionReason);
                 $state = $this->guard->assertIssuable($jury->id, $supersessionReason !== null);
                 $lockedJury = $state['jury'];
+                // Un rectificatif d'un jury publié doit corriger les décisions
+                // visibles dans les bulletins, sans repasser le jury à clos.
+                // Avant le rendu/stockage : un échec ne laisse aucun PDF orphelin.
+                if ($supersessionReason !== null && ($lockedJury->status === 'publie'
+                    || ($lockedJury->status === 'archive' && $lockedJury->publie_at !== null))) {
+                    app(LmdDecisionProjectionService::class)->publish($lockedJury, $actor->id);
+                }
                 $number = $this->ensurePvNumber($lockedJury);
                 $identity = $this->newIdentity($number, $this->nextVersion($series));
                 $snapshot = $this->snapshots->build($state, $identity, $actor, now());

@@ -241,6 +241,27 @@ class OfficialDocumentServiceTest extends OfficialDocumentDatabaseTestCase
         self::assertSame(2, DB::table('esbtp_lmd_jury_decisions')->where('locked', true)->count());
     }
 
+    public function test_projection_deja_conforme_ne_recrit_pas_les_bulletins(): void
+    {
+        $jury = $this->seedIssuableJury();
+        $service = app(\App\Services\LMD\LmdDecisionProjectionService::class);
+        self::assertSame(2, $service->publish($jury, 1));
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            self::assertSame(2, $service->publish($jury, 1));
+            $lectures = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'esbtp_lmd_bulletins'));
+            self::assertCount(1, $lectures);
+            self::assertStringContainsString('select', strtolower($lectures->first()['query']));
+        } finally {
+            DB::disableQueryLog();
+        }
+        DB::table('esbtp_lmd_jury_decisions')->where('id', 2)->update(['bulletin_id' => 100]);
+        $avant = DB::table('esbtp_lmd_bulletins')->orderBy('id')->get();
+        $this->assertExceptionRaised(fn () => $service->publish($jury, 1), \RuntimeException::class);
+        self::assertEquals($avant, DB::table('esbtp_lmd_bulletins')->orderBy('id')->get());
+    }
+
     public function test_publication_refuses_tampered_document_without_partial_projection(): void
     {
         $jury = $this->seedIssuableJury();

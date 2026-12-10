@@ -25,6 +25,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Jury LMD : les décisions d’un PV rectificatif déjà publié sont synchronisées avec les bulletins dans la même transaction ; projection groupée et sans réécriture inutile.
 - Jury LMD : revue préalable du rectificatif sous référence approuvée, nouveau vote motivé des dérogations obsolètes et confirmation liée à la version du PV.
 - Jury LMD : revue détaillée paginée et catalogue des versions par curseur ; continuité AJAX après émission, rectification et publication du PV, état du jury et commandes actualisés.
 - Jury LMD : choix explicite d’une référence approuvée pour un jury de classe semestriel, synthèse de revue et confirmation liée aux données contrôlées ; actualisation AJAX du tableau et des indicateurs.

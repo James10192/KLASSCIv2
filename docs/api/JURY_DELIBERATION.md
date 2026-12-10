@@ -142,6 +142,8 @@ POST `esbtp.lmd.jurys.pv-revoir-rectification` : permission publication, et dél
 
 POST `esbtp.lmd.jurys.pv-rectify` : `motif` (12–1000 caractères), `jeton_rectification` obligatoire pour le PV approuvé, `votes` contenant exactement les dossiers obsolètes (`etudiant_id`, `decision`, `motif` de 5–1000 caractères, `vote_resultat` canonique). 403 si permission ou séparation des tâches, 409 si PV ou jeton différent/expiré, 422 si divergence ou votes incomplets. Le serveur relit le PV courant sous verrou, réexécute la revue et émet le rectificatif dans une même transaction ; aucune modification implicite des votes historiques.
 
+La rectification d'un jury déjà publié projette également les nouvelles décisions vers les bulletins dans la transaction d'émission, avant rendu du PDF. Le jury reste publié. Les bulletins conformes ne sont pas réécrits. Les références de bulletin incohérentes bloquent la transaction.
+
 ## Historique
 
 ### 2026-12-10
