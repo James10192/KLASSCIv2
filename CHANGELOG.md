@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Fiabilité des notifications (10 décembre)
+- Reprise des intentions MailPulse : protection contre les écritures d’un worker périmé, plafond de huit acquisitions et budget d’admission du CRON. Aucun renvoi automatique d’une livraison incertaine (#2027).
+
 ### Fenêtres étudiants sur téléphone (9 décembre)
 - Une mise à jour d’inscription sans statut d’affectation conserve le statut existant ; les observations non transmises sont préservées (#2010).
 - Le lien de retour au profil étudiant depuis une inscription reste dans le modal et protège les modifications non enregistrées (#2010).
