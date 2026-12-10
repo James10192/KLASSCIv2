@@ -111,6 +111,13 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         self::assertSame($empreinte, $decision->academic_calculation_proof['empreinte']);
         self::assertFalse($decision->academic_calculation_proof['bulletin_generation_verified']);
         self::assertSame('ajourne', \App\Models\ESBTPLMDJuryDecision::where('etudiant_id', 11)->value('decision_auto'));
+        $garde = app(JuryPvIssuanceGuard::class);
+        self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
+        // Une variation ECUE sans changement des agrégats doit empêcher le PV.
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_finale' => 13]);
+        self::assertStringContainsString('trace approuvée', implode(' ', $garde->raisonsParEtape($jury)['decisions']));
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_finale' => 14]);
+        self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
         $avant = DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get();
         try {
             $this->service->appliquerDecisionsAuto($jury);

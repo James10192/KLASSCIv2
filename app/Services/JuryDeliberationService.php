@@ -17,6 +17,7 @@ use App\Models\ESBTPLMDJuryMembre;
 use App\Models\ESBTPLMDResultatECUE;
 use App\Models\User;
 use App\Services\LMD\AgregatDeLaPeriode;
+use App\Services\LMD\ApprovedJuryEvidence;
 use App\Services\LMD\LmdAcademicRuleProfile;
 use App\Services\LMD\LmdJuryDecisionPolicy;
 use App\Services\LMD\LmdDecisionProjectionService;
@@ -809,6 +810,8 @@ class JuryDeliberationService
             'eliminatoire' => $this->rules->eliminatoryGrade(),
             'bareme' => app(AppreciationScaleService::class)->scale('lmd'),
         ];
+        $attendues = $preuve === null ? [] : collect($preuve['reference']['contenu']->subjects)
+            ->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
         foreach ($ids->map(fn ($id) => (int) $id)->unique()->values()->chunk(100) as $lot) {
             $bulletins = ESBTPLMDBulletin::query()->forJury($jury)
                 ->whereIn('etudiant_id', $lot)->orderBy('id')
@@ -826,20 +829,20 @@ class JuryDeliberationService
                 $notes = $liste->flatMap(fn ($b) => $ecues->get($b->id, collect()))->sortBy('id')->values();
                 $calcul = $this->proposerPour($liste, $notes, $seuils, $tracer || $preuve !== null);
                 if ($preuve !== null) {
-                    $calcul = $this->completerPreuveApprouvee($calcul, $liste, $notes, $preuve, $id);
+                    $calcul = $this->completerPreuveApprouvee($calcul, $liste, $notes, $preuve, $attendues, $id);
                 }
                 yield $id => $calcul;
             }
         }
     }
 
-    private function completerPreuveApprouvee(array $calcul, Collection $bulletins, Collection $notes, array $preuve, int $etudiantId): array
+    private function completerPreuveApprouvee(array $calcul, Collection $bulletins, Collection $notes, array $preuve, array $attendues, int $etudiantId): array
     {
         // Une maquette approuvée n'atteste pas la génération des bulletins.
         // Vérifier au minimum la couverture exacte et les valeurs consommées.
-        $attendues = collect($preuve['reference']['contenu']->subjects)->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
-        $presentes = $notes->pluck('matiere_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
-        $effectives = $notes->map(fn ($note) => $this->bulletins()->noteEffectiveECUE($note));
+        $ecues = ApprovedJuryEvidence::ecues($notes, $this->bulletins());
+        $presentes = array_column($ecues, 'matiere_id');
+        $effectives = collect(array_column($ecues, 'note'));
         if ($bulletins->count() !== 1 || $attendues === [] || $attendues !== $presentes
             || $effectives->contains(fn ($note) => $note === null || ! is_finite($note) || $note < 0 || $note > 20)
             || $calcul['moyenne'] === null || ! is_finite($calcul['moyenne']) || $calcul['moyenne'] < 0 || $calcul['moyenne'] > 20
@@ -855,6 +858,7 @@ class JuryDeliberationService
             'empreinte' => $preuve['empreinte'],
             'minimum_ecue' => $effectives->min(),
             'ecue_count' => count($attendues),
+            'ecue_digest' => ApprovedJuryEvidence::empreinte($ecues),
         ]);
 
         return $calcul;
