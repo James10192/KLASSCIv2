@@ -62,6 +62,10 @@ class AcademicReferenceLmdTest extends TestCase
                     'code' => 'UE-COMMUNE', 'name' => 'Unite partagee', 'credit' => 6,
                     'niveau_year' => 2, 'semestre' => 3,
                     'ecues' => [['code' => $ecue, 'name' => 'Element '.$ecue, 'credit_ecue' => 3]],
+                ], [
+                    'code' => 'UE-S4-'.$code, 'name' => 'Unite semestre 4', 'credit' => 12,
+                    'niveau_year' => 2, 'semestre' => 4,
+                    'ecues' => [['code' => $ecue.'-S4', 'name' => 'Element S4', 'credit_ecue' => 3]],
                 ]],
             ]);
         }
@@ -90,6 +94,7 @@ class AcademicReferenceLmdTest extends TestCase
 
         $versions = app(AcademicReferenceVersions::class);
         $id = $versions->capturer($classe->id, $annee->id, 'S3', 'Validation de la maquette');
+        $idS4 = $versions->capturer($classe->id, $annee->id, 'S4', 'Validation de la maquette S4');
         $reference = $versions->pourCouverture($classe, $annee->id, 'semestre3');
         self::assertSame($id, $reference['reference_id']);
         self::assertSame(['ECUE-PA'], $reference['subjects']->pluck('code')->all());
@@ -314,7 +319,56 @@ class AcademicReferenceLmdTest extends TestCase
         $traceConforme['unites'][0]['ecues'][0]['coefficient'] = 4;
         self::assertSame(['status' => 'different', 'differences' => ['coefficients_ecue']], $verificateur->comparerParametresGeneration($traceConforme));
 
-        self::assertSame(1, DB::table('esbtp_academic_reference_versions')->count());
+        // Revue annuelle réelle de Licence 2 : S3 et S4, pas S1/S2.
+        $this->actingAs($maker);
+        $empreinteS4 = $approvals->apercu($idS4)['empreinte'];
+        $approvalS4 = $approvals->demander($idS4, $empreinteS4, 'Validation S4');
+        $this->actingAs($checker);
+        $approvals->trancher($idS4, $approvalS4, $empreinteS4, 'approved', 'Vérification S4');
+        Role::findByName('superAdmin', 'web')->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('lmd.jury.deliberate', 'web'));
+        $matiereS4 = ESBTPMatiere::where('code', 'ECUE-PA-S4')->firstOrFail();
+        ESBTPPlanificationAcademique::updateOrCreate([
+            'annee_universitaire_id' => $annee->id, 'filiere_id' => $classe->filiere_id,
+            'niveau_etude_id' => $classe->niveau_etude_id, 'matiere_id' => $matiereS4->id, 'semestre' => 4,
+        ], ['volume_horaire_total' => 30, 'coefficient' => 3, 'credits_ects' => 3,
+            'enseignant_principal_id' => $enseignant->id, 'statut' => ESBTPPlanificationAcademique::STATUT_PLANIFIE,
+            'is_active' => true, 'created_by' => $enseignant->id]);
+        $evalS4 = ESBTPEvaluation::factory()->create([
+            'matiere_id' => $matiereS4->id, 'classe_id' => $classe->id, 'annee_universitaire_id' => $annee->id,
+            'periode' => 'semestre4', 'status' => ESBTPEvaluation::STATUS_COMPLETED, 'type' => 'examen', 'bareme' => 20, 'coefficient' => 1,
+        ]);
+        ESBTPNote::withoutEvents(fn () => ESBTPNote::create([
+            'evaluation_id' => $evalS4->id, 'etudiant_id' => $etudiant->id, 'matiere_id' => $matiereS4->id,
+            'classe_id' => $classe->id, 'note' => 20, 'is_absent' => false,
+        ]));
+        $juryAnnuel = \App\Models\ESBTPLMDJury::create(['annee_universitaire_id' => $annee->id,
+            'classe_id' => $classe->id, 'parcours_id' => $parcours->id, 'semestre' => null, 'libelle' => 'Jury annuel L2']);
+        $juryAnnuel->membres()->create(['user_id' => $maker->id, 'role' => 'president', 'present' => true]);
+        $juryAnnuel->membres()->create(['user_id' => $checker->id, 'role' => 'assesseur', 'present' => true]);
+        $selections = [
+            ['semestre' => 4, 'reference_id' => $idS4, 'approval_id' => $approvalS4, 'empreinte' => $empreinteS4],
+            ['semestre' => 3, 'reference_id' => $id, 'approval_id' => $approval, 'empreinte' => $empreinte],
+        ];
+        $serviceJury = app(\App\Services\JuryDeliberationService::class);
+        try {
+            $serviceJury->revoirDecisionsAnnuellesAvecReferences($juryAnnuel, $selections);
+            self::fail('Un bulletin S4 manquant doit bloquer la revue annuelle.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('incomplet', $e->getMessage());
+        }
+        app(\App\Services\LMDBulletinService::class)->genererBulletinLMD($etudiant->id, $classe->id, $annee->id, 4, true);
+        $revue = $serviceJury->revoirDecisionsAnnuellesAvecReferences($juryAnnuel, $selections);
+        self::assertSame([3, 4], $revue['semestres']);
+        self::assertSame(1, $revue['effectif']);
+        self::assertEquals(15, $revue['exemples'][0]['moyenne']);
+        self::assertSame(12, $revue['exemples'][0]['credits_obtenus']);
+        self::assertSame(18, $revue['exemples'][0]['credits_attendus']);
+        self::assertSame('admis_sous_condition', $revue['exemples'][0]['decision_auto']);
+        self::assertSame([$id, $idS4], array_column($revue['exemples'][0]['sources'], 'reference_id'));
+        self::assertFalse($revue['bulletin_generation_verified']);
+        self::assertSame(0, $juryAnnuel->decisions()->count());
+        self::assertSame('preparation', $juryAnnuel->fresh()->status);
+        self::assertSame(2, DB::table('esbtp_academic_reference_versions')->count());
         $this->expectException(\RuntimeException::class);
         app(AcademicReferenceVersions::class)->politiqueAcquisitionLmd($classe->id, $annee->id, 'S4', $id);
     }

@@ -17,6 +17,7 @@ use App\Models\ESBTPLMDResultatECUE;
 use App\Models\User;
 use App\Services\LMD\AgregatDeLaPeriode;
 use App\Services\LMD\ApprovedJuryEvidence;
+use App\Services\LMD\ApprovedAnnualJuryEvidence;
 use App\Services\LMD\LmdRetainedAggregateVerifier;
 use App\Services\LMD\LmdGenerationTraceCheck;
 use App\Services\LMD\LmdGenerationSourceFreshness;
@@ -236,6 +237,51 @@ class JuryDeliberationService
         return $this->appliquerAvecPolitique($jury, [
             'reference_id' => $referenceId, 'approval_id' => $approvalId, 'empreinte' => $empreinte,
         ], false, $empreinteRevue, false, $votes);
+    }
+
+    /** Revue annuelle interne, sans écriture ni jeton de confirmation officiel. */
+    public function revoirDecisionsAnnuellesAvecReferences(ESBTPLMDJury $jury, array $selections): array
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+        return DB::transaction(function () use ($jury, $selections): array {
+            $locked = $this->lockMutableJury($jury->id);
+            $quorum = $this->verifierQuorum($locked);
+            if (! $quorum['ok']) {
+                throw new \LogicException('Quorum non atteint : '.implode(', ', $quorum['reasons']));
+            }
+            // Même ordre jury/décisions/références que le calcul semestriel.
+            $existantes = ESBTPLMDJuryDecision::where('jury_id', $locked->id)->orderBy('id')->lockForUpdate()->get();
+            $annuel = ApprovedAnnualJuryEvidence::charger($locked, $selections);
+            $students = $this->getEtudiantsForJury($locked)->sortBy('id')->values();
+            if ($students->isEmpty() || $existantes->pluck('etudiant_id')->diff($students->pluck('id'))->isNotEmpty()) {
+                throw new \LogicException('Cohorte annuelle vide ou décisions hors périmètre.');
+            }
+            $synthese = [];
+            $exemples = [];
+            foreach ($students->pluck('id')->chunk(100) as $lot) {
+                $parSemestre = [];
+                foreach ($annuel['preuves'] as $semestre => $preuve) {
+                    $sem = clone $locked;
+                    $sem->semestre = $semestre;
+                    $parSemestre[$semestre] = iterator_to_array($this->proposerPourCohorte($sem, $lot, true, $preuve));
+                }
+                foreach ($lot as $id) {
+                    $calculs = [];
+                    foreach ($annuel['semestres'] as $semestre) {
+                        $calculs[$semestre] = $parSemestre[$semestre][$id];
+                    }
+                    $calcul = ApprovedAnnualJuryEvidence::composer($calculs, $annuel['semestres'], $annuel['politique']);
+                    $code = $calcul['decision_auto'];
+                    $synthese[$code] = ($synthese[$code] ?? 0) + 1;
+                    if (count($exemples) < 25) {
+                        $exemples[] = ['etudiant_id' => (int) $id] + $calcul;
+                    }
+                }
+            }
+            return ['source' => 'annual_approved_reference_preview', 'semestres' => $annuel['semestres'],
+                'effectif' => $students->count(), 'synthese' => $synthese, 'exemples' => $exemples,
+                'parametres' => $annuel['politique']->parametres(), 'bulletin_generation_verified' => false];
+        });
     }
 
     private function appliquerAvecPolitique(ESBTPLMDJury $jury, ?array $selection, bool $revue = false, ?string $empreinteRevue = null, bool $projectionComplete = false, array $votes = []): array

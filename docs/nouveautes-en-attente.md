@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2023 · Jury annuel LMD : socle interne de revue à deux références approuvées, sans persistance ou émission officielle. Recette avant annonce.
+
 - 2026-12-10 · #2023 · Jury LMD : refus explicite des traces malformées, contrôle d'identifiants et crédits sans coercition. Recette avant annonce.
 
 - 2026-12-10 · #2023 · Jury LMD : comparaison typée des notes sources, notamment zéro et valeur absente même si l'absence déclarée ne change pas. Recette avant annonce.

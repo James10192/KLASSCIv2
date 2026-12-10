@@ -25,6 +25,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Jury annuel LMD : revue interne multi-références, contrôle des semestres attendus, règles communes et agrégation pondérée sans écriture.
 - Jury LMD : validation de structure des traces de génération et intégration explicite des tests de comparaison typée dans la CI.
 - Jury LMD : comparaison stricte des sources normales, sans assimiler zéro à une valeur absente.
 - Jury LMD : contrôle indépendant du rejeu de session normale, même en présence d'une finale inchangée.
