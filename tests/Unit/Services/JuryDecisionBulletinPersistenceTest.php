@@ -124,6 +124,72 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         self::assertNull($donnees['decisions'][1]['calculation_proof']);
     }
 
+    public function test_reference_complete_verifie_agregats_et_bloque_une_divergence(): void
+    {
+        $jury = $this->seedScopedJury();
+        DB::table('esbtp_lmd_jury_decisions')->where('jury_id', $jury->id)->update(['override_par_jury' => false]);
+        DB::table('esbtp_lmd_bulletins')->where('id', 101)->update(['moyenne_generale' => 0, 'credits_capitalises' => 0]);
+        \Illuminate\Support\Facades\Schema::create('esbtp_lmd_resultats_ecues', function (\Illuminate\Database\Schema\Blueprint $t): void {
+            $t->id();
+            $t->unsignedBigInteger('bulletin_id');
+            $t->unsignedBigInteger('matiere_id');
+            $t->decimal('moyenne', 5, 2)->nullable();
+            $t->decimal('note_finale', 5, 2)->nullable();
+            $t->softDeletes();
+        });
+        DB::table('esbtp_lmd_resultats_ecues')->insert([
+            ['bulletin_id' => 100, 'matiere_id' => 1, 'moyenne' => 2, 'note_finale' => 14],
+            ['bulletin_id' => 101, 'matiere_id' => 1, 'moyenne' => 9, 'note_finale' => 0],
+        ]);
+        $contenu = json_encode([
+            'schema' => 1,
+            'subjects' => [['id' => 1, 'name' => 'ECUE', 'reference_lmd' => [
+                'ue_id' => 1, 'credit_ue' => 30, 'credit_ecue' => 30, 'coefficient_ecue' => 1, 'origine' => 'pivot',
+            ]]],
+            'regles_observees' => ['validation' => 10, 'eliminatoire' => 5,
+                'compensation_inter_ue' => true, 'minimum_inter_ue' => 8,
+                'bareme_mentions' => [['min' => 0, 'max' => 20, 'label' => 'Bien', 'slug' => 'bien']]],
+        ], JSON_THROW_ON_ERROR);
+        $ref = DB::table('esbtp_academic_reference_versions')->insertGetId([
+            'classe_id' => 1, 'annee_universitaire_id' => 1, 'periode' => 'semestre1', 'systeme' => 'LMD',
+            'contenu' => $contenu, 'empreinte' => hash('sha256', $contenu), 'motif' => 'Maquette complète de test', 'capturee_le' => now(),
+        ]);
+        $role = \Spatie\Permission\Models\Role::findOrCreate('superAdmin', 'web');
+        $role->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('lmd.jury.deliberate', 'web'));
+        $maker = \App\Models\User::findOrFail(1);
+        $checker = \App\Models\User::findOrFail(2);
+        $maker->assignRole($role);
+        $checker->assignRole($role);
+        $approvals = app(\App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals::class);
+        $this->actingAs($maker);
+        $empreinte = $approvals->apercu($ref)['empreinte'];
+        $approval = $approvals->demander($ref, $empreinte, 'Maquette complète vérifiée');
+        $this->actingAs($checker);
+        $approvals->trancher($ref, $approval, $empreinte, 'approved', 'Validation indépendante');
+        $revue = $this->service->revoirDecisionsAvecReference($jury, $ref, $approval, $empreinte);
+        self::assertTrue($revue['aggregate_verification_available']);
+        self::assertFalse($revue['bulletin_generation_verified']);
+        self::assertSame(2, $this->service->confirmerDecisionsAvecReference($jury, $ref, $approval, $empreinte, $revue['empreinte_revue'])['ecrites']);
+        $decision = $jury->decisions()->where('etudiant_id', 11)->firstOrFail();
+        self::assertEquals(0, $decision->academic_calculation_proof['aggregate_verification']['moyenne']);
+        self::assertSame(0, $decision->academic_calculation_proof['aggregate_verification']['credits_obtenus']);
+        self::assertFalse($decision->academic_calculation_proof['bulletin_generation_verified']);
+        $garde = app(JuryPvIssuanceGuard::class);
+        self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
+
+        // Une moyenne plausible, mais incompatible avec les ECUE effectifs.
+        DB::table('esbtp_lmd_bulletins')->where('id', 100)->update(['moyenne_generale' => 13]);
+        $avant = DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get();
+        self::assertStringContainsString('trace approuvée', implode(' ', $garde->raisonsParEtape($jury)['decisions']));
+        try {
+            $this->service->revoirDecisionsAvecReference($jury, $ref, $approval, $empreinte);
+            self::fail('Le calcul doit refuser les agrégats incompatibles.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('agrégats du bulletin divergent', $e->getMessage());
+        }
+        self::assertEquals($avant, DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get());
+    }
+
     public function test_calcul_approuve_persiste_la_reference_et_refuse_un_repli_ou_un_ecue_manquant(): void
     {
         $jury = $this->seedScopedJury();
