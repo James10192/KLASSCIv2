@@ -77,6 +77,51 @@ class AcademicReferenceVersionsTest extends TestCase
         self::assertSame(1, DB::table('esbtp_academic_reference_versions')->count());
     }
 
+    public function test_politique_bts_conservee_rejoue_le_conseil_sans_reglages_actuels(): void
+    {
+        $this->monterLaClasse();
+        $this->annee->update(['is_current' => true, 'start_date' => today()->subMonth(), 'end_date' => today()->addMonths(6)]);
+        $matiere = $this->matiereConfiguree();
+        $matiere->update(['is_active' => true]);
+        ESBTPMatiereFilierNiveau::create([
+            'matiere_id' => $matiere->id, 'filiere_id' => $this->filiere->id,
+            'niveau_etude_id' => $this->niveau->id, 'semestre' => 2, 'semestre_renseigne' => true,
+        ]);
+        \App\Models\ESBTPRegleAcademique::create([
+            'niveau' => $this->niveau->name, 'filiere' => $this->filiere->name,
+            'moyenne_passage' => 10, 'moyenne_rattrapage' => 8, 'max_matieres_rattrapage' => 3,
+            'autoriser_redoublement' => true, 'max_redoublements' => 2, 'actif' => true,
+        ]);
+        foreach ([
+            'bulletin_bts1_semester1_weight' => '1', 'bulletin_bts1_semester2_weight' => '2',
+            'bulletin_bts1_council_mode' => 'threshold', 'bulletin_bts1_council_average_source' => 'both',
+            'bulletin_bts1_council_threshold' => '10', 'bulletin_bts1_council_below_text' => 'Redouble',
+            'bulletin_bts1_council_at_or_above_text' => 'Admis',
+        ] as $cle => $valeur) {
+            \App\Helpers\SettingsHelper::setOrCreate($cle, $valeur);
+        }
+        $service = app(AcademicReferenceVersions::class);
+        $id = $service->capturer($this->classe->id, $this->annee->id, 'S2', 'Conseil de classe');
+        \App\Helpers\SettingsHelper::setOrCreate('bulletin_bts1_council_threshold', '12');
+        \App\Helpers\SettingsHelper::setOrCreate('bulletin_bts1_semester2_weight', '1');
+        \App\Models\ESBTPRegleAcademique::where('niveau', $this->niveau->name)->update(['moyenne_passage' => 15]);
+        $avant = DB::table('esbtp_academic_reference_versions')->where('id', $id)->first();
+        $politique = $service->politiqueDecisionBts($this->classe->id, $this->annee->id, $id);
+        $simulation = $politique->simuler(0.0, 15.0, false, 0);
+        self::assertSame(10.0, $simulation['moyenne_annuelle']);
+        self::assertSame('Admis', $simulation['conseil_automatique']);
+        self::assertSame('passage', $simulation['decision_reinscription_simulee']);
+        self::assertSame('a_verifier', $politique->simuler(null, 15.0, false, 0)['decision_reinscription_simulee']);
+        self::assertNull($politique->simuler(null, 15.0, false, 0)['conseil_automatique']);
+        $this->artisan('academique:simuler-decision-bts', [
+            '--classe' => (string) $this->classe->id, '--annee' => (string) $this->annee->id,
+            '--reference' => (string) $id, '--s1' => '0', '--s2' => '15', '--oriente' => 'non', '--echecs' => '0',
+        ])->assertSuccessful();
+        self::assertEquals($avant, DB::table('esbtp_academic_reference_versions')->where('id', $id)->first());
+        $this->expectException(\RuntimeException::class);
+        $service->politiqueDecisionBts($this->classe->id, $this->annee->id + 1000, $id);
+    }
+
     public function test_revision_explicite_sans_ecrasement_et_refus_reference_obsolete(): void
     {
         $this->monterLaClasse();

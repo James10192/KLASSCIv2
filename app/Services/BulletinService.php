@@ -1400,16 +1400,7 @@ class BulletinService
 
     public function calculateAnnualAverage(?float $semester1, ?float $semester2, array $weights): ?float
     {
-        if ($semester1 === null || $semester2 === null) {
-            return null;
-        }
-
-        $total = $weights['semester1'] + $weights['semester2'];
-        if ($total <= 0) {
-            return null;
-        }
-
-        return (($semester1 * $weights['semester1']) + ($semester2 * $weights['semester2'])) / $total;
+        return BtsBulletinPolicy::weightedAnnualAverage($semester1, $semester2, $weights);
     }
 
     /**

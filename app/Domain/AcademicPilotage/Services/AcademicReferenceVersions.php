@@ -11,6 +11,9 @@ use App\Models\ESBTPConfigMatiere;
 use App\Models\ESBTPMatiereCoefficient;
 use App\Models\ESBTPMatiere;
 use App\Models\ESBTPRegleAcademique;
+use App\Services\BtsBulletinPolicy;
+use App\Services\BulletinService;
+use App\Services\Reinscription\BtsHistoricalDecisionPolicy;
 use App\Services\LMD\LmdAcademicRuleProfile;
 use App\Services\LMD\LmdUeAcquisitionPolicy;
 use Illuminate\Support\Facades\DB;
@@ -174,6 +177,27 @@ final class AcademicReferenceVersions
         return LmdUeAcquisitionPolicy::depuisReference($contenu['regles_observees']);
     }
 
+    /** Rejouer une politique explicite de fin d'année, jamais la dernière par défaut. */
+    public function politiqueDecisionBts(int $classeId, int $anneeId, int $referenceId): BtsHistoricalDecisionPolicy
+    {
+        if ($referenceId < 1) {
+            throw new InvalidArgumentException('Référence BTS explicite requise.');
+        }
+        $reference = DB::table('esbtp_academic_reference_versions')->where([
+            'id' => $referenceId, 'classe_id' => $classeId, 'annee_universitaire_id' => $anneeId,
+            'periode' => 'semestre2', 'systeme' => AcademicSystemNormalizer::BTS,
+        ])->first(['contenu']);
+        if (! $reference) {
+            throw new RuntimeException('Référence BTS de semestre 2 absente ou hors périmètre.');
+        }
+        $contenu = json_decode($reference->contenu, true, 512, JSON_THROW_ON_ERROR);
+        if (($contenu['schema'] ?? null) !== 1 || ! is_array($contenu['regles_observees'] ?? null)) {
+            throw new RuntimeException('Règles BTS conservées illisibles.');
+        }
+
+        return BtsHistoricalDecisionPolicy::depuisReference($contenu['regles_observees']);
+    }
+
     /** Un ancien instantané partiel ne doit pas mélanger règles anciennes et actuelles. */
     private static function reglesLmdPourCalcul(array $regles): ?array
     {
@@ -251,7 +275,32 @@ final class AcademicReferenceVersions
         $regle = ESBTPRegleAcademique::getRegleForNiveauFiliere($classe->niveau?->name ?? '', $classe->filiere?->name ?? '')
             ?? ESBTPRegleAcademique::where('niveau', '')->where('filiere', '')->where('actif', true)->first();
 
+        // Capturer les poids effectifs du service canonique, pas des défauts
+        // supposés. Les paramètres de conseil sont lus comme au bulletin.
+        $niveau = (int) ($classe->niveau?->year ?? 0);
+        $conseil = null;
+        if (in_array($niveau, [1, 2], true)) {
+            $poids = app(BulletinService::class)->getSemesterWeights($classe);
+            $prefixe = "bulletin_bts{$niveau}_council_";
+            $parametres = [];
+            foreach (['mode', 'threshold', 'below_text', 'at_or_above_text', 'fixed_text', 'average_source'] as $cle) {
+                $parametres[$prefixe.$cle] = SettingsHelper::get($prefixe.$cle);
+            }
+            $conseil = [
+                'niveau' => $niveau,
+                'poids' => ['semester1' => (float) $poids['semester1'], 'semester2' => (float) $poids['semester2']],
+                'source' => BtsBulletinPolicy::councilAverageSource($niveau, $parametres),
+                'inclure_s1_tronc_commun' => SettingsHelper::drapeau('tronc_commun_mga_include_s1', true),
+                'mode' => $parametres[$prefixe.'mode'] ?? 'manual',
+                'seuil' => (float) ($parametres[$prefixe.'threshold'] ?? 10),
+                'texte_sous_seuil' => $parametres[$prefixe.'below_text'],
+                'texte_au_seuil' => $parametres[$prefixe.'at_or_above_text'],
+                'texte_fixe' => $parametres[$prefixe.'fixed_text'],
+            ];
+        }
+
         return [
+            'conseil_bts' => $conseil,
             'mode_moyenne' => SettingsHelper::get('bulletin_moyenne_mode', 'ponderee'),
             'coef_bloc_general' => (float) SettingsHelper::get('bulletin_bloc_general_coef', 1),
             'coef_bloc_professionnel' => (float) SettingsHelper::get('bulletin_bloc_professionnel_coef', 1),
