@@ -601,45 +601,7 @@ class ESBTPAnnonceController extends Controller
             return view('esbtp.annonces.student-annonces', compact('messages', 'stats', 'etudiant'));
         }
 
-        // Récupérer la classe de l'année universitaire en cours
-        $classeId = $etudiant->inscriptions()
-            ->anneeEnCours()
-            ->latest()
-            ->value('classe_id');
-
-        // Closure qui applique les filtres d'audience (général / classe / étudiant)
-        $audienceFilter = function ($query) use ($classeId, $etudiant) {
-            $query->where(function($q) use ($classeId, $etudiant) {
-                // Messages généraux
-                $q->where('type', 'general');
-
-                // Messages pour la classe de l'étudiant (si disponible)
-                if ($classeId) {
-                    $q->orWhere(function($sq) use ($classeId) {
-                        $sq->where('type', 'classe')
-                           ->whereHas('classes', function($cq) use ($classeId) {
-                                $cq->where('esbtp_classes.id', $classeId);
-                           });
-                    });
-                }
-
-                // Messages spécifiques à l'étudiant
-                $q->orWhere(function($sq) use ($etudiant) {
-                    $sq->where('type', 'etudiant')
-                       ->whereHas('etudiants', function($eq) use ($etudiant) {
-                            $eq->where('esbtp_etudiants.id', $etudiant->id);
-                       });
-                });
-            });
-        };
-
-        // Builder de base réutilisable pour pagination + comptes
-        $baseBuilder = ESBTPAnnonce::where('is_published', true)
-            ->where('date_publication', '<=', now())
-            ->where(function($q) {
-                $q->whereNull('date_expiration')->orWhere('date_expiration', '>=', now());
-            })
-            ->tap($audienceFilter);
+        $baseBuilder = $this->annoncesVisiblesPour($etudiant);
 
         // Pagination des messages affichés (ordre priorité desc puis date desc)
         $messages = (clone $baseBuilder)
@@ -690,6 +652,45 @@ class ESBTPAnnonceController extends Controller
         return view('esbtp.annonces.student-annonces', compact('messages', 'stats', 'etudiant'));
     }
 
+    private function annoncesVisiblesPour(ESBTPEtudiant $etudiant): \Illuminate\Database\Eloquent\Builder
+    {
+        // Récupérer la classe de l'année universitaire en cours
+        $classeId = $etudiant->inscriptions()
+            ->anneeEnCours()
+            ->latest()
+            ->value('classe_id');
+
+        // Closure qui applique les filtres d'audience (général / classe / étudiant)
+        $audienceFilter = function ($query) use ($classeId, $etudiant) {
+            $query->where(function($q) use ($classeId, $etudiant) {
+                // Messages généraux
+                $q->where('type', 'general');
+
+                // Messages pour la classe de l'étudiant (si disponible)
+                if ($classeId) {
+                    $q->orWhere(function($sq) use ($classeId) {
+                        $sq->where('type', 'classe')
+                           ->whereHas('classes', function($cq) use ($classeId) {
+                                $cq->where('esbtp_classes.id', $classeId);
+                           });
+                    });
+                }
+
+                // Messages spécifiques à l'étudiant
+                $q->orWhere(function($sq) use ($etudiant) {
+                    $sq->where('type', 'etudiant')
+                       ->whereHas('etudiants', function($eq) use ($etudiant) {
+                            $eq->where('esbtp_etudiants.id', $etudiant->id);
+                       });
+                });
+            });
+        };
+
+        // Builder de base réutilisable pour pagination + comptes
+        return ESBTPAnnonce::actives()
+            ->tap($audienceFilter);
+    }
+
     /**
      * Marque un message comme lu par l'étudiant connecté
      *
@@ -700,35 +701,10 @@ class ESBTPAnnonceController extends Controller
     {
         $user = Auth::user();
         $etudiant = ESBTPEtudiant::where('user_id', $user->id)->firstOrFail();
-        $annonce = ESBTPAnnonce::findOrFail($id);
+        $annonce = $this->annoncesVisiblesPour($etudiant)->findOrFail($id);
 
         try {
-            DB::beginTransaction();
-
-            if ($annonce->type == 'etudiant') {
-                // Pour les messages spécifiques aux étudiants
-                $annonce->marquerCommeLue($etudiant->id);
-            } else {
-                // Pour les messages généraux et de classe
-                // Vérifier si une entrée existe déjà
-                $exists = DB::table('esbtp_annonce_lectures')
-                    ->where('annonce_id', $id)
-                    ->where('etudiant_id', $etudiant->id)
-                    ->exists();
-
-                if (!$exists) {
-                    // Créer une nouvelle entrée
-                    DB::table('esbtp_annonce_lectures')->insert([
-                        'annonce_id' => $id,
-                        'etudiant_id' => $etudiant->id,
-                        'read_at' => Carbon::now(),
-                        'created_at' => Carbon::now(),
-                        'updated_at' => Carbon::now()
-                    ]);
-                }
-            }
-
-            DB::commit();
+            DB::transaction(fn () => $this->enregistrerLectures($etudiant, $annonce->id));
 
             if (request()->ajax()) {
                 return response()->json(['success' => true]);
@@ -736,13 +712,13 @@ class ESBTPAnnonceController extends Controller
 
             return redirect()->back()->with('success', 'Message marqué comme lu.');
         } catch (\Exception $e) {
-            DB::rollBack();
-
+            Log::error('Impossible de marquer les annonces comme lues', ['exception' => get_class($e)]);
+            $message = 'Impossible de marquer les annonces comme lues. Veuillez réessayer.';
             if (request()->ajax()) {
-                return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+                return response()->json(['success' => false, 'message' => $message], 500);
             }
 
-            return redirect()->back()->with('error', 'Une erreur est survenue: ' . $e->getMessage());
+            return redirect()->back()->with('error', $message);
         }
     }
 
@@ -757,61 +733,7 @@ class ESBTPAnnonceController extends Controller
         $etudiant = ESBTPEtudiant::where('user_id', $user->id)->firstOrFail();
 
         try {
-            DB::beginTransaction();
-
-            // Récupérer tous les messages non lus de l'étudiant
-            $classeId = $etudiant->inscriptions()
-                ->anneeEnCours()
-                ->latest()
-                ->value('classe_id');
-
-            $query = ESBTPAnnonce::where('is_published', true)
-                ->where('date_publication', '<=', now())
-                ->where(function($q) use ($etudiant, $classeId) {
-                    // Messages généraux
-                    $q->where('type', 'general');
-
-                    // Messages pour la classe de l'étudiant
-                    if ($classeId) {
-                        $q->orWhere(function($sq) use ($classeId) {
-                            $sq->where('type', 'classe')
-                               ->whereHas('classes', function($cq) use ($classeId) {
-                                    $cq->where('esbtp_classes.id', $classeId);
-                               });
-                        });
-                    }
-
-                    // Messages spécifiques à l'étudiant
-                    $q->orWhere(function($sq) use ($etudiant) {
-                        $sq->where('type', 'etudiant')
-                           ->whereHas('etudiants', function($eq) use ($etudiant) {
-                                $eq->where('esbtp_etudiants.id', $etudiant->id);
-                           });
-                    });
-                })
-                ->whereDoesntHave('lectures', function($q) use ($etudiant) {
-                    $q->where('etudiant_id', $etudiant->id);
-                });
-
-            $messages = $query->get();
-
-            // Marquer tous les messages comme lus
-            foreach ($messages as $message) {
-                if ($message->type == 'etudiant') {
-                    $message->marquerCommeLue($etudiant->id);
-                } else {
-                    // Pour les messages généraux et de classe
-                    DB::table('esbtp_annonce_lectures')->insert([
-                        'annonce_id' => $message->id,
-                        'etudiant_id' => $etudiant->id,
-                        'read_at' => Carbon::now(),
-                        'created_at' => Carbon::now(),
-                        'updated_at' => Carbon::now()
-                    ]);
-                }
-            }
-
-            DB::commit();
+            DB::transaction(fn () => $this->enregistrerLectures($etudiant));
 
             if (request()->ajax()) {
                 return response()->json(['success' => true]);
@@ -819,14 +741,45 @@ class ESBTPAnnonceController extends Controller
 
             return redirect()->back()->with('success', 'Tous les messages ont été marqués comme lus.');
         } catch (\Exception $e) {
-            DB::rollBack();
-
+            Log::error('Impossible de marquer les annonces comme lues', ['exception' => get_class($e)]);
+            $message = 'Impossible de marquer les annonces comme lues. Veuillez réessayer.';
             if (request()->ajax()) {
-                return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+                return response()->json(['success' => false, 'message' => $message], 500);
             }
 
-            return redirect()->back()->with('error', 'Une erreur est survenue: ' . $e->getMessage());
+            return redirect()->back()->with('error', $message);
         }
+    }
+
+    /** Conserve la première lecture et n'écrit que pour l'audience active. */
+    private function enregistrerLectures(ESBTPEtudiant $etudiant, ?int $annonceId = null): void
+    {
+        $now = now();
+        // Le pivot personnel porte déjà l'audience; aucune sous-requête sur
+        // ce même pivot dans UPDATE (MySQL/MariaDB).
+        $personnelles = ESBTPAnnonce::actives()->where('type', 'etudiant')
+            ->when($annonceId !== null, fn ($q) => $q->whereKey($annonceId))
+            ->select('esbtp_annonces.id');
+
+        DB::table('esbtp_annonce_etudiant')
+            ->where('etudiant_id', $etudiant->id)
+            ->where('is_read', false)
+            ->whereIn('annonce_id', $personnelles->toBase())
+            ->update(['is_read' => true, 'read_at' => $now, 'updated_at' => $now]);
+
+        $collectives = $this->annoncesVisiblesPour($etudiant)
+            ->whereIn('type', ['general', 'classe'])
+            ->when($annonceId !== null, fn ($q) => $q->whereKey($annonceId))
+            ->whereDoesntHave('lectures', fn ($q) => $q->where('etudiant_id', $etudiant->id))
+            ->select('esbtp_annonces.id')
+            ->selectRaw('?, ?, ?, ?', [$etudiant->id, $now, $now, $now]);
+
+        // La contrainte unique annonce/étudiant absorbe une lecture concurrente
+        // sans écraser son horodatage. Les identifiants viennent de la base.
+        DB::table('esbtp_annonce_lectures')->insertOrIgnoreUsing(
+            ['annonce_id', 'etudiant_id', 'read_at', 'created_at', 'updated_at'],
+            $collectives->toBase()
+        );
     }
 
     /**
