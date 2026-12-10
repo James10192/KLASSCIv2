@@ -116,7 +116,6 @@
     $isExpired   = $annonce->isExpired();
     $oldType     = old('type', $annonce->type ?? 'general');
     $oldClasses  = old('classes', $annonce->classes->pluck('id')->map(fn ($id) => (string) $id)->all());
-    $oldEtuds    = old('etudiants', $annonce->etudiants->pluck('id')->map(fn ($id) => (string) $id)->all());
     $existingFile = $annonce->piece_jointe ?? null;
     $existingFileName = $existingFile ? basename($existingFile) : null;
 @endphp
@@ -635,11 +634,11 @@
                                 <span class="ac-modal-title" id="etudiantsModalLabel">
                                     <i class="fas fa-user-graduate"></i> Sélectionner les étudiants
                                 </span>
-                                <span class="ac-modal-sub">Filtrez par classe puis cochez les étudiants destinataires.</span>
+                                <span class="ac-modal-sub">Recherchez par nom ou matricule, puis sélectionnez les destinataires.</span>
                             </div>
                             <div class="ac-modal-actions">
                                 <button type="button" class="ac-modal-btn-glass" id="select_all_etudiants">
-                                    <i class="fas fa-check-double"></i>Tout sélectionner
+                                    <i class="fas fa-check-double"></i>Sélectionner les résultats
                                 </button>
                                 <button type="button" class="ac-modal-btn-glass" id="clear_etudiants_selection">
                                     <i class="fas fa-eraser"></i>Vider
@@ -652,12 +651,8 @@
                         <div class="modal-body">
 
                             <div class="ac-filters ac-filters--single">
-                                <select id="classe_etudiant_filter" aria-label="Filtrer par classe">
-                                    <option value="">Toutes les classes</option>
-                                    @foreach($classes as $classe)
-                                        <option value="{{ $classe->id }}">{{ $classe->name }}</option>
-                                    @endforeach
-                                </select>
+                                <x-au-select id="classe_etudiant_filter" 
+                                    placeholder="Toutes les classes" :options="$classes->pluck('name', 'id')->all()" searchable />
                                 <button type="button" class="ac-bulk-btn reset-filters" title="Réinitialiser le filtre">
                                     <i class="fas fa-rotate-left"></i>Réinitialiser
                                 </button>
@@ -666,29 +661,33 @@
                             <div class="ac-bulk">
                                 <div class="ac-bulk-info">
                                     <i class="fas fa-list"></i>
-                                    <span id="etudiants-info"><strong>{{ $etudiants->count() }}</strong> étudiant(s) disponible(s)</span>
+                                    <span id="etudiants-info" role="status" aria-live="polite">Ouvrez la recherche pour afficher les étudiants de l’année courante.</span>
                                 </div>
                             </div>
 
                             <div class="ac-field">
+                                <label for="etudiants_search" class="ac-label">Rechercher un étudiant</label>
+                                <input id="etudiants_search" class="ac-input mb-3" type="search" maxlength="100"
+                                       placeholder="Nom, prénoms ou matricule" autocomplete="off"
+                                       aria-describedby="etudiants-info">
                                 <label for="etudiants" class="ac-label">
                                     Étudiants destinataires <span class="ac-req">*</span>
                                 </label>
                                 <select class="ac-multi-native @error('etudiants') is-invalid @enderror"
-                                        id="etudiants" name="etudiants[]" multiple>
+                                        id="etudiants" name="etudiants[]" multiple
+                                        data-search-url="{{ route('esbtp.annonces.destinataires.recherche') }}">
                                     @foreach($etudiants as $etudiant)
-                                        @php
-                                            $isSelected = in_array((string) $etudiant->id, array_map('strval', (array) $oldEtuds), true);
-                                            $currentInscriptionId = optional($etudiant->inscriptions->first())->classe_id;
-                                        @endphp
-                                        <option value="{{ $etudiant->id }}"
-                                                data-classe="{{ $currentInscriptionId }}"
-                                                data-current-year="1"
-                                                {{ $isSelected ? 'selected' : '' }}>
-                                            {{ $etudiant->nom }} {{ $etudiant->prenoms }}
+                                        <option value="{{ $etudiant->id }}" data-current-year="{{ $etudiant->current_year ? 1 : 0 }}" selected>
+                                            {{ $etudiant->nom }} {{ $etudiant->prenoms }} · {{ $etudiant->matricule }}
                                         </option>
                                     @endforeach
                                 </select>
+                                <button type="button" class="ac-bulk-btn mt-2" id="etudiants_load_more" hidden>
+                                    <i class="fas fa-chevron-down" aria-hidden="true"></i> Charger plus
+                                </button>
+                                <button type="button" class="ac-bulk-btn mt-2" id="etudiants_retry" hidden>
+                                    <i class="fas fa-rotate-right" aria-hidden="true"></i> Réessayer
+                                </button>
                                 @error('etudiants')<div class="ac-error">{{ $message }}</div>@enderror
                             </div>
 

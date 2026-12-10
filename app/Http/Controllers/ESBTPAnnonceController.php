@@ -13,6 +13,7 @@ use App\Models\ESBTPFiliere;
 use App\Models\ESBTPNiveauEtude;
 use App\Models\ESBTPAnneeUniversitaire;
 use App\Services\Annonces\CiblageCourrielsAnnonce;
+use App\Services\Annonces\RechercheDestinatairesAnnonce;
 use Illuminate\Validation\ValidationException;
 use Carbon\Carbon;
 use App\Notifications\ESBTPNotification;
@@ -198,19 +199,7 @@ class ESBTPAnnonceController extends Controller
             }])
             ->orderBy('name')
             ->get();
-        $etudiants = ESBTPEtudiant::with(['inscriptions' => function ($query) {
-                $query->anneeEnCours()->latest();
-            }])
-            ->withCount(['inscriptions as current_inscriptions_count' => function ($query) {
-                $query->anneeEnCours();
-            }])
-            ->whereHas('inscriptions', function ($query) {
-                $query->anneeEnCours();
-            })
-            ->distinct()
-            ->orderBy('nom')
-            ->orderBy('prenoms')
-            ->get();
+        $etudiants = app(RechercheDestinatairesAnnonce::class)->selection((array) old('etudiants', []));
         $filieres = ESBTPFiliere::where('is_active', true)->orderBy('name')->get();
         $niveaux = ESBTPNiveauEtude::where('is_active', true)->orderBy('name')->get();
 
@@ -375,16 +364,10 @@ class ESBTPAnnonceController extends Controller
 
         // Chargement des données avec même structure que create
         $classes = ESBTPClasse::where('is_active', true)->orderBy('name')->get();
-        $etudiants = ESBTPEtudiant::with(['inscriptions' => function ($query) {
-                $query->anneeEnCours()->latest();
-            }])
-            ->whereHas('inscriptions', function ($query) {
-                $query->anneeEnCours();
-            })
-            ->distinct()
-            ->orderBy('nom')
-            ->orderBy('prenoms')
-            ->get();
+        $ids = session()->hasOldInput('etudiants')
+            ? (array) old('etudiants', [])
+            : $annonce->etudiants()->pluck('esbtp_etudiants.id')->all();
+        $etudiants = app(RechercheDestinatairesAnnonce::class)->selection($ids);
         $filieres = ESBTPFiliere::where('is_active', true)->orderBy('name')->get();
         $niveaux = ESBTPNiveauEtude::where('is_active', true)->orderBy('name')->get();
 
