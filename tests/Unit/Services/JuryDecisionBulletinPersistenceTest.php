@@ -199,6 +199,30 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         self::assertSame('ajourne', \App\Models\ESBTPLMDJuryDecision::where('etudiant_id', 11)->value('decision_auto'));
         $garde = app(JuryPvIssuanceGuard::class);
         self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
+        // Un PV approuvé déjà scellé ne doit pas projeter un autre résultat.
+        $etat = ['jury' => $jury, 'members' => collect(), 'sheets' => collect(),
+            'decisions' => $jury->decisions()->with('etudiant')->get()];
+        $scelle = app(\App\Domain\OfficialDocuments\Services\JuryPvSnapshotBuilder::class)
+            ->build($etat, ['reference' => 'PV-TEST', 'version' => 1, 'number' => 'PV-TEST'], $checker, now());
+        $document = new \App\Domain\OfficialDocuments\Models\OfficialDocument(['snapshot' => $scelle]);
+        DB::table('esbtp_lmd_jury_decisions')->where('jury_id', $jury->id)->update(['locked' => true]);
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_finale' => 13]);
+        try {
+            DB::transaction(fn () => $garde->assertApprovedPublication($jury, $document));
+            self::fail('La divergence ECUE doit bloquer la publication.');
+        } catch (\App\Domain\OfficialDocuments\Exceptions\JuryPvNotIssuableException $e) {
+            self::assertStringContainsString('trace approuvée', implode(' ', $e->reasons));
+        }
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_finale' => 14]);
+        DB::table('esbtp_lmd_jury_decisions')->where('id', $decision->id)->update(['decision' => 'admis']);
+        try {
+            DB::transaction(fn () => $garde->assertApprovedPublication($jury, $document));
+            self::fail('Une décision divergente du PV doit bloquer la publication.');
+        } catch (\App\Domain\OfficialDocuments\Exceptions\JuryPvNotIssuableException $e) {
+            self::assertStringContainsString('PV scellé', implode(' ', $e->reasons));
+        }
+        DB::table('esbtp_lmd_jury_decisions')->where('id', $decision->id)->update(['decision' => 'admission_rattrapage']);
+        DB::table('esbtp_lmd_jury_decisions')->where('jury_id', $jury->id)->update(['locked' => false]);
         // Une variation ECUE sans changement des agrégats doit empêcher le PV.
         DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_finale' => 13]);
         self::assertStringContainsString('trace approuvée', implode(' ', $garde->raisonsParEtape($jury)['decisions']));

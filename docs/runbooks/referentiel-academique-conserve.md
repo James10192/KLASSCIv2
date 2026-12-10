@@ -107,3 +107,7 @@ Catalogue par curseur version décroissant (index unique classe/année/période/
 ### Continuité AJAX après émission et publication
 
 Réponses d'émission, de rectification et de publication avec état canonique du jury ; actualisation des commandes, statut, numéro et registre officiel sans rechargement. Après verrouillage, les contrôles de modification des membres, signatures et décisions sont masqués/désactivés ; les permissions restent rendues côté serveur et les gardes métier restent inchangés. La rectification rafraîchit aussi les décisions et statistiques. Recette navigateur nécessaire, notamment séparation des tâches et état publié/archivé. Aucun changement de schéma.
+
+### Concordance avant publication du PV approuvé
+
+Avant projection, le service repère une preuve approuvée dans le snapshot officiel contrôlé. Sous transaction, le garde relit la politique et les sources groupées, vérifie la préparation et compare les décisions verrouillées au snapshot (identité, proposition, décision finale, vote, agrégats, empreinte). Toute divergence bloque la publication, même si le fichier PDF est intact. Pas de lecture supplémentaire sur le chemin sans preuve approuvée ; sur chemin approuvé, réutilisation du garde existant, ECUE groupés, comparaison O(n) par index étudiant. Tests de refus dérive ECUE et décision altérée ; pas de recette de publication réelle. Documentation API mise à jour.

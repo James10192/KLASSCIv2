@@ -554,6 +554,10 @@ class ESBTPLMDJuryController extends Controller
 
         try {
             $this->delib->publierDecisions($jury);
+        } catch (\App\Domain\OfficialDocuments\Exceptions\JuryPvNotIssuableException $e) {
+            return response()->json(['success' => false,
+                'message' => 'Les données ne correspondent plus au PV officiel. Une rectification est nécessaire.',
+                'reasons' => $e->reasons], 422);
         } catch (\Throwable $e) {
             Log::error('Echec de la publication du jury.', ['jury_id' => $jury->id, 'exception' => $e]);
             return response()->json(['success' => false, 'message' => 'Le jury n a pas pu etre publie.'], 422);

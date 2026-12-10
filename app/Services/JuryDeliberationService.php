@@ -692,7 +692,10 @@ class JuryDeliberationService
             $locked = ESBTPLMDJury::query()->lockForUpdate()->findOrFail($jury->id);
             $document = $this->officialDocuments->existingJuryPv($locked);
             if (! $document) throw new \LogicException('Le PV officiel est requis avant publication.');
-            $this->integrity->assertValidAndIntact($document, true, auth()->id());
+            $document = $this->integrity->assertValidAndIntact($document, true, auth()->id());
+            if (collect($document->snapshot['decisions'] ?? [])->contains(fn ($d) => ($d['calculation_proof']['source'] ?? null) === 'approved_jury_policy')) {
+                $this->issuanceGuard->assertApprovedPublication($locked, $document);
+            }
             $this->projection->publish($locked, auth()->id());
             $locked->forceFill(['status' => 'publie', 'publie_at' => now(), 'publie_par' => auth()->id(), 'updated_by' => auth()->id()])->save();
         });

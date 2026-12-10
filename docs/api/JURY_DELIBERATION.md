@@ -121,7 +121,27 @@ La table `esbtp_pv_sequences` porte une séquence distincte par tenant et année
 
 Événements principaux: `issued`, `downloaded`, `verified`, `revoked`, `superseded`, `reconciled`, `integrity_failed`.
 
+## Revue et calcul avec référence approuvée
+
+Toutes les routes suivantes nécessitent `lmd.jury.deliberate` et le périmètre du jury ; le jeton n'est jamais transmis en query string.
+
+| Route nommée | Contrat |
+|---|---|
+| GET `esbtp.lmd.jurys.decisions.references` | `avant` (version facultative), 25 résultats par page, `suivant`, `reference_epinglee`; sans maquette JSON |
+| POST `esbtp.lmd.jurys.decisions.revue-reference` | `reference_id`, `approval_id`, `empreinte`; revue sans écriture, synthèse complète, première page, jeton chiffré valable 10 min |
+| POST `esbtp.lmd.jurys.decisions.revue-reference.page` | `jeton`, `page`; `lignes`, `total`, `page`, `suivant`; 25 dossiers au plus, cache temporaire chiffré |
+| POST `esbtp.lmd.jurys.decisions.auto` | `confirmed: true`, `jeton_revue` pour la politique approuvée; paramètres libres de référence interdits; retour décisions, statistiques, readiness et statut |
+
+Une référence épinglée exclut le repli sur les réglages courants. La confirmation recalcule la cohorte sous verrou et refuse tout écart avec l'empreinte revue (422), jeton invalide/expiré/hors compte (409), permission absente (403). Un dossier incomplet bloque le calcul approuvé entier. La trace du jury ne certifie pas la provenance de génération du bulletin. Les réponses de revue et d'application sont `Cache-Control: no-store`.
+
+L'émission, la rectification et la publication retournent désormais un objet `jury` avec `id`, `status`, `statut`, `locked`, `pv_numero`, `pv_genere`, `publie_at`; la rectification retourne aussi `decisions` et `stats`. La publication d'un PV sous référence approuvée revérifie la preuve, les ECUE et la concordance des décisions verrouillées avec le snapshot scellé avant toute projection vers les bulletins. En cas de divergence, réponse 422 avec `reasons`, aucune projection. Les PV historiques sans preuve approuvée conservent leur parcours.
+
 ## Historique
+
+### 2026-12-10
+
+- Revue de référence, confirmation et consultation paginée, preuve de calcul et garde de publication.
+- Réponses AJAX enrichies pour le cycle du PV. Breaking change métier : une publication sous référence approuvée incohérente exige un rectificatif ; aucun repli automatique. Les anciens contrats de réponse sont conservés.
 
 ### 2026-07-22
 

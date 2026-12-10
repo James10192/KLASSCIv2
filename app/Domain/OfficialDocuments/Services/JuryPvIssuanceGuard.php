@@ -39,6 +39,54 @@ class JuryPvIssuanceGuard
     }
 
     /**
+     * Un PV sous référence approuvée ne permet pas de publier des résultats
+     * qui ont changé entre l'émission et la publication.
+     * Le consommateur détient déjà le verrou du jury et du document.
+     */
+    public function assertApprovedPublication(ESBTPLMDJury $jury, OfficialDocument $document): void
+    {
+        $scellees = collect($document->snapshot['decisions'] ?? []);
+        if (! $scellees->contains(fn ($d) => ($d['calculation_proof']['source'] ?? null) === 'approved_jury_policy')) {
+            return;
+        }
+        if (DB::transactionLevel() === 0) {
+            throw new \LogicException('La publication exige une transaction.');
+        }
+        $state = $this->charger($jury);
+        $reasons = array_merge(...array_values($this->raisonsParEtapeDeLEtat($state)));
+        $parEtudiant = $scellees->keyBy('student_id');
+        if ($parEtudiant->count() !== $scellees->count() || $parEtudiant->count() !== $state['decisions']->count()) {
+            $reasons[] = 'La cohorte du PV ne correspond plus aux décisions à publier.';
+        }
+        foreach ($state['decisions'] as $decision) {
+            $gelee = $parEtudiant->get($decision->etudiant_id);
+            if (! $decision->locked || ! $gelee
+                || (int) $gelee['id'] !== (int) $decision->id
+                || (int) $gelee['bulletin_id'] !== (int) $decision->bulletin_id
+                || $gelee['automatic_decision'] !== $decision->decision_auto
+                || $gelee['decision'] !== $decision->decision
+                || $gelee['mention'] !== $decision->mention
+                || ! AgregatDeLaPeriode::moyennesConcordent(
+                    $gelee['average'] === null ? null : (float) $gelee['average'],
+                    $decision->moyenne_generale === null ? null : (float) $decision->moyenne_generale
+                )
+                || (int) $gelee['credits'] !== (int) $decision->credits_obtenus
+                || (int) $gelee['expected_credits'] !== (int) $decision->credits_attendus
+                || (bool) $gelee['overridden'] !== (bool) $decision->override_par_jury
+                || $gelee['override_reason'] !== $decision->motif_override
+                || $gelee['vote'] !== $decision->vote_resultat
+                || ($gelee['calculation_proof'] ?? null) != $decision->academic_calculation_proof
+                || ($gelee['reasons'] ?? []) != ($decision->raisons ?? [])) {
+                $reasons[] = 'Les décisions ne correspondent plus au PV scellé. Une rectification est obligatoire.';
+                break;
+            }
+        }
+        if ($reasons !== []) {
+            throw new JuryPvNotIssuableException(array_values(array_unique($reasons)));
+        }
+    }
+
+    /**
      * Ce qui manque avant l'émission, rangé par étape de préparation.
      *
      * Les mêmes contrôles que l'émission, aux mêmes verrous : l'écran ne peut
