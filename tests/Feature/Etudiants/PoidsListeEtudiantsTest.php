@@ -355,6 +355,17 @@ class PoidsListeEtudiantsTest extends TestCase
         // Utiliser le vrai déclencheur et les champs du formulaire de création.
         $classInput = $createDom->getElementById('classe_id');
         $this->assertNotNull($classInput);
+        // Le parcours complet garde le formulaire, le stepper, les dialogs et
+        // leurs scripts Blade, sans les widgets globaux sans rapport avec la recette.
+        $createXPath = new \DOMXPath($createDom);
+        $createContent = $createXPath->query('ancestor::div[contains(concat(" ", normalize-space(@class), " "), " dashboard-acasi ")][1]', $classInput)->item(0);
+        $this->assertNotNull($createContent);
+        $createScript = $createXPath->query('//script[contains(., "const duplicateCheckUrl") and contains(., "function updateFraisContainer")]')->item(0);
+        $this->assertNotNull($createScript);
+        $this->assertNotNull($createDom->getElementById('inscriptionForm'));
+        $this->assertNotNull($createDom->getElementById('km-premium-select-template'));
+        file_put_contents($dir . '/creation-content.html', $createDom->saveHTML($createContent));
+        file_put_contents($dir . '/creation-page.js', $createScript->textContent);
         $classGroup = $classInput->parentNode->parentNode;
         $classMarkup = $createDom->saveHTML($classGroup);
         foreach (['est_transfert', 'etablissement_origine'] as $id) {

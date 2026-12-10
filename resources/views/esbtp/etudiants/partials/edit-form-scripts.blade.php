@@ -31,8 +31,7 @@
         });
 
         if (!quickHost && typeof $.fn.select2 !== 'undefined') {
-            const dropdownParent = quickHost ? jQuery(quickHost.closest('.modal')) : jQuery(document.body);
-            if (quickHost) root.addEventListener('quick-edit:dispose', () => jQuery(root).find('select.select2-hidden-accessible').each(function () { jQuery(this).select2('destroy'); }), {once:true});
+            const dropdownParent = jQuery(document.body);
             $('#sexe, #statut').select2({
                 theme: 'bootstrap4',
                     dropdownParent,

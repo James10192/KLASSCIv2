@@ -18,7 +18,7 @@ const studentPath = new URL(meta.student.edit_url).pathname;
 const inscriptionPath = new URL(meta.inscription.edit_url).pathname;
 const studentUpdate = studentPath.replace(/\/edit$/,'');
 const inscriptionUpdate = inscriptionPath.replace(/\/edit$/,'');
-let origin, historyRequests=0, saveRequests=0, eligibleRequests=0, classRequests=0, transferRequests=0, creationPlacesRequests=0;
+let origin, historyRequests=0, saveRequests=0, eligibleRequests=0, classRequests=0, transferRequests=0, creationPlacesRequests=0, allCreationPlacesRequests=0, duplicateRequests=0, feeRequests=0;
 const eligiblePath=new URL(meta.eligible_url).pathname;
 const report=[];
 const rewrite = html => html.split(originalOrigin).join(origin).split(originalOrigin.replaceAll('/', '\\/')).join(origin);
@@ -32,6 +32,11 @@ const server = http.createServer((req,res)=>{
  if (url.pathname === '/') {
    const payload = {...meta.student, edit_url:origin+studentPath};
    return html(res,'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="test">'+css.map(p=>'<link rel="stylesheet" href="'+p+'">').join('')+'</head><body><main class="p-3"><button type="button" class="btn btn-primary btn-open-edit-modal" data-student=\''+escape(JSON.stringify(payload))+'\'>Modifier le dossier de test</button></main>'+rewrite(read('modal.html'))+pickerMarkup()+'<script src="/vendor/jquery.js"></script><script src="/vendor/bootstrap.js"></script><script src="/vendor/select2.js"></script><script defer src="/vendor/alpine.js"></script><script src="/js/quick-edit-student.js"></script></body></html>');
+ }
+ if (url.pathname === '/creation') {
+   const content=rewrite(read('creation-content.html'));
+   const template=content.includes('id="km-premium-select-template"')?'':read('premium-template.html');
+   return html(res,'<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="test">'+css.map(p=>'<link rel="stylesheet" href="'+p+'">').join('')+'<style>[x-cloak]{display:none!important}'+read('au-select.css')+'</style><script src="/vendor/jquery.js"></script><script src="/vendor/bootstrap.js"></script><script src="/js/debug-helper.js"></script></head><body>'+content+template+'<script>'+read('au-select.js')+'</script><script src="/js/modal-premium-select.js"></script><script src="/js/inscriptions/duplicate-cards.js"></script><script>'+rewrite(read('creation-page.js'))+'</script><script defer src="/vendor/alpine.js"></script></body></html>');
  }
  if (url.pathname === '/modals') {
    const ids=['exportModal','bulkReinscriptionModal','classeSelectorModal','transfertConfirmationModal','duplicateModal'];
@@ -52,7 +57,9 @@ const server = http.createServer((req,res)=>{
  if (url.pathname.endsWith('/all-inscriptions')) {historyRequests++;return json(res,{success:true,inscriptions:[{...meta.inscription,edit_url:origin+inscriptionPath}]});}
  if (url.pathname.endsWith('/matricule-config/mode-info')) return json(res,{mode:'manuel'});
  if (url.pathname.endsWith('/matricule-config/check')) return json(res,{exists:false});
- if (url.pathname.endsWith('/available-places')) {if(url.searchParams.get('annee_universitaire_id')==='1'&&url.pathname.includes('/17/'))creationPlacesRequests++;return json(res,{available_places:12,capacity:30,annee_universitaire_id:url.searchParams.get('annee_universitaire_id')});}
+ if (url.pathname.endsWith('/available-places')) {if(url.pathname.includes('/17/')){allCreationPlacesRequests++;if(url.searchParams.get('annee_universitaire_id')==='1')creationPlacesRequests++;}return json(res,{available_places:12,capacity:30,annee_universitaire_id:url.searchParams.get('annee_universitaire_id')});}
+ if (url.pathname.endsWith('/inscriptions/duplicates') || url.pathname.endsWith('/inscriptions/check-duplicates')) {duplicateRequests++;return json(res,{duplicates:[{full_name:'Dossier de recette',matricule:'RECETTE17',score:88,confidence:'probable',show_url:'/esbtp/etudiants/17'}]});}
+ if (url.pathname.includes('/inscriptions/frais-by-classe/')) {feeRequests++;return json(res,{success:true,frais:[],has_unconfigured_fees:false});}
  if (url.pathname.endsWith('/parents/search')) return json(res,{items:[],pagination:{more:false}});
  if (req.method==='POST' && [studentUpdate,inscriptionUpdate].includes(url.pathname)) {
    req.resume();req.on('end',()=>{saveRequests++;if(saveRequests%2===1)json(res,{success:false,errors:{observations:['Erreur simulée de validation.']}},422);else json(res,{success:true,message:'Enregistré (simulation).'});});
@@ -362,7 +369,55 @@ async function main(){
     await page.waitForSelector('#duplicateModal .dupe-card',{visible:true});
     await captureModal('duplicateModal');await closeModal('duplicateModal');
     assert.deepEqual(errors,[],'Erreurs JavaScript modales : '+errors.join('; '));
-    report.push({width,geometry,historyLazy:true,dirtyGuard:true,lmd:true,validation422:true,save:true,modalGeometries});
+    // Nouveau document : contenu complet de création réellement rendu par Laravel,
+    // pas le mini-formulaire de /modals. Aucun POST réel n'est envoyé.
+    await page.goto(origin+'/creation',{waitUntil:'networkidle0'});
+    await page.waitForSelector('#inscriptionForm #nom-field',{visible:true});
+    assert(await page.$eval('#inscriptionForm',form=>form.querySelectorAll('input,select,textarea').length>20),'Le formulaire complet est attendu');
+    await page.screenshot({path:path.join(output,width+'-creation-formulaire.png')});
+    const beforeDup=duplicateRequests;
+    await page.type('#nom-field','RECETTE');
+    await page.type('#prenoms-field','Etudiant');
+    await page.waitForSelector('#show-duplicates-modal',{visible:true});
+    assert.equal(duplicateRequests,beforeDup+1,'La saisie rapide déclenche un seul contrôle doublon');
+    await page.click('#show-duplicates-modal');
+    await page.waitForSelector('#duplicateModal.show .dupe-card',{visible:true});
+    assert.equal(await page.$eval('#duplicateModal .view-duplicate',button=>button.dataset.showUrl),origin+'/esbtp/etudiants/17');
+    await page.screenshot({path:path.join(output,width+'-creation-doublon.png')});
+    await page.click('#continue-with-duplicate');
+    await page.waitForSelector('#duplicateModal',{hidden:true});
+    assert.equal(await page.$eval('#duplicate_override',e=>e.value),'1');
+    const fullClasses=classRequests, fullTransfer=transferRequests, fullPlaces=allCreationPlacesRequests, fullFees=feeRequests;
+    await page.click('#selectClasseBtn');
+    await page.waitForSelector('#classeSelectorModal.show .km-premium-select .au-select-trigger',{visible:true});
+    await page.click('#classeSelectorModal .km-premium-select .au-select-trigger');
+    await page.waitForSelector('#classeSelectorModal .au-select-option[data-option-value="filiere"]',{visible:true});
+    await page.click('#classeSelectorModal .au-select-option[data-option-value="filiere"]');
+    await page.type('#classe_search_query','genie civil');
+    await page.waitForFunction(sel=>document.querySelectorAll(sel).length===1&&document.querySelector(sel).textContent.includes('Classe recette'),{},rows);
+    assert.equal(classRequests,fullClasses+1,'Filtrage local dans le formulaire complet');
+    await page.click(classButton);
+    await page.waitForSelector('#transfertConfirmationModal.show',{visible:true});
+    await page.click('#transfert_oui');
+    await page.waitForSelector('#etablissement_origine_input',{visible:true});
+    await page.type('#etablissement_origine_input','Lycée de recette');
+    await page.click('#confirmer-transfert-btn');
+    await page.waitForFunction(()=>document.getElementById('available-places-info').textContent.includes('12')&&document.getElementById('fraisContainer').textContent.includes('Aucun frais configuré'));
+    const fullPayload=await page.$eval('#inscriptionForm',form=>Object.fromEntries(new FormData(form)));
+    assert.equal(fullPayload.nom,'RECETTE');
+    assert.equal(fullPayload.prenoms,'Etudiant');
+    assert.equal(fullPayload.classe_id,'17');
+    assert.equal(fullPayload.est_transfert,'1');
+    assert.equal(fullPayload.etablissement_origine,'Lycée de recette');
+    assert.equal(fullPayload.duplicate_override,'1');
+    assert.equal(transferRequests,fullTransfer+1);
+    assert.equal(allCreationPlacesRequests,fullPlaces+1);
+    assert.equal(feeRequests,fullFees+1,'Un seul chargement des frais');
+    assert.equal(page.url(),origin+'/creation','Pas de rechargement intégral');
+    await page.$eval('#classe_display',e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:path.join(output,width+'-creation-formulaire-classe.png')});
+    assert.deepEqual(errors,[],'Erreurs JavaScript formulaire complet : '+errors.join('; '));
+    report.push({width,geometry,historyLazy:true,dirtyGuard:true,lmd:true,validation422:true,save:true,modalGeometries,creationComplete:true});
    }catch(e){await page.screenshot({path:path.join(output,width+'-failure.png')}).catch(()=>{});report.push({width,error:String(e),stack:e.stack,pageErrors:errors,failedRequests});console.error('Recette '+width+'px :',e);}finally{await page.close();}
   }
   assert(report.length===4&&report.every(r=>!r.error),'Au moins une largeur a échoué : '+report.filter(r=>r.error).map(r=>r.width+'px '+r.error).join('; '));
