@@ -3652,6 +3652,9 @@ Route::prefix('esbtp/lmd/jurys')->name('esbtp.lmd.jurys.')
         Route::post('/{jury}/decisions/revue-reference', [\App\Http\Controllers\ESBTPLMDJuryController::class, 'revoirReference'])
             ->middleware(['permission:lmd.jury.deliberate', 'throttle:10,1'])
             ->name('decisions.revue-reference');
+        Route::post('/{jury}/decisions/revue-reference/page', [\App\Http\Controllers\ESBTPLMDJuryController::class, 'pageRevueReference'])
+            ->middleware(['permission:lmd.jury.deliberate', 'throttle:60,1'])
+            ->name('decisions.revue-reference.page');
         Route::post('/{jury}/decisions/auto', [\App\Http\Controllers\ESBTPLMDJuryController::class, 'appliquerAuto'])
             ->middleware(['permission:lmd.jury.deliberate', 'throttle:10,1'])
             ->name('decisions.auto');

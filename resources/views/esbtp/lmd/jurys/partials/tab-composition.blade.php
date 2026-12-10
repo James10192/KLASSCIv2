@@ -28,14 +28,14 @@
                         </div>
                         <span :class="'juy-role-chip juy-role-chip--'+m.role" x-text="m.role"></span>
                     </div>
-                    <template x-if="m.can_sign">
+                    <template x-if="m.can_sign && !juryLocked">
                         <button type="button" class="juy-btn juy-btn--primary h-11" @click="openSignature(m)" :disabled="busy">
                             <i class="fas fa-signature"></i> Signer ma présence
                         </button>
                     </template>
                     @can('lmd.jury.preside')
                     @if(!$jury->isLocked())
-                    <button type="button" @click="requestRemoveMembre(m)" style="background:none;border:none;color:#b91c1c;cursor:pointer;font-size:.85rem;padding:.3rem;">
+                    <button type="button" x-show="!juryLocked" @click="requestRemoveMembre(m)" :disabled="juryLocked || busy" style="background:none;border:none;color:#b91c1c;cursor:pointer;font-size:.85rem;padding:.3rem;">
                         <i class="fas fa-times"></i>
                     </button>
                     @endif
@@ -45,7 +45,7 @@
 
             @can('lmd.jury.preside')
             @if(!$jury->isLocked())
-            <div class="juy-add-membre">
+            <div class="juy-add-membre" x-show="!juryLocked">
                 <div>
                     <label class="juy-field-label">Utilisateur</label>
                     <x-au-user-picker

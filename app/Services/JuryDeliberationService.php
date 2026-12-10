@@ -215,13 +215,13 @@ class JuryDeliberationService
     }
 
     /** Revue sans écriture, soumise aux mêmes contrôles que l'application. */
-    public function revoirDecisionsAvecReference(ESBTPLMDJury $jury, int $referenceId, int $approvalId, string $empreinte): array
+    public function revoirDecisionsAvecReference(ESBTPLMDJury $jury, int $referenceId, int $approvalId, string $empreinte, bool $projectionComplete = false): array
     {
         abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
 
         return $this->appliquerAvecPolitique($jury, [
             'reference_id' => $referenceId, 'approval_id' => $approvalId, 'empreinte' => $empreinte,
-        ], true);
+        ], true, null, $projectionComplete);
     }
 
     /** Le contrôleur doit authentifier le jeton de revue avant cet appel. */
@@ -235,9 +235,9 @@ class JuryDeliberationService
         ], false, $empreinteRevue);
     }
 
-    private function appliquerAvecPolitique(ESBTPLMDJury $jury, ?array $selection, bool $revue = false, ?string $empreinteRevue = null): array
+    private function appliquerAvecPolitique(ESBTPLMDJury $jury, ?array $selection, bool $revue = false, ?string $empreinteRevue = null, bool $projectionComplete = false): array
     {
-        return DB::transaction(function () use ($jury, $selection, $revue, $empreinteRevue): array {
+        return DB::transaction(function () use ($jury, $selection, $revue, $empreinteRevue, $projectionComplete): array {
             $lockedJury = $this->lockMutableJury($jury->id, ! $revue);
             $quorum = $this->verifierQuorum($lockedJury);
             if (! $quorum['ok']) {
@@ -331,7 +331,7 @@ class JuryDeliberationService
                 }
                 if ($revue) {
                     $synthese[$finale] = ($synthese[$finale] ?? 0) + 1;
-                    if (count($exemples) < 25) {
+                    if ($projectionComplete || count($exemples) < 25) {
                         $exemples[] = [
                             'etudiant_id' => (int) $id,
                             'nom' => trim(($student->nom ?? '').' '.($student->prenoms ?? '')),

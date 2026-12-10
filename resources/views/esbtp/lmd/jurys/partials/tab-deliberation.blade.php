@@ -37,7 +37,7 @@
                             <td>
                                 @can('lmd.jury.deliberate')
                                 @if(!$jury->isLocked())
-                                <button type="button" style="background:none;border:none;color:#0453cb;cursor:pointer;font-size:.85rem;" @click.stop="openOverride(d)">
+                                <button type="button" style="background:none;border:none;color:#0453cb;cursor:pointer;font-size:.85rem;" x-show="!juryLocked" @click.stop="openOverride(d)" :disabled="juryLocked || busy">
                                     <i class="fas fa-pen-to-square"></i>
                                 </button>
                                 @endif

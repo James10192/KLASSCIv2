@@ -33,6 +33,29 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         );
     }
 
+    public function test_projection_revue_paginee_sans_perte_et_chiffree(): void
+    {
+        config(['cache.default' => 'array']);
+        $classe = \App\Services\LMD\JuryReviewProjection::class;
+        $lignes = array_map(fn ($id) => ['etudiant_id' => $id, 'nom' => 'Dossier '.$id], range(1, 51));
+        $id = $classe::conserver($lignes);
+        self::assertSame(2, $classe::page($id, 1)['suivant']);
+        self::assertSame(3, $classe::page($id, 2)['suivant']);
+        self::assertNull($classe::page($id, 3)['suivant']);
+        self::assertSame($lignes, array_merge($classe::page($id, 1)['lignes'], $classe::page($id, 2)['lignes'], $classe::page($id, 3)['lignes']));
+        $chiffre = \Illuminate\Support\Facades\Cache::get('jury-review-projection:v1:'.$id.':1');
+        self::assertStringNotContainsString('Dossier 1', $chiffre);
+        $this->travel(11)->minutes();
+        try {
+            $classe::page($id, 1);
+            self::fail('Projection expirée.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            self::assertSame(409, $e->getStatusCode());
+        } finally {
+            $this->travelBack();
+        }
+    }
+
     public function test_jeton_revue_est_authentifie_et_borne_au_compte_et_au_jury(): void
     {
         $classe = \App\Services\LMD\JuryReviewToken::class;

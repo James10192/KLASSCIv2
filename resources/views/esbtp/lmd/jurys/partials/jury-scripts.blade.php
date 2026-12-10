@@ -20,6 +20,10 @@ function jurySalle(juryId) {
         decisions: @json($decisionsData),
         stats: @json($stats),
         statut: @json($jury->libelleStatut()),
+        juryStatus: @json($jury->status),
+        juryLocked: @json($jury->isLocked()),
+        pvGenere: @json($jury->pv_genere_at !== null),
+        pvNumero: @json($jury->pv_numero),
         decisionLabels: @json(\App\Models\ESBTPLMDJuryDecision::LIBELLES_DECISIONS),
         quorum: @json($quorum),
         readiness: @json($readiness),
@@ -145,7 +149,7 @@ function jurySalle(juryId) {
                 message: 'Choisissez les règles du calcul. Une référence approuvée fixe les paramètres de décision, sans certifier la génération des bulletins.',
                 actionLabel: 'Appliquer les décisions',
                 member: null, motif: '', references: [], pinned: false, loaded: false,
-                mode: '', selected: null, preview: null, error: '', limited: false,
+                mode: '', selected: null, preview: null, error: '', nextReference: null, page: 1,
             };
             this.reviewOpen = true;
             try {
@@ -153,10 +157,45 @@ function jurySalle(juryId) {
                 if (!this.reviewOpen || this.review.kind !== 'auto') return;
                 this.review.references = data.references;
                 this.review.pinned = data.reference_epinglee;
-                this.review.limited = data.limite_atteinte;
+                this.review.nextReference = data.suivant;
                 this.review.loaded = true;
             } catch (e) {
                 this.review.error = e.message;
+            }
+        },
+
+        async chargerReferencesSuivantes() {
+            if (this.busy || !this.review.nextReference) return;
+            try {
+                const data = await this.request('GET', '{{ route('esbtp.lmd.jurys.decisions.references', $jury) }}?avant='+encodeURIComponent(this.review.nextReference));
+                if (data.reference_epinglee) {
+                    this.review.references = data.references;
+                    this.review.pinned = true;
+                    this.review.mode = '';
+                    this.review.preview = null;
+                    this.review.selected = null;
+                } else {
+                    this.review.references.push(...data.references);
+                }
+                this.review.nextReference = data.suivant;
+            } catch (e) {
+                this.review.error = e.message;
+            }
+        },
+
+        async chargerPageRevue(page) {
+            if (this.busy || !this.review.preview || page < 1) return;
+            try {
+                const data = await this.post('{{ route('esbtp.lmd.jurys.decisions.revue-reference.page', $jury) }}', {
+                    jeton: this.review.preview.jeton, page,
+                });
+                this.review.preview.exemples = data.lignes;
+                this.review.preview.suivant = data.suivant;
+                this.review.page = data.page;
+                this.review.error = '';
+            } catch (e) {
+                this.review.error = e.message;
+                this.review.preview = null;
             }
         },
 
@@ -172,6 +211,7 @@ function jurySalle(juryId) {
                 });
                 if (this.reviewOpen && this.review.kind === 'auto' && this.review.selected?.reference_id === reference.reference_id) {
                     this.review.preview = data;
+                    this.review.page = 1;
                 }
             } catch (e) {
                 this.review.error = e.message;
@@ -207,6 +247,7 @@ function jurySalle(juryId) {
 
         openOverride(d) {
             @if(!$jury->isLocked())
+            if (this.juryLocked) return;
             this.form = {
                 etudiantId: d.etudiant_id,
                 etudiant_name: d.etudiant_name,
@@ -248,6 +289,23 @@ function jurySalle(juryId) {
             const idx = this.decisions.findIndex(d => d.etudiant_id === updated.etudiant_id);
             if (idx >= 0) {
                 this.decisions[idx] = { ...this.decisions[idx], ...updated, etudiant_name: this.decisions[idx].etudiant_name };
+            } else {
+                this.decisions.push(updated);
+            }
+        },
+
+        appliquerEtatJury(etat) {
+            if (!etat) return;
+            this.statut = etat.statut;
+            this.juryStatus = etat.status;
+            this.juryLocked = etat.locked;
+            this.pvGenere = etat.pv_genere;
+            this.pvNumero = etat.pv_numero;
+            if (etat.pv_genere) this.juryPvPathExists = true;
+            if (etat.locked) {
+                this.overrideOpen = false;
+                this.signatureOpen = false;
+                this.membres = this.membres.map(m => ({ ...m, can_sign: false }));
             }
         },
 
@@ -266,8 +324,16 @@ function jurySalle(juryId) {
         async genererPv() {
             try {
                 const data = await this.post('{{ route('esbtp.lmd.jurys.pv.generer', $jury) }}');
+                this.appliquerEtatJury(data.jury);
+                if (data.pv.reference) {
+                    this.officialDocument = {
+                        reference: data.pv.reference, version: data.pv.version, status: data.pv.status,
+                        pv_numero: data.pv.numero, checksum_sha256: data.pv.checksum_sha256, issued_at: data.pv.issued_at,
+                        actions: { canDownload: true, canPreview: true },
+                    };
+                }
+                this.tab = 'pv';
                 this.toast('success', `PV ${data.pv.numero} généré.`);
-                setTimeout(() => window.location.reload(), 800);
             } catch (e) {
                 this.toast('error', e.message);
             }
@@ -316,6 +382,10 @@ function jurySalle(juryId) {
                     },
                 };
                 this.juryPvPathExists = true;
+                this.appliquerEtatJury(data.jury);
+                this.decisions = data.decisions;
+                this.stats = data.stats;
+                this.tab = 'pv';
                 this.toast('success', data.message || 'PV rectificatif émis.');
             } catch (e) {
                 this.toast('error', e.message);
@@ -324,9 +394,9 @@ function jurySalle(juryId) {
 
         async publier() {
             try {
-                await this.post('{{ route('esbtp.lmd.jurys.publier', $jury) }}');
+                const data = await this.post('{{ route('esbtp.lmd.jurys.publier', $jury) }}');
+                this.appliquerEtatJury(data.jury);
                 this.toast('success', 'Jury publié.');
-                setTimeout(() => window.location.reload(), 800);
             } catch (e) {
                 this.toast('error', e.message);
             }
