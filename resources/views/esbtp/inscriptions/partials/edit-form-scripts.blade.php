@@ -115,14 +115,15 @@
             var currentClasseId = $('#classe_id').val();
 
             $('#classe_id').empty();
-            $('#classe_id').append('<option value="">Sélectionner une classe</option>');
+            $('#classe_id').append('<option value="" data-placeholder="1">Sélectionner une classe</option>');
 
             if (!niveauId) {
                 // Pas de niveau choisi : on remet toutes les classes (état "non filtré")
                 allClassesOptions.each(function() {
-                    $('#classe_id').append($(this).clone());
+                    if ($(this).val() !== '') $('#classe_id').append($(this).clone());
                 });
                 if (currentClasseId) $('#classe_id').val(currentClasseId);
+                byId('classe_id')?.dispatchEvent(new Event('km-select:sync'));
                 return;
             }
 
@@ -167,6 +168,7 @@
             if (currentClasseId && $('#classe_id option[value="' + currentClasseId + '"]').length > 0) {
                 $('#classe_id').val(currentClasseId);
             }
+            byId('classe_id')?.dispatchEvent(new Event('km-select:sync'));
         }
 
         // Switch BTS|LMD selon type du niveau choisi.
@@ -184,10 +186,12 @@
             if (btsField) {
                 btsField.disabled = newMode !== 'BTS';
                 btsField.style.display = newMode === 'BTS' ? '' : 'none';
+                btsField.querySelectorAll('select').forEach(el=>el.dispatchEvent(new Event('km-select:sync')));
             }
             if (lmdField) {
                 lmdField.disabled = newMode !== 'LMD';
                 lmdField.style.display = newMode === 'LMD' ? '' : 'none';
+                lmdField.querySelectorAll('select').forEach(el=>el.dispatchEvent(new Event('km-select:sync')));
             }
             var badge = byId('ins-mode-badge');
             if (badge) {

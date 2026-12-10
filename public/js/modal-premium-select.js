@@ -20,7 +20,9 @@
                 root.querySelector('.au-select-value').setAttribute('x-text','selectedLabel || '+JSON.stringify(placeholder.textContent.trim()));
             }
             const sync = () => {
-                trigger.disabled = native.matches(':disabled');
+                // Le fieldset désactive déjà son bouton descendant. Ne pas
+                // figer cet état sur le bouton lors du basculement BTS/LMD.
+                trigger.disabled = native.disabled;
                 trigger.setAttribute('aria-invalid', String(native.matches('.is-invalid,[aria-invalid=true]')));
                 search.hidden = native.options.length <= 8;
                 const data = Alpine.$data(root);
