@@ -352,6 +352,17 @@ class PoidsListeEtudiantsTest extends TestCase
             $this->assertNotNull($node, $id);
             file_put_contents($dir . '/' . $id . '.html', $createDom->saveHTML($node));
         }
+        // Utiliser le vrai déclencheur et les champs du formulaire de création.
+        $classInput = $createDom->getElementById('classe_id');
+        $this->assertNotNull($classInput);
+        $classGroup = $classInput->parentNode->parentNode;
+        $classMarkup = $createDom->saveHTML($classGroup);
+        foreach (['est_transfert', 'etablissement_origine'] as $id) {
+            $field = $createDom->getElementById($id);
+            $this->assertNotNull($field, $id);
+            $classMarkup .= $createDom->saveHTML($field);
+        }
+        file_put_contents($dir . '/class-fields.html', $classMarkup);
         $selector = (new \DOMXPath($createDom))->query('//script[contains(., "function selectClasse(classeId, classeName)")]')->item(0);
         $this->assertNotNull($selector);
         file_put_contents($dir . '/class-selector.js', $selector->textContent);

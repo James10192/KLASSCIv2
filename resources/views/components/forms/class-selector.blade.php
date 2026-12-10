@@ -410,27 +410,20 @@
     // Function to filter classes
     function filterClasses() {
         const filterType = document.getElementById('classe_search_filter').value;
-        const query = document.getElementById('classe_search_query').value.toLowerCase();
+        const query = document.getElementById('classe_search_query').value.trim();
 
-        let filteredClasses = allClasses;
-
-        // Filter by search query if provided
-        if (query) {
-            filteredClasses = filteredClasses.filter(classe => {
-                switch (filterType) {
-                    case 'nom':
-                        return (classe.name || '').toLowerCase().includes(query);
-                    case 'filiere':
-                        return (classe.filiere_name || '').toLowerCase().includes(query);
-                    case 'niveau':
-                        return (classe.niveau_name || '').toLowerCase().includes(query);
-                    default: // 'all'
-                        return (classe.name || '').toLowerCase().includes(query) ||
-                               (classe.filiere_name || '').toLowerCase().includes(query) ||
-                               (classe.niveau_name || '').toLowerCase().includes(query);
-                }
-            });
-        }
+        // Même comparateur canonique que x-au-select (accents et mots).
+        const matches = (value) => typeof window.auSelectMatchesQuery === 'function'
+            ? window.auSelectMatchesQuery(value || '', query)
+            : (value || '').toLowerCase().includes(query.toLowerCase());
+        const filteredClasses = !query ? allClasses : allClasses.filter(classe => {
+            switch (filterType) {
+                case 'nom': return matches(classe.name);
+                case 'filiere': return matches(classe.filiere_name);
+                case 'niveau': return matches(classe.niveau_name);
+                default: return matches(classe.name) || matches(classe.filiere_name) || matches(classe.niveau_name);
+            }
+        });
 
         // Apply current sort if any
         if (currentSort.column) {
@@ -518,31 +511,7 @@
 
                 currentSort = { column, direction };
 
-                // Apply sort to currently visible classes
-                const filterType = document.getElementById('classe_search_filter').value;
-                const query = document.getElementById('classe_search_query').value.toLowerCase();
-
-                let filteredClasses = allClasses;
-
-                // Apply same filters as filterClasses()
-                if (query) {
-                    filteredClasses = filteredClasses.filter(classe => {
-                        switch (filterType) {
-                            case 'nom':
-                                return (classe.name || '').toLowerCase().includes(query);
-                            case 'filiere':
-                                return (classe.filiere_name || '').toLowerCase().includes(query);
-                            case 'niveau':
-                                return (classe.niveau_name || '').toLowerCase().includes(query);
-                            default: // 'all'
-                                return (classe.name || '').toLowerCase().includes(query) ||
-                                       (classe.filiere_name || '').toLowerCase().includes(query) ||
-                                       (classe.niveau_name || '').toLowerCase().includes(query);
-                        }
-                    });
-                }
-
-                sortClasses(filteredClasses, column, direction);
+                filterClasses();
             });
         });
     });

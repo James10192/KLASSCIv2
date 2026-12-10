@@ -18,7 +18,7 @@ const studentPath = new URL(meta.student.edit_url).pathname;
 const inscriptionPath = new URL(meta.inscription.edit_url).pathname;
 const studentUpdate = studentPath.replace(/\/edit$/,'');
 const inscriptionUpdate = inscriptionPath.replace(/\/edit$/,'');
-let origin, historyRequests=0, saveRequests=0, eligibleRequests=0;
+let origin, historyRequests=0, saveRequests=0, eligibleRequests=0, classRequests=0, transferRequests=0, creationPlacesRequests=0;
 const eligiblePath=new URL(meta.eligible_url).pathname;
 const report=[];
 const rewrite = html => html.split(originalOrigin).join(origin).split(originalOrigin.replaceAll('/', '\\/')).join(origin);
@@ -40,10 +40,10 @@ const server = http.createServer((req,res)=>{
    // Extract the canonical factory rather than boot the entire unrelated index page.
    const indexJs=fs.readFileSync(path.resolve('public/js/etudiants-index.js'),'utf8');
    const factory=indexJs.slice(indexJs.indexOf('    function exportModal() {'));
-   return html(res,'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="test">'+css.map(p=>'<link rel="stylesheet" href="'+p+'">').join('')+'<style>[x-cloak]{display:none!important}</style></head><body><main class="p-3">'+ids.map(id=>'<button type="button" data-bs-toggle="modal" data-bs-target="#'+id+'">'+id+'</button>').join('')+'<form id="inscriptionForm"><input type="hidden" id="classe_id"><input id="classe_display"><input type="hidden" id="est_transfert"><input type="hidden" id="etablissement_origine"><input type="hidden" id="annee_universitaire_id" value="1"><div id="available-places-info"></div><button type="submit">Enregistrer</button></form></main>'+markup+pickerMarkup()+'<script src="/vendor/jquery.js"></script><script src="/vendor/bootstrap.js"></script><script src="/js/reinscription-bulk-modal.js"></script><script>'+config+'\n'+factory+'\nwindow.debugLog=window.debugWarn=window.debugError=()=>{};</script><script>'+read('class-selector.js')+'</script><script src="/js/inscriptions/duplicate-cards.js"></script><script defer src="/vendor/alpine.js"></script></body></html>');
+   return html(res,'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="test">'+css.map(p=>'<link rel="stylesheet" href="'+p+'">').join('')+'<style>[x-cloak]{display:none!important}</style></head><body><main class="p-3">'+ids.filter(id=>id!=='classeSelectorModal').map(id=>'<button type="button" data-bs-toggle="modal" data-bs-target="#'+id+'">'+id+'</button>').join('')+'<form id="inscriptionForm">'+rewrite(read('class-fields.html'))+'<input type="hidden" id="annee_universitaire_id" name="annee_universitaire_id" value="1"><button type="submit">Enregistrer</button></form></main>'+markup+pickerMarkup()+'<script src="/vendor/jquery.js"></script><script src="/vendor/bootstrap.js"></script><script src="/js/reinscription-bulk-modal.js"></script><script>'+config+'\n'+factory+'\nwindow.debugLog=window.debugWarn=window.debugError=()=>{};</script><script>'+read('class-selector.js')+'</script><script src="/js/inscriptions/duplicate-cards.js"></script><script defer src="/vendor/alpine.js"></script></body></html>');
  }
- if (url.pathname.endsWith('/inscriptions/getClasses')) return json(res,[{id:17,name:'Classe recette',filiere_name:'Filière test',niveau_name:'BTS 2',places_disponibles:12,places_totales:30}]);
- if (url.pathname.includes('/inscriptions/check-transfert/')) return json(res,{success:true,necessite_confirmation:true,niveau_nom:'BTS 2'});
+ if (url.pathname.endsWith('/inscriptions/getClasses')) {classRequests++;return json(res,[{id:17,name:'Classe recette',filiere_name:'Génie civil',niveau_name:'BTS 2',places_disponibles:12,places_totales:30},{id:18,name:'Classe complète',filiere_name:'Informatique',niveau_name:'BTS 1',places_disponibles:0,places_totales:30}]);}
+ if (url.pathname.includes('/inscriptions/check-transfert/')) {transferRequests++;return json(res,{success:true,necessite_confirmation:true,niveau_nom:'BTS 2'});}
  if (url.pathname === eligiblePath) {eligibleRequests++;return json(res,{students:[{id:17,nom_complet:'Étudiant de test',matricule:'RECETTE17',classe:'Classe recette',fiche_complete:true}]});}
  if (url.pathname.endsWith('/reinscription/api/classes-list')) return json(res,{classes:[{id:17,name:'Classe recette',filiere:'Informatique',niveau:'BTS 2'}]});
  if (url.pathname.endsWith('/reinscription/api/bulk-preview')) {req.resume();return json(res,{success:true,data:{rows:[{etudiant_id:17,nom_complet:'Étudiant de test',matricule:'RECETTE17',classe_origine:'BTS 1',moyenne:12.5,decision:'passage',solde_restant:0,peut_reinscrire:true,fiche_complete:true,target_classe_id:17,suggested_classes:[{id:17,name:'Classe recette',filiere:'Informatique',niveau:'BTS 2'}]}]}});}
@@ -52,7 +52,7 @@ const server = http.createServer((req,res)=>{
  if (url.pathname.endsWith('/all-inscriptions')) {historyRequests++;return json(res,{success:true,inscriptions:[{...meta.inscription,edit_url:origin+inscriptionPath}]});}
  if (url.pathname.endsWith('/matricule-config/mode-info')) return json(res,{mode:'manuel'});
  if (url.pathname.endsWith('/matricule-config/check')) return json(res,{exists:false});
- if (url.pathname.endsWith('/available-places')) return json(res,{available_places:12,capacity:30,annee_universitaire_id:url.searchParams.get('annee_universitaire_id')});
+ if (url.pathname.endsWith('/available-places')) {if(url.searchParams.get('annee_universitaire_id')==='1'&&url.pathname.includes('/17/'))creationPlacesRequests++;return json(res,{available_places:12,capacity:30,annee_universitaire_id:url.searchParams.get('annee_universitaire_id')});}
  if (url.pathname.endsWith('/parents/search')) return json(res,{items:[],pagination:{more:false}});
  if (req.method==='POST' && [studentUpdate,inscriptionUpdate].includes(url.pathname)) {
    req.resume();req.on('end',()=>{saveRequests++;if(saveRequests%2===1)json(res,{success:false,errors:{observations:['Erreur simulée de validation.']}},422);else json(res,{success:true,message:'Enregistré (simulation).'});});
@@ -292,13 +292,25 @@ async function main(){
     await page.click(decision+' .brm-dd-menu .brm-dd-item:first-child');
     await page.waitForFunction(sel=>document.querySelector(sel+' .brm-dd-trigger').textContent.includes('Auto'),{},decision);
     await closeModal('bulkReinscriptionModal');
+    const beforeClasses=classRequests, beforeTransfer=transferRequests, beforePlaces=creationPlacesRequests;
     await openModal('classeSelectorModal');
     await page.waitForSelector('#classeSelectorModal .km-premium-select .au-select-trigger',{visible:true});
     await page.click('#classeSelectorModal .km-premium-select .au-select-trigger');
     await page.waitForSelector('#classeSelectorModal .au-select-menu',{visible:true});
     await page.screenshot({path:path.join(output,width+'-class-picker.png')});
-    await page.keyboard.press('Escape');
-    const classButton=width<992?'#km-class-mobile button':'#classes-table-body button';
+    await page.click('#classeSelectorModal .au-select-option[data-option-value="filiere"]');
+    await page.waitForFunction(()=>document.getElementById('classe_search_filter').value==='filiere');
+    const query='#classe_search_query';
+    await page.type(query,'introuvable');
+    await page.waitForFunction(()=>document.getElementById('km-classes-status').textContent.includes('Aucune classe'));
+    await page.$eval(query,e=>{e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));});
+    const rows=width<992?'#km-class-mobile article':'#classes-table-body tr';
+    await page.waitForFunction(sel=>document.querySelectorAll(sel).length===2,{},rows);
+    assert.equal(await page.$eval(rows+' button:disabled',buttons=>buttons.length),1,'Une classe pleine ne peut pas être sélectionnée');
+    await page.type(query,'genie civil');
+    await page.waitForFunction(sel=>document.querySelectorAll(sel).length===1&&document.querySelector(sel).textContent.includes('Classe recette'),{},rows);
+    assert.equal(classRequests,beforeClasses+1,'Les filtres restent locaux');
+    const classButton=rows+' button';
     await page.waitForSelector(classButton,{visible:true});
     const cardLayout=await page.$eval('#km-class-mobile',e=>!e.hidden&&getComputedStyle(e).display!=='none');
     assert.equal(cardLayout,width<992,'La tablette doit utiliser les cartes, pas un tableau tronqué');
@@ -314,8 +326,20 @@ async function main(){
     await page.waitForSelector('#transfertConfirmationModal.show',{visible:true});
     await page.waitForFunction(()=>document.getElementById('transfert-niveau-nom').textContent==='BTS 2');
     await captureModal('transfertConfirmationModal');
+    await page.click('#transfert_oui');
+    await page.waitForSelector('#etablissement_origine_input',{visible:true});
+    await page.type('#etablissement_origine_input','Lycée de recette');
+    await page.screenshot({path:path.join(output,width+'-transfert-origine.png')});
     await page.click('#confirmer-transfert-btn');
     await page.waitForFunction(()=>document.getElementById('available-places-info').textContent.includes('12'));
+    assert.equal(transferRequests,beforeTransfer+1,'Un seul contrôle transfert');
+    assert.equal(creationPlacesRequests,beforePlaces+1,'Un seul contrôle capacité');
+    const creationPayload=await page.$eval('#inscriptionForm',form=>Object.fromEntries(new FormData(form)));
+    assert.equal(creationPayload.classe_id,'17');
+    assert.equal(creationPayload.est_transfert,'1');
+    assert.equal(creationPayload.etablissement_origine,'Lycée de recette');
+    assert.equal(await page.url(),origin+'/modals','Aucun rechargement lors du choix');
+    await page.screenshot({path:path.join(output,width+'-creation-classe.png')});
     await page.evaluate(()=>{
       const host=document.getElementById('duplicate-modal-content');
       window.klassciRenderDuplicateCards(host,[{full_name:'<b>texte</b>',matricule:'TEST001',score:88,show_url:'javascript:alert(1)'}]);
