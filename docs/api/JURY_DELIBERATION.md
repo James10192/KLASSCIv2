@@ -146,10 +146,15 @@ La rectification d'un jury déjà publié projette également les nouvelles déc
 
 Avant première émission, la revue de référence retourne aussi `derogations_a_revoir` : anciennes décisions, nouvelles propositions et notes effectives pour les seuls votes obsolètes. Ces dossiers sont comptés dans `a_revoir`, pas comme décisions finales. La confirmation `decisions.auto` accepte `votes` avec les mêmes champs et validations que le rectificatif ; les votes doivent couvrir exactement les dossiers obsolètes et ne sont acceptés qu'avec le jeton de revue. Aucun repli ou vote implicite.
 
+## Jury annuel multi-références (service interne)
+
+La confirmation annuelle n'est pas encore exposée par un endpoint : le service interne exige un jeton authentifié `calcul_annuel`, lié à l'acteur et au jury, valable 10 minutes. Les deux références et l'empreinte sont relues dans la transaction de confirmation. Aucun repli vers le calcul courant après confirmation annuelle. La garde d'émission et de publication rejoue les deux preuves, exige une feuille validée par semestre, et refuse une divergence ou une cohorte mixte. La rectification via le parcours semestriel retourne une erreur métier : la rectification annuelle dédiée n'est pas encore raccordée. Aucun changement du contrat semestriel.
+
 ## Historique
 
 ### 2026-12-10
 
+- Socle interne de confirmation annuelle, garde PV/publication multi-références et refus explicite de la rectification via le parcours semestriel. Pas d'endpoint annuel à cette étape.
 - Revue de référence, confirmation et consultation paginée, preuve de calcul et garde de publication.
 - Réponses AJAX enrichies pour le cycle du PV. Breaking change métier : une publication sous référence approuvée incohérente exige un rectificatif ; aucun repli automatique. Les anciens contrats de réponse sont conservés.
 

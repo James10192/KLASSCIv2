@@ -424,10 +424,18 @@ class AcademicReferenceLmdTest extends TestCase
             \App\Services\LMD\ApprovedJuryEvidence::selection($juryAnnuel->decisions()->get());
             self::fail('Le garde semestriel ne doit pas ignorer la preuve annuelle.');
         } catch (\LogicException $e) {
-            self::assertStringContainsString('garde officielle annuelle', $e->getMessage());
+            self::assertStringContainsString('rectification annuelle dédiée', $e->getMessage());
         }
         $garde = app(\App\Domain\OfficialDocuments\Services\JuryPvIssuanceGuard::class);
         self::assertSame([], $garde->raisonsParEtape($juryAnnuel)['decisions']);
+        $snapshot = app(\App\Domain\OfficialDocuments\Services\JuryPvSnapshotBuilder::class)->build([
+            'jury' => $juryAnnuel->fresh(), 'members' => collect(), 'sheets' => collect(),
+            'decisions' => $juryAnnuel->decisions()->with('etudiant')->get(),
+        ], ['reference' => 'PV-ANNUEL-TEST', 'version' => 1, 'number' => 'PV-ANNUEL-TEST'], $checker, now());
+        self::assertSame(1, $snapshot['calculation_summary']['approved']);
+        self::assertSame(1, $snapshot['calculation_summary']['aggregate_verified']);
+        self::assertSame(0, $snapshot['calculation_summary']['generation_verified']);
+        self::assertSame([$id, $idS4], array_column($snapshot['calculation_summary']['policies'][0]['references'], 'reference_id'));
         DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', $regenere->id)->where('matiere_id', $matiere->id)
             ->update(['note_rattrapage' => 2]);
         self::assertStringContainsString('preuve annuelle approuvée', implode(' ', $garde->raisonsParEtape($juryAnnuel)['decisions']));

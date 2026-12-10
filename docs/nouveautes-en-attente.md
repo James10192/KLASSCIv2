@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2023 · Jury annuel LMD : indexation des bulletins par semestre/étudiant et test de synthèse officielle du PV. Recette avant annonce.
+
 - 2026-12-10 · #2023 · Jury annuel LMD : garde d'émission et publication rejouant les deux références et preuves, synthèse PDF multi-références ; recette avant annonce.
 
 - 2026-12-10 · #2023 · Jury annuel LMD : confirmation transactionnelle interne, jeton dédié et conservation des deux preuves, émission officielle verrouillée jusqu'au raccordement de sa garde.

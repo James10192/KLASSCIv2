@@ -15,10 +15,10 @@ final class ApprovedJuryEvidence
     /** Une cohorte ne peut combiner une politique approuvée et une politique inconnue. */
     public static function selection(Collection $decisions): ?array
     {
-        // Tant que la garde annuelle dédiée n'est pas raccordée, aucun PV ou
-        // rectification semestrielle ne peut traiter une preuve annuelle comme courante.
+        // La garde annuelle a sa propre sélection ; la rectification
+        // semestrielle ne peut jamais traiter cette preuve comme courante.
         if ($decisions->contains(fn ($d) => ($d->academic_calculation_proof['source'] ?? null) === ApprovedAnnualJuryEvidence::SOURCE)) {
-            throw new \LogicException('La garde officielle annuelle doit vérifier les deux références avant émission ou rectification.');
+            throw new \LogicException('Le parcours semestriel ne peut pas traiter une preuve annuelle : une rectification annuelle dédiée est requise.');
         }
         $approuvees = $decisions->filter(fn ($d) => ($d->academic_calculation_proof['source'] ?? null) === 'approved_jury_policy');
         if ($approuvees->isEmpty()) {

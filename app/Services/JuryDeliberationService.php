@@ -1278,13 +1278,15 @@ class JuryDeliberationService
     /** Rejeu annuel commun au calcul et à la garde ; les bulletins fournis sont déjà verrouillés. */
     public function proposerPourCohorteAnnuelle(ESBTPLMDJury $jury, Collection $ids, array $annuel, ?Collection $bulletinsVerrouilles = null): \Generator
     {
-        $parPeriode = $bulletinsVerrouilles?->groupBy('semestre');
+        $parPeriode = $bulletinsVerrouilles?->groupBy('semestre')
+            ->map(fn ($liste) => $liste->groupBy('etudiant_id'));
         foreach ($ids->chunk(100) as $lot) {
             $parSemestre = [];
             foreach ($annuel['preuves'] as $semestre => $preuve) {
                 $sem = clone $jury;
                 $sem->semestre = $semestre;
-                $precharges = $parPeriode === null ? null : $parPeriode->get($semestre, collect());
+                $precharges = $parPeriode === null ? null : $parPeriode->get($semestre, collect())
+                    ->only($lot->all())->flatMap(fn ($liste) => $liste)->values();
                 $parSemestre[$semestre] = iterator_to_array($this->proposerPourCohorte($sem, $lot, true, $preuve, $precharges));
             }
             foreach ($lot as $id) {
