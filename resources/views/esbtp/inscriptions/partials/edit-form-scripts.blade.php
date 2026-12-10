@@ -241,7 +241,7 @@
             } else {
                 $('#transfert-section').hide();
                 // Réinitialiser les valeurs si on cache la section
-                $('#est_transfert').val('0');
+                $('#est_transfert').val('0').get(0)?.dispatchEvent(new Event('km-select:sync'));
                 $('#etablissement_origine').val('');
                 $('#etablissement-origine-field').hide();
             }

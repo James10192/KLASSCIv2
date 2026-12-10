@@ -14,6 +14,11 @@
             root.querySelector('.au-select-menu').setAttribute('aria-label', name);
             root.querySelector('.au-select-menu').removeAttribute(':aria-label');
             const search = root.querySelector('.au-select-search');
+            const placeholder = native.querySelector('option[value=""]');
+            if (placeholder) {
+                placeholder.dataset.placeholder = '1';
+                root.querySelector('.au-select-value').setAttribute('x-text','selectedLabel || '+JSON.stringify(placeholder.textContent.trim()));
+            }
             const sync = () => {
                 trigger.disabled = native.matches(':disabled');
                 trigger.setAttribute('aria-invalid', String(native.matches('.is-invalid,[aria-invalid=true]')));
@@ -32,6 +37,22 @@
             const observer = new MutationObserver(sync);
             observer.observe(native,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','class','aria-invalid','selected','value','label']});
             native.addEventListener('km-select:sync',sync);
+            native.addEventListener('change', () => {
+                if (native.validity.valid) {
+                    native.classList.remove('is-invalid');
+                    native.removeAttribute('aria-invalid');
+                    trigger.removeAttribute('aria-invalid');
+                }
+            });
+            const onLabelClick = event => {
+                if (event.target.closest('a,button')) return;
+                event.preventDefault();
+                if (!trigger.disabled) trigger.focus();
+            };
+            if (label?.htmlFor === native.id && native.id) label.addEventListener('click', onLabelClick);
+            root.querySelector('.au-select-menu').addEventListener('click', event=>{
+                if(event.target.closest('.au-select-option')) trigger.focus({preventScroll:true});
+            });
             native.addEventListener('invalid',event=>{
                 event.preventDefault();
                 trigger.setAttribute('aria-invalid','true');
@@ -47,11 +68,15 @@
             },true);
             const data = Alpine.$data(root);
             const destroy = data.destroy?.bind(data);
-            data.destroy = () => { observer.disconnect(); destroy?.(); };
+            data.destroy = () => {
+                observer.disconnect();
+                label?.removeEventListener('click',onLabelClick);
+                destroy?.();
+            };
             sync();
         };
         const scan = node => {
-            if (node.nodeType!==1) return;
+            if (node.nodeType!==1 || !node.isConnected || node.closest('.au-select-menu')) return;
             if (node.matches('select')) enhance(node);
             node.querySelectorAll('select').forEach(enhance);
         };

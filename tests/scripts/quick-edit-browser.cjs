@@ -95,7 +95,18 @@ async function main(){
     await page.waitForFunction(()=>!document.querySelector('#quick-edit-form-host .km-premium-select:has(#nationalite) .au-select-trigger')?.classList.contains('au-select-trigger--open'));
     await page.waitForFunction(()=>window.__quickEditShown===true);
     await page.evaluate(()=>document.fonts.ready);
+    await page.evaluate(()=>document.querySelector('#etudiantEditModal .modal-body').scrollTop=0);
     await page.screenshot({path:path.join(output,width+'-student.png')});
+    const previousSex=await page.$eval('#quick-edit-form-host #sexe',e=>e.value);
+    await page.click('#quick-edit-form-host .km-premium-select:has(#sexe) .au-select-trigger');
+    await page.waitForFunction(()=>document.querySelector('#quick-edit-form-host .km-premium-select:has(#sexe) .au-select-trigger').getAttribute('aria-expanded')==='true');
+    await page.click('#quick-edit-form-host .km-premium-select:has(#sexe) .au-select-option:not(.au-select-option--active):not(.au-select-option--placeholder)');
+    await page.waitForFunction(previous=>document.querySelector('#quick-edit-form-host #sexe').value!==previous,{},previousSex);
+    assert.equal(await page.$eval('#quick-edit-form-host #editEtudiantForm',form=>new FormData(form).get('sexe')),await page.$eval('#quick-edit-form-host #sexe',e=>e.value));
+    await page.click('#add-new-parent');
+    await page.waitForSelector('#new-parent-card .km-premium-select .au-select-trigger',{visible:true});
+    await page.screenshot({path:path.join(output,width+'-parent-card.png')});
+    await page.evaluate(()=>document.querySelector('#etudiantEditModal .modal-body').scrollTop=0);
     const geometry=await page.evaluate(()=>{
      const m=document.querySelector('#etudiantEditModal .modal-dialog').getBoundingClientRect();
      const f=document.querySelector('#etudiantEditModal .modal-footer').getBoundingClientRect();

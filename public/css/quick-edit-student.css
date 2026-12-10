@@ -305,3 +305,18 @@
  #quick-edit-form-host .eqe-history-actions > * { flex:1; }
  #quick-edit-form-host .eqe-history article { padding:12px; }
 }
+
+#quick-edit-form-host .eqe-form-shell::before,#quick-edit-form-host .eqe-form-shell::after { display:none; }
+#quick-edit-form-host .eqe-form-shell { padding:0!important; }
+#quick-edit-form-host .eqe-form-shell:hover { transform:none; box-shadow:none; }
+#quick-edit-form-host .se-section-header > div:not(.se-section-icon):not(.btn-group) { min-width:0; }
+#quick-edit-form-host .se-section-icon { flex:0 0 36px; }
+#quick-edit-form-host .eqe-form-shell .row { --bs-gutter-x:1rem; }
+#quick-edit-form-host .eqe-form-shell .row > * { min-width:0; }
+@media(max-width:767.98px) {
+ #quick-edit-form-host .se-section-header { flex-wrap:nowrap; align-items:center; }
+ #quick-edit-form-host .se-section-header:has(#add-parent-group) { flex-wrap:wrap; }
+ #quick-edit-form-host .se-section-header:has(#add-parent-group) > div:nth-child(2) { flex-basis:calc(100% - 52px)!important; }
+ #quick-edit-form-host .se-section-body .form-label { margin-bottom:5px; }
+ #quick-edit-form-host .eqe-student-summary { padding:12px!important; align-items:flex-start!important; }
+}

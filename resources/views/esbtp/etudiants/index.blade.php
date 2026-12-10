@@ -122,11 +122,11 @@
                                         <span style="font-size: 10px; background: #e0e7ff; color: #3730a3; padding: 1px 6px; border-radius: 4px; font-weight: 500;">{{ $f->code }}</span>
                                         @endif
                                     </div>
-                                    <label style="font-size: 11px; color: var(--primary, #0453cb); cursor: pointer; display: flex; align-items: center; gap: 4px; font-weight: 500;"
-                                           @click.prevent="toggleAllNiveauxOfFiliere({{ $f->id }})">
+                                    <button type="button" class="export-filiere-toggle" :aria-pressed="isFiliereFullySelected({{ $f->id }})"
+                                           @click="toggleAllNiveauxOfFiliere({{ $f->id }})">
                                         <i class="fas" :class="isFiliereFullySelected({{ $f->id }}) ? 'fa-times-circle' : 'fa-check-double'" style="font-size: 10px;"></i>
                                         <span x-text="isFiliereFullySelected({{ $f->id }}) ? 'Tout désélect.' : 'Tout sélect.'"></span>
-                                    </label>
+                                    </button>
                                 </div>
                                 {{-- Niveaux pills --}}
                                 <div style="display: flex; flex-wrap: wrap; gap: 6px;">
