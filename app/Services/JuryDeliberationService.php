@@ -578,7 +578,12 @@ class JuryDeliberationService
 
             $recalculees = 0;
             $preservees = 0;
-            $eligibles = $this->getEtudiantsForJury($lockedJury)->sortBy('id')->filter(function ($student) use ($decisions, $preuve, &$preservees): bool {
+            $cohorte = $this->getEtudiantsForJury($lockedJury)->sortBy('id');
+            if ($preuve !== null && ($cohorte->pluck('id')->map(fn ($id) => (int) $id)->values()->all()
+                !== $decisions->keys()->map(fn ($id) => (int) $id)->sort()->values()->all())) {
+                throw new \LogicException('Rectification impossible : le périmètre des décisions approuvées a changé.');
+            }
+            $eligibles = $cohorte->filter(function ($student) use ($decisions, $preuve, &$preservees): bool {
                 $decision = $decisions->get($student->id);
                 if ($decision === null) {
                     return false;

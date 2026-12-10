@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2023 · Jury LMD : les inscrits actifs sans bulletin sont explicitement signalés dans la préparation du jury et bloquent l’émission du PV ; contrôle de cohorte avant rectification. Recette avant annonce.
+
 - 2026-12-10 · #2023 · Jury LMD : les décisions corrigées d’un PV déjà publié se répercutent sur les bulletins des étudiants ; aucune republication manuelle nécessaire. Recette avant annonce.
 
 - 2026-12-10 · #2023 · Jury LMD : nouvelle revue des dérogations lorsque les notes ont changé avant un PV rectificatif, comparaison des décisions et nouveau vote explicite sans rechargement. Recette avant annonce.

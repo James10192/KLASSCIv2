@@ -8,6 +8,7 @@ use App\Domain\OfficialDocuments\Exceptions\JuryPvNotIssuableException;
 use App\Domain\OfficialDocuments\Models\OfficialDocument;
 use App\Helpers\SettingsHelper;
 use App\Models\ESBTPEtudiant;
+use App\Models\ESBTPInscription;
 use App\Models\ESBTPLMDBulletin;
 use App\Models\ESBTPLMDJury;
 use App\Models\ESBTPLMDResultatECUE;
@@ -180,11 +181,18 @@ class JuryPvIssuanceGuard
             }
             $referenceReasons[] = 'La politique académique approuvée ne peut pas être relue.';
         }
+        // Même périmètre que le calcul : les inscrits actifs ne disparaissent
+        // pas de la cohorte parce qu'un bulletin n'a pas encore été généré.
+        $inscrits = $jury->classe_id
+            ? ESBTPInscription::query()->where('classe_id', $jury->classe_id)
+                ->where('annee_universitaire_id', $jury->annee_universitaire_id)
+                ->where('status', 'active')->orderBy('id')->lockForUpdate()->pluck('etudiant_id')
+            : collect();
         $bulletins = ESBTPLMDBulletin::query()->forJury($jury)->orderBy('etudiant_id')->lockForUpdate()->get();
         $sheets = $this->gradeSheetQuery($jury)->orderBy('id')->lockForUpdate()->get();
         $this->lockIdentities($members, $decisions);
 
-        return compact('jury', 'members', 'decisions', 'bulletins', 'sheets', 'reference', 'referenceReasons');
+        return compact('jury', 'members', 'decisions', 'bulletins', 'sheets', 'reference', 'referenceReasons', 'inscrits');
     }
 
     private function raisonsParEtapeDeLEtat(array $state): array
@@ -193,7 +201,7 @@ class JuryPvIssuanceGuard
             'notes' => array_merge($this->classeReasons($state['jury']), $this->gradeSheetReasons($state['sheets'])),
             'composition' => $this->quorumReasons($state['members']),
             'decisions' => array_merge(
-                $this->cohortReasons($state['bulletins'], $state['decisions']),
+                $this->cohortReasons($state['bulletins'], $state['decisions'], $state['inscrits']),
                 $this->concordanceReasons($state['bulletins'], $state['decisions']),
                 $state['referenceReasons'],
                 $state['referenceReasons'] === [] ? $this->approvedEvidenceReasons($state['bulletins'], $state['decisions'], $state['reference']) : [],
@@ -283,17 +291,23 @@ class JuryPvIssuanceGuard
             : [];
     }
 
-    private function cohortReasons(Collection $bulletins, Collection $decisions): array
+    private function cohortReasons(Collection $bulletins, Collection $decisions, Collection $inscrits): array
     {
-        if ($bulletins->isEmpty()) {
+        $bulletinIds = $bulletins->pluck('etudiant_id')->map(fn ($id) => (int) $id)->unique();
+        $inscrits = $inscrits->map(fn ($id) => (int) $id)->unique();
+        $cohortIds = $bulletinIds->merge($inscrits)->unique()->sort()->values();
+        if ($cohortIds->isEmpty()) {
             return ['La cohorte du jury est vide.'];
         }
 
-        $cohortIds = $bulletins->pluck('etudiant_id')->map(fn ($id) => (int) $id)->unique()->sort()->values();
         $decisionIds = $decisions->pluck('etudiant_id')->map(fn ($id) => (int) $id)->unique()->sort()->values();
-        $reasons = $cohortIds->all() === $decisionIds->all()
+        $reasons = $cohortIds->all() === $decisionIds->all() && $decisions->count() === $decisionIds->count()
             ? []
             : ['Chaque étudiant de la cohorte doit avoir exactement une décision.'];
+        $sansBulletin = $inscrits->diff($bulletinIds)->count();
+        if ($sansBulletin > 0) {
+            $reasons[] = sprintf('%d inscrit(s) actif(s) sans bulletin du périmètre : générez les bulletins avant émission.', $sansBulletin);
+        }
         $bulletinsParId = $bulletins->keyBy('id');
 
         if ($decisions->contains(fn ($decision) => ! $decision->decision

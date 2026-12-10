@@ -295,6 +295,15 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
             self::assertStringContainsString('nouvelle revue', $e->getMessage());
         }
         self::assertEquals($avant, DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get());
+        DB::table('esbtp_etudiants')->insert(['id' => 12, 'matricule' => 'LMD003', 'nom' => 'TEST', 'prenoms' => 'Nouvel inscrit']);
+        DB::table('esbtp_inscriptions')->insert(['etudiant_id' => 12, 'classe_id' => 1, 'annee_universitaire_id' => 1, 'status' => 'active']);
+        try {
+            $this->service->revoirRectificationApprouvee($jury);
+            self::fail('La cohorte modifiée doit bloquer la rectification.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('périmètre', $e->getMessage());
+        }
+        DB::table('esbtp_inscriptions')->where('etudiant_id', 12)->delete();
         $revueRectification = $this->service->revoirRectificationApprouvee($jury);
         self::assertCount(1, $revueRectification['derogations_a_revoir']);
         self::assertSame(10, $revueRectification['derogations_a_revoir'][0]['etudiant_id']);
