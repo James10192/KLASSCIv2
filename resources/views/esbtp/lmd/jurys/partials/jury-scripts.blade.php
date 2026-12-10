@@ -150,6 +150,7 @@ function jurySalle(juryId) {
                 actionLabel: 'Appliquer les décisions',
                 member: null, motif: '', references: [], pinned: false, loaded: false,
                 mode: '', selected: null, preview: null, error: '', nextReference: null, page: 1,
+                votes: [], voteDossiers: [], index: 0,
             };
             this.reviewOpen = true;
             try {
@@ -212,6 +213,7 @@ function jurySalle(juryId) {
                 if (this.reviewOpen && this.review.kind === 'auto' && this.review.selected?.reference_id === reference.reference_id) {
                     this.review.preview = data;
                     this.review.page = 1;
+                    this.initialiserNouveauxVotes(data);
                 }
             } catch (e) {
                 this.review.error = e.message;
@@ -221,6 +223,7 @@ function jurySalle(juryId) {
         choisirCourant() {
             if (this.busy || this.review.pinned) return;
             this.review.mode = 'current';
+            this.initialiserNouveauxVotes({});
             this.review.selected = null;
             this.review.preview = null;
             this.review.error = '';
@@ -229,7 +232,7 @@ function jurySalle(juryId) {
         async appliquerAuto(review) {
             try {
                 const data = await this.post('{{ route('esbtp.lmd.jurys.decisions.auto', $jury) }}', {
-                    confirmed: true, jeton_revue: review.preview?.jeton || null,
+                    confirmed: true, jeton_revue: review.preview?.jeton || null, votes: review.votes || [],
                 });
                 this.stats = data.stats;
                 this.readiness = data.readiness;
@@ -358,7 +361,7 @@ function jurySalle(juryId) {
                 title: 'Émettre un PV rectificatif',
                 message: 'Une nouvelle version officielle sera générée. La version actuelle restera archivée avec le statut remplacé.',
                 actionLabel: 'Émettre le rectificatif',
-                member: null, motif: '', rectification: null, votes: [], index: 0, error: '',
+                member: null, motif: '', rectification: null, votes: [], voteDossiers: [], index: 0, error: '',
             };
             this.reviewOpen = true;
             await this.chargerRectification();
@@ -371,18 +374,26 @@ function jurySalle(juryId) {
             try {
                 const data = await this.post('{{ route('esbtp.lmd.jurys.pv-revoir-rectification', $jury) }}');
                 this.review.rectification = data;
-                this.review.votes = (data.derogations_a_revoir || []).map(d => ({
-                    etudiant_id: d.etudiant_id, decision: '', motif: '', vote_resultat: '',
-                }));
-                this.review.index = 0;
+                this.initialiserNouveauxVotes(data);
             } catch (e) {
                 this.review.error = e.message;
             }
         },
 
+        initialiserNouveauxVotes(data) {
+            this.review.voteDossiers = data.derogations_a_revoir || [];
+            this.review.votes = this.review.voteDossiers.map(d => ({
+                etudiant_id: d.etudiant_id, decision: '', motif: '', vote_resultat: '',
+            }));
+            this.review.index = 0;
+        },
+
+        votesComplets() {
+            return (this.review.votes || []).every(v => v.decision && v.motif.trim().length >= 5 && v.vote_resultat);
+        },
+
         rectificationComplete() {
-            return !!this.review.rectification && this.review.motif.trim().length >= 12
-                && this.review.votes.every(v => v.decision && v.motif.trim().length >= 5 && v.vote_resultat);
+            return !!this.review.rectification && this.review.motif.trim().length >= 12 && this.votesComplets();
         },
 
         async rectifierPv(review) {
@@ -437,7 +448,7 @@ function jurySalle(juryId) {
             if (this.busy) return;
             const review = this.review;
             if (review.kind === 'auto') {
-                if (!review.loaded || !review.mode || (review.mode === 'approved' && !review.preview)) return;
+                if (!review.loaded || !review.mode || (review.mode === 'approved' && (!review.preview || !this.votesComplets()))) return;
                 await this.appliquerAuto(review);
                 return;
             }

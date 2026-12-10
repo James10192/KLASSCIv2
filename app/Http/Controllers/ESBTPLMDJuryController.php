@@ -315,6 +315,11 @@ class ESBTPLMDJuryController extends Controller
 
         $data = request()->validate([
             'jeton_revue' => ['nullable', 'string', 'max:4096'],
+            'votes' => ['sometimes', 'array'],
+            'votes.*.etudiant_id' => ['required', 'integer', 'min:1', 'distinct'],
+            'votes.*.decision' => ['required', \Illuminate\Validation\Rule::in(ESBTPLMDJuryDecision::DECISIONS)],
+            'votes.*.motif' => ['required', 'string', 'min:5', 'max:1000'],
+            'votes.*.vote_resultat' => ['required', \Illuminate\Validation\Rule::in(ESBTPLMDJuryDecision::VOTE_RESULTATS)],
             // La sélection approuvée ne doit jamais venir de paramètres libres à l'application.
             'reference_id' => ['prohibited'], 'approval_id' => ['prohibited'], 'empreinte' => ['prohibited'],
         ]);
@@ -323,8 +328,9 @@ class ESBTPLMDJuryController extends Controller
                 $revue = JuryReviewToken::lire($data['jeton_revue'], (int) $jury->id, (int) auth()->id());
                 $selection = $revue['selection'];
                 $resultat = $this->delib->confirmerDecisionsAvecReference($jury, $selection['reference_id'],
-                    $selection['approval_id'], $selection['empreinte'], $revue['empreinte_revue']);
+                    $selection['approval_id'], $selection['empreinte'], $revue['empreinte_revue'], $data['votes'] ?? []);
             } else {
+                abort_if(! empty($data['votes']), 422, 'Votes hors périmètre de revue.');
                 $resultat = $this->delib->appliquerDecisionsAutoDetaillees($jury);
             }
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {

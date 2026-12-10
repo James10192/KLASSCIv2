@@ -277,6 +277,25 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         self::assertSame('admis_sous_condition', $decision->decision);
         self::assertSame($empreinte, $decision->academic_calculation_proof['empreinte']);
         self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
+        // Avant première émission : une dérogation obsolète est revue et non reconduite.
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 100)->update(['note_finale' => 12]);
+        $avantVote = DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get();
+        $revueVote = $this->service->revoirDecisionsAvecReference($jury, $ref, $approval, $empreinte);
+        self::assertSame(1, $revueVote['synthese']['a_revoir']);
+        self::assertCount(1, $revueVote['derogations_a_revoir']);
+        self::assertSame(10, $revueVote['derogations_a_revoir'][0]['etudiant_id']);
+        self::assertEquals($avantVote, DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get());
+        try {
+            $this->service->confirmerDecisionsAvecReference($jury, $ref, $approval, $empreinte, $revueVote['empreinte_revue']);
+            self::fail('Un vote obsolète ne peut pas être reconduit implicitement.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('nouvelle revue', $e->getMessage());
+        }
+        self::assertEquals($avantVote, DB::table('esbtp_lmd_jury_decisions')->orderBy('id')->get());
+        $nouveauVote = [['etudiant_id' => 10, 'decision' => 'admis_sous_condition', 'motif' => 'Vote renouvelé après correction', 'vote_resultat' => 'majorite']];
+        self::assertSame(2, $this->service->confirmerDecisionsAvecReference($jury, $ref, $approval, $empreinte, $revueVote['empreinte_revue'], $nouveauVote)['ecrites']);
+        self::assertSame('Vote renouvelé après correction', $decision->fresh()->motif_override);
+        self::assertSame([], $garde->raisonsParEtape($jury)['decisions']);
         // Rectification automatique sous la même référence, sans retoucher le vote.
         DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', 101)->update(['note_finale' => 16]);
         self::assertSame(1, $this->service->rouvrirLaDeliberation($jury, 'Note rectifiée'));

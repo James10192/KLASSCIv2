@@ -144,6 +144,8 @@ POST `esbtp.lmd.jurys.pv-rectify` : `motif` (12–1000 caractères), `jeton_rect
 
 La rectification d'un jury déjà publié projette également les nouvelles décisions vers les bulletins dans la transaction d'émission, avant rendu du PDF. Le jury reste publié. Les bulletins conformes ne sont pas réécrits. Les références de bulletin incohérentes bloquent la transaction.
 
+Avant première émission, la revue de référence retourne aussi `derogations_a_revoir` : anciennes décisions, nouvelles propositions et notes effectives pour les seuls votes obsolètes. Ces dossiers sont comptés dans `a_revoir`, pas comme décisions finales. La confirmation `decisions.auto` accepte `votes` avec les mêmes champs et validations que le rectificatif ; les votes doivent couvrir exactement les dossiers obsolètes et ne sont acceptés qu'avec le jeton de revue. Aucun repli ou vote implicite.
+
 ## Historique
 
 ### 2026-12-10

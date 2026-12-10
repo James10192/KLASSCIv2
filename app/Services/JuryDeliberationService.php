@@ -225,19 +225,19 @@ class JuryDeliberationService
     }
 
     /** Le contrôleur doit authentifier le jeton de revue avant cet appel. */
-    public function confirmerDecisionsAvecReference(ESBTPLMDJury $jury, int $referenceId, int $approvalId, string $empreinte, string $empreinteRevue): array
+    public function confirmerDecisionsAvecReference(ESBTPLMDJury $jury, int $referenceId, int $approvalId, string $empreinte, string $empreinteRevue, array $votes = []): array
     {
         abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
         abort_unless(preg_match('/^[a-f0-9]{64}$/D', $empreinteRevue), 422, 'Revue de décisions invalide.');
 
         return $this->appliquerAvecPolitique($jury, [
             'reference_id' => $referenceId, 'approval_id' => $approvalId, 'empreinte' => $empreinte,
-        ], false, $empreinteRevue);
+        ], false, $empreinteRevue, false, $votes);
     }
 
-    private function appliquerAvecPolitique(ESBTPLMDJury $jury, ?array $selection, bool $revue = false, ?string $empreinteRevue = null, bool $projectionComplete = false): array
+    private function appliquerAvecPolitique(ESBTPLMDJury $jury, ?array $selection, bool $revue = false, ?string $empreinteRevue = null, bool $projectionComplete = false, array $votes = []): array
     {
-        return DB::transaction(function () use ($jury, $selection, $revue, $empreinteRevue, $projectionComplete): array {
+        return DB::transaction(function () use ($jury, $selection, $revue, $empreinteRevue, $projectionComplete, $votes): array {
             $lockedJury = $this->lockMutableJury($jury->id, ! $revue);
             $quorum = $this->verifierQuorum($lockedJury);
             if (! $quorum['ok']) {
@@ -275,7 +275,16 @@ class JuryDeliberationService
             $exemples = [];
             $calculerEmpreinte = $revue || $empreinteRevue !== null;
             $hash = $calculerEmpreinte ? hash_init('sha256') : null;
+            $votesParId = $this->indexerNouveauxVotes($votes);
+            if ($votesParId !== [] && $empreinteRevue === null) {
+                throw new \LogicException('Les nouveaux votes exigent une revue approuvée.');
+            }
+            $dossiers = [];
+            $preservees = 0;
+            $matieres = collect();
             if ($hash !== null) {
+                $preuve['inclure_ecues_revue'] = true;
+                $matieres = collect($preuve['reference']['contenu']->subjects)->keyBy('id');
                 $this->ajouterRevue($hash, [
                     'jury' => (int) $lockedJury->id, 'acteur' => (int) auth()->id(),
                     'classe' => (int) $lockedJury->classe_id, 'annee' => (int) $lockedJury->annee_universitaire_id,
@@ -321,16 +330,35 @@ class JuryDeliberationService
                 if ($hash !== null) {
                     $this->ajouterRevue($hash, ['etudiant' => (int) $id, 'calcul' => $calculation]);
                 }
+                $obsolete = false;
                 if ($decision?->override_par_jury) {
-                    if (! $this->preuveConcordante($decision, $calculation)) {
-                        throw new \LogicException('Le dossier '.$id.' nécessite une nouvelle revue de la dérogation humaine.');
+                    $obsolete = ! $this->preuveConcordante($decision, $calculation);
+                    if ($obsolete && $revue) {
+                        $dossiers[] = $this->dossierVoteObsolete($decision, $calculation, $student, $matieres);
+                        // Pas de décision finale présumée : le nouveau vote reste à saisir.
+                        $finale = null;
+                    } elseif ($obsolete) {
+                        if ($empreinteRevue === null || ! isset($votesParId[$id])) {
+                            throw new \LogicException('Le dossier '.$id.' nécessite une nouvelle revue de la dérogation humaine.');
+                        }
+                        $vote = $votesParId[$id];
+                        unset($votesParId[$id]);
+                        $decision->forceFill(array_replace($this->attributsDeDecision($calculation), [
+                            'decision' => $vote['decision'], 'override_par_jury' => true,
+                            'motif_override' => trim($vote['motif']), 'vote_resultat' => $vote['vote_resultat'],
+                        ]))->save();
+                        $count++;
+                        continue;
+                    } else {
+                        $finale = $decision->decision;
+                        $preservees++;
                     }
-                    $finale = $decision->decision;
                 } else {
                     $finale = $calculation['decision_auto'];
                 }
                 if ($revue) {
-                    $synthese[$finale] = ($synthese[$finale] ?? 0) + 1;
+                    $code = $finale ?? 'a_revoir';
+                    $synthese[$code] = ($synthese[$code] ?? 0) + 1;
                     if ($projectionComplete || count($exemples) < 25) {
                         $exemples[] = [
                             'etudiant_id' => (int) $id,
@@ -342,10 +370,14 @@ class JuryDeliberationService
                             'decision' => $finale,
                             'mention' => $calculation['mention'],
                             'override' => (bool) $decision?->override_par_jury,
+                            'vote_obsolete' => $obsolete,
                         ];
                     }
                 }
                 if ($decision?->override_par_jury) {
+                    if ($obsolete && $revue) {
+                        $count++;
+                    }
                     continue;
                 }
                 if ($revue) {
@@ -366,7 +398,7 @@ class JuryDeliberationService
             }
 
             $empreinteCalculee = $hash === null ? null : hash_final($hash);
-            if ($empreinteRevue !== null && ! hash_equals($empreinteRevue, $empreinteCalculee)) {
+            if ($empreinteRevue !== null && (! hash_equals($empreinteRevue, $empreinteCalculee) || $votesParId !== [])) {
                 // Même si des écritures ont été tentées, aucune ne doit survivre.
                 throw new \LogicException('Les données ont changé depuis la revue : vérifiez les décisions de nouveau.');
             }
@@ -376,7 +408,8 @@ class JuryDeliberationService
                     'empreinte_revue' => $empreinteCalculee,
                     'effectif' => $students->count(),
                     'a_calculer' => $count,
-                    'derogations_preservees' => $students->count() - $count,
+                    'derogations_preservees' => $preservees,
+                    'derogations_a_revoir' => $dossiers,
                     'synthese' => $synthese,
                     'exemples' => $exemples,
                     'parametres' => $preuve['politique']->parametres(),
@@ -387,6 +420,51 @@ class JuryDeliberationService
 
             return ['ecrites' => $count, 'incompletes' => $incompletes];
         });
+    }
+
+    /** Validation commune aux nouveaux votes avant et après émission du PV. */
+    private function indexerNouveauxVotes(array $votes): array
+    {
+        $votesParId = [];
+        foreach ($votes as $vote) {
+            $id = (int) ($vote['etudiant_id'] ?? 0);
+            if ($id <= 0 || isset($votesParId[$id])
+                || ! in_array($vote['decision'] ?? null, ESBTPLMDJuryDecision::DECISIONS, true)
+                || ! is_string($vote['motif'] ?? null) || mb_strlen(trim($vote['motif'])) < 5 || mb_strlen($vote['motif']) > 1000
+                || ! in_array($vote['vote_resultat'] ?? null, ESBTPLMDJuryDecision::VOTE_RESULTATS, true)) {
+                throw new \LogicException('Chaque nouvelle dérogation exige une décision, un motif et un résultat de vote valides.');
+            }
+            $votesParId[$id] = $vote;
+        }
+
+        return $votesParId;
+    }
+
+    private function dossierVoteObsolete(ESBTPLMDJuryDecision $decision, array $calcul, ESBTPEtudiant $student, Collection $matieres): array
+    {
+        $ecues = $calcul['ecues_revue'];
+        foreach ($ecues as &$ecue) {
+            $ecue['nom'] = $matieres->get($ecue['matiere_id'])->name ?? ('ECUE #'.$ecue['matiere_id']);
+        }
+        unset($ecue);
+
+        return [
+            'etudiant_id' => (int) $student->id,
+            'nom' => trim(($student->nom ?? '').' '.($student->prenoms ?? '')),
+            'ancienne_decision' => $decision->decision,
+            'ancien_vote' => $decision->vote_resultat,
+            'ancien_motif' => $decision->motif_override,
+            'ancienne_moyenne' => $decision->moyenne_generale,
+            'anciens_credits' => $decision->credits_obtenus,
+            'ancienne_proposition' => $decision->decision_auto,
+            'nouvelle_proposition' => $calcul['decision_auto'],
+            'nouvelle_moyenne' => $calcul['moyenne'],
+            'nouveaux_credits' => $calcul['credits_obtenus'],
+            'credits_attendus' => $calcul['credits_attendus'],
+            'ancien_minimum_ecue' => $decision->academic_calculation_proof['minimum_ecue'] ?? null,
+            'nouveau_minimum_ecue' => $calcul['academic_calculation_proof']['minimum_ecue'] ?? null,
+            'ecues_actuelles' => $ecues,
+        ];
     }
 
     /** Hachage progressif, sans conserver en mémoire les calculs de toute la cohorte. */
@@ -557,16 +635,7 @@ class JuryDeliberationService
                 foreach ($decisions as $decision) {
                     $this->ajouterRevue($hash, ['existante' => $decision->getAttributes()]);
                 }
-                foreach ($votes as $vote) {
-                    $id = (int) ($vote['etudiant_id'] ?? 0);
-                    if ($id <= 0 || isset($votesParId[$id])
-                        || ! in_array($vote['decision'] ?? null, ESBTPLMDJuryDecision::DECISIONS, true)
-                        || ! is_string($vote['motif'] ?? null) || mb_strlen(trim($vote['motif'])) < 5 || mb_strlen($vote['motif']) > 1000
-                        || ! in_array($vote['vote_resultat'] ?? null, ESBTPLMDJuryDecision::VOTE_RESULTATS, true)) {
-                        throw new \LogicException('Chaque nouvelle dérogation exige une décision, un motif et un résultat de vote valides.');
-                    }
-                    $votesParId[$id] = $vote;
-                }
+                $votesParId = $this->indexerNouveauxVotes($votes);
             }
 
             // La revue ne déverrouille aucune ligne.
