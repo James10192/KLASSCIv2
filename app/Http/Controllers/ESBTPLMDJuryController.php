@@ -444,14 +444,18 @@ class ESBTPLMDJuryController extends Controller
         }
 
         $document = $this->officialDocuments->existingJuryPv($jury);
+        $actualise = $jury->fresh();
         return response()->json([
             'success' => true,
+            'jury' => $this->etatJury($actualise),
             'pv' => [
-                'numero' => $jury->fresh()->pv_numero,
+                'numero' => $actualise->pv_numero,
                 'reference' => $document?->reference,
                 'version' => $document?->version,
                 'status' => $document?->status,
-                'genere_at' => $jury->fresh()->pv_genere_at?->toIso8601String(),
+                'genere_at' => $actualise->pv_genere_at?->toIso8601String(),
+                'checksum_sha256' => $document?->checksum_sha256,
+                'issued_at' => $document?->issued_at?->toIso8601String(),
                 'download_url' => route('esbtp.lmd.jurys.pv-download', $jury),
             ],
         ]);
@@ -522,8 +526,12 @@ class ESBTPLMDJuryController extends Controller
             ], 422);
         }
 
+        $actualise = $jury->fresh('decisions.etudiant');
         return response()->json([
             'success' => true,
+            'jury' => $this->etatJury($actualise),
+            'decisions' => $actualise->decisions->map(fn ($d) => JuryDecisionPresentation::ligne($d))->values(),
+            'stats' => $this->delib->buildStatistiques($actualise),
             'message' => 'PV rectificatif emis. La version precedente est conservee comme remplacee.',
             'document' => [
                 'reference' => $document->reference,
@@ -531,7 +539,7 @@ class ESBTPLMDJuryController extends Controller
                 'status' => $document->status,
                 'checksum_sha256' => $document->checksum_sha256,
                 'issued_at' => $document->issued_at?->toIso8601String(),
-                'pv_numero' => $jury->fresh()->pv_numero,
+                'pv_numero' => $actualise->pv_numero,
                 'supersedes_document_id' => $document->supersedes_document_id,
             ],
         ]);
@@ -553,12 +561,21 @@ class ESBTPLMDJuryController extends Controller
 
         return response()->json([
             'success' => true,
-            'jury' => [
-                'id' => $jury->id,
-                'status' => $jury->fresh()->status,
-                'publie_at' => $jury->fresh()->publie_at?->toIso8601String(),
-            ],
+            'jury' => $this->etatJury($jury->fresh()),
         ]);
+    }
+
+    private function etatJury(ESBTPLMDJury $jury): array
+    {
+        return [
+            'id' => (int) $jury->id,
+            'status' => $jury->status,
+            'statut' => $jury->libelleStatut(),
+            'locked' => $jury->isLocked(),
+            'pv_numero' => $jury->pv_numero,
+            'pv_genere' => $jury->pv_genere_at !== null,
+            'publie_at' => $jury->publie_at?->toIso8601String(),
+        ];
     }
     public function pvDownload(ESBTPLMDJury $jury): RedirectResponse
     {
