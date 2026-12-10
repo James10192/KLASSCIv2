@@ -783,6 +783,12 @@ jobs:
       - name: Créer le schéma du premier au dernier fichier
         run: php artisan migrate:fresh --force
 
+      - name: Générer le squelette Artisan des validations de référence (candidat #2003)
+        run: |
+          php artisan make:migration create_esbtp_academic_reference_approvals_table --create=esbtp_academic_reference_approvals --no-interaction
+          find database/migrations -name '*_create_esbtp_academic_reference_approvals_table.php' -print -exec cat {} \;
+          rm database/migrations/*_create_esbtp_academic_reference_approvals_table.php
+
       - name: Intégrité SQL et génération des résultats BTS sur les deux moteurs
         run: |
           php artisan test tests/Feature/Bts/ResultatsContrainteActiveTest.php --stop-on-failure
@@ -798,5 +804,6 @@ jobs:
           php artisan test tests/Feature/Bts/RestaurationResultatsTest.php --stop-on-failure
           php artisan test tests/Feature/Bts/AcademicReferenceVersionsTest.php --stop-on-failure
           php artisan test tests/Feature/LMD/AcademicReferenceLmdTest.php --stop-on-failure
+          php artisan test tests/Unit/Services/JuryDecisionBulletinPersistenceTest.php --stop-on-failure
           php artisan test tests/Unit/Services/LMD/LMDBulletinServiceCompensationTest.php --stop-on-failure
           php artisan test tests/Unit/Services/LMD/LmdBulletinProjectionServiceCompensationTest.php --stop-on-failure

@@ -44,6 +44,26 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         $this->assertSame(100, DB::table('esbtp_lmd_jury_decisions')->where('id', 1)->value('bulletin_id'));
     }
 
+    public function test_lecture_groupee_parite_et_budget_sans_eliminatoire(): void
+    {
+        $jury = $this->seedScopedJury();
+        $ids = collect([10, 11, 12]);
+        $individuel = [];
+        foreach ($ids as $id) {
+            $individuel[$id] = $this->service->calculerDecisionAuto((new ESBTPEtudiant)->forceFill(['id' => $id]), $jury);
+        }
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $groupe = iterator_to_array($this->service->proposerPourCohorte($jury, $ids));
+            $lectures = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'esbtp_lmd_bulletins'));
+            self::assertCount(1, $lectures);
+            self::assertSame($individuel, $groupe);
+        } finally {
+            DB::disableQueryLog();
+        }
+    }
+
     public function test_sans_president_aucune_decision_automatique_n_est_ecrite(): void
     {
         $jury = $this->seedScopedJury();

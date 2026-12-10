@@ -82,7 +82,7 @@ class JuryDeliberationService
      *
      * @param Collection<int, ESBTPLMDBulletin> $bulletins
      */
-    public function proposerPour(Collection $bulletins): array
+    public function proposerPour(Collection $bulletins, ?Collection $ecuesPrecharges = null, ?array $seuils = null): array
     {
         // Le bulletin de référence — le dernier semestre de la période — porte
         // l'identifiant gravé sur la décision. Les NOMBRES, eux, agrègent toute
@@ -90,8 +90,8 @@ class JuryDeliberationService
         $bulletin = $bulletins->last();
         // Passer par le profil : il lit la cle de l'ecran de reglages
         // (`lmd_validation_threshold`) puis retombe sur l'ancienne (`lmd_seuil_validation_ecue`).
-        $seuilValidation = $this->rules->validationThreshold();
-        $noteEliminatoire = $this->rules->eliminatoryGrade();
+        $seuilValidation = $seuils['validation'] ?? $this->rules->validationThreshold();
+        $noteEliminatoire = $seuils['eliminatoire'] ?? $this->rules->eliminatoryGrade();
 
         // L'arithmétique de la période vit dans `AgregatDeLaPeriode`, parce que
         // le garde d'émission du PV doit trouver EXACTEMENT le même résultat :
@@ -116,7 +116,7 @@ class JuryDeliberationService
             );
         }
 
-        [$hasEliminatoire, $raisonEliminatoire] = $this->chercherNoteEliminatoire($bulletins, $noteEliminatoire);
+        [$hasEliminatoire, $raisonEliminatoire] = $this->chercherNoteEliminatoire($bulletins, $noteEliminatoire, $ecuesPrecharges);
         if ($raisonEliminatoire !== null) {
             $raisons[] = $raisonEliminatoire;
         }
@@ -187,15 +187,17 @@ class JuryDeliberationService
             $count = 0;
             $incompletes = [];
 
-            foreach ($students as $student) {
+            $eligibles = $students->filter(function ($student) use ($existing): bool {
                 $decision = $existing->get($student->id);
                 if ($decision?->locked) {
                     throw new \LogicException('Une decision verrouillee ne peut pas etre modifiee.');
                 }
-                if ($decision?->override_par_jury) {
-                    continue;
-                }
-                $calculation = $this->calculerDecisionAuto($student, $lockedJury);
+
+                return ! $decision?->override_par_jury;
+            })->keyBy('id');
+            foreach ($this->proposerPourCohorte($lockedJury, $eligibles->keys()) as $id => $calculation) {
+                $student = $eligibles->get($id);
+                $decision = $existing->get($id);
 
                 if ($raison = $this->raisonDIncompletude($calculation)) {
                     // Une décision automatique antérieure, calculée quand les
@@ -250,16 +252,16 @@ class JuryDeliberationService
      * @param Collection<int, ESBTPLMDBulletin> $bulletins
      * @return array{0: bool, 1: ?string}
      */
-    private function chercherNoteEliminatoire(Collection $bulletins, float $noteEliminatoire): array
+    private function chercherNoteEliminatoire(Collection $bulletins, float $noteEliminatoire, ?Collection $ecuesPrecharges = null): array
     {
         if ($bulletins->isEmpty() || $noteEliminatoire <= 0) {
             return [false, null];
         }
 
         // Une classe entière arrive avec ses résultats déjà chargés : pas de lecture par étudiant.
-        $resultats = $bulletins->every(fn ($b) => $b->relationLoaded('resultatsUEs') && $b->resultatsUEs->every->relationLoaded('resultatsECUEs'))
+        $resultats = $ecuesPrecharges ?? ($bulletins->every(fn ($b) => $b->relationLoaded('resultatsUEs') && $b->resultatsUEs->every->relationLoaded('resultatsECUEs'))
             ? $bulletins->flatMap(fn ($b) => $b->resultatsUEs->flatMap->resultatsECUEs)
-            : ESBTPLMDResultatECUE::whereIn('bulletin_id', $bulletins->pluck('id'))->get();
+            : ESBTPLMDResultatECUE::whereIn('bulletin_id', $bulletins->pluck('id'))->orderBy('id')->get());
 
         foreach ($resultats as $r) {
             // La note retenue, pas celle de premiere session : un etudiant
@@ -355,19 +357,21 @@ class JuryDeliberationService
 
             $recalculees = 0;
             $preservees = 0;
-            foreach ($this->getEtudiantsForJury($lockedJury)->sortBy('id') as $student) {
+            $eligibles = $this->getEtudiantsForJury($lockedJury)->sortBy('id')->filter(function ($student) use ($decisions, &$preservees): bool {
                 $decision = $decisions->get($student->id);
                 if ($decision === null) {
-                    // La cohorte incomplète est déjà dite par le garde d'émission ;
-                    // en créer une ici masquerait le trou.
-                    continue;
+                    return false;
                 }
                 if ($decision->override_par_jury) {
                     $preservees++;
-                    continue;
+
+                    return false;
                 }
 
-                $calculation = $this->calculerDecisionAuto($student, $lockedJury);
+                return true;
+            });
+            foreach ($this->proposerPourCohorte($lockedJury, $eligibles->pluck('id')) as $id => $calculation) {
+                $decision = $decisions->get($id);
                 $decision->forceFill($this->attributsDeDecision($calculation))->save();
                 $recalculees++;
             }
@@ -707,6 +711,33 @@ class JuryDeliberationService
      *
      * @return Collection<int, ESBTPLMDBulletin>
      */
+    /**
+     * Deux lectures au plus par lot de 100 étudiants (une si éliminatoire
+     * désactivé), même périmètre et déduplication que le calcul individuel.
+     * Générateur : ne conserve pas tous les bulletins/ECUE de la cohorte.
+     * Ne réalise aucune écriture ; le caller conserve ses verrous et audits.
+     */
+    public function proposerPourCohorte(ESBTPLMDJury $jury, Collection $ids): \Generator
+    {
+        $seuils = ['validation' => $this->rules->validationThreshold(), 'eliminatoire' => $this->rules->eliminatoryGrade()];
+        foreach ($ids->map(fn ($id) => (int) $id)->unique()->values()->chunk(100) as $lot) {
+            $bulletins = ESBTPLMDBulletin::query()->forJury($jury)
+                ->whereIn('etudiant_id', $lot)->orderBy('id')->get()->groupBy('etudiant_id');
+            $retenus = $bulletins->map(fn ($liste) => collect(AgregatDeLaPeriode::parSemestre($liste)));
+            $ecues = collect();
+            if ($seuils['eliminatoire'] > 0 && $retenus->isNotEmpty()) {
+                $bulletinIds = $retenus->flatMap(fn ($liste) => $liste->pluck('id'))->values();
+                $ecues = ESBTPLMDResultatECUE::whereIn('bulletin_id', $bulletinIds)->orderBy('id')
+                    ->get(['id', 'bulletin_id', 'matiere_id', 'note_finale', 'moyenne'])->groupBy('bulletin_id');
+            }
+            foreach ($lot as $id) {
+                $liste = $retenus->get($id, collect());
+                $notes = $liste->flatMap(fn ($b) => $ecues->get($b->id, collect()))->sortBy('id')->values();
+                yield $id => $this->proposerPour($liste, $notes, $seuils);
+            }
+        }
+    }
+
     private function resolveBulletins(ESBTPEtudiant $etudiant, ESBTPLMDJury $jury): Collection
     {
         $bulletins = ESBTPLMDBulletin::query()
