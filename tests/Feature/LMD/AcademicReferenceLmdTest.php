@@ -327,6 +327,52 @@ class AcademicReferenceLmdTest extends TestCase
                 self::assertEquals(1, $b->rang);
                 self::assertEquals(7, $b->effectif);
             }
+
+            // Un acteur actif sans passe-droit superAdmin : la révocation d'une
+            // permission effective doit interrompre la tâche, pas seulement sa désactivation.
+            $operateur = User::factory()->create(['is_active' => true]);
+            foreach (['admin.access', 'module.lmd.access', 'lmd.bulletins.generate'] as $permission) {
+                $operateur->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate($permission, 'web'));
+            }
+            self::assertFalse($operateur->hasRole('superAdmin'));
+            $this->actingAs($operateur->fresh());
+            $tacheDroits = \App\Domain\Bulletins\Taches\BulletinTache::findOrFail(
+                $this->postJson($urlTache, $lot)->assertCreated()->json('tache.id'));
+            self::assertSame($operateur->id, (int) $tacheDroits->user_id);
+            $executeur->avancer($tacheDroits, 20, 1);
+            self::assertSame(6, $tacheDroits->fresh()->position);
+            $avantRevocation = $bulletinsLot()->orderBy('id')->get()->map(fn ($b) => $b->getAttributes())->all();
+            $bilanAvantRevocation = $tacheDroits->fresh()->resultat;
+            $operateur->revokePermissionTo('lmd.bulletins.generate');
+            self::assertTrue((bool) $operateur->fresh()->is_active);
+            self::assertTrue($operateur->fresh()->can('module.lmd.access'));
+            self::assertFalse($operateur->fresh()->can('lmd.bulletins.generate'));
+            // Ne pas changer l'utilisateur Auth : le moteur doit relire les droits,
+            // même si le modèle du demandeur est déjà chargé par un passage précédent.
+            $executeur->avancer($tacheDroits->fresh(), 20, 1);
+            self::assertSame('echouee', $tacheDroits->fresh()->statut);
+            self::assertSame(6, $tacheDroits->fresh()->position);
+            self::assertSame($bilanAvantRevocation, $tacheDroits->fresh()->resultat);
+            self::assertSame($avantRevocation, $bulletinsLot()->orderBy('id')->get()->map(fn ($b) => $b->getAttributes())->all());
+            $this->actingAs($operateur->fresh());
+            $this->postJson($urlTache, $lot)->assertForbidden();
+
+            // Le classement est aussi une mutation : révocation après la dernière
+            // tranche, avant la conclusion, sans altérer les bulletins déjà acquis.
+            $operateur->givePermissionTo('lmd.bulletins.generate');
+            $this->actingAs($operateur->fresh());
+            $tacheClassement = \App\Domain\Bulletins\Taches\BulletinTache::findOrFail(
+                $this->postJson($urlTache, $lot)->assertCreated()->json('tache.id'));
+            $executeur->avancer($tacheClassement, 20, 1);
+            $executeur->avancer($tacheClassement->fresh(), 20, 1);
+            self::assertSame(7, $tacheClassement->fresh()->position);
+            $avantClassement = $bulletinsLot()->orderBy('id')->get()->map(fn ($b) => $b->getAttributes())->all();
+            $operateur->revokePermissionTo('lmd.bulletins.generate');
+            self::assertFalse($operateur->fresh()->can('lmd.bulletins.generate'));
+            $executeur->avancer($tacheClassement->fresh(), 20, 1);
+            self::assertSame('echouee', $tacheClassement->fresh()->statut);
+            self::assertSame(7, $tacheClassement->fresh()->position);
+            self::assertSame($avantClassement, $bulletinsLot()->orderBy('id')->get()->map(fn ($b) => $b->getAttributes())->all());
         } finally {
             DB::rollBack();
             $this->actingAs($checker->fresh());
