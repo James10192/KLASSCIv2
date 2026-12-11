@@ -1004,6 +1004,7 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
         // quelle erreur de validation, y compris une regle du `FormRequest` qui
         // changerait demain. Ce test resterait vert en ne prouvant plus rien.
         $reponse->assertSessionHasErrors('matiere_id');
+        self::assertSame(0, DB::table('audits')->where('event', 'bts_saisie_manuelle')->count());
 
         $this->assertSame(
             0,
@@ -1602,6 +1603,50 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
         $ligne->update(['moyenne' => 12]);
 
         $this->assertSame(12.0, (float) $ligne->fresh()->moyenne);
+    }
+
+    public function test_trace_metier_web_individuelle_groupee_et_retrait(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $eleve = $this->etudiantInscrit();
+        $acteur = $this->unSuperAdmin();
+        $this->actingAs($acteur);
+        $dossier = ['etudiant_id' => $eleve->id, 'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre1'];
+        $traces = fn () => DB::table('audits')->where('event', 'bts_saisie_manuelle')->orderBy('id')->get();
+        $individuel = fn ($moyenne, $coefficient) => $this->post(route('esbtp.bulletins.moyennes-update'), $dossier + ['resultats' => [
+            ['matiere_id' => $matiere->id, 'moyenne' => $moyenne, 'coefficient' => $coefficient],
+        ]]);
+        $individuel(0, 2)->assertSessionHas('success');
+        $individuel(0, 2)->assertSessionHas('success');
+        self::assertCount(1, $traces());
+        $creation = $traces()->first();
+        self::assertSame((int) $acteur->id, (int) $creation->user_id);
+        $apres = json_decode($creation->new_values, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('web_individuel', $apres['canal']);
+        self::assertSame(0, $apres['moyenne']);
+        self::assertNull($apres['motif_sha256']);
+        $individuel(0, 3)->assertSessionHas('success');
+        $modification = $traces()->last();
+        self::assertSame(2, json_decode($modification->old_values, true, 512, JSON_THROW_ON_ERROR)['coefficient']);
+        self::assertSame(3, json_decode($modification->new_values, true, 512, JSON_THROW_ON_ERROR)['coefficient']);
+        $groupe = ['classe_id' => $this->classe->id, 'annee_universitaire_id' => $this->annee->id, 'semestre' => 1,
+            'moyennes' => [['etudiant_id' => $eleve->id, 'matiere_id' => $matiere->id, 'moyenne' => 12]]];
+        $this->postJson(route('esbtp.resultats.bulk-update-moyennes'), $groupe)->assertOk();
+        $this->postJson(route('esbtp.resultats.bulk-update-moyennes'), $groupe)->assertOk();
+        self::assertCount(3, $traces());
+        $apres = json_decode($traces()->last()->new_values, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('web_groupe', $apres['canal']);
+        self::assertSame(12, $apres['moyenne']);
+        self::assertSame(3, $apres['coefficient']);
+        $this->delete(route('esbtp.bulletins.moyennes-delete'), $dossier + ['matiere_id' => $matiere->id])->assertSessionHas('success');
+        self::assertCount(4, $traces());
+        $retrait = $traces()->last();
+        self::assertSame((int) $creation->auditable_id, (int) $retrait->auditable_id);
+        self::assertSame('web_retrait', json_decode($retrait->new_values, true, 512, JSON_THROW_ON_ERROR)['canal']);
+        self::assertNull(json_decode($retrait->new_values, true, 512, JSON_THROW_ON_ERROR)['moyenne']);
+        self::assertSame(0, ESBTPResultat::where('etudiant_id', $eleve->id)->count());
     }
 
     public function test_la_saisie_groupee_preserve_le_coefficient_et_resout_la_maquette(): void

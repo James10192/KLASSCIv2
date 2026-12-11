@@ -157,15 +157,15 @@ final class SaisieDeMoyennes
             foreach ($mutations as $mutation) {
                 [$resultat, $detail, $action] = $mutation();
                 if ($canal !== null) {
-                    $traces[] = $this->traceManuelle($resultat, $detail, $action, $auteurId, $canal, $motif);
+                    $traces[] = TraceSaisieMoyenne::ligne($resultat, $action === 'creee' ? null : [
+                        'moyenne' => $detail['avant'], 'coefficient' => (float) $resultat->coefficient,
+                    ], $action, $auteurId, $canal, $motif);
                 }
             }
             // Écriture synchrone dans la même transaction que les résultats.
             // Ne dépend ni des observers génériques ni de la queue d'audit.
             // Si l'insertion échoue, la mutation métier est annulée.
-            foreach (array_chunk($traces, 40) as $lot) {
-                DB::table('audits')->insert($lot);
-            }
+            TraceSaisieMoyenne::enregistrer($traces);
 
             return $rapport;
         };
@@ -178,27 +178,6 @@ final class SaisieDeMoyennes
                 ->where('annee_universitaire_id', $anneeId)
                 ->where('periode', $periode)
                 ->pluck('id')->all(),
-        ];
-    }
-
-    private function traceManuelle(ESBTPResultat $resultat, array $detail, string $action, int $auteurId, string $canal, string $motif): array
-    {
-        $coordonnees = [
-            'etudiant_id' => (int) $resultat->etudiant_id, 'classe_id' => (int) $resultat->classe_id,
-            'annee_universitaire_id' => (int) $resultat->annee_universitaire_id,
-            'periode' => $resultat->periode, 'matiere_id' => (int) $resultat->matiere_id,
-            'coefficient' => (float) $resultat->coefficient,
-        ];
-        $instant = now();
-
-        return [
-            'user_type' => \App\Models\User::class, 'user_id' => $auteurId,
-            'auditable_type' => ESBTPResultat::class, 'auditable_id' => $resultat->id,
-            'event' => 'bts_saisie_manuelle', 'tags' => 'bts_saisie_manuelle',
-            'old_values' => json_encode($coordonnees + ['moyenne' => $detail['avant']], JSON_THROW_ON_ERROR),
-            'new_values' => json_encode($coordonnees + ['moyenne' => $detail['apres'], 'action' => $action,
-                'canal' => $canal, 'motif_sha256' => hash('sha256', trim($motif)), 'schema' => 1], JSON_THROW_ON_ERROR),
-            'created_at' => $instant, 'updated_at' => $instant,
         ];
     }
 

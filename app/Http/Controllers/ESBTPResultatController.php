@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Academique\CoherenceSystemeAcademique;
 use App\Domain\Bulletins\MoyennesDeLApercu;
 use App\Domain\Bulletins\MoyennesDeLaListe;
+use App\Domain\Notes\TraceSaisieMoyenne;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use App\Exceptions\CoefficientMissingException;
 use App\Domain\BtsTroncCommun\BtsAnnualAggregationService;
@@ -1913,6 +1914,8 @@ class ESBTPResultatController extends Controller
      */
     public function bulkUpdateMoyennes(BulkUpdateMoyennesRequest $request)
     {
+        abort_unless(auth()->user()?->can('bulletins.edit'), 403);
+
         // Meme refus que ses trois methodes soeurs de ce fichier : cet
         // enregistrement ecrit dans `esbtp_resultats`, la table du bulletin BTS.
         // Ici le garde du modele ne rattrape PAS : sur une classe LMD, une ECUE
@@ -1977,6 +1980,7 @@ class ESBTPResultatController extends Controller
             // Une lecture des résultats existants par lot, pas une recherche
             // updateOrCreate par cellule. Garder les événements Eloquent.
             foreach ($saisies->chunk(100) as $lot) {
+                $traces = [];
                 $existantes = ESBTPResultat::query()
                     ->where('classe_id', $request->classe_id)
                     ->where('annee_universitaire_id', $request->annee_universitaire_id)
@@ -2010,7 +2014,11 @@ class ESBTPResultatController extends Controller
                         ]);
                     }
                     if ($resultat) {
-                        $resultat->update(['moyenne' => $moyenneData['moyenne']]);
+                        $avant = TraceSaisieMoyenne::etat($resultat);
+                        if (! $resultat->update(['moyenne' => $moyenneData['moyenne']])) {
+                            throw new \RuntimeException('Modification de moyenne non enregistrée.');
+                        }
+                        $traces[] = TraceSaisieMoyenne::ligne($resultat, $avant, 'modifiee', (int) auth()->id(), 'web_groupe');
                         $updated++;
 
                         continue;
@@ -2030,7 +2038,7 @@ class ESBTPResultatController extends Controller
                         ]);
                     }
 
-                    ESBTPResultat::create([
+                    $resultat = ESBTPResultat::create([
                         'etudiant_id' => $moyenneData['etudiant_id'],
                         'classe_id' => $request->classe_id,
                         'matiere_id' => $moyenneData['matiere_id'],
@@ -2039,8 +2047,10 @@ class ESBTPResultatController extends Controller
                         'moyenne' => $moyenneData['moyenne'],
                         'coefficient' => $coefficient,
                     ]);
+                    $traces[] = TraceSaisieMoyenne::ligne($resultat, null, 'creee', (int) auth()->id(), 'web_groupe');
                     $created++;
                 }
+                TraceSaisieMoyenne::enregistrer($traces);
             }
 
             \DB::commit();
@@ -2699,6 +2709,7 @@ class ESBTPResultatController extends Controller
                 ->get()
                 ->groupBy('matiere_id');
             $matieresTraitees = [];
+            $traces = [];
 
             if ($request->has('resultats') && is_array($request->resultats)) {
                 foreach ($request->resultats as $resultatData) {
@@ -2749,17 +2760,21 @@ class ESBTPResultatController extends Controller
                         $appreciation = app(AppreciationScaleService::class)->labelFor((float) $moyenne, 'bts');
                     }
                     if ($resultat) {
-                        $resultat->update([
+                        $avant = TraceSaisieMoyenne::etat($resultat);
+                        if (! $resultat->update([
                             'moyenne' => $moyenne,
                             'coefficient' => $coefficient,
                             'appreciation' => $appreciation,
-                        ]);
+                        ])) {
+                            throw new \RuntimeException('Modification de moyenne non enregistrée.');
+                        }
+                        $traces[] = TraceSaisieMoyenne::ligne($resultat, $avant, 'modifiee', (int) auth()->id(), 'web_individuel');
 
                         continue;
                     }
 
                     // Sinon, créer un nouveau résultat
-                    \App\Models\ESBTPResultat::create([
+                    $resultat = \App\Models\ESBTPResultat::create([
                         'etudiant_id' => $etudiantId,
                         'classe_id' => $classeId,
                         'matiere_id' => $matiereId,
@@ -2769,6 +2784,7 @@ class ESBTPResultatController extends Controller
                         'coefficient' => $coefficient,
                         'appreciation' => $appreciation,
                     ]);
+                    $traces[] = TraceSaisieMoyenne::ligne($resultat, null, 'creee', (int) auth()->id(), 'web_individuel');
                 }
             }
 
@@ -2865,7 +2881,7 @@ class ESBTPResultatController extends Controller
                     }
                     $matieresTraitees[$matiereId] = true;
 
-                    ESBTPResultat::create([
+                    $resultat = ESBTPResultat::create([
                         'etudiant_id' => $etudiantId,
                         'classe_id' => $classeId,
                         'matiere_id' => $matiere->id,
@@ -2875,9 +2891,11 @@ class ESBTPResultatController extends Controller
                         'coefficient' => $coefficient,
                         'appreciation' => $appreciation,
                     ]);
+                    $traces[] = TraceSaisieMoyenne::ligne($resultat, null, 'creee', (int) auth()->id(), 'web_individuel');
                 }
             }
 
+            TraceSaisieMoyenne::enregistrer($traces);
             \DB::commit();
         } catch (\Illuminate\Validation\ValidationException $e) {
             \DB::rollBack();
@@ -2961,7 +2979,12 @@ class ESBTPResultatController extends Controller
 
                 // Préserver le contrat de suppression définitive explicite
                 // de la moyenne active ; ne pas supprimer un historique.
-                $resultat->forceDelete();
+                $avant = TraceSaisieMoyenne::etat($resultat);
+                $trace = TraceSaisieMoyenne::ligne($resultat, $avant, 'retiree', (int) auth()->id(), 'web_retrait');
+                if (! $resultat->forceDelete()) {
+                    throw new \RuntimeException('Suppression de moyenne non enregistrée.');
+                }
+                TraceSaisieMoyenne::enregistrer([$trace]);
 
                 return redirect()->back()->with('success', "La moyenne de la matière \"{$matiereName}\" a été supprimée définitivement.");
             });
