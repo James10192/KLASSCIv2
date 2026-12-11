@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals;
 use App\Services\Reinscription\BtsApprovedAnnualEvidence;
+use App\Services\Reinscription\BtsRetainedAbsenceEvidence;
 use App\Services\Reinscription\BtsRetainedDispenseEvidence;
 use App\Services\Reinscription\BtsRetainedEvaluationEvidence;
 use App\Services\Reinscription\BtsRetainedResultEvidence;
@@ -24,11 +25,12 @@ final class AcademicBtsAuditDossierCommand extends Command
         {--reference-s2= : Référence approuvée S2}
         {--approval-s2= : Approbation S2}
         {--empreinte-s2= : Empreinte SHA-256 S2}
-        {--exiger-evaluations : Bloquer la simulation si les évaluations vivantes ne concordent pas}';
+        {--exiger-evaluations : Bloquer la simulation si les évaluations vivantes ne concordent pas}
+        {--exiger-absences : Bloquer la simulation si les compteurs ne concordent pas avec les sources actuelles}';
 
     protected $description = 'Auditer un dossier BTS de cette instance, sans publication ni décision officielle.';
 
-    public function handle(BtsApprovedAnnualEvidence $lecteur, AcademicReferenceApprovals $approvals, BtsRetainedResultEvidence $resultats, BtsRetainedEvaluationEvidence $evaluations, BtsRetainedDispenseEvidence $dispenses): int
+    public function handle(BtsApprovedAnnualEvidence $lecteur, AcademicReferenceApprovals $approvals, BtsRetainedResultEvidence $resultats, BtsRetainedEvaluationEvidence $evaluations, BtsRetainedDispenseEvidence $dispenses, BtsRetainedAbsenceEvidence $absences): int
     {
         $ids = [];
         foreach (['inscription', 'annee', 'reference-s1', 'approval-s1', 'reference-s2', 'approval-s2'] as $cle) {
@@ -51,7 +53,7 @@ final class AcademicBtsAuditDossierCommand extends Command
         }
 
         try {
-            $rapport = DB::transaction(function () use ($lecteur, $approvals, $resultats, $evaluations, $dispenses, $ids, $refs): array {
+            $rapport = DB::transaction(function () use ($lecteur, $approvals, $resultats, $evaluations, $dispenses, $absences, $ids, $refs): array {
                 $preuve = $lecteur->lire($ids['inscription'], $ids['annee'], $refs['s1'], $refs['s2']);
                 $rapport = [
                     'scope' => 'diagnostic_bts_non_officiel',
@@ -60,6 +62,7 @@ final class AcademicBtsAuditDossierCommand extends Command
                     'sources_notes_verifiees' => false, 'assiduite_verifiee' => false, 'decision_officielle' => false,
                     'simulation_moyennes' => null, 'blocages' => [],
                     'evaluations_exigees' => (bool) $this->option('exiger-evaluations'),
+                    'absences_exigees' => (bool) $this->option('exiger-absences'),
                 ];
                 $notes = [];
                 foreach (['semestre1', 'semestre2'] as $periode) {
@@ -85,6 +88,11 @@ final class AcademicBtsAuditDossierCommand extends Command
                         foreach ($controleEvaluations['anomalies'] as $motif) {
                             $rapport['blocages'][] = $periode.':'.$motif;
                         }
+                    }
+                    $controleAbsences = $absences->lire($semestre, $preuve['classe_s1'] === $preuve['classe_s2']);
+                    $rapport[$periode]['concordance_absences_actuelles'] = $controleAbsences;
+                    if ($rapport['absences_exigees'] && ! $controleAbsences['concordance']) {
+                        $rapport['blocages'][] = $periode.':'.$controleAbsences['motif'];
                     }
                     $assiduite = $semestre['concordance_assiduite_enregistree'];
                     if (! $assiduite['concordance']) {

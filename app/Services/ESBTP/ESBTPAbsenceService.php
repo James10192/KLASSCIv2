@@ -165,6 +165,71 @@ class ESBTPAbsenceService
         return $resultats;
     }
 
+    /**
+     * Lecture fraîche bornée pour l'audit, avec les mêmes priorités et le
+     * même calcul que le bulletin. Aucun cache ni repli sur les dates du jour.
+     * La fenêtre des séances reste celle de l'année (contrat historique).
+     */
+    public function totauxPourAudit(int $etudiantId, int $classeId, int $anneeId, string $periode, $debut, $fin): array
+    {
+        if (\Illuminate\Support\Facades\DB::transactionLevel() === 0) {
+            throw new \LogicException('Une transaction du consommateur est obligatoire.');
+        }
+        if (! in_array($periode, ['semestre1', 'semestre2'], true) || ! $debut || ! $fin || $debut > $fin) {
+            throw new \InvalidArgumentException('fenetre_absences_invalide');
+        }
+        $rows = $this->resolver->requeteCohorte([$etudiantId], $classeId, $anneeId, $periode)
+            ->without('matiere')->orderBy('id')->limit(501)->lockForUpdate()->get();
+        if ($rows->count() > 500) {
+            throw new \InvalidArgumentException('volume_heures_manuelles_excessif');
+        }
+        $vues = [];
+        foreach ($rows as $row) {
+            $cle = $row->matiere_id === null ? 'global' : 'matiere:'.$row->matiere_id;
+            if (isset($vues[$cle]) || $row->periode !== $periode) {
+                throw new \InvalidArgumentException('heures_manuelles_ambigues');
+            }
+            $vues[$cle] = true;
+            foreach (['heures_absence_justifiees', 'heures_absence_non_justifiees'] as $colonne) {
+                $v = $row->getRawOriginal($colonne);
+                if (! is_numeric($v) || ! is_finite((float) $v) || (float) $v < 0) {
+                    throw new \InvalidArgumentException('heures_manuelles_invalides');
+                }
+            }
+            // Le détail nominatif est écarté du rapport ; pas de N+1 pour
+            // le nom des matières dans le calcul des totaux.
+            $row->setRelation('matiere', null);
+        }
+        $snapshot = new ManualHoursSnapshot($rows->whereNotNull('matiere_id')->keyBy('matiere_id'), $rows->firstWhere('matiere_id', null));
+        if ($snapshot->global !== null) {
+            return $this->totaux($this->buildGlobalResult($snapshot)) + ['heures_seances' => 0.0];
+        }
+
+        $exclusions = $snapshot->matiereIdsWithManual();
+        $sessions = $this->requeteSessionsCohorte([$etudiantId], $classeId, $debut, $fin)
+            ->addSelect(['id', 'annee_universitaire_id'])
+            ->when($exclusions !== [], fn ($q) => $q->where(fn ($q) =>
+                $q->whereNull('matiere_id')->orWhereNotIn('matiere_id', $exclusions)))
+            ->orderBy('id')->limit(5001)->lockForUpdate()->get();
+        if ($sessions->count() > 5000) {
+            throw new \InvalidArgumentException('volume_seances_excessif');
+        }
+        foreach ($sessions as $session) {
+            if ((int) $session->annee_universitaire_id !== $anneeId) {
+                throw new \InvalidArgumentException('annee_seance_divergente');
+            }
+            if (($this->isApprovedOrExcused($session) || $session->statut === 'absent')
+                && (! $session->heure_debut || ! $session->heure_fin)) {
+                throw new \InvalidArgumentException('horaire_absence_incomplet');
+            }
+        }
+        $sommes = $this->sumSessionRows($sessions);
+
+        return $this->totaux($this->buildSessionsWithPerMatiere(
+            $etudiantId, $classeId, $debut, $fin, $snapshot, $sommes
+        )) + ['heures_seances' => $sommes[0] + $sommes[1]];
+    }
+
     /** Builder commun au calcul groupé et au diagnostic EXPLAIN. */
     public function requeteSessionsCohorte(array $ids, int $classeId, $dateDebut, $dateFin): \Illuminate\Database\Eloquent\Builder
     {

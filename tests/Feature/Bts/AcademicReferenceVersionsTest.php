@@ -356,6 +356,31 @@ class AcademicReferenceVersionsTest extends TestCase
         self::assertFalse($audit['semestre1']['concordance_resultats_actifs']['provenance_verifiee']);
         self::assertFalse($audit['semestre1']['concordance_evaluations_vivantes']['concordance']);
         self::assertContains('moyenne_sans_evaluation_comptable', $audit['semestre1']['concordance_evaluations_vivantes']['anomalies']);
+        self::assertTrue($audit['semestre1']['concordance_absences_actuelles']['concordance']);
+        self::assertTrue($audit['semestre2']['concordance_absences_actuelles']['concordance']);
+        $strictAbsences = $args + ['--exiger-absences' => true];
+        $manuel = \App\Models\ESBTPAttendanceManualHours::create([
+            'etudiant_id' => $etudiant->id, 'classe_id' => $classe2->id,
+            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre2',
+            'matiere_id' => null, 'heures_presence' => 0,
+            'heures_absence_justifiees' => 1.5, 'heures_absence_non_justifiees' => 2,
+        ]);
+        self::assertSame(1, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $strictAbsences));
+        $absences = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true, 512, JSON_THROW_ON_ERROR);
+        self::assertContains('semestre2:compteurs_absences_divergents', $absences['blocages']);
+        self::assertSame('manuel_global', $absences['semestre2']['concordance_absences_actuelles']['source']);
+        self::assertNull($absences['simulation_moyennes']);
+        self::assertTrue($absences['semestre1']['concordance_absences_actuelles']['concordance']);
+        // Une lecture fraîche voit immédiatement la correction de la saisie.
+        $manuel->update(['heures_absence_justifiees' => 0, 'heures_absence_non_justifiees' => 0]);
+        $codeAbsences = \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $strictAbsences);
+        $sortieAbsences = \Illuminate\Support\Facades\Artisan::output();
+        self::assertSame(0, $codeAbsences, $sortieAbsences);
+        $absences = json_decode(trim($sortieAbsences), true, 512, JSON_THROW_ON_ERROR);
+        self::assertTrue($absences['semestre2']['concordance_absences_actuelles']['concordance']);
+        self::assertFalse($absences['assiduite_verifiee']);
+        self::assertFalse($absences['semestre2']['concordance_absences_actuelles']['provenance_historique_verifiee']);
+        $manuel->delete();
         $strict = $args + ['--exiger-evaluations' => true];
         self::assertSame(1, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $strict));
 

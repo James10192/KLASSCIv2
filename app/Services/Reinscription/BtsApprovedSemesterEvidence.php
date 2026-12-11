@@ -71,6 +71,7 @@ final class BtsApprovedSemesterEvidence
             'moyenne_brute_rejouee' => $controle['moyenne_rejouee'],
             'note_assiduite_enregistree' => $bulletin->note_assiduite,
             'concordance_assiduite_enregistree' => $controleAssiduite,
+            'compteurs_absences' => ['justifiees' => $bulletin->absences_justifiees, 'non_justifiees' => $bulletin->absences_non_justifiees],
             'lignes' => $lignes->all(),
             'sources_notes_verifiees' => false, 'assiduite_verifiee' => false, 'decision_officielle' => false,
         ];
