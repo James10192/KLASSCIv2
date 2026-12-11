@@ -280,7 +280,8 @@ class AcademicReferenceLmdTest extends TestCase
                 ]));
                 foreach ($notesInitiales as $source) {
                     ESBTPNote::withoutEvents(function () use ($source, $autre) {
-                        $note = $source->replicate();
+                        // La colonne calculée est gérée uniquement par le moteur SQL.
+                        $note = $source->replicate(['note_vivante']);
                         $note->etudiant_id = $autre->id;
                         $note->save();
                     });
@@ -708,10 +709,26 @@ class AcademicReferenceLmdTest extends TestCase
         $juryAnnuel->membres()->update(['signature_at' => now(), 'signature_data' =>
             'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=']);
         $this->actingAs($checker->fresh());
+        // Émission positive : les deux bulletins ont réellement été générés
+        // sous leur référence, puis la décision annuelle a été revue.
+        $generateur->genererSousReferenceApprouvee($etudiant->id, $classe->id, $annee->id, 3, $id, $approval, $empreinte);
+        $generateur->genererSousReferenceApprouvee($etudiant->id, $classe->id, $annee->id, 4, $idS4, $approvalS4, $empreinteS4);
+        $revueCertifiee = $serviceJury->revoirDecisionsAnnuellesAvecReferences($juryAnnuel, $selections);
+        self::assertSame(1, $revueCertifiee['generation_verified_count']);
+        self::assertTrue($revueCertifiee['bulletin_generation_verified']);
+        self::assertSame(1, $revueCertifiee['synthese']['a_revoir']);
+        $voteEmission = array_replace($nouveauVote, ['motif' => 'Vote après génération sous références approuvées']);
+        self::assertSame(1, $serviceJury->confirmerDecisionsAnnuellesAvecReferences($juryAnnuel, $revueCertifiee['jeton'], [$voteEmission])['ecrites']);
+        self::assertTrue($decision->fresh()->academic_calculation_proof['bulletin_generation_verified']);
+        self::assertSame([], $garde->raisonsParEtape($juryAnnuel)['decisions']);
         $this->postJson(route('esbtp.lmd.jurys.pv.generer', $juryAnnuel))->assertOk()->assertJsonPath('pv.version', 1);
         $officiels = app(\App\Domain\OfficialDocuments\Services\OfficialDocumentService::class);
         $pv1 = $officiels->existingJuryPv($juryAnnuel->fresh());
         $snapshot1 = $pv1->snapshot;
+        self::assertSame(1, $snapshot1['calculation_summary']['generation_verified']);
+        self::assertSame(1, $snapshot1['calculation_summary']['aggregate_verified']);
+        self::assertTrue($snapshot1['decisions'][0]['calculation_proof']['bulletin_generation_verified']);
+        self::assertSame([true, true], array_column($snapshot1['decisions'][0]['calculation_proof']['semester_evidence'], 'bulletin_generation_verified'));
         $this->postJson(route('esbtp.lmd.jurys.publier', $juryAnnuel))->assertOk();
         self::assertTrue($decision->fresh()->locked);
         $this->actingAs($maker->fresh());
@@ -737,6 +754,8 @@ class AcademicReferenceLmdTest extends TestCase
         self::assertSame('superseded', $pv1->fresh()->status);
         self::assertSame($snapshot1, $pv1->fresh()->snapshot);
         self::assertSame('ajourne', $pv2->snapshot['decisions'][0]['decision']);
+        self::assertSame(0, $pv2->snapshot['calculation_summary']['generation_verified']);
+        self::assertFalse($pv2->snapshot['decisions'][0]['calculation_proof']['bulletin_generation_verified']);
         self::assertSame('publie', $juryAnnuel->fresh()->status);
         self::assertTrue($decision->fresh()->locked);
         self::assertSame('ajourne', DB::table('esbtp_lmd_bulletins')->where('id', $decision->fresh()->bulletin_id)->value('decision_deliberation'));
