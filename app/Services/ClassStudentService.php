@@ -261,10 +261,8 @@ class ClassStudentService
                     ->rattacheesALaClasse($classe->id)
                     ->update(['archived_at' => $now]);
 
-                $archivedResultats = ESBTPResultat::where('etudiant_id', $etudiantId)
-                    ->where('annee_universitaire_id', $anneeCourante->id)
-                    ->where('classe_id', $classe->id)
-                    ->update(['archived_at' => $now]);
+                $archivedResultats = app(\App\Domain\Notes\RestaurationResultats::class)
+                    ->archiver((int) $etudiantId, (int) $classe->id, (int) $anneeCourante->id, $now);
 
                 $archivedBulletins = ESBTPBulletin::where('etudiant_id', $etudiantId)
                     ->where('classe_id', $classe->id)

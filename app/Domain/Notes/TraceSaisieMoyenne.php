@@ -50,8 +50,8 @@ final class TraceSaisieMoyenne
     public static function mutation(ESBTPResultat $resultat, ?array $avant, string $action, string $canal, ?int $auteurId): array
     {
         if (DB::transactionLevel() === 0
-            || ! in_array($canal, ['generation_bulletin', 'restauration_classe'], true)
-            || ! in_array($action, ['creee', 'modifiee', 'retiree', 'restauree'], true)) {
+            || ! in_array($canal, ['generation_bulletin', 'restauration_classe', 'archivage_classe'], true)
+            || ! in_array($action, ['creee', 'modifiee', 'retiree', 'restauree', 'archivee'], true)) {
             throw new LogicException('Contexte de mutation du résultat invalide.');
         }
         $apres = $action === 'retiree' ? ['moyenne' => null, 'coefficient' => (float) $resultat->coefficient] : self::etat($resultat);

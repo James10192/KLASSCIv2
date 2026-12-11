@@ -80,6 +80,55 @@ class RestaurationResultatsTest extends TestCase
         self::assertSame(0, DB::table('audits')->where('event', 'bts_mutation_resultat')->count());
     }
 
+    public function test_archivage_et_restauration_traces_sans_modifier_la_moyenne(): void
+    {
+        [$eleve, $destination, $inscription, $base] = $this->dossier();
+        $source = array_replace($base, ['classe_id' => $this->classe->id, 'archived_at' => null]);
+        $id = DB::table('esbtp_resultats')->insertGetId($source);
+        $autreAnnee = ESBTPAnneeUniversitaire::factory()->create(['is_current' => false]);
+        $autre = DB::table('esbtp_resultats')->insertGetId(array_replace($source, ['annee_universitaire_id' => $autreAnnee->id]));
+        $supprime = DB::table('esbtp_resultats')->insertGetId($source + ['deleted_at' => now()]);
+        $traces = fn () => DB::table('audits')->where('event', 'bts_mutation_resultat')->orderBy('id')->get();
+        $service = app(\App\Domain\Notes\RestaurationResultats::class);
+        DB::beginTransaction();
+        try {
+            \App\Models\ESBTPEtudiant::whereKey($eleve->id)->lockForUpdate()->firstOrFail();
+            self::assertSame(1, $service->archiver($eleve->id, $this->classe->id, $this->annee->id, now()));
+            self::assertSame(0, $service->archiver($eleve->id, $this->classe->id, $this->annee->id, now()));
+            self::assertCount(1, $traces());
+            self::assertNotNull(DB::table('esbtp_resultats')->find($id)->archived_at);
+        } finally {
+            DB::rollBack();
+        }
+        self::assertCount(0, $traces());
+        self::assertNull(DB::table('esbtp_resultats')->find($id)->archived_at);
+
+        $workflow = \Mockery::mock(InscriptionWorkflowService::class);
+        $workflow->shouldReceive('checkClassAvailability')->once()->andReturn(['available' => true]);
+        $r = app(ESBTPInscriptionService::class)->changerClasse($inscription, $destination->id, null, $workflow);
+        self::assertTrue($r['success']);
+        self::assertNotNull(DB::table('esbtp_resultats')->find($id)->archived_at);
+        self::assertNull(DB::table('esbtp_resultats')->find($autre)->archived_at);
+        self::assertNull(DB::table('esbtp_resultats')->find($supprime)->archived_at);
+        self::assertCount(1, $traces());
+        $trace = $traces()->first();
+        self::assertSame($id, (int) $trace->auditable_id);
+        $avant = json_decode($trace->old_values, true, 512, JSON_THROW_ON_ERROR);
+        $apres = json_decode($trace->new_values, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('archivee', $apres['action']);
+        self::assertSame('archivage_classe', $apres['canal']);
+        self::assertSame(0, $avant['moyenne']);
+        self::assertSame(0, $apres['moyenne']);
+        self::assertSame(2, $apres['coefficient']);
+
+        $retour = app(ClassStudentService::class)->addStudents($this->classe, [$eleve->id]);
+        self::assertSame(1, $retour['added']);
+        self::assertCount(2, $traces());
+        self::assertSame('restauree', json_decode($traces()->last()->new_values, true, 512, JSON_THROW_ON_ERROR)['action']);
+        self::assertNull(DB::table('esbtp_resultats')->find($id)->archived_at);
+        self::assertEquals(0, DB::table('esbtp_resultats')->find($id)->moyenne);
+    }
+
     public function test_changement_rapide_refuse_avant_archivage_de_la_classe_quittee(): void
     {
         [$eleve, $destination, $inscription, $base] = $this->dossier();

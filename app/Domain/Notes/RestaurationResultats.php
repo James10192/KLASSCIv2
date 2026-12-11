@@ -15,6 +15,40 @@ final class RestaurationResultats
 {
     public function __construct(private readonly AcademicPeriodNormalizer $periodes) {}
 
+    /**
+     * Archive les seules lignes actives du dossier. L'appelant détient
+     * déjà le verrou étudiant et la transaction du changement de classe.
+     */
+    public function archiver(int $etudiantId, int $classeId, int $anneeId, \DateTimeInterface $instant): int
+    {
+        if (DB::transactionLevel() < 1) {
+            throw new LogicException('Archivage hors transaction interdit.');
+        }
+
+        $total = 0;
+        ESBTPResultat::query()
+            ->where('etudiant_id', $etudiantId)->where('classe_id', $classeId)
+            ->where('annee_universitaire_id', $anneeId)
+            ->lockForUpdate()
+            ->select(['id', 'etudiant_id', 'classe_id', 'annee_universitaire_id', 'matiere_id', 'periode', 'moyenne', 'coefficient'])
+            ->chunkById(100, function ($lignes) use ($instant, &$total): void {
+                $nombre = ESBTPResultat::query()->whereIn('id', $lignes->pluck('id'))
+                    ->update(['archived_at' => $instant]);
+                if ($nombre !== $lignes->count()) {
+                    throw new \RuntimeException('Archivage partiel des résultats : transaction annulée.');
+                }
+                $traces = [];
+                foreach ($lignes as $ligne) {
+                    $traces[] = TraceSaisieMoyenne::mutation($ligne, TraceSaisieMoyenne::etat($ligne),
+                        'archivee', 'archivage_classe', \Illuminate\Support\Facades\Auth::id());
+                }
+                TraceSaisieMoyenne::enregistrer($traces);
+                $total += $nombre;
+            });
+
+        return $total;
+    }
+
     /** L'appelant détient le verrou étudiant avant toute autre écriture. */
     public function restaurer(int $etudiantId, int $classeId, int $anneeId): int
     {

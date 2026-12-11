@@ -1434,10 +1434,9 @@ class ESBTPInscriptionService
             ESBTPNote::where('etudiant_id', $etudiantId)
                 ->rattacheesALaClasse($ancienneClasseId)
                 ->update(['archived_at' => $now]);
-            ESBTPResultat::where('etudiant_id', $etudiantId)
-                ->where('annee_universitaire_id', $inscription->annee_universitaire_id)
-                ->where('classe_id', $ancienneClasseId)
-                ->update(['archived_at' => $now]);
+            app(\App\Domain\Notes\RestaurationResultats::class)->archiver(
+                (int) $etudiantId, (int) $ancienneClasseId, (int) $inscription->annee_universitaire_id, $now
+            );
             ESBTPBulletin::where('etudiant_id', $etudiantId)
                 ->where('classe_id', $ancienneClasseId)
                 ->update(['archived_at' => $now]);

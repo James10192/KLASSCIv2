@@ -142,8 +142,8 @@ final class BtsRetainedResultEvidence
                 $rapport['derniers_recalculs']++;
                 $rapport['non_concluantes']--;
             } elseif ($trace->event === 'bts_mutation_resultat'
-                && in_array($apres['canal'] ?? null, ['generation_bulletin', 'restauration_classe'], true)
-                && in_array($apres['action'] ?? null, ['creee', 'modifiee', 'restauree'], true)) {
+                && in_array($apres['canal'] ?? null, ['generation_bulletin', 'restauration_classe', 'archivage_classe'], true)
+                && in_array($apres['action'] ?? null, ['creee', 'modifiee', 'restauree', 'archivee'], true)) {
                 $rapport['dernieres_mutations']++;
                 // Une mutation concordante invalide la candidate manuelle,
                 // mais ne prouve pas l'origine de la valeur.
