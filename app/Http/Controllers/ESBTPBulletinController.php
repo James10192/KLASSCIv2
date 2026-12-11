@@ -1333,23 +1333,19 @@ class ESBTPBulletinController extends Controller
             $this->bulletinService->normalizePeriode($valide['periode'])
         );
 
-        // La garde « plus aucune note » est REAPPLIQUEE sur la suppression
-        // elle-meme, dans la meme requete SQL : lister puis supprimer par
-        // identifiants laissait une fenetre entre les deux ou une note
-        // reapparue rendait la ligne legitime -- elle doit survivre. Chaque
-        // ligne detruite laisse sa valeur dans `audits` (modele Auditable,
-        // evenement deleted, moyenne dans la whitelist).
         $requete = ESBTPResultat::query()
             ->sansNoteSurLaPeriode((int) $valide['classe_id'], (int) $valide['annee_universitaire_id'], $periodes)
             ->where('matiere_id', $valide['matiere_id']);
+        $retrait = app(\App\Domain\Notes\RetraitMoyennesSansNote::class);
+        try {
+            [$supprimees, $etudiants] = DB::transaction(function () use ($requete, $retrait): array {
+                $lignes = $retrait->verrouiller($requete);
 
-        $etudiants = (clone $requete)->pluck('etudiant_id')->all();
-        $supprimees = 0;
-
-        // Suppression modele par modele et non en masse : le delete de masse
-        // contourne les evenements Eloquent, donc l'audit.
-        foreach ((clone $requete)->get() as $ligne) {
-            $supprimees += $ligne->delete() ? 1 : 0;
+                return [$retrait->retirer($requete, $lignes, (int) Auth::id(), 'retrait_sans_note_web'),
+                    $lignes->pluck('etudiant_id')->all()];
+            });
+        } catch (\DomainException $exception) {
+            return response()->json(['success' => false, 'message' => $exception->getMessage()], 409);
         }
 
         Log::warning('Moyennes sans note supprimees', [

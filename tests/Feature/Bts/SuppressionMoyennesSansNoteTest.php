@@ -109,6 +109,38 @@ class SuppressionMoyennesSansNoteTest extends TestCase
         $this->demander($habilite, (int) $matiere->id)
             ->assertOk()
             ->assertJsonPath('supprimees', 0);
+        $traces = \Illuminate\Support\Facades\DB::table('audits')->where('event', 'bts_mutation_resultat')->get();
+        self::assertCount(1, $traces);
+        $trace = $traces->first();
+        self::assertSame((int) $habilite->id, (int) $trace->user_id);
+        self::assertSame('retrait_sans_note_web', json_decode($trace->new_values, true, 512, JSON_THROW_ON_ERROR)['canal']);
+        self::assertSame(12, json_decode($trace->old_values, true, 512, JSON_THROW_ON_ERROR)['moyenne']);
+        self::assertNull(json_decode($trace->new_values, true, 512, JSON_THROW_ON_ERROR)['moyenne']);
+    }
+
+    public function test_note_revenue_apres_lecture_annule_le_retrait_et_sa_trace(): void
+    {
+        $matiere = $this->matiereConfiguree();
+        $etudiant = $this->etudiantInscrit();
+        $resultat = $this->moyenneSansNote((int) $etudiant->id, (int) $matiere->id, 0);
+        $acteur = User::factory()->create();
+        $requete = ESBTPResultat::query()->sansNoteSurLaPeriode($this->classe->id, $this->annee->id, ['semestre1'])
+            ->where('matiere_id', $matiere->id);
+        $retrait = app(\App\Domain\Notes\RetraitMoyennesSansNote::class);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($retrait, $requete, $etudiant, $matiere, $acteur): void {
+            $lignes = $retrait->verrouiller($requete);
+            self::assertCount(1, $lignes);
+            \App\Models\ESBTPNote::withoutEvents(fn () => $this->noter($etudiant, $this->evaluationDe($matiere), 15));
+            try {
+                \Illuminate\Support\Facades\DB::transaction(fn () => $retrait->retirer($requete, $lignes, $acteur->id, 'retrait_sans_note_web'));
+                self::fail('Retrait accepté malgré une note revenue.');
+            } catch (\DomainException $exception) {
+                self::assertStringContainsString('Retrait annulé', $exception->getMessage());
+            }
+        });
+        self::assertNotNull($resultat->fresh());
+        self::assertNull($resultat->fresh()->deleted_at);
+        self::assertSame(0, \Illuminate\Support\Facades\DB::table('audits')->where('event', 'bts_mutation_resultat')->count());
     }
 
     public function test_une_note_revenue_rend_la_ligne_intouchable(): void
