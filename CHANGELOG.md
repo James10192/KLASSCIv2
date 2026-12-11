@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Fenêtres étudiants sur téléphone (9 décembre)
+- Sélecteurs premium sans doublons visuels et sans accents, cascade BTS/LMD, matricule lisible, historique en cartes, pied mobile et choix clavier/tactile ; sélecteur de classe en cartes jusqu’à 991 px, capacité et transfert synchronisés, doublons et diagnostic lisibles (#2013). Illustrations CI : `public/images/nouveautes/2026-12/` (six WebP, données de démonstration).
 - Contenu des fenêtres harmonisé avec les sélecteurs premium KLASSCI, les cartes et champs de saisie (#2012).
 - Une mise à jour d’inscription sans statut d’affectation conserve le statut existant ; les observations non transmises sont préservées (#2010).
 - Le lien de retour au profil étudiant depuis une inscription reste dans le modal et protège les modifications non enregistrées (#2010).
