@@ -256,3 +256,15 @@
     .brm-adaptive .brm-confirm-dialog { max-width:none; border-radius:16px 16px 0 0; padding-bottom:max(16px,env(safe-area-inset-bottom)); }
     .brm-adaptive .brm-confirm-actions { flex-direction:column-reverse; }
 }
+
+.brm-adaptive .brm-search,.brm-adaptive .brm-config-input { border-color:#dce3ef; border-radius:10px; min-height:44px; }
+.brm-adaptive .brm-search:focus,.brm-adaptive .brm-config-input:focus { border-color:#0453cb; box-shadow:0 0 0 3px rgba(4,83,203,.12); outline:0; }
+.brm-adaptive .brm-students-list,.brm-adaptive .brm-result-card { border-radius:12px; }
+.brm-adaptive .brm-dd-trigger { min-height:44px; border-radius:10px; }
+.brm-adaptive .brm-dd-trigger:focus-visible { outline:2px solid #0453cb; outline-offset:2px; }
+.brm-adaptive .brm-dd-menu { border-radius:10px; }
+@media(max-width:767.98px) {
+ .brm-adaptive .brm-result-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+ .brm-adaptive .brm-result-stats .brm-stat:nth-child(2) { grid-column:1/-1; grid-row:2; }
+ .brm-adaptive .brm-dd-trigger span { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+}

@@ -259,3 +259,143 @@
  #quick-edit-form-host .parent-search-body table td { overflow-wrap:anywhere; border:0; }
  #quick-edit-form-host .parent-search-body table td:last-child { grid-column:1/-1; }
 }
+
+/* Contenu des fragments : surfaces et champs du langage de l'export. */
+#etudiantEditModal .eqe-body { background:#f8fafc; }
+#quick-edit-form-host .eqe-form-shell { background:transparent; border:0; box-shadow:none; border-radius:0; }
+#quick-edit-form-host .eqe-form-shell > :is(.p-lg,.card-body) { padding:0; }
+#quick-edit-form-host .se-section { border:1px solid #e0e7ef; border-radius:14px; margin:0 0 16px; box-shadow:none; overflow:visible; }
+#quick-edit-form-host .se-section-header { background:#f8faff; border-radius:14px 14px 0 0; padding:13px 16px; border-bottom:1px solid #e2e8f0; }
+#quick-edit-form-host .se-section-icon { background:#e7f0ff; color:#0453cb; border-radius:10px; }
+#quick-edit-form-host .se-section-title { color:#0f172a; font-size:.95rem; font-weight:700; }
+#quick-edit-form-host .se-section-desc { color:#64748b; line-height:1.4; }
+#quick-edit-form-host .se-section-body { padding:16px; }
+#quick-edit-form-host label:not(.form-check-label):not(.acc-chip),#quick-edit-form-host .form-group > label { color:#334155; font-weight:600; font-size:.82rem; margin-bottom:5px; }
+#quick-edit-form-host :is(.form-control,.form-select):not(.au-select-native) { min-height:44px; border:1px solid #dce3ef; border-radius:10px; background-color:#fff; color:#1e293b; padding:.6rem .8rem; box-shadow:none; }
+#quick-edit-form-host textarea.form-control { min-height:80px; resize:vertical; }
+#quick-edit-form-host :is(.form-control,.form-select):focus { border-color:#0453cb; box-shadow:0 0 0 3px rgba(4,83,203,.12); }
+#quick-edit-form-host .form-control:read-only:not([type=file]) { background:#f1f5f9; color:#475569; }
+#quick-edit-form-host .form-control::file-selector-button { border:0; border-radius:7px; background:#e7f0ff; color:#0453cb; font-weight:600; padding:.4rem .65rem; }
+#quick-edit-form-host .input-group > .form-control { min-width:0; border-radius:10px 0 0 10px; }
+#quick-edit-form-host .input-group > .btn { border-radius:0 10px 10px 0; }
+#quick-edit-form-host .btn:not(.btn-close),#etudiantEditModal .eqe-footer .btn { border-radius:10px; font-weight:600; }
+#quick-edit-form-host .parent-card { border:1px solid #dce3ef !important; border-radius:12px !important; padding:16px !important; box-shadow:none !important; margin-bottom:12px !important; }
+#quick-edit-form-host .parent-card h6 { color:#0453cb !important; }
+#quick-edit-form-host .parent-search-panel { border:1px solid #dce3ef; border-radius:14px; box-shadow:none; }
+#quick-edit-form-host .parent-search-header { background:#f0f4ff; color:#1e293b; border-bottom:1px solid #dce3ef; }
+#quick-edit-form-host .parent-search-close { color:#475569; }
+#quick-edit-form-host .parent-search-close:hover { color:#0453cb; background:#e7f0ff; }
+#quick-edit-form-host .parent-search-body .table thead th { background:#f1f5f9; color:#334155; text-transform:none; }
+#quick-edit-form-host .parent-search-body { max-height:none; overflow:visible; }
+#quick-edit-form-host .eqe-student-summary { background:#edf4ff !important; border-color:#dce7f8 !important; }
+#quick-edit-form-host .eqe-section-heading { font-size:.95rem !important; margin-top:20px; }
+#quick-edit-form-host .eqe-inscription-fields { background:white; border:1px solid #e0e7ef; border-radius:14px; padding:16px; }
+#quick-edit-form-host .form-group { margin-bottom:12px; }
+#quick-edit-form-host .form-check-input { accent-color:#0453cb; }
+#quick-edit-form-host .eqe-history article { border-color:#dce3ef; padding:16px; border-radius:14px; gap:10px; }
+#quick-edit-form-host .eqe-history article > strong { font-size:.98rem; color:#0f172a; }
+#quick-edit-form-host .eqe-history article p { font-size:.82rem; line-height:1.5; }
+@media(max-width:767.98px) {
+ #quick-edit-form-host .se-section-header { padding:12px; gap:10px; }
+ #quick-edit-form-host .se-section-body,#quick-edit-form-host .eqe-inscription-fields { padding:12px; }
+ #quick-edit-form-host .parent-card { padding:12px !important; }
+ #quick-edit-form-host .parent-card > .d-flex:first-child { flex-wrap:wrap; gap:8px; }
+ #quick-edit-form-host #add-parent-group { width:100%; }
+ #quick-edit-form-host #add-parent-group .btn { flex:1 1 0; }
+ #quick-edit-form-host .eqe-history-actions > * { flex:1; }
+ #quick-edit-form-host .eqe-history article { padding:12px; }
+}
+
+#quick-edit-form-host .eqe-form-shell::before,#quick-edit-form-host .eqe-form-shell::after { display:none; }
+#quick-edit-form-host .eqe-form-shell { padding:0!important; }
+#quick-edit-form-host .eqe-form-shell:hover { transform:none; box-shadow:none; }
+#quick-edit-form-host .se-section-header > div:not(.se-section-icon):not(.btn-group) { min-width:0; }
+#quick-edit-form-host .se-section-icon { flex:0 0 36px; }
+#quick-edit-form-host .eqe-form-shell .row { --bs-gutter-x:1rem; }
+#quick-edit-form-host .eqe-form-shell .row > * { min-width:0; }
+@media(max-width:767.98px) {
+ #quick-edit-form-host .se-section-header { flex-wrap:nowrap; align-items:center; }
+ #quick-edit-form-host .se-section-header:has(#add-parent-group) { flex-wrap:wrap; }
+ #quick-edit-form-host .se-section-header:has(#add-parent-group) > div:nth-child(2) { flex-basis:calc(100% - 52px)!important; }
+ #quick-edit-form-host .se-section-body .form-label { margin-bottom:5px; }
+ #quick-edit-form-host .eqe-student-summary { padding:12px!important; align-items:flex-start!important; }
+}
+
+/* Historique : identité et état en tête, détails utiles sur une grille compacte. */
+#quick-edit-form-host .eqe-history-heading { display:flex; align-items:center; gap:12px; }
+#quick-edit-form-host .eqe-history-icon { flex:0 0 40px; height:40px; border-radius:10px; background:#e7f0ff; color:#0453cb; display:grid; place-items:center; }
+#quick-edit-form-host .eqe-history-identity { flex:1; min-width:0; display:grid; gap:3px; }
+#quick-edit-form-host .eqe-history-identity strong { color:#0f172a; font-size:.96rem; overflow-wrap:anywhere; }
+#quick-edit-form-host .eqe-history-year { color:#64748b; font-size:.75rem; font-weight:600; }
+#quick-edit-form-host .eqe-history-state { background:#edf4ff; color:#0453cb; border-radius:6px; padding:5px 8px; font-size:.75rem; font-weight:600; white-space:nowrap; }
+#quick-edit-form-host .eqe-history-state[data-status=active] { background:#dcfce7; color:#166534; }
+#quick-edit-form-host .eqe-history-state[data-status=en_attente] { background:#fef3c7; color:#92400e; }
+#quick-edit-form-host .eqe-history-state[data-status="annulée"] { background:#fee2e2; color:#991b1b; }
+#quick-edit-form-host .eqe-history-details { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; padding:10px 0; border-block:1px solid #e2e8f0; margin:0; }
+#quick-edit-form-host .eqe-history-details dt { color:#64748b; font-size:.74rem; font-weight:500; }
+#quick-edit-form-host .eqe-history-details dd { color:#334155; font-weight:600; font-size:.84rem; margin:3px 0 0; overflow-wrap:anywhere; }
+#quick-edit-form-host .eqe-history-actions .btn { min-height:44px; }
+#quick-edit-form-host #editEtudiantForm .se-submit-wrap,#quick-edit-form-host .eqe-inscription-submit { display:none; }
+@media(max-width:767.98px) {
+ #quick-edit-form-host .eqe-history-heading { flex-wrap:wrap; gap:8px; }
+ #quick-edit-form-host .eqe-history-state { margin-left:48px; }
+ #quick-edit-form-host .eqe-history-details { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+
+/* Une étiquette lisible, sans capitales forcées par le thème historique. */
+#quick-edit-form-host .form-label,#quick-edit-form-host .form-group > label { text-transform:none; letter-spacing:normal; }
+#etudiantEditModal .export-modal-title > div:last-child { min-width:0; }
+#etudiantEditModal .export-modal-title h5 { line-height:1.25; }
+#etudiantEditModal #quick-edit-identity { overflow-wrap:anywhere; }
+@media(max-width:767.98px) {
+ #etudiantEditModal .export-modal-title h5 { font-size:1rem; }
+ #etudiantEditModal .export-modal-header { gap:8px; }
+ #etudiantEditModal .export-modal-icon { width:36px; height:36px; }
+ #etudiantEditModal #quick-edit-identity { font-size:.75rem; }
+}
+
+/* À faible largeur, le matricule a besoin de toute sa colonne.
+   Les actions restent explicites, sous le champ et non à sa place. */
+#quick-edit-form-host #matriculeContainer .input-group { display:flex; flex-wrap:wrap; gap:6px; }
+#quick-edit-form-host #matriculeContainer .input-group > #matriculeInput { flex:1 1 100%; width:100%; min-width:0; border-radius:10px; }
+#quick-edit-form-host #matriculeContainer .input-group > button { margin:0; padding:6px 12px; border-radius:8px; font-size:.8rem; min-height:36px; background:#fff; color:#0453cb; border:1px solid #dce3ef; }
+#quick-edit-form-host #matriculeContainer .input-group > button:hover { border-color:#93b4e8; background:#f0f4ff; }
+@media(max-width:767.98px) {
+ #quick-edit-form-host #matriculeContainer .input-group > button { min-height:44px; }
+}
+
+/* Réduire les actions secondaires et conserver le contexte de saisie. */
+#quick-edit-form-host .parent-card > .d-flex:first-child { display:grid!important; grid-template-columns:minmax(0,1fr) auto; align-items:start!important; gap:8px; }
+#quick-edit-form-host .parent-card > .d-flex:first-child > div:first-child { min-width:0; }
+#quick-edit-form-host .parent-card .remove-parent { min-width:40px; min-height:40px; padding:6px; border:1px solid #f1c8ce; border-radius:8px; background:#fff; color:#b91c1c; }
+#quick-edit-form-host .parent-card .remove-parent:hover { background:#fef2f2; }
+@media(max-width:767.98px) {
+ #etudiantEditModal .eqe-footer { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:stretch; gap:6px; }
+ #etudiantEditModal .eqe-footer #quick-edit-save { grid-column:1; grid-row:2; }
+ #etudiantEditModal .eqe-footer [data-bs-dismiss=modal] { grid-column:2; grid-row:2; }
+ #etudiantEditModal .eqe-footer #quick-edit-full-page { grid-column:1/-1; font-size:.78rem; padding:6px; min-height:40px; }
+ #etudiantEditModal .eqe-footer:has(#quick-edit-discard:not([hidden])) #quick-edit-full-page { grid-column:1; }
+ #etudiantEditModal .eqe-footer #quick-edit-discard { grid-column:2; grid-row:1; font-size:.78rem; padding:6px; white-space:normal; line-height:1.3; min-height:40px; }
+ #etudiantEditModal .eqe-footer #quick-edit-full-page[hidden],#etudiantEditModal .eqe-footer #quick-edit-discard[hidden],#etudiantEditModal .eqe-footer #quick-edit-save[hidden] { display:none!important; }
+ #etudiantEditModal .eqe-footer:has(#quick-edit-save[hidden]) [data-bs-dismiss=modal] { grid-column:1/-1; grid-row:1; }
+ #quick-edit-form-host .parent-card .remove-parent { min-width:44px; min-height:44px; }
+}
+
+/* Une seule structure Blade : redistribution des cellules dans la fenêtre.
+   Les lignes historiques restent intactes dans la page complète. */
+#quick-edit-form-host .eqe-personal-fields { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+#quick-edit-form-host .eqe-personal-fields > .eqe-personal-row { display:contents; }
+#quick-edit-form-host .eqe-personal-fields > .eqe-personal-row > * { width:auto; max-width:none; min-width:0; padding:0; margin:0!important; }
+#quick-edit-form-host .eqe-personal-tail { grid-column:1/-1; display:grid; grid-template-columns:minmax(0,1fr); gap:12px; margin:0; }
+#quick-edit-form-host .eqe-personal-tail > * { width:auto; max-width:none; min-width:0; padding:0; margin:0!important; }
+#quick-edit-form-host .eqe-photo-preview:not(:has(img)) { display:none!important; }
+#quick-edit-form-host .eqe-personal-fields :is(.form-control,.au-select-trigger) { font-size:.9rem; }
+@media(min-width:768px) {
+ #quick-edit-form-host .eqe-personal-fields,#quick-edit-form-host .eqe-personal-tail { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 16px; }
+}
+@media(min-width:1100px) {
+ #quick-edit-form-host .eqe-personal-fields,#quick-edit-form-host .eqe-personal-tail { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media(max-width:767.98px) {
+ #quick-edit-form-host .eqe-personal-fields :is(.form-control,.au-select-trigger) { font-size:16px; }
+}

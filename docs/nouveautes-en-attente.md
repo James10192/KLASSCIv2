@@ -14,6 +14,26 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-10 · #2012 · Grille des informations personnelles sur une, deux ou trois colonnes selon l'écran, sans rangées inutilement vides.
+
+- 2026-12-10 · #2012 · Recherche dans les listes premium sans doublons visuels (nationalités notamment), insensible aux accents, message explicite si aucun résultat.
+
+- 2026-12-10 · #2012 · Pied de fenêtre compact sur mobile et action de retrait du parent alignée avec son titre, même en présence d'une saisie non enregistrée.
+
+- 2026-12-10 · #2012 · Matricule lisible intégralement dans son champ et actions de vérification accessibles sur petit écran.
+
+- 2026-12-10 · #2012 · Les listes premium suivent la cascade niveau, filière et classe, sans réinitialiser les valeurs ou les droits de saisie.
+
+- 2026-12-10 · #2012 · Sélecteurs des fragments initialisés avec leurs options et libellés, en-tête étudiant plus compact sur téléphone.
+
+- 2026-12-10 · #2012 · Historique des inscriptions organisé en cartes lisibles et suppression des boutons de sauvegarde redondants dans le formulaire embarqué.
+
+- 2026-12-10 · #2012 · Carte de doublon lisible et actions adaptées ; recette visuelle avec résultats réels simulés et protection des textes affichés.
+
+- 2026-12-10 · #2012 · Cartes compactes, recherche de filières sur tous les écrans et sélection clavier/tactile des contrôles.
+
+- 2026-12-10 · #2012 · Sélecteurs premium, champs, cartes et confirmations dans les fenêtres étudiant et inscription.
+
 - 2026-12-09 · #2010 · Préservation du statut d’affectation et des observations lorsque ces champs ne sont pas transmis lors d’une mise à jour.
 
 - 2026-12-09 · #2010 · Retour au profil depuis l’inscription sans quitter l’édition rapide, avec protection de la saisie.

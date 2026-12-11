@@ -62,6 +62,17 @@ Chaque instance a sa propre branche Git du même nom (snapshot de `presentation`
 - Protéger toutes les mutations par permissions effectives, CSRF, et une validation serveur. Ne pas déduire les droits du rôle affiché. Ne jamais réexpédier les messages MailPulse soumis, retardés ou délivrés sur un simple clic.
 - Préserver les variantes mobile, desktop et impression. Les états de livraison sont des faits du fournisseur, pas des estimations de l'interface.
 
+### Captures pour annonces et nouveautés — tout agent
+
+Priorité à `https://presentation.klassci.com` (vraies captures avant/après).
+Si le navigateur ou la session du tenant est inaccessible, utiliser la recette
+Chromium de GitHub Actions et ses artefacts du code réellement rendu, avec
+données fictives et provenance SHA/run. Préparer les WebP pour les annonces,
+Nouveautés et le changelog conformément à la
+[rule changelog](.claude/rules/changelog.md#repli-obligatoire--captures-github-actions-si-presentation-est-inaccessible).
+Ne pas confondre visuel CI et recette tenant ; ne pas contourner les règles de
+publication ou de propagation.
+
 ## Design System
 
 **Classes CSS** : `dashboard-acasi`, `main-card`, `stat-card`, `btn-acasi primary/secondary/warning`, `status-badge-success/danger/warning`, `table-modern`

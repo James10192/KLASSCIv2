@@ -79,6 +79,11 @@ class AuSelectFilterTest extends TestCase
             'liste statique, sans rapport' => ['Genie Civil', 'informatique', false,
                 'Une saisie sans rapport ne doit rien renvoyer.'],
 
+            'accent omis' => ['🇧🇯 Béninoise', 'beninoise', true,
+                'La recherche ne doit pas dépendre de la saisie des accents.'],
+            'accent dans la saisie' => ['Genie Civil', 'génie civil', true,
+                'Les deux côtés de la comparaison sont normalisés.'],
+
             // Bords.
             'saisie vide' => [$etudiant, '', true,
                 'Sans saisie, tout correspond — le menu affiche la liste entiere.'],
@@ -87,6 +92,32 @@ class AuSelectFilterTest extends TestCase
             'libelle vide' => ['', 'KONE', false,
                 'Un libelle vide ne peut correspondre a un terme.'],
         ];
+    }
+
+    public function test_le_menu_plat_ne_repete_pas_les_valeurs_des_groupes_nationaux(): void
+    {
+        $sortie = $this->evalueAvecLeComposant(<<<'JS'
+const options = [
+    {value:'',textContent:'Sélectionner',dataset:{placeholder:'1'}},
+    {value:'Ivoirienne',textContent:'🇨🇮 Ivoirienne',dataset:{}},
+    {value:'Béninoise',textContent:'🇧🇯 Béninoise',dataset:{}},
+    {value:'Ivoirienne',textContent:'🇨🇮 Ivoirienne',dataset:{}},
+];
+const picker = window.auSelect();
+picker.$refs = {native:{options}};
+picker._value = 'Ivoirienne';
+const all = picker.rawOptions.map(o=>o.value);
+picker.search = 'ivoirienne';
+const matches = picker.filteredOptions.filter(o=>!o.placeholder).map(o=>o.value);
+process.stdout.write(JSON.stringify({all,matches,selected:picker.selectedLabel,nativeCount:options.length}));
+JS
+        );
+        $this->assertSame([
+            'all' => ['', 'Ivoirienne', 'Béninoise'],
+            'matches' => ['Ivoirienne'],
+            'selected' => '🇨🇮 Ivoirienne',
+            'nativeCount' => 4,
+        ], json_decode($sortie, true, 512, JSON_THROW_ON_ERROR));
     }
 
     /**

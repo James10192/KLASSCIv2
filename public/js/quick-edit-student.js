@@ -35,6 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function markDirty(event) {
         if (!host.querySelector('[data-quick-edit-form]') || saving) return;
         const target = event?.target;
+        if (target?.closest('.au-select-search')) return;
         const parentAction = target?.closest('#add-new-parent,.remove-parent,.add-existing-parent-btn,#generateMatriculeBtn');
         const form = target?.closest('form') || (parentAction ? host.querySelector('#editEtudiantForm') : null);
         if (!form || savedForms.has(form)) return;
@@ -120,8 +121,24 @@ document.addEventListener('DOMContentLoaded', () => {
             const list = document.createElement('div'); list.className='eqe-history';
             for (const item of data.inscriptions || []) {
                 const article = document.createElement('article');
-                const name = document.createElement('strong'); name.textContent = [item.annee,item.classe].filter(Boolean).join(' — ');
-                const meta = document.createElement('p'); meta.textContent = [item.filiere,item.niveau,item.status,item.affectation_status,item.type,item.date_label,item.workflow_step,item.is_current_year?'Année courante':null].filter(Boolean).join(' · ');
+                const heading = document.createElement('div'); heading.className='eqe-history-heading';
+                const icon = document.createElement('span'); icon.className='eqe-history-icon'; icon.setAttribute('aria-hidden','true');
+                const glyph = document.createElement('i'); glyph.className='fas fa-graduation-cap'; icon.append(glyph);
+                const identity = document.createElement('div'); identity.className='eqe-history-identity';
+                const year = document.createElement('span'); year.className='eqe-history-year'; year.textContent=[item.annee,item.is_current_year?'Année courante':null].filter(Boolean).join(' · ');
+                const name = document.createElement('strong'); name.textContent=item.classe || 'Classe non renseignée';
+                identity.append(year,name); heading.append(icon,identity);
+                if (item.status) {
+                    const state=document.createElement('span'); state.className='eqe-history-state'; state.dataset.status=item.status;
+                    state.textContent=({active:'Active',en_attente:'En attente','annulée':'Annulée','terminée':'Terminée'})[item.status] || item.status;
+                    heading.append(state);
+                }
+                const meta = document.createElement('dl'); meta.className='eqe-history-details';
+                for(const [label,value] of [['Filière',item.filiere],['Niveau',item.niveau],['Affectation',item.affectation_status],['Type',item.type],['Date',item.date_label],['Étape',item.workflow_step]]) {
+                    if (!value) continue;
+                    const entry=document.createElement('div'); const term=document.createElement('dt'); const detail=document.createElement('dd');
+                    term.textContent=label; detail.textContent=value; entry.append(term,detail); meta.append(entry);
+                }
                 const actions = document.createElement('div'); actions.className='eqe-history-actions';
                 const link = document.createElement('a'); link.className='btn btn-outline-primary'; link.href='/esbtp/inscriptions/'+encodeURIComponent(item.id); link.textContent='Voir la fiche'; link.target='_blank'; link.rel='noopener';
                 actions.append(link);
@@ -129,7 +146,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const edit = document.createElement('button'); edit.type='button'; edit.className='btn btn-primary'; edit.textContent='Modifier';
                     edit.addEventListener('click',()=>transition(()=>loadForm(item.edit_url,'inscriptions'))); actions.append(edit);
                 }
-                article.append(name,meta,actions); list.append(article);
+                article.append(heading); if(meta.childElementCount) article.append(meta); article.append(actions); list.append(article);
             }
             if (!list.childElementCount) list.textContent='Aucune inscription disponible.';
             host.replaceChildren(list);
@@ -231,7 +248,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!payload.id || !payload.edit_url) return;
             transition(()=>{
                 student=payload; trigger=button;
-                document.getElementById('etudiantEditModalLabel').textContent='Modifier '+(student.name || 'l’étudiant')+(student.matricule?' · '+student.matricule:'');
+                document.getElementById('etudiantEditModalLabel').textContent=student.name || 'Modifier l’étudiant';
+                document.getElementById('quick-edit-identity').textContent=[student.matricule,'Édition rapide'].filter(Boolean).join(' · ');
                 instance.show(); loadForm(student.edit_url,'student');
             });
         } catch (error) { console.error('Ouverture édition rapide impossible',error); }
