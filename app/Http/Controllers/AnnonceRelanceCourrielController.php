@@ -58,6 +58,52 @@ final class AnnonceRelanceCourrielController extends Controller
         ])->header('Cache-Control', 'no-store');
     }
 
+    public function historique(Request $request, ESBTPAnnonce $annonce, int $livraison): JsonResponse
+    {
+        Gate::authorize('annonces.email_retry');
+        abort_unless($this->actif(), 404);
+        $data = $request->validate(['apres' => ['sometimes', 'integer', 'min:1']]);
+        $this->livraison($annonce, $livraison);
+        // The unique delivery/attempt-number index also supplies the stable order.
+        $query = DB::table('esbtp_annonce_email_attempts')->where('annonce_id', $annonce->id)
+            ->where('delivery_id', $livraison)->where('live_annonce_id', $annonce->id)
+            ->where('live_delivery_id', $livraison);
+        if (isset($data['apres'])) {
+            $query->where('attempt_number', '>', (int) $data['apres']);
+        }
+        $rows = $query->orderBy('attempt_number')->limit(26)->get([
+            'id', 'attempt_number', 'status', 'error_code', 'created_at', 'dispatch_started_at',
+            'submitted_at', 'failed_at', 'delivered_at', 'provider_delayed_at', 'proof_checked_at',
+        ]);
+        $page = $rows->take(25)->values();
+
+        return response()->json(['tentatives' => $page,
+            'apres' => $rows->count() > 25 ? $page->last()->attempt_number : null,
+            'journal_partiel' => true,
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    public function evenements(Request $request, ESBTPAnnonce $annonce, int $livraison, int $tentative): JsonResponse
+    {
+        Gate::authorize('annonces.email_retry');
+        abort_unless($this->actif(), 404);
+        $data = $request->validate(['apres' => ['sometimes', 'integer', 'min:1']]);
+        $this->livraison($annonce, $livraison);
+        abort_unless(DB::table('esbtp_annonce_email_attempts')->where('id', $tentative)
+            ->where('annonce_id', $annonce->id)->where('delivery_id', $livraison)
+            ->where('live_annonce_id', $annonce->id)->where('live_delivery_id', $livraison)->exists(), 404);
+        $query = DB::table('esbtp_annonce_email_attempt_events')->where('attempt_id', $tentative);
+        if (isset($data['apres'])) {
+            $query->where('id', '>', (int) $data['apres']);
+        }
+        $rows = $query->orderBy('id')->limit(26)->get(['id', 'event', 'detail_code', 'occurred_at', 'created_at']);
+        $page = $rows->take(25)->values();
+
+        return response()->json(['evenements' => $page,
+            'apres' => $rows->count() > 25 ? $page->last()->id : null,
+        ])->header('Cache-Control', 'no-store');
+    }
+
     public function relancer(Request $request, ESBTPAnnonce $annonce, int $livraison, RelanceCourrielsAnnonce $service): JsonResponse
     {
         Gate::authorize('annonces.email_retry');

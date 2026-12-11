@@ -125,6 +125,84 @@ class AnnonceMailPulseTest extends TestCase
         Bus::assertNothingDispatched();
     }
 
+    public function test_historique_operateur_pagine_sans_reseau_ni_identifiants_sensibles(): void
+    {
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        Bus::fake();
+        $annonce = $this->annonce();
+        $autre = $this->annonce();
+        $delivery = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+            'annonce_id' => $annonce->id, 'email' => 'history@example.test',
+            'status' => 'failed', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $attempt = DB::table('esbtp_annonce_email_attempts')->insertGetId([
+            'annonce_id' => $annonce->id, 'delivery_id' => $delivery,
+            'live_annonce_id' => $annonce->id, 'live_delivery_id' => $delivery,
+            'attempt_number' => 2, 'status' => 'reserved', 'external_reference' => 'private-ref',
+            'recipient_fingerprint' => str_repeat('a', 64), 'provider_message_id' => 'private-provider',
+            'request_token' => 'f26eec0d-a2c0-4f47-9af0-3c67985c2784',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        for ($i = 0; $i < 26; $i++) {
+            DB::table('esbtp_annonce_email_attempt_events')->insert([
+                'attempt_id' => $attempt, 'event' => 'reserved', 'provider_event_id' => 'private-event-'.$i,
+                'actor_id' => 42, 'created_at' => now(),
+            ]);
+        }
+        $operator = \App\Models\User::factory()->create();
+        $operator->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('annonces.email_retry', 'web'));
+        $controller = app(\App\Http\Controllers\AnnonceRelanceCourrielController::class);
+        $request = \Illuminate\Http\Request::create('/', 'GET');
+        $this->actingAs(\App\Models\User::factory()->create());
+        try {
+            $controller->historique($request, $annonce, $delivery);
+            $this->fail('Historique sans droit.');
+        } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+            $this->assertTrue(true);
+        }
+        $this->actingAs($operator);
+        config(['services.mailpulse.announcement_retry_operator_enabled' => false]);
+        try {
+            $controller->historique($request, $annonce, $delivery);
+            $this->fail('Historique désactivé.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(404, $e->getStatusCode());
+        }
+        config(['services.mailpulse.announcement_retry_operator_enabled' => true]);
+        foreach (['historique', 'evenements'] as $nom) {
+            $route = \Illuminate\Support\Facades\Route::getRoutes()->getByName('esbtp.annonces.courriels.'.$nom);
+            $this->assertContains('can:annonces.email_retry', $route->gatherMiddleware());
+            $this->assertContains('auth', $route->gatherMiddleware());
+        }
+        $history = $controller->historique($request, $annonce, $delivery);
+        $this->assertStringContainsString('no-store', $history->headers->get('Cache-Control'));
+        $this->assertSame(2, (int) $history->getData(true)['tentatives'][0]['attempt_number']);
+        $this->assertTrue($history->getData(true)['journal_partiel']);
+        $this->assertStringNotContainsString('private-', $history->getContent());
+        $this->assertStringNotContainsString('recipient_fingerprint', $history->getContent());
+        $first = $controller->evenements($request, $annonce, $delivery, $attempt);
+        $page = $first->getData(true);
+        $this->assertCount(25, $page['evenements']);
+        $this->assertNotNull($page['apres']);
+        $this->assertStringNotContainsString('private-', $first->getContent());
+        $this->assertStringNotContainsString('actor_id', $first->getContent());
+        $next = $controller->evenements(\Illuminate\Http\Request::create('/', 'GET', ['apres' => $page['apres']]), $annonce, $delivery, $attempt)->getData(true);
+        $this->assertCount(1, $next['evenements']);
+        $this->assertNull($next['apres']);
+        $this->assertGreaterThan($page['apres'], $next['evenements'][0]['id']);
+        foreach ([[$autre, $attempt], [$annonce, $attempt + 1]] as [$campagne, $id]) {
+            try {
+                $controller->evenements($request, $campagne, $delivery, $id);
+                $this->fail('Journal hors périmètre.');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $this->assertSame(404, $e->getStatusCode());
+            }
+        }
+        $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 26);
+        Bus::assertNothingDispatched();
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+    }
+
     public function test_reservation_v3_atomique_sans_job_et_sans_mutation_parent(): void
     {
         Bus::fake();

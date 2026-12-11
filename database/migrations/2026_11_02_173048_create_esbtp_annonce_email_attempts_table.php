@@ -72,6 +72,7 @@ return new class extends Migration
             $table->foreign('attempt_id', 'annonce_attempt_events_attempt_fk')
                 ->references('id')->on('esbtp_annonce_email_attempts')->restrictOnDelete();
             $table->index(['attempt_id', 'created_at'], 'annonce_attempt_event_timeline_idx');
+            $table->index(['attempt_id', 'id'], 'annonce_attempt_event_cursor_idx');
         });
     }
 

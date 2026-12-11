@@ -110,7 +110,13 @@ POST `esbtp.annonces.courriels.relances` : confirmation explicite, liste de 1 à
 
 Sous les flags opérateur et batch et la permission dédiée, les lignes en échec peuvent être sélectionnées (maximum deux), sans nouvelle requête de diagnostic au clic. La modale existante affiche les adresses, exige confirmation explicite, génère un UUID par ligne et soumet un seul POST. Le serveur reste seul juge de l'éligibilité. Résultats partiels individuels, pas de retry automatique, aucune confirmation de livraison. La sélection est remise à zéro lors du remplacement du filtre ou après la réponse; l'ajout de pages conserve les lignes déjà sélectionnées. Tests Blade et Node enrichis; captures réelles et CI requises.
 
+## Lecture paginée du journal local
+
+Deux GET opérateur, flag opérateur requis : `esbtp.annonces.courriels.historique` pour une livraison vivante de la campagne, puis `esbtp.annonces.courriels.evenements` pour une tentative de cette livraison. Curseur entier positif `apres` (numéro de tentative ou ID d'événement selon le point d'entrée), 25 lignes + une sentinelle, pas de COUNT ni OFFSET, index existant livraison/numéro et index événement/tentative/ID ajouté à la migration Artisan non fusionnée. Réponses no-store, sans adresse, HMAC, clé, jeton de demande, identifiant fournisseur ou acteur. Aucun réseau, aucune mutation. `journal_partiel: true` rappelle que les envois historiques sans journal ne sont pas reconstruits et que la lecture est limitée aux livraisons vivantes. Ordre d'inscription des événements, pas nécessairement ordre chronologique fournisseur. Pas encore d'interface ni de consultation des dossiers supprimés.
+
 ## Historique
+
+- 2026-12-11 — Lecture du journal local bornée par curseur, sans informations techniques sensibles.
 
 - 2026-12-11 — Endpoint de relance groupée dormant, résultat par livraison ; les erreurs de lecture fournisseur bloquantes sont désormais signalées comme indisponibilité (503 individuelle).
 
