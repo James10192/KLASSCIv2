@@ -21,8 +21,8 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Dormant v3 worker: no caller/producer until reconciliation and operational
- * gates are complete. One irreversible frontier, never replay after it.
+ * Dormant v3 worker: internal SQL producer only, no public caller.
+ * One irreversible frontier, never replay after it.
  */
 final class EnvoyerTentativeAnnonceCourriel implements ShouldQueue
 {

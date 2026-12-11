@@ -86,6 +86,7 @@ return [
         'announcement_retry_reservation_enabled' => env('MAILPULSE_ANNOUNCEMENT_RETRY_RESERVATION_ENABLED', false),
         // No producer or scheduler until v3 reconciliation, retention and permissions are complete.
         'announcement_retry_dispatch_enabled' => env('MAILPULSE_ANNOUNCEMENT_RETRY_DISPATCH_ENABLED', false),
+        'announcement_retry_enqueue_enabled' => env('MAILPULSE_ANNOUNCEMENT_RETRY_ENQUEUE_ENABLED', false),
         'announcement_retry_reconcile_enabled' => env('MAILPULSE_ANNOUNCEMENT_RETRY_RECONCILE_ENABLED', false),
         'announcement_attempt_key_id' => env('MAILPULSE_ANNOUNCEMENT_ATTEMPT_KEY_ID'),
         'announcement_attempt_key' => env('MAILPULSE_ANNOUNCEMENT_ATTEMPT_KEY'),

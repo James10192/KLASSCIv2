@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Annonces : producteur de relance interne transactionnel, journal et job SQL atomiques, désactivé par défaut (#1758, #2028).
+
 - Annonces : registre HMAC versionné borné, vérification des suppressions historiques et preuve de relance à durée limitée (#1758, #2028).
 
 - Annonces : conserver les suppressions journalisées indépendamment de la livraison courante, avec empreinte dédiée et contrôle local des futurs envois (#1758, #2028).

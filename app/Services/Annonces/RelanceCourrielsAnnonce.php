@@ -3,13 +3,16 @@
 namespace App\Services\Annonces;
 
 use App\Models\ESBTPAnnonce;
+use App\Jobs\Annonces\EnvoyerTentativeAnnonceCourriel;
+use Illuminate\Support\Facades\Bus;
 use App\Services\MailPulse\MailPulseStatutsMessages;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
  * Internal preparation of the first explicit v3 retry (#1758).
- * No route, dispatch, parent status change or transport POST is performed.
+ * No route, parent status change or transport POST is performed. The explicit
+ * programmer entry point adds the SQL job in the same transaction.
  * A future authorized caller must enforce effective permissions and quota.
  */
 final class RelanceCourrielsAnnonce
@@ -23,11 +26,24 @@ final class RelanceCourrielsAnnonce
     /** @return string reserved|duplicate|unavailable|ineligible|changed */
     public function reserver(int $annonceId, int $deliveryId, int $acteurId, string $token): string
     {
+        return $this->preparer($annonceId, $deliveryId, $acteurId, $token, false);
+    }
+
+    /** Internal only. Caller must enforce effective permission and quota. */
+    public function programmer(int $annonceId, int $deliveryId, int $acteurId, string $token): string
+    {
+        return $this->preparer($annonceId, $deliveryId, $acteurId, $token, true);
+    }
+
+    private function preparer(int $annonceId, int $deliveryId, int $acteurId, string $token, bool $enfiler): string
+    {
         if (! filter_var(config('services.mailpulse.announcement_retry_reservation_enabled'), FILTER_VALIDATE_BOOLEAN)
             || config('queue.default') !== 'database'
+            || ($enfiler && ! $this->fileAutorisee())
             || $acteurId < 1 || ! Str::isUuid($token)) {
             return 'unavailable';
         }
+        $token = strtolower($token);
         $tenant = (string) config('app.tenant_code', 'default');
         $precedente = ReferenceCourrielAnnonce::nouvelle($tenant, $annonceId, $deliveryId);
         $reference = ReferenceCourrielAnnonce::tentative($tenant, $annonceId, $deliveryId, 2);
@@ -69,8 +85,9 @@ final class RelanceCourrielsAnnonce
         // Scoped fingerprint: no clear address or cross-campaign address identifier.
         $empreinte = self::empreinte($tenant, $annonceId, $deliveryId, $email, $key);
 
-        return DB::transaction(function () use ($annonceId, $deliveryId, $acteurId, $token, $ligne, $precedente, $reference, $email, $empreinte, $keyId, $key, $datePreuve, $debutPreuve): string {
-            // One lock order: announcement, delivery, attempt. No HTTP or queue dispatch here.
+        return DB::transaction(function () use ($annonceId, $deliveryId, $acteurId, $token, $ligne, $precedente, $reference, $email, $empreinte, $keyId, $key, $datePreuve, $debutPreuve, $enfiler): string {
+            // One lock order: announcement, delivery, attempt, local SQL job.
+            // No HTTP or external queue backend inside the transaction.
             $annonce = ESBTPAnnonce::query()->select(['id', 'is_published', 'date_publication', 'date_expiration', 'email_notification_enabled'])
                 ->whereKey($annonceId)->lockForUpdate()->first();
             if (! $annonce || ! $annonce->isActive() || ! $annonce->email_notification_enabled) {
@@ -92,6 +109,7 @@ final class RelanceCourrielsAnnonce
             $active = ClesTentativesAnnonce::active();
             if (! filter_var(config('services.mailpulse.announcement_retry_reservation_enabled'), FILTER_VALIDATE_BOOLEAN)
                 || config('queue.default') !== 'database'
+                || ($enfiler && ! $this->fileAutorisee())
                 || $active === null || $active['id'] !== $keyId || ! hash_equals($key, $active['key'])
                 || SuppressionCourrielAnnonce::estBloquee($email)
                 || ! self::preuveRecente($debutPreuve)) {
@@ -123,8 +141,36 @@ final class RelanceCourrielsAnnonce
                     'detail_code' => null, 'actor_id' => $acteurId, 'created_at' => $maintenant],
             ]);
 
+            if ($enfiler) {
+                // Synchronous insertion into the database queue, not synchronous
+                // job execution. No deferred dispatch after the SQL commit.
+                $jobId = Bus::dispatch((new EnvoyerTentativeAnnonceCourriel($nouveau))
+                    ->onConnection('database')->onQueue('annonces')->beforeCommit());
+                if (! is_int($jobId) && ! (is_string($jobId) && ctype_digit($jobId))) {
+                    throw new \RuntimeException('Insertion du job de relance non confirmée.');
+                }
+                DB::table('esbtp_annonce_email_attempt_events')->insert([
+                    'attempt_id' => $nouveau, 'event' => 'enqueued',
+                    'actor_id' => $acteurId, 'created_at' => $maintenant,
+                ]);
+            }
+
             return 'reserved';
         }, 3);
+    }
+
+    private function fileAutorisee(): bool
+    {
+        $connexion = config('queue.connections.database.connection');
+
+        return filter_var(config('services.mailpulse.announcement_retry_enqueue_enabled'), FILTER_VALIDATE_BOOLEAN)
+            && filter_var(config('services.mailpulse.announcement_retry_dispatch_enabled'), FILTER_VALIDATE_BOOLEAN)
+            && filter_var(config('services.mailpulse.announcement_retry_reconcile_enabled'), FILTER_VALIDATE_BOOLEAN)
+            && config('queue.default') === 'database'
+            && config('queue.connections.database.driver') === 'database'
+            && config('queue.connections.database.table') === 'jobs'
+            && config('queue.connections.database.after_commit') === false
+            && (! $connexion || $connexion === DB::getDefaultConnection());
     }
 
     private function livraison(int $annonceId, int $deliveryId): \Illuminate\Database\Query\Builder

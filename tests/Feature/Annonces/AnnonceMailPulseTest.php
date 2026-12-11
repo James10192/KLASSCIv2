@@ -185,6 +185,66 @@ class AnnonceMailPulseTest extends TestCase
         Bus::assertNothingDispatched();
     }
 
+    public function test_producteur_v3_file_sql_et_journal_atomiques_sans_transport(): void
+    {
+        // Real database queue, no Bus/Queue fake and no worker execution.
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $annonce = $this->annonce();
+        $email = 'producer-v3@etudiants-ecole.ci';
+        $delivery = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+            'annonce_id' => $annonce->id, 'email' => $email, 'status' => 'failed',
+            'error_code' => 'email_sender_not_configured', 'mailpulse_message_id' => 'mp-producer',
+            'provider_failed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $v2 = \App\Services\Annonces\ReferenceCourrielAnnonce::nouvelle('presentation', $annonce->id, $delivery);
+        DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->update(['mailpulse_request_id' => $v2]);
+        $avant = DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->first();
+        config([
+            'services.mailpulse.announcement_retry_reservation_enabled' => true,
+            'services.mailpulse.announcement_retry_dispatch_enabled' => true,
+            'services.mailpulse.announcement_retry_reconcile_enabled' => true,
+            'services.mailpulse.announcement_retry_enqueue_enabled' => false,
+            'services.mailpulse.announcement_attempt_key_id' => 'test-key',
+            'services.mailpulse.announcement_attempt_key' => base64_encode(str_repeat('k', 32)),
+            'queue.connections.database.after_commit' => false,
+        ]);
+        $reader = Mockery::mock(MailPulseStatutsMessages::class);
+        $reader->shouldReceive('lireParReference')->with($v2, 'presentation')->twice()->andReturn([
+            'id' => 'mp-producer', 'recipient' => $email, 'status' => 'failed',
+            'error_code' => 'email_sender_not_configured', 'pre_dispatch_failure' => true,
+        ]);
+        $service = new \App\Services\Annonces\RelanceCourrielsAnnonce($reader);
+        $token = 'f26eec0d-a2c0-4f47-9af0-3c67985c2784';
+        $this->assertSame('unavailable', $service->programmer($annonce->id, $delivery, 42, $token));
+        config(['services.mailpulse.announcement_retry_enqueue_enabled' => true, 'queue.connections.database.after_commit' => true]);
+        $this->assertSame('unavailable', $service->programmer($annonce->id, $delivery, 42, $token));
+        config(['queue.connections.database.after_commit' => false, 'queue.connections.database.connection' => 'other']);
+        $this->assertSame('unavailable', $service->programmer($annonce->id, $delivery, 42, $token));
+        config(['queue.connections.database.connection' => null]);
+        $nbJobs = DB::table('jobs')->count();
+        DB::beginTransaction();
+        try {
+            $this->assertSame('reserved', $service->programmer($annonce->id, $delivery, 42, $token));
+            $this->assertDatabaseCount('esbtp_annonce_email_attempts', 2);
+            $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 3);
+            $this->assertDatabaseCount('jobs', $nbJobs + 1);
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertDatabaseCount('esbtp_annonce_email_attempts', 0);
+        $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 0);
+        $this->assertDatabaseCount('jobs', $nbJobs);
+        $this->assertSame('reserved', $service->programmer($annonce->id, $delivery, 42, $token));
+        $this->assertSame('duplicate', $service->programmer($annonce->id, $delivery, 42, strtoupper($token)));
+        $this->assertDatabaseCount('jobs', $nbJobs + 1);
+        $id = DB::table('esbtp_annonce_email_attempts')->where('delivery_id', $delivery)->where('attempt_number', 2)->value('id');
+        $this->assertDatabaseHas('esbtp_annonce_email_attempt_events', ['attempt_id' => $id, 'event' => 'enqueued', 'actor_id' => 42]);
+        $payload = json_decode(DB::table('jobs')->where('queue', 'annonces')->orderByDesc('id')->value('payload'), true);
+        $this->assertSame(\App\Jobs\Annonces\EnvoyerTentativeAnnonceCourriel::class, $payload['displayName']);
+        $this->assertEquals($avant, DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->first());
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+    }
+
     public function test_worker_v3_frontiere_atomique_et_aucune_reemission_apres_429(): void
     {
         Bus::fake();
