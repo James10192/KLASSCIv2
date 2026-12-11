@@ -758,31 +758,44 @@ class JuryDeliberationService
         return DB::transaction(function () use ($jury, $motif, $revue, $empreinte, $votes): array {
             $lockedJury = ESBTPLMDJury::query()->lockForUpdate()->findOrFail($jury->id);
 
-            $decisions = ESBTPLMDJuryDecision::query()
+            $lignes = ESBTPLMDJuryDecision::query()
                 ->where('jury_id', $lockedJury->id)
                 ->orderBy('id')
                 ->lockForUpdate()
-                ->get()
-                ->keyBy('etudiant_id');
-
-            $selection = ApprovedJuryEvidence::selection($decisions);
-            $preuve = $selection === null ? null : ApprovedJuryEvidence::politique($lockedJury, $selection);
+                ->get();
+            $decisions = $lignes->keyBy('etudiant_id');
+            $selectionAnnuelle = ApprovedAnnualJuryEvidence::selection($lignes);
+            $annuel = null;
+            if ($selectionAnnuelle !== null) {
+                if ((! $revue && $empreinte === null) || $lockedJury->pv_genere_at === null
+                    || ! in_array($lockedJury->status, ['clos', 'publie', 'archive'], true)
+                    || $lignes->count() !== $decisions->count()
+                    || $lignes->contains(fn ($d) => ! $d->locked)) {
+                    throw new \LogicException('La rectification annuelle exige un PV scellé, une revue et des décisions verrouillées distinctes.');
+                }
+                $annuel = ApprovedAnnualJuryEvidence::charger($lockedJury, $selectionAnnuelle);
+            }
+            $selection = $selectionAnnuelle ?? ApprovedJuryEvidence::selection($decisions);
+            $preuve = $annuel !== null || $selection === null ? null : ApprovedJuryEvidence::politique($lockedJury, $selection);
+            $approuvee = $preuve !== null || $annuel !== null;
 
             $hash = null;
             $dossiers = [];
             $votesParId = [];
             if ($revue || $empreinte !== null) {
-                if ($preuve === null) {
+                if (! $approuvee) {
                     throw new \LogicException('Ce jury ne possède pas de référence approuvée à rectifier.');
                 }
                 $quorum = $this->verifierQuorum($lockedJury);
                 if (! $quorum['ok']) {
                     throw new \LogicException('Quorum non atteint : '.implode(', ', $quorum['reasons']));
                 }
-                $preuve['inclure_ecues_revue'] = true;
+                if ($preuve !== null) {
+                    $preuve['inclure_ecues_revue'] = true;
+                }
                 $hash = hash_init('sha256');
                 $this->ajouterRevue($hash, [
-                    'usage' => 'rectification_approuvee', 'jury' => (int) $lockedJury->id,
+                    'usage' => $annuel !== null ? 'rectification_annuelle_approuvee' : 'rectification_approuvee', 'jury' => (int) $lockedJury->id,
                     'acteur' => (int) auth()->id(), 'selection' => $selection,
                     'statut' => $lockedJury->status, 'pv_genere_at' => $lockedJury->pv_genere_at?->toIso8601String(),
                 ]);
@@ -802,11 +815,11 @@ class JuryDeliberationService
             $recalculees = 0;
             $preservees = 0;
             $cohorte = $this->getEtudiantsForJury($lockedJury)->sortBy('id');
-            if ($preuve !== null && ($cohorte->pluck('id')->map(fn ($id) => (int) $id)->values()->all()
+            if ($approuvee && ($cohorte->pluck('id')->map(fn ($id) => (int) $id)->values()->all()
                 !== $decisions->keys()->map(fn ($id) => (int) $id)->sort()->values()->all())) {
                 throw new \LogicException('Rectification impossible : le périmètre des décisions approuvées a changé.');
             }
-            $eligibles = $cohorte->filter(function ($student) use ($decisions, $preuve, &$preservees): bool {
+            $eligibles = $cohorte->filter(function ($student) use ($decisions, $approuvee, &$preservees): bool {
                 $decision = $decisions->get($student->id);
                 if ($decision === null) {
                     return false;
@@ -816,15 +829,21 @@ class JuryDeliberationService
 
                     // Vérifier aussi la preuve d'une décision humaine approuvée,
                     // sans réécrire le vote ni les agrégats sous-jacents.
-                    return $preuve !== null;
+                    return $approuvee;
                 }
 
                 return true;
             });
-            if ($preuve !== null && $eligibles->count() !== $decisions->count()) {
+            if ($approuvee && $eligibles->count() !== $decisions->count()) {
                 throw new \LogicException('Rectification impossible : le périmètre des décisions approuvées a changé.');
             }
-            foreach ($this->proposerPourCohorte($lockedJury, $eligibles->pluck('id'), true, $preuve) as $id => $calculation) {
+            $calculs = $annuel !== null
+                ? $this->proposerPourCohorteAnnuelle($lockedJury, $eligibles->pluck('id')->values(), $annuel, null, $eligibles->contains(fn ($student) => $decisions->get($student->id)->override_par_jury))
+                : $this->proposerPourCohorte($lockedJury, $eligibles->pluck('id'), true, $preuve);
+            foreach ($calculs as $id => $calculation) {
+                if ($annuel !== null) {
+                    $calculation = ApprovedAnnualJuryEvidence::pourPersistance($calculation, $selection, $annuel['politique']);
+                }
                 $decision = $decisions->get($id);
                 if ($raison = $this->raisonDIncompletude($calculation)) {
                     // Ne pas transformer un dossier incomplet en décision de
@@ -835,7 +854,9 @@ class JuryDeliberationService
                     $this->ajouterRevue($hash, ['etudiant' => (int) $id, 'calcul' => $calculation]);
                 }
                 if ($decision->override_par_jury) {
-                    if (! $this->preuveConcordante($decision, $calculation)) {
+                    if (! $this->preuveConcordante($decision, $calculation)
+                        || ($annuel !== null && (mb_strlen(trim((string) $decision->motif_override)) < 5
+                            || ! in_array($decision->vote_resultat, ESBTPLMDJuryDecision::VOTE_RESULTATS, true)))) {
                         if ($revue) {
                             $dossiers[] = [
                                 'etudiant_id' => (int) $id,
@@ -881,12 +902,12 @@ class JuryDeliberationService
             $calculee = $hash === null ? null : hash_final($hash);
             if ($revue) {
                 $noms = $eligibles->keyBy('id');
-                $matieres = collect($preuve['reference']['contenu']->subjects)->keyBy('id');
+                $matieres = $annuel !== null ? collect() : collect($preuve['reference']['contenu']->subjects)->keyBy('id');
                 foreach ($dossiers as &$dossier) {
                     $student = $noms->get($dossier['etudiant_id']);
                     $dossier['nom'] = trim(($student->nom ?? '').' '.($student->prenoms ?? ''));
                     foreach ($dossier['ecues_actuelles'] as &$ecue) {
-                        $ecue['nom'] = $matieres->get($ecue['matiere_id'])->name ?? ('ECUE #'.$ecue['matiere_id']);
+                        $ecue['nom'] = $ecue['nom'] ?? $matieres->get($ecue['matiere_id'])->name ?? ('ECUE #'.$ecue['matiere_id']);
                     }
                     unset($ecue);
                 }

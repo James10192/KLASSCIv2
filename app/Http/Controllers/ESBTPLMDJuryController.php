@@ -585,6 +585,7 @@ class ESBTPLMDJuryController extends Controller
                     return ['requise' => false];
                 }
                 $revue = $this->delib->revoirRectificationApprouvee($locked);
+                $this->assertReferencesAnnuellesDuPv($document, $revue['selection']);
                 $revue['jeton'] = JuryReviewToken::creer((int) $locked->id, (int) auth()->id(), $revue, 'rectification', (int) $document->id);
                 unset($revue['empreinte_revue'], $revue['selection']);
 
@@ -602,6 +603,22 @@ class ESBTPLMDJuryController extends Controller
         return collect($document->snapshot['decisions'] ?? [])->contains(
             fn ($d) => in_array($d['calculation_proof']['source'] ?? null, ['approved_jury_policy', 'approved_annual_jury_policy'], true)
         );
+    }
+
+    /** Les références du rectificatif restent celles de l'instantané scellé. */
+    private function assertReferencesAnnuellesDuPv(OfficialDocument $document, array $selection): void
+    {
+        $decisions = collect($document->snapshot['decisions'] ?? []);
+        $annuelles = $decisions->filter(fn ($d) => ($d['calculation_proof']['source'] ?? null) === ApprovedAnnualJuryEvidence::SOURCE);
+        $selectionAnnuelle = array_is_list($selection);
+        if ($annuelles->isEmpty() && ! $selectionAnnuelle) {
+            return;
+        }
+        if (! $selectionAnnuelle || count($selection) !== 2 || $annuelles->isEmpty()
+            || $annuelles->count() !== $decisions->count()
+            || $annuelles->contains(fn ($d) => ($d['calculation_proof']['references'] ?? null) != $selection)) {
+            throw new \LogicException('Les références annuelles du PV scellé et de la revue divergent.');
+        }
     }
 
     public function rectifierPv(Request $request, ESBTPLMDJury $jury): JsonResponse
@@ -661,6 +678,7 @@ class ESBTPLMDJuryController extends Controller
                 if ($this->pvSousReferenceApprouvee($actuel)) {
                     abort_unless(! empty($data['jeton_rectification']), 409, 'Une revue du PV approuvé est obligatoire.');
                     $revue = JuryReviewToken::lire($data['jeton_rectification'], (int) $locked->id, (int) auth()->id(), 'rectification', (int) $actuel->id);
+                    $this->assertReferencesAnnuellesDuPv($actuel, $revue['selection']);
                     $this->delib->confirmerRectificationApprouvee($locked, $data['motif'], $revue['empreinte_revue'], $data['votes'] ?? []);
                 } else {
                     abort_if(! empty($data['jeton_rectification']) || ! empty($data['votes']), 422, 'Votes hors périmètre.');

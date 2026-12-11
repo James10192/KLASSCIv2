@@ -528,6 +528,56 @@ class AcademicReferenceLmdTest extends TestCase
         self::assertSame($nouveauVote['motif'], $decision->fresh()->motif_override);
         self::assertSame([], $garde->raisonsParEtape($juryAnnuel)['decisions']);
         $this->travelBack();
+
+        // Cycle officiel réel : émission, publication, correction de S3, revue et PV v2.
+        \Illuminate\Support\Facades\Storage::fake('local');
+        Role::findByName('superAdmin', 'web')->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('lmd.jury.publish', 'web'));
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        foreach ([3 => $matiere, 4 => $matiereS4] as $semestre => $subject) {
+            DB::table('esbtp_grade_sheets')->insert([
+                'code' => 'TEST-PV-L2-S'.$semestre, 'obligation_key' => hash('sha256', 'TEST-PV-L2-S'.$semestre),
+                'classe_id' => $classe->id, 'matiere_id' => $subject->id, 'annee_universitaire_id' => $annee->id,
+                'academic_system' => 'LMD', 'semester' => (string) $semestre,
+                'evaluation_type' => 'examen', 'status' => 'validated', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        DB::table('esbtp_grade_sheets')->where('classe_id', $classe->id)->where('annee_universitaire_id', $annee->id)
+            ->update(['status' => 'validated']);
+        $juryAnnuel->membres()->update(['signature_at' => now(), 'signature_data' =>
+            'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=']);
+        $this->actingAs($checker->fresh());
+        $this->postJson(route('esbtp.lmd.jurys.pv.generer', $juryAnnuel))->assertOk()->assertJsonPath('pv.version', 1);
+        $officiels = app(\App\Domain\OfficialDocuments\Services\OfficialDocumentService::class);
+        $pv1 = $officiels->existingJuryPv($juryAnnuel->fresh());
+        $snapshot1 = $pv1->snapshot;
+        $this->postJson(route('esbtp.lmd.jurys.publier', $juryAnnuel))->assertOk();
+        self::assertTrue($decision->fresh()->locked);
+        $this->actingAs($maker->fresh());
+        $routeRevue = route('esbtp.lmd.jurys.pv-revoir-rectification', $juryAnnuel);
+        $routeRectifier = route('esbtp.lmd.jurys.pv-rectify', $juryAnnuel);
+        $avantCorrection = $this->postJson($routeRevue)->assertOk()->assertJsonPath('requise', true)
+            ->assertJsonCount(0, 'derogations_a_revoir')->json();
+        // Le bulletin terminal S4 est publié ; le bulletin S3 reste la source corrigée.
+        DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', $regenere->id)->where('matiere_id', $matiere->id)
+            ->update(['note_rattrapage' => 3]);
+        app(\App\Services\LMDBulletinService::class)->genererBulletinLMD($etudiant->id, $classe->id, $annee->id, 3, true);
+        $avant = $decision->fresh()->getAttributes();
+        $motifRectif = 'Correction de la seconde session validée par le jury.';
+        $this->postJson($routeRectifier, ['motif' => $motifRectif])->assertConflict();
+        $this->postJson($routeRectifier, ['motif' => $motifRectif, 'jeton_rectification' => $avantCorrection['jeton']])->assertUnprocessable();
+        self::assertSame($avant, $decision->fresh()->getAttributes());
+        $revueRectif = $this->postJson($routeRevue)->assertOk()->assertJsonPath('version_pv', 1)
+            ->assertJsonPath('derogations_a_revoir.0.etudiant_id', $etudiant->id)->json();
+        $voteRectif = ['etudiant_id' => $etudiant->id, 'decision' => 'ajourne', 'motif' => 'Nouveau vote rectificatif explicite', 'vote_resultat' => 'majorite'];
+        $this->postJson($routeRectifier, ['motif' => $motifRectif, 'jeton_rectification' => $revueRectif['jeton'], 'votes' => [$voteRectif]])
+            ->assertOk()->assertJsonPath('document.version', 2)->assertJsonPath('document.supersedes_document_id', $pv1->id);
+        $pv2 = $officiels->existingJuryPv($juryAnnuel->fresh());
+        self::assertSame('superseded', $pv1->fresh()->status);
+        self::assertSame($snapshot1, $pv1->fresh()->snapshot);
+        self::assertSame('ajourne', $pv2->snapshot['decisions'][0]['decision']);
+        self::assertSame('publie', $juryAnnuel->fresh()->status);
+        self::assertTrue($decision->fresh()->locked);
+        self::assertSame('ajourne', DB::table('esbtp_lmd_bulletins')->where('id', $decision->fresh()->bulletin_id)->value('decision_deliberation'));
         self::assertSame(2, DB::table('esbtp_academic_reference_versions')->count());
         $this->expectException(\RuntimeException::class);
         app(AcademicReferenceVersions::class)->politiqueAcquisitionLmd($classe->id, $annee->id, 'S4', $id);
