@@ -152,6 +152,10 @@ Les routes existantes sont étendues sans breaking change semestriel. GET `decis
 
 La route PATCH `decisions.override` valide la décision, le motif (5–1000 caractères) et le résultat de vote optionnel canonique, puis appelle le service transactionnel existant. Retour 403 sans permission, 422 si garde métier ou données invalides ; projection de la décision, statistiques et readiness sans cache. Une dérogation annuelle sous deux références exige un dossier déjà calculé et concordant, le quorum et un résultat de vote canonique obligatoire. Si les sources ont changé, la revue annuelle et un nouveau vote explicite sont nécessaires. Après émission, seul le parcours transactionnel de rectification annuelle avec revue et jeton du document permet de modifier les décisions.
 
+## Génération numérique sous référence approuvée (socle interne)
+
+`LMDBulletinService::genererSousReferenceApprouvee` exige la permission de génération et les identifiants/empreinte explicites d'une approbation du périmètre. Le moteur isolé utilise les règles numériques conservées (pondération, acquisition, seconde session). Il refuse une composition opérationnelle divergente, un dossier incomplet ou un contrôle de sources partiel ; l'échec annule la génération entière. La trace interne porte la référence vérifiée uniquement pour les notes effectives et crédits, sans certifier les mentions, rangs, textes ou présentation. Aucun réglage du tenant modifié. La génération ordinaire ne reçoit pas cette marque. Pas de nouveau endpoint ni raccordement du bouton/lot ou de la certification du PV à cette étape ; aucun recalcul des rangs dans ce socle.
+
 ## Historique
 
 ### 2026-12-11

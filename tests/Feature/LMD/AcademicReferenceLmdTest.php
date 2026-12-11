@@ -191,6 +191,34 @@ class AcademicReferenceLmdTest extends TestCase
             self::assertSame($approval, $juryApprouve['approval_id']);
             self::assertSame($empreinte, $juryApprouve['empreinte']);
         });
+        // Génération explicitement approuvée : aucun réglage courant modifié.
+        $generateur = app(\App\Services\LMDBulletinService::class);
+        $this->actingAs($enseignant);
+        try {
+            $generateur->genererSousReferenceApprouvee($etudiant->id, $classe->id, $annee->id, 3, $id, $approval, $empreinte);
+            self::fail('La permission de génération est requise.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            self::assertSame(403, $e->getStatusCode());
+        }
+        Role::findByName('superAdmin', 'web')->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('lmd.bulletins.generate', 'web'));
+        $this->actingAs($checker->fresh());
+        $certifie = $generateur->genererSousReferenceApprouvee($etudiant->id, $classe->id, $annee->id, 3, $id, $approval, $empreinte);
+        self::assertEquals(15, $certifie->moyenne_generale);
+        self::assertEquals(6, $certifie->credits_capitalises);
+        self::assertTrue($certifie->generation_proof['reference_verified']);
+        self::assertSame('effective_grades_and_credits', $certifie->generation_proof['reference_generation']['scope']);
+        self::assertSame($id, $certifie->generation_proof['reference_generation']['reference_id']);
+        self::assertSame($approval, $certifie->generation_proof['reference_generation']['approval_id']);
+        self::assertSame($empreinte, $certifie->generation_proof['reference_generation']['empreinte']);
+        self::assertEquals(75, SettingsHelper::get('lmd_cc_weight'));
+        $avantRefus = $certifie->fresh()->getAttributes();
+        try {
+            $generateur->genererSousReferenceApprouvee($etudiant->id, $classe->id, $annee->id, 3, $id, $approval, str_repeat('0', 64));
+            self::fail('Une empreinte incorrecte ne doit pas régénérer.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            self::assertSame(409, $e->getStatusCode());
+        }
+        self::assertSame($avantRefus, $certifie->fresh()->getAttributes());
         // Génération réelle sous les réglages courants : ne pas attribuer la référence approuvée.
         $bulletin = app(\App\Services\LMDBulletinService::class)->genererBulletinLMD(
             $etudiant->id, $classe->id, $annee->id, 3, true
@@ -198,6 +226,7 @@ class AcademicReferenceLmdTest extends TestCase
         $trace = $bulletin->fresh()->generation_proof;
         self::assertSame('generation_lmd_agregats_effectifs', $trace['source']);
         self::assertFalse($trace['reference_verified']);
+        self::assertArrayNotHasKey('reference_generation', $trace);
         self::assertSame((int) $bulletin->id, $trace['bulletin_id']);
         self::assertEquals(5, $trace['moyenne']);
         self::assertEquals(5, $trace['unites'][0]['ecues'][0]['note_effective']);
