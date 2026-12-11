@@ -237,7 +237,26 @@ class AcademicReferenceLmdTest extends TestCase
             ->assertOk()->assertJsonCount(1, 'references')->assertJsonPath('references.0.reference_id', $id);
         $this->postJson(route('esbtp.lmd.bulletins.preflight'), $payload + ['mode' => 'etudiant'])
             ->assertOk()->assertJsonPath('can_generate', true)->assertJsonPath('requires_incomplete_reason', false);
-        $this->postJson(route('esbtp.lmd.bulletins.generer-classe.tache'), $payload)->assertUnprocessable();
+        $urlTache = route('esbtp.lmd.bulletins.generer-classe.tache');
+        $lot = $scope + ['reference' => $selectionHttp];
+        $this->postJson(route('esbtp.lmd.bulletins.preflight'), $lot + ['mode' => 'classe'])
+            ->assertOk()->assertJsonPath('can_generate', true)->assertJsonPath('requires_incomplete_reason', false);
+        $this->postJson($urlTache, $lot + ['seulement_prets' => true])->assertUnprocessable();
+        $this->postJson($urlTache, $lot + ['incomplete_reason' => 'Motif provisoire interdit'])->assertUnprocessable();
+        $this->postJson($urlTache, $scope + ['reference' => array_replace($selectionHttp, ['empreinte' => str_repeat('0', 64)])])->assertConflict();
+        $tacheId = $this->postJson($urlTache, $lot)->assertCreated()->json('tache.id');
+        $this->postJson($urlTache, $lot)->assertCreated()->assertJsonPath('tache.id', $tacheId);
+        $this->postJson($urlTache, $scope)->assertConflict();
+        $tache = \App\Domain\Bulletins\Taches\BulletinTache::findOrFail($tacheId);
+        self::assertSame($selectionHttp, $tache->parametre('reference'));
+        self::assertSame([$etudiant->id], $tache->elements);
+        $executeur = app(\App\Domain\Bulletins\Taches\ExecuteurTachesBulletins::class);
+        $executeur->avancer($tache, 20, 1);
+        self::assertSame(1, $tache->fresh()->position);
+        self::assertTrue($certifie->fresh()->generation_proof['reference_verified']);
+        $executeur->avancer($tache->fresh(), 20, 1);
+        self::assertSame('terminee', $tache->fresh()->statut);
+        self::assertSame(1, $tache->fresh()->resultat['regenerated']);
         $this->postJson(route('esbtp.lmd.bulletins.generer-classe'), $payload)->assertUnprocessable();
         $this->postJson(route('esbtp.lmd.bulletins.generer'), array_replace($payload, ['reference' => ['reference_id' => $id]]))->assertUnprocessable();
         $this->postJson(route('esbtp.lmd.bulletins.generer'), array_replace($payload, ['reference' => array_replace($selectionHttp, ['empreinte' => str_repeat('0', 64)])]))->assertConflict();

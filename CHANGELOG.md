@@ -27,6 +27,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Bulletins LMD : génération sous référence approuvée par tâche groupée, contrôles à chaque tranche et progression transactionnelle.
 - Bulletins LMD : génération individuelle sous référence approuvée depuis le formulaire existant, sans dérogation provisoire ni repli implicite.
 - Jury LMD : propagation et rejeu de la preuve de génération numérique sous référence jusqu’au PV, certification annuelle uniquement si les deux semestres concordent.
 - Bulletins LMD : génération numérique interne sous référence approuvée, règles isolées et vérification complète des sources avant conservation de la trace.
