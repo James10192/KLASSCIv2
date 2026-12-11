@@ -237,6 +237,40 @@ class AnnonceMailPulseTest extends TestCase
         $job->failed(new \RuntimeException('late callback'));
         $this->assertDatabaseHas('esbtp_annonce_email_attempts', ['id' => $id, 'status' => 'awaiting_dispatch']);
         $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 3);
+
+        $reconciler = new \App\Services\Annonces\RapprocherTentativeAnnonceCourriel($reader);
+        $sent = ['id' => 'mp-v3', 'recipient' => $email, 'status' => 'sent', 'delivery_delays' => []];
+        $delay = array_replace($sent, ['delivery_delays' => [['occurred_at' => '2026-12-10T13:00:00Z']]]);
+        $delivered = array_replace($sent, ['status' => 'delivered', 'delivered_at' => '2026-12-10T14:00:00Z']);
+        $reader->shouldReceive('lireParReference')->with($v3, 'presentation')->times(8)
+            ->andReturnUsing(
+                fn () => 'introuvable',
+                fn () => array_replace($sent, ['recipient' => 'wrong@etudiants-ecole.ci']),
+                function () use ($delivery, $sent) {
+                    DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->update(['attempts' => 99]);
+                    return $sent;
+                },
+                fn () => $sent,
+                fn () => $delay,
+                fn () => $sent,
+                fn () => array_replace($delivered, ['delivered_at' => 'tomorrow']),
+                fn () => $delivered
+            );
+        $this->assertSame('introuvable', $reconciler->rapprocher($id));
+        $this->assertSame('invalid', $reconciler->rapprocher($id));
+        $this->assertSame('conflict', $reconciler->rapprocher($id));
+        $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 3);
+        $this->assertSame('changed', $reconciler->rapprocher($id));
+        $this->assertDatabaseHas('esbtp_annonce_email_attempts', ['id' => $id, 'status' => 'submitted', 'provider_message_id' => 'mp-v3']);
+        $this->assertDatabaseHas('esbtp_annonce_email_deliveries', ['id' => $delivery, 'status' => 'submitted', 'mailpulse_message_id' => 'mp-v3']);
+        $this->assertSame('changed', $reconciler->rapprocher($id));
+        $this->assertSame('unchanged', $reconciler->rapprocher($id));
+        $this->assertSame('invalid', $reconciler->rapprocher($id));
+        $this->assertSame('changed', $reconciler->rapprocher($id));
+        $this->assertDatabaseHas('esbtp_annonce_email_attempts', ['id' => $id, 'status' => 'delivered']);
+        $this->assertDatabaseHas('esbtp_annonce_email_deliveries', ['id' => $delivery, 'status' => 'delivered']);
+        $this->assertSame('invalid', $reconciler->rapprocher($id)); // terminal: no GET
+        $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 6);
         Bus::assertNothingDispatched();
     }
 
