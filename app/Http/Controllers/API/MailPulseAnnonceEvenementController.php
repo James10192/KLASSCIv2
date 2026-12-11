@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use App\Services\Annonces\ReferenceCourrielAnnonce;
+use App\Services\Annonces\AppliquerEvenementTentativeAnnonce;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -49,6 +50,14 @@ class MailPulseAnnonceEvenementController extends Controller
             ]);
         }
         $reference = (string) $valide['external_reference'];
+        if (str_starts_with($reference, 'klassci-v3-')) {
+            // Only the authenticated standard envelope has the organization,
+            // recipient and event identity required by the v3 journal.
+            $applique = isset($valide['event_id'], $valide['recipient_email'])
+                && app(AppliquerEvenementTentativeAnnonce::class)->appliquer($valide);
+
+            return response()->json(['ok' => true], $applique ? 200 : 202);
+        }
         $referenceLue = ReferenceCourrielAnnonce::extraire(
             $reference, trim((string) config('app.tenant_code', ''))
         );
@@ -161,6 +170,8 @@ class MailPulseAnnonceEvenementController extends Controller
             return null; // The envelope contradicts the provider status.
         }
         return [
+            'event_id' => $data['event_id'],
+            'organization_id' => $data['tenant_id'],
             'external_reference' => $message['metadata']['external_reference'],
             'message_id' => $message['id'],
             'state' => $state,

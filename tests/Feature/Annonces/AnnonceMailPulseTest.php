@@ -752,6 +752,82 @@ class AnnonceMailPulseTest extends TestCase
         $this->assertSame('2026-10-29 12:30:00', DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->value('provider_delivered_at'));
     }
 
+    public function test_webhook_v3_dedoublonne_et_conserve_preuve_de_remise_apres_plainte(): void
+    {
+        Bus::fake();
+        $this->withoutMiddleware(\App\Http\Middleware\CheckInstalled::class);
+        $annonce = $this->annonce();
+        $email = 'webhook-v3@etudiants-ecole.ci';
+        $key = str_repeat('k', 32);
+        config([
+            'services.mailpulse.external_organization_id' => 'org-v3',
+            'services.mailpulse.announcement_webhook_secret' => 'secret-v3',
+            'services.mailpulse.announcement_retry_reconcile_enabled' => false,
+            'services.mailpulse.announcement_attempt_key_id' => 'test-key',
+            'services.mailpulse.announcement_attempt_key' => base64_encode($key),
+        ]);
+        $delivery = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+            'annonce_id' => $annonce->id, 'email' => $email, 'status' => 'awaiting_dispatch',
+            'error_code' => 'submission_outcome_unknown', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $reference = \App\Services\Annonces\ReferenceCourrielAnnonce::tentative('presentation', $annonce->id, $delivery, 2);
+        DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->update(['mailpulse_request_id' => $reference]);
+        $id = DB::table('esbtp_annonce_email_attempts')->insertGetId([
+            'annonce_id' => $annonce->id, 'delivery_id' => $delivery, 'live_annonce_id' => $annonce->id,
+            'live_delivery_id' => $delivery, 'attempt_number' => 2, 'external_reference' => $reference,
+            'status' => 'awaiting_dispatch', 'error_code' => 'submission_outcome_unknown',
+            'recipient_key_id' => 'test-key', 'recipient_fingerprint' => \App\Services\Annonces\RelanceCourrielsAnnonce::empreinte('presentation', $annonce->id, $delivery, $email, $key),
+            'dispatch_started_at' => now()->subHour(), 'reconcile_due_at' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $event = [
+            'event_id' => 'delay-1', 'tenant_id' => 'org-v3', 'type' => 'message.delivery_delayed',
+            'created_at' => now()->toIso8601String(), 'data' => [
+                'occurred_at' => now()->subMinutes(20)->toIso8601String(),
+                'message' => ['id' => 'mp-v3', 'channel' => 'email', 'status' => 'sent',
+                    'external_tenant_id' => 'presentation', 'recipient' => ['type' => 'email', 'value' => $email],
+                    'metadata' => ['source' => 'klassci', 'workflow_event' => 'announcement_email', 'external_reference' => $reference]],
+            ],
+        ];
+        $post = function (array $payload, string $secret = 'secret-v3') {
+            $body = json_encode($payload);
+            $stamp = (string) time();
+            return $this->call('POST', '/api/v1/mailpulse/announcement-events', [], [], [], [
+                'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+                'HTTP_X_MAILPULSE_TIMESTAMP' => $stamp,
+                'HTTP_X_MAILPULSE_SIGNATURE' => 'v1='.hash_hmac('sha256', $stamp.'.'.$body, $secret),
+            ], $body);
+        };
+        $post($event)->assertStatus(202);
+        config(['services.mailpulse.announcement_retry_reconcile_enabled' => true]);
+        $post($event, 'bad')->assertUnauthorized();
+        $post(array_replace($event, ['tenant_id' => 'wrong-org']))->assertStatus(202);
+        $post(array_replace_recursive($event, ['data' => ['message' => ['recipient' => ['value' => 'wrong@etudiants-ecole.ci']]]]))->assertStatus(202);
+        $post($event)->assertOk();
+        $post($event)->assertOk();
+        $post(array_replace_recursive($event, ['event_id' => 'delay-old', 'data' => ['occurred_at' => now()->subMinutes(30)->toIso8601String()]]))->assertOk();
+        $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 1);
+        $this->assertDatabaseHas('esbtp_annonce_email_deliveries', ['id' => $delivery, 'status' => 'delayed', 'mailpulse_message_id' => 'mp-v3']);
+        $delivered = array_replace_recursive($event, ['event_id' => 'delivered-1', 'type' => 'message.delivered',
+            'data' => ['occurred_at' => now()->subMinutes(10)->toIso8601String(), 'message' => ['status' => 'delivered']]]);
+        $post(array_replace_recursive($delivered, ['data' => ['message' => ['id' => 'mp-wrong']]]))->assertStatus(202);
+        $post($delivered)->assertOk();
+        $date = DB::table('esbtp_annonce_email_attempts')->where('id', $id)->value('delivered_at');
+        $this->assertNotNull($date);
+        $complaint = array_replace_recursive($delivered, ['event_id' => 'complaint-1', 'type' => 'message.complained',
+            'data' => ['occurred_at' => now()->toIso8601String(), 'message' => ['status' => 'failed']]]);
+        $post($complaint)->assertOk();
+        $post($complaint)->assertOk();
+        $post($delivered)->assertOk();
+        $this->assertDatabaseHas('esbtp_annonce_email_attempts', ['id' => $id, 'status' => 'failed',
+            'error_code' => 'complained', 'delivered_at' => $date, 'reconcile_due_at' => null]);
+        $this->assertDatabaseHas('esbtp_annonce_email_deliveries', ['id' => $delivery, 'status' => 'failed',
+            'error_code' => 'complained', 'provider_delivered_at' => $date]);
+        $this->assertTrue(\App\Services\Annonces\SuppressionCourrielAnnonce::estBloquee($email));
+        $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 3);
+        Bus::assertNothingDispatched();
+    }
+
     public function test_reconciliation_par_id_ne_touche_pas_un_destinataire_modifie_pendant_get(): void
     {
         Bus::fake([EnvoyerAnnonceCourriel::class]);
