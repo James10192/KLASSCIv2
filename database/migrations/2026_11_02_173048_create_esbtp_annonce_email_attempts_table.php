@@ -51,6 +51,7 @@ return new class extends Migration
             $table->unique(['delivery_id', 'attempt_number'], 'annonce_attempt_delivery_number_uq');
             $table->unique(['delivery_id', 'request_token'], 'annonce_attempt_delivery_request_uq');
             $table->index(['annonce_id', 'status', 'created_at'], 'annonce_attempt_campaign_status_idx');
+            $table->index(['annonce_id', 'attempt_number', 'created_at', 'id'], 'annonce_attempt_quota_idx');
             $table->index(['reconcile_due_at', 'id'], 'annonce_attempt_reconcile_due_idx');
             $table->foreign('live_delivery_id', 'annonce_attempt_delivery_fk')
                 ->references('id')->on('esbtp_annonce_email_deliveries')->nullOnDelete();

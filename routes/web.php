@@ -1067,6 +1067,16 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
             Route::resource('annonces', ESBTPAnnonceController::class)->only(['index', 'show'])
                 ->middleware(['permission:annonces.view|annonces.create|annonces.edit']);
 
+            Route::get('annonces/{annonce}/courriels/{livraison}/diagnostic-relance', [\App\Http\Controllers\AnnonceRelanceCourrielController::class, 'diagnostic'])
+                ->whereNumber('livraison')->middleware(['can:annonces.email_retry', 'throttle:20,1'])
+                ->name('annonces.courriels.diagnostic-relance');
+            Route::post('annonces/{annonce}/courriels/{livraison}/relance', [\App\Http\Controllers\AnnonceRelanceCourrielController::class, 'relancer'])
+                ->whereNumber('livraison')->middleware(['can:annonces.email_retry', 'throttle:3,1'])
+                ->name('annonces.courriels.relance');
+            Route::post('annonces/{annonce}/courriels/{livraison}/tentatives/{tentative}/recuperer', [\App\Http\Controllers\AnnonceRelanceCourrielController::class, 'recuperer'])
+                ->whereNumber(['livraison', 'tentative'])->middleware(['can:annonces.email_retry', 'throttle:3,1'])
+                ->name('annonces.courriels.recuperer');
+
             // Routes pour les prÃ©sences/absences (esbtp namespace)
             Route::name('attendances.')->group(function () {
                 Route::get('/attendances', [ESBTPAttendanceController::class, 'index'])

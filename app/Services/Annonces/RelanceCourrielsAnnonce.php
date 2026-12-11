@@ -118,6 +118,11 @@ final class RelanceCourrielsAnnonce
                 return 'changed';
             }
 
+            // The announcement row serializes admissions for this campaign.
+            // Use a current, bounded locking read, not an older MVCC snapshot.
+            if ($enfiler && ! $this->quotaDisponible($annonceId)) {
+                return 'quota';
+            }
             $maintenant = now();
             $commun = [
                 'annonce_id' => $annonceId, 'delivery_id' => $deliveryId,
@@ -243,7 +248,17 @@ final class RelanceCourrielsAnnonce
         }
     }
 
-    private function fileAutorisee(): bool
+    private function quotaDisponible(int $annonceId): bool
+    {
+        $limite = max(1, min(60, (int) config('services.mailpulse.announcement_retry_campaign_hourly_limit', 10)));
+
+        return DB::table('esbtp_annonce_email_attempts')->where('annonce_id', $annonceId)
+            ->where('attempt_number', 2)->where('created_at', '>=', now()->subHour())
+            ->orderBy('created_at')->orderBy('id')->limit($limite)
+            ->lockForUpdate()->get(['id'])->count() < $limite;
+    }
+
+    public function fileAutorisee(): bool
     {
         $connexion = config('queue.connections.database.connection');
 

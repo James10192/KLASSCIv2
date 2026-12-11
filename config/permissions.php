@@ -2012,6 +2012,11 @@ return [
             'icon' => 'fa-edit',
             'aliases' => ['edit_annonces'],
         ],
+        'annonces.email_retry' => [
+            'label' => 'Relancer les échecs de courriels des annonces',
+            'group' => 'Communication',
+            'icon' => 'fa-redo',
+        ],
         'mailpulse.view' => [
             'label' => 'Voir l\'état MailPulse',
             'group' => 'Communication',

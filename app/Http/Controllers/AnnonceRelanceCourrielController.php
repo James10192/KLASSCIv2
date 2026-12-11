@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ESBTPAnnonce;
+use App\Services\Annonces\ReferenceCourrielAnnonce;
+use App\Services\Annonces\RelanceCourrielsAnnonce;
+use App\Services\Annonces\SuppressionCourrielAnnonce;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+
+final class AnnonceRelanceCourrielController extends Controller
+{
+    public function diagnostic(ESBTPAnnonce $annonce, int $livraison, RelanceCourrielsAnnonce $service): JsonResponse
+    {
+        Gate::authorize('annonces.email_retry');
+        $ligne = $this->livraison($annonce, $livraison);
+        $tenant = (string) config('app.tenant_code', 'default');
+        $ref = ReferenceCourrielAnnonce::nouvelle($tenant, $annonce->id, $livraison);
+        $essai = DB::table('esbtp_annonce_email_attempts')->where('annonce_id', $annonce->id)
+            ->where('delivery_id', $livraison)->where('attempt_number', 2)
+            ->first(['id', 'status', 'queue_generation', 'requested_by', 'dispatch_started_at', 'updated_at']);
+        $local = $annonce->isActive() && $annonce->email_notification_enabled
+            && $ref !== null && RelanceCourrielsAnnonce::eligible($ligne, $ref);
+        $email = strtolower(trim($ligne->email));
+        $disponible = $this->actif() && $service->fileAutorisee()
+            && filter_var(config('services.mailpulse.announcement_retry_reservation_enabled'), FILTER_VALIDATE_BOOLEAN);
+        $bloque = false;
+        if ($local && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            try {
+                $bloque = SuppressionCourrielAnnonce::estBloquee($email);
+            } catch (\RuntimeException $e) {
+                $disponible = false;
+            }
+        } else {
+            $local = false;
+        }
+
+        return response()->json([
+            'livraison_id' => $livraison,
+            'statut' => $ligne->status,
+            'candidat_local' => $local && ! $bloque && $essai === null,
+            'suppression_locale' => $bloque,
+            'service_disponible' => $disponible,
+            'preuve_fournisseur_verifiee' => false,
+            'tentative' => $essai ? [
+                'id' => $essai->id, 'statut' => $essai->status,
+                'recuperation_candidate' => $local && ! $bloque && $essai->status === 'reserved'
+                    && $essai->dispatch_started_at === null
+                    && (int) $essai->requested_by === (int) auth()->id()
+                    && in_array((int) $essai->queue_generation, [0, 1], true)
+                    && $essai->updated_at !== null && $essai->updated_at <= now()->subHours(2)->format('Y-m-d H:i:s'),
+            ] : null,
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    public function relancer(Request $request, ESBTPAnnonce $annonce, int $livraison, RelanceCourrielsAnnonce $service): JsonResponse
+    {
+        Gate::authorize('annonces.email_retry');
+        if (! $this->actif()) {
+            return $this->resultat('unavailable');
+        }
+        $data = $request->validate(['request_token' => ['required', 'uuid'], 'confirmation' => ['required', 'accepted']]);
+        $this->livraison($annonce, $livraison);
+        try {
+            return $this->resultat($service->programmer($annonce->id, $livraison, (int) $request->user()->id, $data['request_token']));
+        } catch (\RuntimeException $e) {
+            Log::warning('Relance annonce indisponible', ['annonce_id' => $annonce->id, 'livraison_id' => $livraison, 'exception_type' => get_class($e)]);
+
+            return $this->resultat('unavailable');
+        }
+    }
+
+    public function recuperer(Request $request, ESBTPAnnonce $annonce, int $livraison, int $tentative, RelanceCourrielsAnnonce $service): JsonResponse
+    {
+        Gate::authorize('annonces.email_retry');
+        if (! $this->actif()) {
+            return $this->resultat('unavailable');
+        }
+        $request->validate(['confirmation' => ['required', 'accepted']]);
+        $this->livraison($annonce, $livraison);
+        try {
+            return $this->resultat($service->recuperer($annonce->id, $livraison, $tentative, (int) $request->user()->id));
+        } catch (\RuntimeException $e) {
+            Log::warning('Reprise annonce indisponible', ['annonce_id' => $annonce->id, 'livraison_id' => $livraison, 'exception_type' => get_class($e)]);
+
+            return $this->resultat('unavailable');
+        }
+    }
+
+    private function livraison(ESBTPAnnonce $annonce, int $id): object
+    {
+        $ligne = DB::table('esbtp_annonce_email_deliveries')->where('annonce_id', $annonce->id)
+            ->where('id', $id)->first(['id', 'email', 'status', 'error_code', 'mailpulse_request_id',
+                'mailpulse_message_id', 'provider_delivered_at', 'provider_delayed_at', 'submitted_at']);
+        abort_unless($ligne, 404);
+
+        return $ligne;
+    }
+
+    private function actif(): bool
+    {
+        return filter_var(config('services.mailpulse.announcement_retry_operator_enabled'), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    private function resultat(string $resultat): JsonResponse
+    {
+        $http = match ($resultat) {
+            'reserved', 'recovered' => 202,
+            'duplicate' => 200,
+            'quota' => 429,
+            'changed' => 409,
+            'ineligible' => 422,
+            default => 503,
+        };
+
+        return response()->json(['resultat' => $resultat, 'emission_confirmee' => false], $http)
+            ->header('Cache-Control', 'no-store');
+    }
+}

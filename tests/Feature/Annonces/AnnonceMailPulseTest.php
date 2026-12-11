@@ -269,6 +269,86 @@ class AnnonceMailPulseTest extends TestCase
         \Illuminate\Support\Facades\Http::assertNothingSent();
     }
 
+    public function test_operateur_relance_droit_dedie_diagnostic_local_et_quota(): void
+    {
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $annonce = $this->annonce();
+        $autreAnnonce = $this->annonce();
+        $registry = app(\App\Services\PermissionRegistry::class);
+        $this->assertTrue($registry->isCanonical('annonces.email_retry'));
+        $permission = \Spatie\Permission\Models\Permission::findOrCreate('annonces.email_retry', 'web');
+        $lecteur = \App\Models\User::factory()->create();
+        $lecteur->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('annonces.view', 'web'));
+        $operateur = \App\Models\User::factory()->create();
+        $operateur->givePermissionTo($permission);
+        foreach (['diagnostic-relance', 'relance', 'recuperer'] as $nom) {
+            $route = \Illuminate\Support\Facades\Route::getRoutes()->getByName('esbtp.annonces.courriels.'.$nom);
+            $this->assertNotNull($route);
+            $this->assertContains('can:annonces.email_retry', $route->gatherMiddleware());
+            $this->assertContains('auth', $route->gatherMiddleware());
+            $this->assertContains('web', $route->gatherMiddleware());
+        }
+        config([
+            'services.mailpulse.announcement_retry_operator_enabled' => false,
+            'services.mailpulse.announcement_retry_reservation_enabled' => true,
+            'services.mailpulse.announcement_retry_dispatch_enabled' => true,
+            'services.mailpulse.announcement_retry_reconcile_enabled' => true,
+            'services.mailpulse.announcement_retry_enqueue_enabled' => true,
+            'services.mailpulse.announcement_retry_campaign_hourly_limit' => 1,
+            'services.mailpulse.announcement_attempt_key_id' => 'test-key',
+            'services.mailpulse.announcement_attempt_key' => base64_encode(str_repeat('k', 32)),
+            'queue.connections.database.after_commit' => false,
+        ]);
+        $reader = Mockery::mock(MailPulseStatutsMessages::class);
+        $ids = [];
+        foreach (['first', 'second'] as $nom) {
+            $email = $nom.'-operator@etudiants-ecole.ci';
+            $id = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+                'annonce_id' => $annonce->id, 'email' => $email, 'status' => 'failed',
+                'error_code' => 'email_sender_not_configured', 'mailpulse_message_id' => 'mp-'.$nom,
+                'provider_failed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $ref = \App\Services\Annonces\ReferenceCourrielAnnonce::nouvelle('presentation', $annonce->id, $id);
+            DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->update(['mailpulse_request_id' => $ref]);
+            $reader->shouldReceive('lireParReference')->with($ref, 'presentation')->once()->andReturn([
+                'id' => 'mp-'.$nom, 'recipient' => $email, 'status' => 'failed',
+                'error_code' => 'email_sender_not_configured', 'pre_dispatch_failure' => true,
+            ]);
+            $ids[] = $id;
+        }
+        $service = new \App\Services\Annonces\RelanceCourrielsAnnonce($reader);
+        $controller = app(\App\Http\Controllers\AnnonceRelanceCourrielController::class);
+        $this->actingAs($lecteur);
+        try {
+            $controller->diagnostic($annonce, $ids[0], $service);
+            $this->fail('Permission de lecture insuffisante.');
+        } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+            $this->assertFalse($lecteur->can('annonces.email_retry'));
+        }
+        $this->actingAs($operateur);
+        $request = \Illuminate\Http\Request::create('/', 'POST', ['request_token' => 'f26eec0d-a2c0-4f47-9af0-3c67985c2784', 'confirmation' => true]);
+        $request->setUserResolver(fn () => $operateur);
+        $diagnostic = $controller->diagnostic($annonce, $ids[0], $service)->getData(true);
+        $this->assertTrue($diagnostic['candidat_local']);
+        $this->assertFalse($diagnostic['preuve_fournisseur_verifiee']);
+        $this->assertFalse($diagnostic['service_disponible']);
+        $this->assertSame(503, $controller->relancer($request, $annonce, $ids[0], $service)->getStatusCode());
+        config(['services.mailpulse.announcement_retry_operator_enabled' => true]);
+        try {
+            $controller->diagnostic($autreAnnonce, $ids[0], $service);
+            $this->fail('Livraison étrangère à la campagne.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(404, $e->getStatusCode());
+        }
+        $jobs = DB::table('jobs')->count();
+        $this->assertSame(202, $controller->relancer($request, $annonce, $ids[0], $service)->getStatusCode());
+        $this->assertSame(200, $controller->relancer($request, $annonce, $ids[0], $service)->getStatusCode());
+        $this->assertSame(429, $controller->relancer($request, $annonce, $ids[1], $service)->getStatusCode());
+        $this->assertDatabaseCount('jobs', $jobs + 1);
+        $this->assertDatabaseCount('esbtp_annonce_email_attempts', 2);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+    }
+
     public function test_worker_v3_frontiere_atomique_et_aucune_reemission_apres_429(): void
     {
         Bus::fake();
