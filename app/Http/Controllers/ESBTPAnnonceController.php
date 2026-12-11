@@ -292,6 +292,7 @@ class ESBTPAnnonceController extends Controller
     {
         $relanceOperateur = filter_var(config('services.mailpulse.announcement_retry_operator_enabled'), FILTER_VALIDATE_BOOLEAN)
             && \Illuminate\Support\Facades\Gate::allows('annonces.email_retry');
+        $relanceLot = $relanceOperateur && filter_var(config('services.mailpulse.announcement_retry_batch_enabled'), FILTER_VALIDATE_BOOLEAN);
         $courriels = DB::table('esbtp_annonce_email_deliveries')
             ->where('annonce_id', $annonce->id)
             ->select('status', DB::raw('COUNT(*) AS total'))
@@ -317,7 +318,7 @@ class ESBTPAnnonceController extends Controller
         // gabarit HTML ni les statistiques scolaires de toute la page.
         // Même route et même vérification d'accès que le rendu complet.
         if (request()->ajax()) {
-            return view('esbtp.annonces._courriels-liste', compact('destinataires', 'annonce', 'relanceOperateur', 'courriels', 'etatCampagneCourriels'));
+            return view('esbtp.annonces._courriels-liste', compact('destinataires', 'annonce', 'relanceOperateur', 'relanceLot', 'courriels', 'etatCampagneCourriels'));
         }
 
         $annonce->load(['classes', 'etudiants', 'user']);
@@ -329,7 +330,7 @@ class ESBTPAnnonceController extends Controller
             ? app(\App\Services\Annonces\CourrielAnnonce::class)->html($annonce)
             : null;
         return view('esbtp.annonces.show', compact('annonce', 'courriels',
-            'destinataires', 'nombreEligibles', 'filtre', 'courrielsQ', 'anneeCourriels', 'apercuCourriel', 'etatCampagneCourriels', 'relanceOperateur'));
+            'destinataires', 'nombreEligibles', 'filtre', 'courrielsQ', 'anneeCourriels', 'apercuCourriel', 'etatCampagneCourriels', 'relanceOperateur', 'relanceLot'));
     }
 
     /**

@@ -106,6 +106,10 @@ Avec le flag opérateur et la permission effective, le tableau affiche Diagnosti
 
 POST `esbtp.annonces.courriels.relances` : confirmation explicite, liste de 1 à 2 objets `{id, request_token}`, IDs et UUID distincts, permission identique et flag supplémentaire `MAILPULSE_ANNOUNCEMENT_RETRY_BATCH_ENABLED` OFF. Contrôle unique de l'appartenance de toutes les lignes à la campagne avant tout appel fournisseur. Chaque admission réutilise le service individuel, sa preuve fraîche, son journal et sa transaction SQL. Réponse HTTP 200 avec résultat par ligne (reserved, duplicate, ineligible, quota, changed, unavailable, not_processed) ; aucun résultat ne confirme une émission. Le lot n'est pas atomique : les réservations réussies sont conservées. Arrêt des admissions sur quota, changement ou indisponibilité, ou après 5 s monotones ; ce seuil n'interrompt pas un appel déjà engagé et ne garantit pas une durée totale. Pas de retry automatique ; après une réponse incertaine, reconsulter le diagnostic. Les erreurs fournisseur autres que 404 non probant deviennent indisponibles. Aucun nouveau CRON, aucune interface groupée ni récupération groupée dans ce candidat. Quota global et vraie concurrence restent à valider.
 
+## Interface de relance groupée
+
+Sous les flags opérateur et batch et la permission dédiée, les lignes en échec peuvent être sélectionnées (maximum deux), sans nouvelle requête de diagnostic au clic. La modale existante affiche les adresses, exige confirmation explicite, génère un UUID par ligne et soumet un seul POST. Le serveur reste seul juge de l'éligibilité. Résultats partiels individuels, pas de retry automatique, aucune confirmation de livraison. La sélection est remise à zéro lors du remplacement du filtre ou après la réponse; l'ajout de pages conserve les lignes déjà sélectionnées. Tests Blade et Node enrichis; captures réelles et CI requises.
+
 ## Historique
 
 - 2026-12-11 — Endpoint de relance groupée dormant, résultat par livraison ; les erreurs de lecture fournisseur bloquantes sont désormais signalées comme indisponibilité (503 individuelle).

@@ -793,6 +793,16 @@
                                         <i class="fas fa-filter" aria-hidden="true"></i> Filtrer
                                     </button>
                                 </form>
+                                @if($relanceLot ?? false)
+                                    <div id="aps-retry-batch-toolbar" class="aps-retry-panel d-flex flex-wrap align-items-center gap-2 mb-2" style="display:none!important">
+                                        <span id="aps-retry-batch-count" class="small" role="status" aria-live="polite">0 / 2 destinataires sélectionnés</span>
+                                        <button type="button" id="aps-retry-batch-open" class="aps-retry-action" aria-haspopup="dialog"
+                                            data-url="{{ route('esbtp.annonces.courriels.relances', $annonce) }}" disabled>
+                                            <i class="fas fa-envelope-open-text" aria-hidden="true"></i> Relancer la sélection
+                                        </button>
+                                        <button type="button" id="aps-retry-batch-clear" class="aps-btn--ghost" disabled>Effacer</button>
+                                    </div>
+                                @endif
                                 <div id="aps-email-scroll" class="aps-email-scroll" tabindex="0" aria-label="Destinataires — liste défilante">
                                     @include('esbtp.annonces._courriels-liste')
                                 </div>
@@ -1159,6 +1169,7 @@
                     });
                     tbody?.append(...rows);
                 } else {
+                    document.dispatchEvent(new Event('aps:relance-liste-remplacee'));
                     emailTable.querySelector('tbody')?.replaceChildren(...Array.from(incomingRows.children));
                     // Le filtre repart en haut de sa zone, sans déplacer la page ni l'aperçu.
                     if (emailScroll) emailScroll.scrollTop = 0;

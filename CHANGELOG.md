@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Annonces : sélection groupée bornée et confirmation AJAX dans la modale de relance existante, résultats par destinataire (#2031).
+
 - Annonces : endpoint de relances groupées bornées, désactivé par défaut, résultats individuels sans réémission automatique (#2014, #2031).
 
 - Annonces : diagnostic et confirmation individuelle dans une modale premium AJAX, actualisation des compteurs sans rechargement (#1758, #2028).
