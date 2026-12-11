@@ -401,8 +401,10 @@ class AcademicReferenceVersionsTest extends TestCase
         $this->assertDatabaseHas('esbtp_evaluations', ['id' => $evaluation2->id, 'bareme' => 30, 'coefficient' => 1]);
 
         $code = \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $strict);
-        self::assertSame(0, $code, \Illuminate\Support\Facades\Artisan::output());
-        $rejeu = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true, 512, JSON_THROW_ON_ERROR);
+        // BufferedOutput::fetch() vide le tampon : conserver une seule lecture.
+        $sortie = \Illuminate\Support\Facades\Artisan::output();
+        self::assertSame(0, $code, $sortie);
+        $rejeu = json_decode(trim($sortie), true, 512, JSON_THROW_ON_ERROR);
         self::assertTrue($rejeu['semestre1']['concordance_evaluations_vivantes']['concordance']);
         self::assertTrue($rejeu['semestre2']['concordance_evaluations_vivantes']['concordance']);
         self::assertSame(1, $rejeu['semestre2']['concordance_evaluations_vivantes']['notes_absentes']);
