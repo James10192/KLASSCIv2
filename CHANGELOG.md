@@ -25,6 +25,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Jury LMD : rétablissement de la validation et de l’enregistrement AJAX d’une décision manuelle, avec conservation de la garde annuelle.
 - Jury LMD : corps des requêtes confidentiels exclus des journaux HTTP détaillés ; audit des mutations conservé.
 - Jury annuel : sélection des références par semestre et revue/confirmation AJAX paginée dans le modal existant.
 - Jury annuel : correction du regroupement des bulletins verrouillés pour le rejeu avant émission.

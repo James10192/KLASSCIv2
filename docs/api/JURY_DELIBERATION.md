@@ -150,7 +150,13 @@ Avant première émission, la revue de référence retourne aussi `derogations_a
 
 Les routes existantes sont étendues sans breaking change semestriel. GET `decisions.references` retourne `annuel: true`, `groupes` (semestre, références, suivant) pour un jury annuel de classe ; pagination `semestre` + `avant` par groupe (25 références). POST `decisions.revue-reference` accepte `references` (liste exacte de deux objets semestre, reference_id, approval_id, empreinte), renvoie les dossiers paginés et le jeton annuel. POST `decisions.revue-reference.page` utilise le jeton annuel ; POST `decisions.auto` accepte uniquement le jeton pour une confirmation approuvée annuelle (aucune référence libre, aucun vote annuel à ce stade). Les mêmes permissions, throttles et CSRF s'appliquent ; projection compacte chiffrée, no-store. La confirmation exige un jeton authentifié `calcul_annuel`, lié à l'acteur et au jury, valable 10 minutes. Les deux références et l'empreinte sont relues dans la transaction de confirmation. Aucun repli vers le calcul courant après confirmation annuelle. La garde d'émission et de publication rejoue les deux preuves, exige une feuille validée par semestre, et refuse une divergence ou une cohorte mixte. La rectification via le parcours semestriel retourne une erreur métier : la rectification annuelle dédiée n'est pas encore raccordée. Aucun changement du contrat semestriel.
 
+La route PATCH `decisions.override` valide la décision, le motif (5–1000 caractères) et le résultat de vote optionnel canonique, puis appelle le service transactionnel existant. Retour 403 sans permission, 422 si garde métier ou données invalides ; projection de la décision, statistiques et readiness sans cache. Les dérogations annuelles sous références restent explicitement refusées jusqu'au parcours dédié.
+
 ## Historique
+
+### 2026-12-11
+
+- Rétablissement et test HTTP de la décision manuelle : validation, service et réponse canonique ; garde annuelle conservée.
 
 ### 2026-12-10
 

@@ -453,10 +453,32 @@ class ESBTPLMDJuryController extends Controller
         abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
 
         $data = $request->validate([
+            'decision' => ['required', \Illuminate\Validation\Rule::in(ESBTPLMDJuryDecision::DECISIONS)],
+            'motif' => ['required', 'string', 'min:5', 'max:1000'],
+            'vote_resultat' => ['nullable', \Illuminate\Validation\Rule::in(ESBTPLMDJuryDecision::VOTE_RESULTATS)],
+        ]);
+
+        try {
+            $decision = $this->delib->overrideDecision(
+                $jury, $etudiant, $data['decision'], $data['motif'], $data['vote_resultat'] ?? null
+            );
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            throw $e;
+        } catch (\LogicException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422)
+                ->header('Cache-Control', 'no-store');
+        } catch (\Throwable $e) {
+            Log::warning('Échec de la décision manuelle du jury.', ['jury_id' => $jury->id, 'exception' => $e]);
+            return response()->json(['success' => false, 'message' => 'La décision n’a pas pu être enregistrée.'], 422)
+                ->header('Cache-Control', 'no-store');
+        }
+
+        return response()->json([
+            'success' => true,
             'decision' => JuryDecisionPresentation::ligne($decision->load('etudiant')),
             'stats' => $this->delib->buildStatistiques($jury->fresh('decisions')),
             'readiness' => $this->delib->verifierReadiness($jury->fresh()),
-        ]);
+        ])->header('Cache-Control', 'no-store');
     }
 
     public function signerMembre(Request $request, ESBTPLMDJury $jury, ESBTPLMDJuryMembre $membre): JsonResponse

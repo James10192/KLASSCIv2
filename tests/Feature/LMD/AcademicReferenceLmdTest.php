@@ -442,6 +442,34 @@ class AcademicReferenceLmdTest extends TestCase
         self::assertCount(2, $decision->academic_calculation_proof['semester_evidence']);
         self::assertEquals(15, $decision->moyenne_generale);
         self::assertSame('en_cours', $juryAnnuel->fresh()->status);
+        // La route PATCH réelle doit valider les données et respecter la garde annuelle.
+        $vote = ['decision' => 'ajourne', 'motif' => 'Délibération motivée du jury', 'vote_resultat' => 'majorite'];
+        $urlVoteAnnuel = route('esbtp.lmd.jurys.decisions.override', [$juryAnnuel, $etudiant]);
+        $this->patchJson($urlVoteAnnuel, ['decision' => 'invalide'])->assertUnprocessable()
+            ->assertJsonValidationErrors(['decision', 'motif']);
+        $this->patchJson($urlVoteAnnuel, $vote)->assertUnprocessable()
+            ->assertJsonPath('success', false);
+        self::assertSame($decision->academic_calculation_proof, $decision->fresh()->academic_calculation_proof);
+        self::assertFalse($decision->fresh()->override_par_jury);
+
+        // Même contrat HTTP sur le parcours semestriel historique : mutation et projection.
+        $jurySemestriel = \App\Models\ESBTPLMDJury::create(['annee_universitaire_id' => $annee->id,
+            'classe_id' => $classe->id, 'parcours_id' => $parcours->id, 'semestre' => 3, 'libelle' => 'Jury semestriel S3']);
+        $jurySemestriel->membres()->create(['user_id' => $maker->id, 'role' => 'president', 'present' => true]);
+        $jurySemestriel->membres()->create(['user_id' => $checker->id, 'role' => 'assesseur', 'present' => true]);
+        $urlVoteSemestriel = route('esbtp.lmd.jurys.decisions.override', [$jurySemestriel, $etudiant]);
+        $this->actingAs($enseignant);
+        $this->patchJson($urlVoteSemestriel, $vote)->assertForbidden();
+        self::assertSame(0, $jurySemestriel->decisions()->count());
+        $this->actingAs($checker->fresh());
+        $this->patchJson($urlVoteSemestriel, $vote)->assertOk()
+            ->assertJsonPath('success', true)->assertJsonPath('decision.decision', 'ajourne')
+            ->assertJsonPath('decision.override_par_jury', true)->assertJsonPath('decision.vote_resultat', 'majorite');
+        $decisionSemestrielle = $jurySemestriel->decisions()->sole();
+        self::assertSame('ajourne', $decisionSemestrielle->decision);
+        self::assertSame($vote['motif'], $decisionSemestrielle->motif_override);
+        self::assertSame('majorite', $decisionSemestrielle->vote_resultat);
+        self::assertTrue($decisionSemestrielle->override_par_jury);
         try {
             $serviceJury->appliquerDecisionsAuto($juryAnnuel);
             self::fail('Le repli sur les réglages actuels doit être refusé.');
