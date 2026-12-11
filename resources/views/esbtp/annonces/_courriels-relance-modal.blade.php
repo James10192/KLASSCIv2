@@ -5,19 +5,19 @@
             <div class="modal-header">
                 <div>
                     <span class="aps-modal-title" id="apsRetryTitle"><i class="fas fa-envelope-open-text" aria-hidden="true"></i> Diagnostic de relance</span>
-                    <span class="aps-modal-sub">Vérification individuelle MailPulse</span>
+                    <span class="aps-modal-sub">Vérification sécurisée MailPulse</span>
                 </div>
                 <button type="button" class="aps-modal-close" data-bs-dismiss="modal" aria-label="Fermer"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
             <div class="modal-body">
-                <div class="aps-retry-panel mb-3"><small>Destinataire</small><strong id="aps-retry-recipient"></strong></div>
+                <div class="aps-retry-panel mb-3"><small>Destinataire(s)</small><strong id="aps-retry-recipient" style="white-space:pre-line;overflow-wrap:anywhere"></strong></div>
                 <div class="aps-retry-panel mb-3"><small>État et historique local</small><div id="aps-retry-state" role="status" aria-live="polite">Chargement…</div></div>
                 <p class="small text-muted mb-3" id="apsRetryNotice">Le diagnostic local ne garantit pas la non-soumission. Une nouvelle preuve MailPulse est obligatoire avant toute émission. Aucun rebond ou message livré ne sera relancé automatiquement.</p>
                 <div class="form-check" id="aps-retry-confirmation-wrap" hidden>
                     <input type="checkbox" class="form-check-input" id="aps-retry-confirmation">
-                    <label class="form-check-label" for="aps-retry-confirmation">Je confirme la demande pour ce destinataire uniquement.</label>
+                    <label id="aps-retry-confirmation-label" class="form-check-label" for="aps-retry-confirmation">Je confirme la demande pour ce destinataire uniquement.</label>
                 </div>
-                <p id="aps-retry-result" class="small mt-3 mb-0" role="status" aria-live="polite"></p>
+                <p id="aps-retry-result" class="small mt-3 mb-0" style="white-space:pre-line;overflow-wrap:anywhere" role="status" aria-live="polite"></p>
             </div>
             <div class="modal-footer">
                 <button type="button" class="aps-btn--ghost" data-bs-dismiss="modal">Fermer</button>

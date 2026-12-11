@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-11 · #2031 · Sélection et confirmation groupées des courriels en échec, résultat par adresse dans la modale (activation après recette).
+
 - 2026-12-11 · #2028 · Diagnostic et relance individuelle des courriels en échec depuis la fiche annonce, avec confirmation et droits dédiés (activation après recette).
 
 

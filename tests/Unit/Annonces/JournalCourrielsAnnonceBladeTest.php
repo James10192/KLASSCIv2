@@ -42,10 +42,19 @@ class JournalCourrielsAnnonceBladeTest extends TestCase
         ])->render();
         $this->assertStringContainsString('data-aps-retry', $html);
         $this->assertStringContainsString('diagnostic-relance', $html);
+        $this->assertStringNotContainsString('data-aps-retry-pick', $html);
+        $html = view('esbtp.annonces._courriels-liste', [
+            'destinataires' => $paginator, 'annonce' => $annonce, 'relanceOperateur' => true, 'relanceLot' => true,
+        ])->render();
+        $this->assertStringContainsString('data-aps-retry-pick', $html);
         $livraisons->first()->status = 'delivered';
         $html = view('esbtp.annonces._courriels-liste', [
             'destinataires' => $paginator, 'annonce' => $annonce, 'relanceOperateur' => true,
         ])->render();
         $this->assertStringNotContainsString('data-aps-retry', $html);
+        $html = view('esbtp.annonces._courriels-liste', [
+            'destinataires' => $paginator, 'annonce' => $annonce, 'relanceOperateur' => true, 'relanceLot' => true,
+        ])->render();
+        $this->assertStringNotContainsString('data-aps-retry-pick', $html);
     }
 }

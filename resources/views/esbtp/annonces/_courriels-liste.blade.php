@@ -37,6 +37,14 @@
                             <i class="fas fa-search" aria-hidden="true"></i> Diagnostiquer
                         </button>
                     @endif
+                    @if(($relanceLot ?? false) && ($relanceOperateur ?? false) && $livraison->status === 'failed')
+                        <label class="d-block small mt-2">
+                            <input type="checkbox" class="form-check-input me-1" data-aps-retry-pick
+                                data-id="{{ $livraison->id }}" data-email="{{ $livraison->email }}"
+                                aria-label="Sélectionner {{ $livraison->email }} pour la relance groupée">
+                            Sélectionner
+                        </label>
+                    @endif
                 </td>
             </tr>
         @empty
