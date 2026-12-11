@@ -406,6 +406,22 @@ class AcademicReferenceLmdTest extends TestCase
             self::assertStringContainsString('incomplet', $e->getMessage());
         }
         app(\App\Services\LMDBulletinService::class)->genererBulletinLMD($etudiant->id, $classe->id, $annee->id, 4, true);
+        // Un seul semestre généré sous référence ne suffit pas à certifier l'année.
+        $generateur->genererSousReferenceApprouvee($etudiant->id, $classe->id, $annee->id, 4, $idS4, $approvalS4, $empreinteS4);
+        $mixte = $serviceJury->revoirDecisionsAnnuellesAvecReferences($juryAnnuel, $selections);
+        self::assertFalse($mixte['bulletin_generation_verified']);
+        self::assertSame(0, $mixte['generation_verified_count']);
+        self::assertTrue($mixte['exemples'][0]['sources'][1]['bulletin_generation_verified']);
+        self::assertArrayNotHasKey('bulletin_generation_verified', $mixte['exemples'][0]['sources'][0]);
+        $generateur->genererSousReferenceApprouvee($etudiant->id, $classe->id, $annee->id, 3, $id, $approval, $empreinte);
+        $certifiee = $serviceJury->revoirDecisionsAnnuellesAvecReferences($juryAnnuel, $selections);
+        self::assertTrue($certifiee['bulletin_generation_verified']);
+        self::assertSame(1, $certifiee['generation_verified_count']);
+        self::assertSame([true, true], array_column($certifiee['exemples'][0]['sources'], 'bulletin_generation_verified'));
+        self::assertSame(0, $juryAnnuel->decisions()->count());
+        // Revenir au scénario historique : génération courante, aucune certification.
+        app(\App\Services\LMDBulletinService::class)->genererBulletinLMD($etudiant->id, $classe->id, $annee->id, 3, true);
+        app(\App\Services\LMDBulletinService::class)->genererBulletinLMD($etudiant->id, $classe->id, $annee->id, 4, true);
         $revue = $serviceJury->revoirDecisionsAnnuellesAvecReferences($juryAnnuel, $selections);
         // Contrat HTTP réel avec permission, sélection, projection et jeton annuel dédié.
         foreach (['admin.access', 'module.lmd.access'] as $permission) {

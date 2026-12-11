@@ -116,7 +116,9 @@ class JuryPvSnapshotBuilder
                 || ($annual && count($proof['semester_evidence'] ?? []) === 2 && collect($proof['semester_evidence'])->every(fn ($p) => ($p['aggregate_verification']['source'] ?? null) === 'retained_effective_ecue_arithmetic')))) {
                 $summary['aggregate_verified']++;
             }
-            if (($proof['bulletin_generation_verified'] ?? false) === true) {
+            if ($approved && ($proof['bulletin_generation_verified'] ?? false) === true
+                && (! $annual || (count($proof['semester_evidence'] ?? []) === 2
+                    && collect($proof['semester_evidence'])->every(fn ($p) => ($p['bulletin_generation_verified'] ?? false) === true)))) {
                 $summary['generation_verified']++;
             }
             $policy = [
