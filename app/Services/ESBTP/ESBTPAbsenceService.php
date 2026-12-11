@@ -65,7 +65,10 @@ class ESBTPAbsenceService
 
         // PRIORITÉ 2 — Saisie manuelle PAR MATIÈRE : elle ÉCRASE les séances réelles de
         // sa matière. Les autres matières restent comptées via les séances réelles.
-        return $this->buildSessionsWithPerMatiere((int) $etudiantId, (int) $classeId, $dateDebut, $dateFin, $snapshot);
+        $sommes = $this->sumSessions((int) $etudiantId, [(int) $classeId], $dateDebut, $dateFin,
+            $snapshot->matiereIdsWithManual(), (int) $anneeUniversitaireId, $periode === null ? null : $this->normalizePeriode((string) $periode));
+
+        return $this->buildSessionsWithPerMatiere((int) $etudiantId, (int) $classeId, $dateDebut, $dateFin, $snapshot, $sommes);
     }
 
     /**
@@ -101,7 +104,8 @@ class ESBTPAbsenceService
                     continue;
                 }
                 $exclusions = array_map('intval', $snapshot->matiereIdsWithManual());
-                $lignes = $this->appelsRetenus($sessions->get($id, collect()))->filter(fn ($ligne) =>
+                [$lignes] = $this->selectionSemestre($this->appelsRetenus($sessions->get($id, collect())), $classeId, $anneeId, $periode);
+                $lignes = $lignes->filter(fn ($ligne) =>
                     $ligne->matiere_id === null || ! in_array((int) $ligne->matiere_id, $exclusions, true));
                 $resultats[$id] = $this->totaux($this->buildSessionsWithPerMatiere(
                     $id, $classeId, $dateDebut, $dateFin, $snapshot, $this->sumSessionRows($lignes)
@@ -139,23 +143,19 @@ class ESBTPAbsenceService
                 foreach ($groupesS2 as $classeS2 => $eleves) {
                     $s1 = $this->resolver->snapshotsPourCohorte($eleves, $classeS1, $anneeId, 'semestre1');
                     $s2 = $this->resolver->snapshotsPourCohorte($eleves, $classeS2, $anneeId, 'semestre2');
-                    $sansGlobal = array_values(array_filter($eleves, fn ($id) => $s1[$id]->global === null && $s2[$id]->global === null));
+                    $sansGlobal = array_values(array_filter($eleves, fn ($id) => $s1[$id]->global === null || $s2[$id]->global === null));
                     $sessions = collect();
                     if ($sansGlobal !== []) {
                         $classes = array_values(array_unique(array_filter([$classeS1, $classeS2], fn ($id) => $id > 0)));
                         $sessions = $this->requeteSessionsCohorte($sansGlobal, 0, $dateDebut, $dateFin)
-                            ->when($classes !== [], fn ($q) => $q->whereIn('classe_id', $classes))
+                            ->when($classes !== [], fn ($q) => $q->whereIn('esbtp_attendances.classe_id', $classes))
                             ->get()->groupBy('etudiant_id');
                     }
 
                     foreach ($eleves as $id) {
-                        $resultats[$id] = $this->totaux($this->buildAnnualResult(
-                            $s1[$id], $s2[$id], function (array $exclusions) use ($sessions, $id) {
-                                $exclusions = array_map('intval', $exclusions);
-                                return $this->sumSessionRows($this->appelsRetenus($sessions->get($id, collect()))->filter(
-                                    fn ($ligne) => $ligne->matiere_id === null || ! in_array((int) $ligne->matiere_id, $exclusions, true)
-                                ));
-                            }
+                        $resultats[$id] = $this->totaux($this->resultatAnnuelVentile(
+                            $id, (int) $classeS1, (int) $classeS2, $anneeId, $dateDebut, $dateFin,
+                            $s1[$id], $s2[$id], $this->appelsRetenus($sessions->get($id, collect()))
                         ));
                     }
                 }
@@ -168,7 +168,7 @@ class ESBTPAbsenceService
     /**
      * Lecture fraîche bornée pour l'audit, avec les mêmes priorités et le
      * même calcul que le bulletin. Aucun cache ni repli sur les dates du jour.
-     * La fenêtre des séances reste celle de l'année (contrat historique).
+     * Le rattachement au semestre vient de la séance et de son emploi du temps.
      */
     public function totauxPourAudit(int $etudiantId, int $classeId, int $anneeId, string $periode, $debut, $fin): array
     {
@@ -202,12 +202,12 @@ class ESBTPAbsenceService
         }
         $snapshot = new ManualHoursSnapshot($rows->whereNotNull('matiere_id')->keyBy('matiere_id'), $rows->firstWhere('matiere_id', null));
         if ($snapshot->global !== null) {
-            return $this->totaux($this->buildGlobalResult($snapshot)) + ['heures_seances' => 0.0];
+            return $this->totaux($this->buildGlobalResult($snapshot)) + ['heures_seances' => 0.0, 'ventilation_semestre' => false];
         }
 
         $exclusions = $snapshot->matiereIdsWithManual();
         $sessions = $this->requeteSessionsCohorte([$etudiantId], $classeId, $debut, $fin)
-            ->orderBy('id')->limit(5001)->lockForUpdate()->get();
+            ->orderBy('esbtp_attendances.id')->limit(5001)->lockForUpdate()->get();
         if ($sessions->count() > 5000) {
             throw new \InvalidArgumentException('volume_seances_excessif');
         }
@@ -227,7 +227,8 @@ class ESBTPAbsenceService
                 $coordonnees[$id] = $matiere;
             }
         }
-        $sessions = $this->appelsRetenus($sessions)->filter(fn ($session) =>
+        [$sessions, $ventilee] = $this->selectionSemestre($this->appelsRetenus($sessions), $classeId, $anneeId, $periode);
+        $sessions = $sessions->filter(fn ($session) =>
             $session->matiere_id === null || ! in_array((int) $session->matiere_id, $exclusions, true));
         foreach ($sessions as $session) {
             $absence = $this->isApprovedOrExcused($session) || $session->statut === 'absent';
@@ -245,17 +246,23 @@ class ESBTPAbsenceService
 
         return $this->totaux($this->buildSessionsWithPerMatiere(
             $etudiantId, $classeId, $debut, $fin, $snapshot, $sommes
-        )) + ['heures_seances' => $sommes[0] + $sommes[1]];
+        )) + ['heures_seances' => $sommes[0] + $sommes[1], 'ventilation_semestre' => $ventilee];
     }
 
     /** Builder commun au calcul groupé et au diagnostic EXPLAIN. */
     public function requeteSessionsCohorte(array $ids, int $classeId, $dateDebut, $dateFin): \Illuminate\Database\Eloquent\Builder
     {
         return ESBTPAttendance::query()
-            ->whereIn('etudiant_id', $ids)
-            ->whereBetween('date', [$dateDebut, $dateFin])
-            ->when($classeId > 0, fn ($q) => $q->where('classe_id', $classeId))
-            ->select(['id', 'etudiant_id', 'seance_cours_id', 'call_type', 'classe_id', 'annee_universitaire_id', 'matiere_id', 'date', 'heure_debut', 'heure_fin', 'commentaire', 'justification_status', 'statut']);
+            ->leftJoin('esbtp_seance_cours as seance_audit', 'seance_audit.id', '=', 'esbtp_attendances.seance_cours_id')
+            ->leftJoin('esbtp_emploi_temps as edt_audit', 'edt_audit.id', '=', 'seance_audit.emploi_temps_id')
+            ->whereIn('esbtp_attendances.etudiant_id', $ids)
+            ->whereBetween('esbtp_attendances.date', [$dateDebut, $dateFin])
+            ->when($classeId > 0, fn ($q) => $q->where('esbtp_attendances.classe_id', $classeId))
+            ->select(array_map(fn ($colonne) => 'esbtp_attendances.'.$colonne,
+                ['id', 'etudiant_id', 'seance_cours_id', 'call_type', 'classe_id', 'annee_universitaire_id', 'matiere_id', 'date', 'heure_debut', 'heure_fin', 'commentaire', 'justification_status', 'statut']))
+            ->addSelect(['seance_audit.classe_id as seance_classe', 'seance_audit.annee_universitaire_id as seance_annee',
+                'edt_audit.classe_id as edt_classe', 'edt_audit.annee_universitaire_id as edt_annee',
+                'edt_audit.semestre as edt_semestre', 'edt_audit.date_debut as edt_debut', 'edt_audit.date_fin as edt_fin']);
     }
 
     private function totaux(array $resultat): array
@@ -341,23 +348,73 @@ class ESBTPAbsenceService
     /**
      * @param array<int, int> $classeIds Classes à scoper (vide = toutes classes, comportement legacy)
      */
-    private function sumSessions(int $etudiantId, array $classeIds, $dateDebut, $dateFin, array $excludeMatiereIds): array
+    private function lignesSessions(int $etudiantId, array $classeIds, $dateDebut, $dateFin): \Illuminate\Support\Collection
     {
-        $sessionsQuery = ESBTPAttendance::where('etudiant_id', $etudiantId)
-            ->whereBetween('date', [$dateDebut, $dateFin]);
-
-        // Scope par classe seulement si au moins une classe est réellement connue.
-        // Un appelant legacy qui ne résout pas la classe (0/null) conserve le
-        // comptage historique « toutes classes » au lieu d'un 0 silencieux.
         $classeIds = array_values(array_filter($classeIds, fn ($id) => (int) $id > 0));
-        if (!empty($classeIds)) {
-            $sessionsQuery->whereIn('classe_id', $classeIds);
+
+        return $this->appelsRetenus($this->requeteSessionsCohorte([$etudiantId], 0, $dateDebut, $dateFin)
+            ->when($classeIds !== [], fn ($q) => $q->whereIn('esbtp_attendances.classe_id', $classeIds))->get());
+    }
+
+    private function sumSessions(int $etudiantId, array $classeIds, $dateDebut, $dateFin, array $excludeMatiereIds, int $anneeId = 0, ?string $periode = null): array
+    {
+        $sessions = $this->lignesSessions($etudiantId, $classeIds, $dateDebut, $dateFin);
+        if (count($classeIds) === 1) {
+            [$sessions] = $this->selectionSemestre($sessions, (int) $classeIds[0], $anneeId, $periode);
+        }
+        $exclusions = array_map('intval', $excludeMatiereIds);
+
+        return $this->sumSessionRows($sessions->filter(fn ($ligne) =>
+            $ligne->matiere_id === null || ! in_array((int) $ligne->matiere_id, $exclusions, true)));
+    }
+
+    /**
+     * L'emploi du temps lié à la séance est la source du semestre. Les EDT
+     * historiques, même désactivés, restent lisibles ; aucun semestre déduit
+     * du mois, d'une maquette actuelle ou d'un EDT d'une autre classe.
+     */
+    private function periodeSeance(ESBTPAttendance $ligne, int $anneeId): ?string
+    {
+        if ($anneeId <= 0 || $ligne->seance_cours_id === null || (int) $ligne->annee_universitaire_id !== $anneeId
+            || (int) $ligne->seance_annee !== $anneeId || (int) $ligne->edt_annee !== $anneeId
+            || (int) $ligne->classe_id <= 0 || (int) $ligne->seance_classe !== (int) $ligne->classe_id
+            || (int) $ligne->edt_classe !== (int) $ligne->classe_id
+            || ! $ligne->date || ! $ligne->edt_debut || ! $ligne->edt_fin) {
+            return null;
+        }
+        $date = $ligne->date->toDateString();
+        if ($date < $ligne->edt_debut || $date > $ligne->edt_fin) {
+            return null;
+        }
+        try {
+            $periode = (new \App\Domain\AcademicPilotage\Services\AcademicPeriodNormalizer())->normalize((string) $ligne->edt_semestre);
+        } catch (\InvalidArgumentException) {
+            return null;
         }
 
-        $sessions = $this->appelsRetenus($sessionsQuery->get())->filter(fn ($ligne) =>
-            $ligne->matiere_id === null || ! in_array((int) $ligne->matiere_id, $excludeMatiereIds, true));
+        return in_array($periode, ['semestre1', 'semestre2'], true) ? $periode : null;
+    }
 
-        return $this->sumSessionRows($sessions);
+    private function estAbsence(ESBTPAttendance $ligne): bool
+    {
+        return $this->isApprovedOrExcused($ligne) || $ligne->statut === 'absent';
+    }
+
+    /**
+     * Si une absence n'est pas rattachable, conserver le calcul historique
+     * plutôt que la faire disparaître. L'audit signale ce repli.
+     */
+    private function selectionSemestre(\Illuminate\Support\Collection $sessions, int $classeId, int $anneeId, ?string $periode): array
+    {
+        if ($classeId <= 0 || $anneeId <= 0 || ! in_array($periode, ['semestre1', 'semestre2'], true)) {
+            return [$sessions, false];
+        }
+        $absences = $sessions->filter(fn ($ligne) => $this->estAbsence($ligne));
+        if ($absences->contains(fn ($ligne) => $this->periodeSeance($ligne, $anneeId) === null)) {
+            return [$sessions, false];
+        }
+
+        return [$absences->filter(fn ($ligne) => $this->periodeSeance($ligne, $anneeId) === $periode), true];
     }
 
     /**
@@ -445,9 +502,53 @@ class ESBTPAbsenceService
         $s1 = $this->resolver->snapshot($etudiantId, $classeIdS1, $anneeId, 'semestre1');
         $s2 = $this->resolver->snapshot($etudiantId, $classeIdS2, $anneeId, 'semestre2');
 
-        return $this->buildAnnualResult($s1, $s2, fn (array $exclusions) => $this->sumSessions(
-            $etudiantId, [$classeIdS1, $classeIdS2], $dateDebut, $dateFin, $exclusions
-        ));
+        $sessions = $s1->global !== null && $s2->global !== null ? collect()
+            : $this->lignesSessions($etudiantId, [$classeIdS1, $classeIdS2], $dateDebut, $dateFin);
+
+        return $this->resultatAnnuelVentile($etudiantId, $classeIdS1, $classeIdS2, $anneeId, $dateDebut, $dateFin, $s1, $s2, $sessions);
+    }
+
+    /**
+     * Appliquer la priorité des saisies au BON semestre si chaque absence
+     * est rattachable au parcours. Sinon, conserver le contrat annuel legacy.
+     */
+    private function resultatAnnuelVentile(int $id, int $classeS1, int $classeS2, int $anneeId, $debut, $fin,
+        ManualHoursSnapshot $s1, ManualHoursSnapshot $s2, \Illuminate\Support\Collection $sessions): array
+    {
+        $absences = $sessions->filter(fn ($ligne) => $this->estAbsence($ligne));
+        $parSemestre = [];
+        foreach ($absences as $ligne) {
+            $periode = $this->periodeSeance($ligne, $anneeId);
+            if ($periode === null || (int) $ligne->classe_id !== ($periode === 'semestre1' ? $classeS1 : $classeS2)) {
+                return $this->buildAnnualResult($s1, $s2, function (array $exclusions) use ($sessions) {
+                    $exclusions = array_map('intval', $exclusions);
+
+                    return $this->sumSessionRows($sessions->filter(fn ($ligne) =>
+                        $ligne->matiere_id === null || ! in_array((int) $ligne->matiere_id, $exclusions, true)));
+                });
+            }
+            $parSemestre[$periode][] = $ligne;
+        }
+
+        $resultats = [];
+        foreach (['semestre1' => [$classeS1, $s1], 'semestre2' => [$classeS2, $s2]] as $periode => [$classe, $snapshot]) {
+            $exclusions = array_map('intval', $snapshot->matiereIdsWithManual());
+            $lignes = collect($parSemestre[$periode] ?? [])->filter(fn ($ligne) =>
+                $ligne->matiere_id === null || ! in_array((int) $ligne->matiere_id, $exclusions, true));
+            $resultats[] = $snapshot->global !== null ? $this->buildGlobalResult($snapshot)
+                : $this->buildSessionsWithPerMatiere($id, $classe, $debut, $fin, $snapshot, $this->sumSessionRows($lignes));
+        }
+        [$a, $b] = $resultats;
+
+        return [
+            'justifiees' => $a['justifiees'] + $b['justifiees'],
+            'non_justifiees' => $a['non_justifiees'] + $b['non_justifiees'],
+            'total' => $a['total'] + $b['total'],
+            'detail' => ['justifiees' => array_merge($a['detail']['justifiees'], $b['detail']['justifiees']),
+                'non_justifiees' => array_merge($a['detail']['non_justifiees'], $b['detail']['non_justifiees'])],
+            'manual_matieres' => array_values(array_unique(array_merge($a['manual_matieres'], $b['manual_matieres']))),
+            'has_global' => $a['has_global'] || $b['has_global'],
+        ];
     }
 
     /** La priorité annuelle et les détails restent communs aux deux chemins. */
@@ -536,19 +637,11 @@ class ESBTPAbsenceService
         $manualByMatiere = $snapshot->perMatiere;
         $manualMatiereIds = $snapshot->matiereIdsWithManual();
 
-        $sessionsQuery = ESBTPAttendance::where('etudiant_id', $etudiantId)
-            ->whereNotNull('matiere_id')
-            ->whereBetween('date', [$dateDebut, $dateFin]);
-
-        // Scope par classe seulement si connue (cf. sumSessions), sinon comptage
-        // legacy « toutes classes » plutôt qu'un 0 silencieux sur classe_id = 0.
-        if ($classeId > 0) {
-            $sessionsQuery->where('classe_id', $classeId);
-        }
-
-        $absences = $this->appelsRetenus($sessionsQuery->get())->filter(fn ($ligne) =>
-            in_array($ligne->statut, ['absent', 'excuse', 'absent_excuse'], true)
-            && ! in_array((int) $ligne->matiere_id, $manualMatiereIds, true));
+        [$sessions] = $this->selectionSemestre($this->lignesSessions((int) $etudiantId, [(int) $classeId], $dateDebut, $dateFin),
+            (int) $classeId, (int) $anneeUniversitaireId, $periode === null ? null : $this->normalizePeriode((string) $periode));
+        $exclusions = array_map('intval', $manualMatiereIds);
+        $absences = $sessions->filter(fn ($ligne) => $ligne->matiere_id !== null
+            && $this->estAbsence($ligne) && ! in_array((int) $ligne->matiere_id, $exclusions, true));
 
         $parMatiere = [];
         $totalHeures = 0.0;

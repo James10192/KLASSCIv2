@@ -49,7 +49,11 @@ class AcademicReferenceVersionsTest extends TestCase
         $lire = fn (array $dossier, bool $commune = false) => DB::transaction(fn () => $lecteur->lire($dossier, $commune));
 
         self::assertTrue($lire($dossier)['concordance']);
+        self::assertTrue($lire($dossier, true)['concordance']);
+        self::assertSame('emploi_du_temps_lie', $lire($dossier, true)['fenetre']);
+        DB::table('esbtp_emploi_temps')->where('id', $edt)->update(['semestre' => 'Année complète']);
         self::assertSame('seances_non_ventilees_par_semestre', $lire($dossier, true)['motif']);
+        DB::table('esbtp_emploi_temps')->where('id', $edt)->update(['semestre' => 'Semestre 1']);
         DB::table('esbtp_attendances')->where('id', $absence)->update(['justification_status' => 'pending']);
         self::assertSame('compteurs_absences_divergents', $lire($dossier)['motif']);
         $dossier['compteurs_absences'] = ['justifiees' => 0, 'non_justifiees' => 1.5];
@@ -77,6 +81,34 @@ class AcademicReferenceVersionsTest extends TestCase
         DB::table('esbtp_attendances')->where('id', $absence)->update(['statut' => 'absent', 'justification_status' => 'pending']);
         DB::table('esbtp_attendances')->where('id', $debut)->update(['deleted_at' => now()]);
         self::assertTrue($lire($dossier)['concordance']);
+
+        // Même classe, même matière, deux semestres explicitement liés.
+        $edt2 = DB::table('esbtp_emploi_temps')->insertGetId([
+            'titre' => 'EDT S2', 'classe_id' => $this->classe->id, 'semestre' => 'S2',
+            'date_debut' => today()->addMonths(2)->toDateString(), 'date_fin' => today()->addMonths(5)->toDateString(),
+            'annee_universitaire_id' => $this->annee->id, 'is_active' => 1, 'is_current' => 0,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $jour2 = today()->addMonths(3)->toDateString();
+        $seance2 = DB::table('esbtp_seance_cours')->insertGetId([
+            'emploi_temps_id' => $edt2, 'classe_id' => $this->classe->id, 'jour' => 'lundi',
+            'date_seance' => $jour2, 'heure_debut' => '08:00:00', 'heure_fin' => '10:00:00',
+            'annee_universitaire_id' => $this->annee->id, 'type' => 'course', 'is_recurring' => 0,
+            'priority' => 0, 'is_active' => 1, 'type_seance' => 'CM', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $absence2 = DB::table('esbtp_attendances')->insertGetId(array_replace($ligne, [
+            'seance_cours_id' => $seance2, 'date' => $jour2, 'heure_fin' => '10:00:00', 'justification_status' => null,
+        ]));
+        self::assertSame(1.5, $unitaire()['total']);
+        self::assertSame(1.5, $groupe()['total']);
+        self::assertSame(1.5, $matieres()['total_heures']);
+        self::assertTrue($lire($dossier, true)['concordance']);
+        $dossier2 = array_replace($dossier, ['periode' => 'semestre2', 'compteurs_absences' => ['justifiees' => 0, 'non_justifiees' => 2]]);
+        self::assertTrue($lire($dossier2, true)['concordance']);
+        self::assertSame(2.0, $service->calculerDetailAbsences($etudiant->id, $this->classe->id, $dateDebut, $dateFin, $this->annee->id, 'semestre2')['total']);
+        self::assertSame(3.5, $service->calculerDetailAbsences($etudiant->id, $this->classe->id, $dateDebut, $dateFin, $this->annee->id, 'annuel')['total']);
+        self::assertSame(3.5, $service->calculerTotauxAnnuelsPourCohorte([$etudiant->id], $this->classe->id, $dateDebut, $dateFin, $this->annee->id)[$etudiant->id]['total']);
+        DB::table('esbtp_attendances')->where('id', $absence2)->update(['deleted_at' => now()]);
 
         $manuel = \App\Models\ESBTPAttendanceManualHours::create([
             'etudiant_id' => $etudiant->id, 'classe_id' => $this->classe->id, 'matiere_id' => $matiere->id,

@@ -37,6 +37,9 @@ final class BtsRetainedAbsenceEvidence
                 ? 'donnees_absences_invalides' : $exception->getMessage()]);
         }
         $rapport['source'] = $totaux['has_global'] ? 'manuel_global' : 'seances_et_manuel_matiere';
+        if ($totaux['ventilation_semestre']) {
+            $rapport['fenetre'] = 'emploi_du_temps_lie';
+        }
         foreach (['justifiees', 'non_justifiees'] as $cle) {
             $stocke = $semestre['compteurs_absences'][$cle] ?? null;
             $actuel = $totaux[$cle] ?? null;
@@ -46,9 +49,8 @@ final class BtsRetainedAbsenceEvidence
                 return array_replace($rapport, ['motif' => 'compteurs_absences_divergents']);
             }
         }
-        if ($classeCommune && $totaux['heures_seances'] > 0) {
-            // Le moteur actuel compte les séances sur l'année, pas un
-            // calendrier semestriel. Ne pas certifier une répartition inventée.
+        if ($classeCommune && ! $totaux['ventilation_semestre'] && $totaux['heures_seances'] > 0) {
+            // Repli historique : ne pas certifier une répartition inventée.
             return array_replace($rapport, ['motif' => 'seances_non_ventilees_par_semestre']);
         }
         $rapport['concordance'] = true;

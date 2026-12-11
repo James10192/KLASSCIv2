@@ -160,7 +160,7 @@ class FicheEtudiantRequetesTest extends TestCase
         }
         $this->assertSame(3.0, $annuels[$ids[0]]['non_justifiees']); // global S1
         $this->assertSame(3.0, $annuels[$ids[1]]['non_justifiees']); // manuel matière
-        $this->assertSame(3.0, $annuels[$ids[2]]['non_justifiees']); // global S2
+        $this->assertSame(4.5, $annuels[$ids[2]]['non_justifiees']); // global S2 + séance explicitement S1
         $this->assertSame(0.0, $annuels[$ids[3]]['total']); // présence, soft delete
         foreach ($ids as $id) {
             $unitaire = $service()->calculerDetailAbsences($id, $classe->id, '2025-09-01', '2026-07-31', $this->annee->id, 'annuel');
