@@ -1043,6 +1043,7 @@
 
         @if($relanceOperateur ?? false)
             @include('esbtp.annonces._courriels-relance-modal')
+            @include('esbtp.annonces._courriels-historique-modal')
         @endif
 
         {{-- Form delete (caché, soumis depuis le modal) --}}
@@ -1243,5 +1244,6 @@
 </script>
 @if($relanceOperateur ?? false)
 <script src="{{ asset('js/annonces-relance.js') }}?v={{ @filemtime(public_path('js/annonces-relance.js')) ?: '1' }}" defer></script>
+<script src="{{ asset('js/annonces-historique.js') }}?v={{ @filemtime(public_path('js/annonces-historique.js')) ?: '1' }}" defer></script>
 @endif
 @endpush

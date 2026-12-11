@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Annonces : modale premium de consultation du journal local, chargement à la demande et pagination incrémentale des tentatives et événements (#2032).
+
 - Annonces : consultation opérateur paginée des tentatives et événements locaux, sans appel fournisseur (#2014, #2032).
 
 - Annonces : sélection groupée bornée et confirmation AJAX dans la modale de relance existante, résultats par destinataire (#2031).

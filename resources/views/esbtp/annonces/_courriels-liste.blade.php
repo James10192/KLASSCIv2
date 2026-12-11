@@ -28,6 +28,15 @@
                 <td class="text-nowrap">{{ \Illuminate\Support\Carbon::parse($livraison->updated_at)->format('d/m/Y H:i') }}</td>
                 <td class="aps-deliveries-code">
                     <small>{{ $livraison->error_code === 'local_rate_limit' ? 'Quota local temporaire' : ($livraison->error_code ?: '—') }}</small>
+                    @if($relanceOperateur ?? false)
+                        <button type="button" class="aps-retry-action mt-2" data-aps-history
+                            aria-haspopup="dialog" aria-label="Historique de {{ $livraison->email }}"
+                            data-email="{{ $livraison->email }}"
+                            data-history="{{ route('esbtp.annonces.courriels.historique', [$annonce, $livraison->id]) }}"
+                            data-events="{{ route('esbtp.annonces.courriels.evenements', [$annonce, $livraison->id, 'ATTEMPT']) }}">
+                            <i class="fas fa-history" aria-hidden="true"></i> Historique
+                        </button>
+                    @endif
                     @if(($relanceOperateur ?? false) && $livraison->status === 'failed')
                         <button type="button" class="aps-retry-action mt-2" data-aps-retry
                             aria-haspopup="dialog" aria-label="Diagnostiquer {{ $livraison->email }}"

@@ -264,7 +264,7 @@ jobs:
         run: node --test tests/js/rendez-vous-recherche-http.test.cjs
 
       - name: Annonces relance AJAX
-        run: node --test tests/js/annonces-relance-http.test.cjs
+        run: node --test tests/js/annonces-relance-http.test.cjs tests/js/annonces-historique-http.test.cjs
 
       - name: Recherche globale — concurrence et surcharge
         if: github.event_name == 'pull_request'
