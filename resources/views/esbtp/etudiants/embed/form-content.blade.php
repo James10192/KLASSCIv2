@@ -1,5 +1,5 @@
 <div data-quick-edit-form>
-<div class="card-moderne">
+<div class="card-moderne eqe-form-shell">
         <div class="p-lg">
             @if ($errors->any())
                 <div class="alert alert-danger">

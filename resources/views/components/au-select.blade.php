@@ -72,7 +72,7 @@
                    x-model="search"
                    x-ref="searchInput"
                    @click.stop
-                   @keydown.escape.stop="fermer()"
+                   @keydown.escape.stop.prevent="fermerEtRestaurerFocus()"
                    @keydown.arrow-down.prevent="focusNextOption()"
                    @keydown.arrow-up.prevent="focusPreviousOption()"
                    @keydown.enter.prevent="selectFocused()"
@@ -94,12 +94,13 @@
                     @mouseenter="focusedIndex = idx"
                     @click="select(opt)"
                     role="option"
+                    :data-option-value="opt.value"
                     :aria-selected="(opt.value === currentValue).toString()">
                     <span class="au-select-option-label" x-text="opt.label"></span>
                     <i class="fas fa-check au-select-option-check" x-show="opt.value === currentValue"></i>
                 </li>
             </template>
-            <li class="au-select-empty" x-show="filteredOptions.length === 0" x-cloak>
+            <li class="au-select-empty" x-show="search.trim() ? !filteredOptions.some(o => !o.placeholder) : filteredOptions.length === 0" x-cloak>
                 <i class="fas fa-search"></i>
                 <span>Aucun résultat pour <strong x-text="search"></strong></span>
             </li>
@@ -232,8 +233,10 @@
  */
 if (typeof window.auSelectMatchesQuery !== 'function') {
     window.auSelectMatchesQuery = function (label, query) {
-        var termes = String(query == null ? '' : query)
-            .toLowerCase()
+        var normaliser = function (value) {
+            return String(value == null ? '' : value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        };
+        var termes = normaliser(query)
             .split(/\s+/)
             .filter(function (terme) { return terme.length > 0; });
 
@@ -241,7 +244,7 @@ if (typeof window.auSelectMatchesQuery !== 'function') {
             return true;
         }
 
-        var cible = String(label == null ? '' : label).toLowerCase();
+        var cible = normaliser(label);
 
         return termes.every(function (terme) { return cible.indexOf(terme) !== -1; });
     };
@@ -390,9 +393,11 @@ if (typeof window.auSelect !== 'function') {
                 this.positionMenu(true);
                 this.$nextTick(() => {
                     window.requestAnimationFrame(() => {
+                        if (!this.open || !this._declencheur?.isConnected) return;
                         this.verifierAncrage();
                         this.positionMenu(true);
-                        this.$refs.searchInput?.focus();
+                        const search = this.$refs.searchInput;
+                        if (search?.getClientRects().length) search.focus({preventScroll:true});
                     });
                 });
                 this.surveillerAncrage();
@@ -420,6 +425,12 @@ if (typeof window.auSelect !== 'function') {
                 this.cancelReposition();
                 this.cesserSurveillanceAncrage();
                 this.rapatrierLeMenu();
+            },
+            fermerEtRestaurerFocus() {
+                this.fermer();
+                if (this._declencheur?.isConnected && !this._declencheur.matches(':disabled')) {
+                    this._declencheur.focus({preventScroll:true});
+                }
             },
             /**
              * `@click.outside` ne connait que la racine du composant. Quand le
@@ -653,7 +664,16 @@ if (typeof window.auSelect !== 'function') {
                 this.optionsVersion;
 
                 if (!this.$refs.native) return [];
-                return Array.from(this.$refs.native.options).map(o => ({
+                // Le menu premium est plat : des optgroups natifs peuvent
+                // répéter volontairement une même valeur (nationalités).
+                // Une seule entrée visuelle par valeur, dans l'ordre d'origine.
+                // Ne jamais retirer les options du select canonique.
+                const seen = new Set();
+                return Array.from(this.$refs.native.options).filter(o => {
+                    if (seen.has(o.value)) return false;
+                    seen.add(o.value);
+                    return true;
+                }).map(o => ({
                     value: o.value,
                     label: o.textContent.trim(),
                     placeholder: o.dataset.placeholder === '1',
@@ -706,7 +726,7 @@ if (typeof window.auSelect !== 'function') {
              */
             select(opt) {
                 this._value = opt.placeholder ? '' : opt.value;
-                this.fermer();
+                this.fermerEtRestaurerFocus();
                 this.search = '';
             },
             selectFocused() {

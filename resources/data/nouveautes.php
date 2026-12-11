@@ -23,6 +23,74 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Dossiers étudiants : édition rapide et sélecteurs premium',
+            'icone' => 'fa-user-pen',
+            'texte' => 'Depuis la liste, retrouvez le formulaire complet sans recharger la page. Les champs s’organisent selon l’écran, le matricule reste lisible et les listes suivent la cascade BTS/LMD, avec recherche sans accents, sans doublons visuels et message si aucun résultat. Les parents sont recherchés dans tout le répertoire ; la saisie non enregistrée reste protégée, le retour au profil et les actions mobiles sont mieux disposés. L’historique se lit en cartes.',
+            'permissions' => ['students.edit'],
+        ],
+        [
+            'titre' => 'Inscription : choisir la classe et confirmer le transfert',
+            'icone' => 'fa-school',
+            'texte' => 'Sur téléphone et tablette, recherchez une filière ou une classe même sans accents, consultez les places disponibles et repérez les classes complètes. Le tableau reste disponible sur ordinateur. Le contrôle de capacité et le dialogue de transfert suivent la classe choisie ; les listes restent accessibles au clavier.',
+            'captures' => [
+                'apres' => 'images/nouveautes/2026-12/classe-telephone-apres-ci-0929082.webp',
+                'format' => 'telephone',
+                'legende' => 'Les places disponibles accompagnent le choix de classe. Capture CI — données de démonstration.',
+            ],
+            'permissions' => ['inscriptions.create'],
+        ],
+        [
+            'titre' => 'Inscription : vérifier les doublons',
+            'icone' => 'fa-users-viewfinder',
+            'texte' => 'Les correspondances possibles apparaissent en cartes lisibles, avec les informations utiles avant de poursuivre ou revenir à la saisie. Les actions sont adaptées aux petits écrans.',
+            'captures' => [
+                'apres' => 'images/nouveautes/2026-12/doublons-telephone-apres-ci-0929082.webp',
+                'format' => 'telephone',
+                'legende' => 'Les correspondances sont présentées avant confirmation. Capture CI — données de démonstration.',
+            ],
+            'permissions' => ['inscriptions.create'],
+        ],
+        [
+            'titre' => 'Exporter les étudiants depuis un téléphone',
+            'icone' => 'fa-file-export',
+            'texte' => 'La fenêtre d’export PDF ou Excel présente des choix de filières recherchables, des cartes compactes et des actions accessibles au clavier et au toucher. Le rendu ordinateur est conservé.',
+            'captures' => [
+                'apres' => 'images/nouveautes/2026-12/export-etudiants-telephone-apres-ci-0929082.webp',
+                'format' => 'telephone',
+                'legende' => 'La recherche et la sélection restent accessibles sur mobile. Capture CI — données de démonstration.',
+            ],
+            'permissions' => ['students.view'],
+        ],
+        [
+            'titre' => 'Réinscription groupée : sélectionner les étudiants',
+            'icone' => 'fa-layer-group',
+            'texte' => 'La fenêtre s’adapte au téléphone, avec les étudiants chargés à l’ouverture, des filtres et des actions accessibles sans quitter la liste. Le rendu ordinateur est conservé.',
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/reinscription-selection-telephone-avant-ci-c0718f3.webp',
+                'apres' => 'images/nouveautes/2026-12/reinscription-selection-telephone-apres-ci-0929082.webp',
+                'format' => 'telephone',
+                'legende' => 'La sélection et le bouton d’analyse restent accessibles. Comparatif CI — mêmes données de démonstration.',
+            ],
+            'permissions' => ['inscriptions.create'],
+        ],
+        [
+            'titre' => 'Réinscription groupée : examiner le diagnostic',
+            'icone' => 'fa-list-check',
+            'texte' => 'Après la sélection, consultez les informations de diagnostic, la décision proposée et les frais soldés. Les choix et cartes sont adaptés au téléphone ; les règles métier et les validations existantes restent inchangées.',
+            'captures' => [
+                'apres' => 'images/nouveautes/2026-12/reinscription-diagnostic-telephone-apres-ci-0929082.webp',
+                'format' => 'telephone',
+                'legende' => 'Les informations et choix de décision sont regroupés. Capture CI — données de démonstration.',
+            ],
+            'permissions' => ['inscriptions.create'],
+        ],
+        [
+            'titre' => 'Modification d’une inscription : préserver les informations',
+            'icone' => 'fa-pen-to-square',
+            'texte' => 'Le formulaire embarqué conserve les valeurs existantes du statut d’affectation et des observations lorsqu’elles ne sont pas transmises. Les sélecteurs suivent les choix de niveau, filière et classe ; les confirmations et l’enregistrement restent dans la fenêtre.',
+            'permissions' => ['inscriptions.edit'],
+        ],
+        [
             'titre' => 'Préparer un jury LMD',
             'icone' => 'fa-gavel',
             'texte' => 'Dans LMD, Jurys de délibération, « Préparer un jury » exporte en Excel ou en PDF les notes d’une ou plusieurs classes, sans créer de jury : un tableau par classe et semestre, ou une fiche par étudiant avec chaque évaluation. Ce sont des documents de travail, le PV officiel ne change pas.',

@@ -110,6 +110,11 @@ Toute vue Blade modifiée DOIT être prouvée par une capture d'écran réelle O
 - Les badges/filtres/listings affichent les valeurs attendues
 - Le design respecte rules `premium-redesign` + `premium-selects` (monochrome bleu, pas de purple/multicolore)
 
+**Visuels des annonces si le tenant est inaccessible :** appliquer le repli GitHub
+Actions de [changelog.md](changelog.md) pour préparer les captures des Nouveautés
+et du changelog. Cette preuve CI ne se substitue pas au contrôle réel du tenant
+exigé ci-dessus pour la propagation.
+
 ### 6. Audit 4-axes mental (rule sœur `pre-commit-quality-gate`)
 
 Avant de mettre une PR en review, l'auteur DOIT auditer mentalement :
