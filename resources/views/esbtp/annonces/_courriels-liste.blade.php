@@ -26,7 +26,18 @@
                 <td><span class="aps-delivery-status aps-delivery-status--{{ $couleur }}">{{ $etatTexte }}</span></td>
                 <td>{{ (int) $livraison->attempts }}</td>
                 <td class="text-nowrap">{{ \Illuminate\Support\Carbon::parse($livraison->updated_at)->format('d/m/Y H:i') }}</td>
-                <td class="aps-deliveries-code"><small>{{ $livraison->error_code === 'local_rate_limit' ? 'Quota local temporaire' : ($livraison->error_code ?: '—') }}</small></td>
+                <td class="aps-deliveries-code">
+                    <small>{{ $livraison->error_code === 'local_rate_limit' ? 'Quota local temporaire' : ($livraison->error_code ?: '—') }}</small>
+                    @if(($relanceOperateur ?? false) && $livraison->status === 'failed')
+                        <button type="button" class="aps-retry-action mt-2" data-aps-retry
+                            aria-haspopup="dialog" aria-label="Diagnostiquer {{ $livraison->email }}"
+                            data-email="{{ $livraison->email }}"
+                            data-diagnostic="{{ route('esbtp.annonces.courriels.diagnostic-relance', [$annonce, $livraison->id]) }}"
+                            data-relance="{{ route('esbtp.annonces.courriels.relance', [$annonce, $livraison->id]) }}">
+                            <i class="fas fa-search" aria-hidden="true"></i> Diagnostiquer
+                        </button>
+                    @endif
+                </td>
             </tr>
         @empty
             <tr><td colspan="5" class="text-muted py-3 text-center">
@@ -44,3 +55,7 @@
     <button type="button" id="aps-email-more" class="btn btn-outline-primary btn-sm" hidden>Charger plus de destinataires</button>
 </div>
 <p id="aps-email-ajax-status" class="small text-muted mt-2" role="status" aria-live="polite"></p>
+
+@if(request()->ajax() && isset($courriels, $etatCampagneCourriels))
+    <div hidden aria-hidden="true">@include('esbtp.annonces._courriels-compteurs')</div>
+@endif

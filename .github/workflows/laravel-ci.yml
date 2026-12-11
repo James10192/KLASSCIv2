@@ -263,6 +263,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: node --test tests/js/rendez-vous-recherche-http.test.cjs
 
+      - name: Annonces relance AJAX
+        run: node --test tests/js/annonces-relance-http.test.cjs
+
       - name: Recherche globale — concurrence et surcharge
         if: github.event_name == 'pull_request'
         run: node --test tests/js/spotlight-http.test.cjs

@@ -33,5 +33,19 @@ class JournalCourrielsAnnonceBladeTest extends TestCase
         $this->assertStringContainsString('Quota local temporaire', $html);
         $this->assertStringContainsString('data-livraison-id="91"', $html);
         $this->assertStringContainsString('<noscript>', $html);
+        $this->assertStringNotContainsString('data-aps-retry', $html);
+        $livraisons->first()->status = 'failed';
+        $annonce = new \App\Models\ESBTPAnnonce;
+        $annonce->id = 2;
+        $html = view('esbtp.annonces._courriels-liste', [
+            'destinataires' => $paginator, 'annonce' => $annonce, 'relanceOperateur' => true,
+        ])->render();
+        $this->assertStringContainsString('data-aps-retry', $html);
+        $this->assertStringContainsString('diagnostic-relance', $html);
+        $livraisons->first()->status = 'delivered';
+        $html = view('esbtp.annonces._courriels-liste', [
+            'destinataires' => $paginator, 'annonce' => $annonce, 'relanceOperateur' => true,
+        ])->render();
+        $this->assertStringNotContainsString('data-aps-retry', $html);
     }
 }

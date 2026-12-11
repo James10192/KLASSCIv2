@@ -454,6 +454,20 @@
     color: #fff;
 }
 
+/* Relance: same visual language as the show page, not the destructive modal. */
+.aps-retry-modal .modal-header{background:linear-gradient(135deg,#0a3d8f,#0453cb)}
+.aps-retry-panel{padding:14px 16px;border:1px solid #dbe4f2;border-radius:12px;background:#f7faff;overflow-wrap:anywhere}
+.aps-retry-panel small{display:block;color:#506884;font-weight:600;margin-bottom:4px}
+.aps-retry-action{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid #cbdbf1;background:#f6faff;color:#164177;font-weight:600;font-size:.78rem}
+.aps-retry-action:hover{background:#eaf2ff}
+.aps-retry-primary{min-height:44px;background:#0453cb;color:white;border:0;border-radius:10px;padding:10px 16px;font-weight:600}
+.aps-retry-primary:disabled{opacity:.55;cursor:not-allowed}
+.aps-retry-primary:focus-visible,.aps-retry-action:focus-visible{outline:3px solid #6a9fe6;outline-offset:2px}
+.aps-retry-modal [hidden]{display:none!important}
+.aps-retry-modal .modal-footer{flex-wrap:wrap}
+@media(max-width:576px){.aps-retry-modal .modal-footer button{flex:1;min-height:44px}.aps-retry-modal .modal-body{padding:1rem}}
+@media print{.aps-retry-action,.aps-retry-modal,#aps-retry-feedback{display:none!important}}
+
 /* ----- Mobile polish ----- */
 @media (max-width: 768px) {
     .aps-hero { padding: 1.4rem 1.25rem 1.25rem; }
@@ -727,40 +741,7 @@
                             </div>
                         </div>
                         <div class="aps-card-body">
-                            <div class="aps-stats" style="grid-template-columns:repeat(auto-fit,minmax(125px,1fr));">
-                                <div class="aps-stat"><div class="aps-stat-value">{{ $totalMail }}</div><div class="aps-stat-label">Adresses retenues</div></div>
-                                <div class="aps-stat"><div class="aps-stat-value">{{ $enAttente }}</div><div class="aps-stat-label">En file / tentatives</div></div>
-                                <div class="aps-stat"><div class="aps-stat-value">{{ $soumis }}</div><div class="aps-stat-label">Acceptés, non confirmés</div></div>
-                                <div class="aps-stat"><div class="aps-stat-value">{{ $enConfirmation }}</div><div class="aps-stat-label">MailPulse à confirmer</div></div>
-                                <div class="aps-stat"><div class="aps-stat-value">{{ $livres }}</div><div class="aps-stat-label">Livraisons confirmées</div></div>
-                                <div class="aps-stat"><div class="aps-stat-value">{{ $retardes }}</div><div class="aps-stat-label">Livraisons retardées</div></div>
-                                <div class="aps-stat"><div class="aps-stat-value">{{ $echoues }}</div><div class="aps-stat-label">Échecs connus</div></div>
-                            </div>
-                            <div class="mt-3" role="status" aria-live="polite">
-                                @php
-                                    $campagneLibelle = match($etatCampagneCourriels['status']) {
-                                        'complete_delivered' => 'Diffusion terminée : toutes les adresses ont été délivrées.',
-                                        'complete_with_failures' => 'Diffusion terminée avec des échecs à analyser.',
-                                        'no_recipients' => 'Aucune adresse enregistrée pour cette annonce.',
-                                        default => 'Diffusion en cours : aucune relance des messages soumis ou retardés.',
-                                    };
-                                @endphp
-                                <div class="d-flex justify-content-between gap-2 flex-wrap align-items-center">
-                                    <strong>{{ $campagneLibelle }}</strong>
-                                    <span class="text-muted small">{{ $etatCampagneCourriels['delivered'] }} / {{ $etatCampagneCourriels['total'] }} délivrés</span>
-                                </div>
-                                @if($etatCampagneCourriels['total'] > 0)
-                                    <progress class="w-100 mt-2" max="{{ $etatCampagneCourriels['total'] }}" value="{{ $etatCampagneCourriels['delivered'] }}"
-                                        aria-label="Courriels délivrés sur les adresses enregistrées">
-                                        {{ $etatCampagneCourriels['percent'] }} %
-                                    </progress>
-                                @endif
-                                @if($etatCampagneCourriels['status'] === 'complete_delivered')
-                                    <p class="small text-muted mb-0">Toutes les adresses sont confirmées. Aucun nouveau traitement de cette diffusion n'est nécessaire.</p>
-                                @elseif($etatCampagneCourriels['status'] === 'complete_with_failures')
-                                    <p class="small text-muted mb-0">Ne relancez pas les adresses rejetées sans analyser le code et rapprocher les événements MailPulse.</p>
-                                @endif
-                            </div>
+                            @include('esbtp.annonces._courriels-compteurs')
                             <div class="alert alert-info mt-3 mb-0" role="note">
                                 <strong>Un courriel soumis n'est pas nécessairement délivré.</strong>
                                 Les confirmations et retards du fournisseur nécessitent le rapprochement sécurisé MailPulse.
@@ -768,7 +749,7 @@
                                     Aucune adresse enregistrée : vérifiez le worker et le ciblage avant de conclure à un envoi.
                                 @endif
                                 <div class="mt-2">Étudiants éligibles d'après les inscriptions actuelles : <strong>{{ $nombreEligibles }}</strong>.
-                                    Nombre d'adresses uniques effectivement mises en file : <strong>{{ $totalMail }}</strong>.
+                                    Nombre d'adresses uniques effectivement mises en file : <strong id="aps-email-total-adresses">{{ $totalMail }}</strong>.
                                     L'écart peut provenir d'adresses manquantes, invalides ou partagées ;
                                     les inscriptions peuvent aussi évoluer depuis la publication.
                                 </div>
@@ -1050,6 +1031,10 @@
             </aside>
         </div>
 
+        @if($relanceOperateur ?? false)
+            @include('esbtp.annonces._courriels-relance-modal')
+        @endif
+
         {{-- Form delete (caché, soumis depuis le modal) --}}
         <form action="{{ route('esbtp.annonces.destroy', $annonce) }}" method="POST" id="apsDeleteForm" style="display:none;">
             @csrf
@@ -1150,6 +1135,16 @@
                 const incomingRows = fragment.querySelector('#aps-email-table tbody');
                 const incomingPages = fragment.querySelector('#aps-email-pages');
                 if (!incomingRows || !incomingPages) throw new Error('Réponse de pagination incomplète.');
+                if (signal.aborted || emailRequest?.signal !== signal) return;
+                const incomingSummary = fragment.querySelector('[data-aps-summary]');
+                const currentSummary = document.querySelector('#aps-suivi [data-aps-summary]');
+                if (incomingSummary && currentSummary) {
+                    currentSummary.replaceWith(incomingSummary);
+                    const count = document.querySelector('.aps-recipient-details-count');
+                    if (count) count.textContent = Number(incomingSummary.dataset.total).toLocaleString('fr-FR') + ' adresses';
+                    const total = document.getElementById('aps-email-total-adresses');
+                    if (total) total.textContent = incomingSummary.dataset.total;
+                }
                 if (append) {
                     const tbody = emailTable.querySelector('tbody');
                     const seen = new Set(Array.from(tbody?.querySelectorAll('[data-livraison-id]') || [])
@@ -1202,6 +1197,7 @@
                 }
                 loadEmailPage(url.toString(), false);
             });
+            document.addEventListener('aps:relance-confirmee', () => emailFilter.requestSubmit());
             emailMore.addEventListener('click', function () {
                 if (nextEmailUrl) loadEmailPage(nextEmailUrl, true);
             });
@@ -1234,4 +1230,7 @@
     });
 })();
 </script>
+@if($relanceOperateur ?? false)
+<script src="{{ asset('js/annonces-relance.js') }}?v={{ @filemtime(public_path('js/annonces-relance.js')) ?: '1' }}" defer></script>
+@endif
 @endpush

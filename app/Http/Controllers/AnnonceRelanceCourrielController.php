@@ -48,6 +48,7 @@ final class AnnonceRelanceCourrielController extends Controller
             'preuve_fournisseur_verifiee' => false,
             'tentative' => $essai ? [
                 'id' => $essai->id, 'statut' => $essai->status,
+                'recovery_url' => route('esbtp.annonces.courriels.recuperer', [$annonce, $livraison, $essai->id]),
                 'recuperation_candidate' => $local && ! $bloque && $essai->status === 'reserved'
                     && $essai->dispatch_started_at === null
                     && (int) $essai->requested_by === (int) auth()->id()
