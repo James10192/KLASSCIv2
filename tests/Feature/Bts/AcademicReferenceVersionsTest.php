@@ -331,6 +331,37 @@ class AcademicReferenceVersionsTest extends TestCase
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
             self::assertSame(409, $exception->getStatusCode());
         }
+        // Même dossier, représentation legacy réellement persistée.
+        $inscription->phases()->delete();
+        $this->filiere->update(['semestres_tronc_commun' => 1]);
+        $inscription->update(['niveau_id' => $this->niveau->id]);
+        $origine = ESBTPInscription::factory()->create([
+            'etudiant_id' => $etudiant->id, 'classe_id' => $this->classe->id,
+            'filiere_id' => $this->filiere->id, 'niveau_id' => $this->niveau->id,
+            'annee_universitaire_id' => $this->annee->id, 'status' => 'terminée',
+        ]);
+        $inscription->update(['inscription_origine_id' => $origine->id, 'type_changement' => 'specialisation']);
+        $legacy = $lire($references[1], $references[2]);
+        self::assertSame('legacy_dual_inscription', $legacy['source_parcours']);
+        self::assertSame($origine->id, $legacy['inscription_origine_id']);
+        self::assertSame($bulletins[1]->id, $legacy['semestre1']['bulletin_id']);
+        self::assertSame($bulletins[2]->id, $legacy['semestre2']['bulletin_id']);
+        self::assertFalse($legacy['decision_officielle']);
+        $origine->update(['status' => 'active']);
+        try {
+            $lire($references[1], $references[2]);
+            self::fail('Une origine non terminée doit être refusée.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            self::assertSame(409, $exception->getStatusCode());
+        }
+        $origine->update(['status' => 'terminée']);
+        $origine->update(['etudiant_id' => \App\Models\ESBTPEtudiant::factory()->create()->id]);
+        try {
+            $lire($references[1], $references[2]);
+            self::fail('Une origine appartenant à un autre étudiant doit être refusée.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            self::assertSame(409, $exception->getStatusCode());
+        }
         self::assertEquals(0, $bulletins[1]->fresh()->moyenne_generale);
         self::assertEquals(15, $bulletins[2]->fresh()->moyenne_generale);
     }

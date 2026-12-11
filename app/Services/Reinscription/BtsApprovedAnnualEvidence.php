@@ -53,13 +53,20 @@ final class BtsApprovedAnnualEvidence
         abort_unless($inscription->classe && $this->systems->normalize($inscription->classe->systeme_academique)
             === AcademicSystemNormalizer::BTS, 409, 'Inscription non BTS.');
 
-        // Pas de vote des notes ou de double inscription legacy pour cette
-        // preuve : leur résolution peut dépendre de données vivantes.
+        // Aucun vote des notes. Le legacy n'est accepté que si le lien
+        // origine -> spécialisation est explicite, unique et cohérent.
+        $origine = null;
         if ($phases->isEmpty()) {
-            abort_if($inscription->inscription_origine_id || $inscription->inscriptionSpecialisation
-                || $inscription->filiere?->parent_id || $inscription->classe->filiere?->parent_id,
-                409, 'Parcours BTS sans phases explicites : vérification nécessaire.');
+            if ($inscription->isSpecialisation()) {
+                $origine = $this->origineLegacy($inscription, $anneeId);
+            } else {
+                abort_if($inscription->inscription_origine_id || $inscription->inscriptionSpecialisation
+                    || $inscription->filiere?->parent_id || $inscription->classe->filiere?->parent_id,
+                    409, 'Parcours BTS sans phases explicites : vérification nécessaire.');
+            }
         } else {
+            abort_if($inscription->inscription_origine_id || $inscription->inscriptionSpecialisation,
+                409, 'Parcours BTS mixte : vérification nécessaire.');
             foreach ([1, 2] as $numero) {
                 $candidates = $phases->filter(fn ($phase) => $numero >= (int) $phase->semestre_debut
                     && $numero <= (int) ($phase->semestre_fin ?? $phase->semestre_debut));
@@ -73,6 +80,11 @@ final class BtsApprovedAnnualEvidence
         $carte = $cartes->resolveForInscription($inscription, $anneeId);
         $classe1 = (int) $carte['semestre1_classe_id'];
         $classe2 = (int) $carte['semestre2_classe_id'];
+        if ($origine !== null) {
+            abort_unless($carte['source_model'] === 'legacy_dual_inscription'
+                && $classe1 === (int) $origine->classe_id && $classe2 === (int) $inscription->classe_id,
+                409, 'Carte legacy incompatible avec les inscriptions liées.');
+        }
         $ids = array_unique([$classe1, $classe2, (int) $inscription->classe_id]);
         $classes = ESBTPClasse::query()->whereIn('id', $ids)
             ->where('annee_universitaire_id', $anneeId)->get(['id', 'systeme_academique']);
@@ -93,10 +105,45 @@ final class BtsApprovedAnnualEvidence
         return [
             'scope' => 'stored_bts_two_semester_aggregates_only',
             'inscription_id' => $inscriptionId, 'annee_universitaire_id' => $anneeId,
+            'source_parcours' => $carte['source_model'], 'inscription_origine_id' => $origine?->id,
             'etudiant_id' => (int) $inscription->etudiant_id,
             'classe_s1' => $classe1, 'classe_s2' => $classe2, 'oriente' => $classe1 !== $classe2,
             'semestre1' => $preuves['semestre1'], 'semestre2' => $preuves['semestre2'],
             'sources_notes_verifiees' => false, 'assiduite_verifiee' => false, 'decision_officielle' => false,
         ];
+    }
+
+    private function origineLegacy(ESBTPInscription $inscription, int $anneeId): ESBTPInscription
+    {
+        $origine = ESBTPInscription::query()->whereKey($inscription->inscription_origine_id)
+            ->lockForUpdate()->first();
+        abort_unless($origine && (int) $origine->etudiant_id === (int) $inscription->etudiant_id
+            && (int) $origine->annee_universitaire_id === $anneeId
+            && (int) $origine->niveau_id === (int) $inscription->niveau_id
+            && $origine->status === 'terminée' && ! $origine->inscription_origine_id
+            && ! $inscription->inscriptionSpecialisation, 409, 'Inscription origine legacy incohérente.');
+
+        // Ne pas utiliser hasOne pour établir l'unicité : il cacherait une
+        // seconde spécialisation. Deux lignes suffisent pour refuser.
+        $enfants = ESBTPInscription::query()->where('inscription_origine_id', $origine->id)
+            ->orderBy('id')->limit(2)->lockForUpdate()->get(['id']);
+        abort_unless($enfants->count() === 1 && (int) $enfants->first()->id === (int) $inscription->id,
+            409, 'Spécialisation legacy ambiguë.');
+        abort_if($origine->phases()->lockForUpdate()->first() !== null, 409, 'Parcours legacy mixte.');
+
+        $origine->load(['filiere', 'classe.filiere']);
+        abort_unless($origine->filiere && $origine->filiere->isTroncCommun()
+            && (int) $origine->filiere->semestres_tronc_commun === 1
+            && $origine->classe && (int) $origine->classe->filiere_id === (int) $origine->filiere_id
+            && $inscription->filiere && (int) $inscription->filiere->parent_id === (int) $origine->filiere_id
+            && (int) $inscription->classe->filiere_id === (int) $inscription->filiere_id
+            && (int) $origine->classe_id !== (int) $inscription->classe_id,
+            409, 'Filières ou classes legacy incompatibles.');
+
+        // Fournir au résolveur le lien vérifié plutôt que relire un hasOne.
+        $origine->setRelation('inscriptionSpecialisation', $inscription);
+        $inscription->setRelation('inscriptionOrigine', $origine);
+
+        return $origine;
     }
 }
