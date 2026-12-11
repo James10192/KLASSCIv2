@@ -246,6 +246,95 @@ class AcademicReferenceVersionsTest extends TestCase
         self::assertSame($avantBulletin, $bulletin->fresh()->getAttributes());
     }
 
+    public function test_preuves_annuelles_bts_suivent_les_classes_physiques_des_phases(): void
+    {
+        $this->monterLaClasse();
+        $this->annee->update(['is_current' => true, 'start_date' => today()->subMonth(), 'end_date' => today()->addMonths(6)]);
+        \App\Helpers\SettingsHelper::setOrCreate('bulletin_moyenne_mode', 'ponderee');
+        $specialite = \App\Models\ESBTPFiliere::factory()->create(['parent_id' => $this->filiere->id, 'is_tronc_commun' => false]);
+        $classe2 = \App\Models\ESBTPClasse::factory()->create([
+            'filiere_id' => $specialite->id, 'niveau_etude_id' => $this->niveau->id,
+            'annee_universitaire_id' => $this->annee->id,
+        ]);
+        $m1 = $this->matiereConfiguree();
+        $m2 = \App\Models\ESBTPMatiere::factory()->create(['unite_enseignement_id' => null, 'is_active' => true]);
+        $m1->update(['is_active' => true]);
+        foreach ([[$m1, $this->filiere, $this->classe, 1], [$m2, $specialite, $classe2, 2]] as [$m, $f, $c, $n]) {
+            ESBTPMatiereFilierNiveau::create([
+                'matiere_id' => $m->id, 'filiere_id' => $f->id, 'niveau_etude_id' => $this->niveau->id,
+                'semestre' => $n, 'semestre_renseigne' => true,
+            ]);
+            if ($n === 2) {
+                \App\Models\ESBTPConfigMatiere::create([
+                    'matiere_id' => $m->id, 'classe_id' => $c->id, 'annee_universitaire_id' => $this->annee->id,
+                    'periode' => 'semestre2', 'config' => ['type' => 'general', 'coefficient' => 2],
+                ]);
+            }
+        }
+        \Spatie\Permission\Models\Role::findOrCreate('superAdmin', 'web');
+        $maker = \App\Models\User::factory()->create(['is_active' => true]);
+        $checker = \App\Models\User::factory()->create(['is_active' => true]);
+        $maker->assignRole('superAdmin');
+        $checker->assignRole('superAdmin');
+        $approvals = app(\App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals::class);
+        $references = [];
+        foreach ([1 => $this->classe, 2 => $classe2] as $n => $c) {
+            $id = app(AcademicReferenceVersions::class)->capturer($c->id, $this->annee->id, 'S'.$n, 'Programme BTS vérifié');
+            $this->actingAs($maker);
+            $hash = $approvals->apercu($id)['empreinte'];
+            $approval = $approvals->demander($id, $hash, 'Validation de la maquette BTS');
+            $this->actingAs($checker);
+            $approvals->trancher($id, $approval, $hash, 'approved', 'Vérification indépendante');
+            $references[$n] = ['reference_id' => $id, 'approval_id' => $approval, 'empreinte' => $hash];
+        }
+        $etudiant = $this->etudiantInscrit();
+        $inscription = ESBTPInscription::where('etudiant_id', $etudiant->id)->firstOrFail();
+        $inscription->update(['classe_id' => $classe2->id, 'filiere_id' => $specialite->id]);
+        $bulletins = [];
+        foreach ([[$this->classe, $this->filiere, $m1, 1, 0], [$classe2, $specialite, $m2, 2, 15]] as [$c, $f, $m, $n, $note]) {
+            \App\Models\ESBTPInscriptionPhase::create([
+                'inscription_id' => $inscription->id, 'classe_id' => $c->id, 'filiere_id' => $f->id,
+                'type_phase' => $n === 1 ? 'tronc_commun' : 'specialisation',
+                'semestre_debut' => $n, 'semestre_fin' => $n, 'is_active' => $n === 2,
+            ]);
+            $bulletin = \App\Models\ESBTPBulletin::factory()->create([
+                'etudiant_id' => $etudiant->id, 'classe_id' => $c->id, 'annee_universitaire_id' => $this->annee->id,
+                'periode' => 'semestre'.$n, 'moyenne_generale' => $note, 'note_assiduite' => 0,
+            ]);
+            \App\Models\ESBTPResultatMatiere::poserSurLeBulletin($bulletin->id, $m->id, [
+                'moyenne' => $note, 'coefficient' => 2, 'statut' => 'note',
+            ]);
+            $bulletins[$n] = $bulletin;
+        }
+        $lecteur = app(\App\Services\Reinscription\BtsApprovedAnnualEvidence::class);
+        $lire = fn ($a, $b) => DB::transaction(fn () => $lecteur->lire($inscription->id, $this->annee->id, $a, $b));
+        $preuve = $lire($references[1], $references[2]);
+        self::assertTrue($preuve['oriente']);
+        self::assertSame($this->classe->id, $preuve['classe_s1']);
+        self::assertSame($classe2->id, $preuve['classe_s2']);
+        self::assertSame($bulletins[1]->id, $preuve['semestre1']['bulletin_id']);
+        self::assertSame($bulletins[2]->id, $preuve['semestre2']['bulletin_id']);
+        self::assertSame(0.0, $preuve['semestre1']['moyenne_brute_rejouee']);
+        self::assertSame(15.0, $preuve['semestre2']['moyenne_brute_rejouee']);
+        self::assertFalse($preuve['decision_officielle']);
+        try {
+            $lire($references[2], $references[1]);
+            self::fail('Les références inversées doivent être refusées.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            self::assertSame(409, $exception->getStatusCode());
+        }
+        // Le changement de parcours est relu même dans la même requête.
+        $inscription->phases()->where('semestre_debut', 1)->delete();
+        try {
+            $lire($references[1], $references[2]);
+            self::fail('Le parcours devenu incomplet doit être refusé.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            self::assertSame(409, $exception->getStatusCode());
+        }
+        self::assertEquals(0, $bulletins[1]->fresh()->moyenne_generale);
+        self::assertEquals(15, $bulletins[2]->fresh()->moyenne_generale);
+    }
+
     public function test_revision_explicite_sans_ecrasement_et_refus_reference_obsolete(): void
     {
         $this->monterLaClasse();
