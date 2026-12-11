@@ -66,3 +66,9 @@ test('batch uncertainty never retries; replacing the list clears selection',asyn
     e.pick('2','b');e.get('aps-retry-batch-open').handlers.click();e.confirm();e.submit();e.calls[0].reject(new Error('network'));await flush();e.submit();
     assert.equal(e.calls.length,1);assert.match(e.get('aps-retry-result').textContent,/Résultat incertain/);assert.equal(e.get('aps-retry-batch-open').disabled,true);
 });
+
+test('filter replacement invalidates unconfirmed batch and malformed results are uncertain',async()=>{
+    const e=env(true);e.pick('1','a');e.get('aps-retry-batch-open').handlers.click();e.events['aps:relance-liste-remplacee']();e.confirm();e.submit();assert.equal(e.calls.length,0);
+    e.pick('2','b');e.get('aps-retry-batch-open').handlers.click();e.confirm();e.submit();e.calls[0].resolve(ok({resultats:[{livraison_id:3,resultat:'reserved'}],emission_confirmee:false}));await flush();
+    assert.match(e.get('aps-retry-result').textContent,/Résultat incertain/);assert.deepEqual(e.dispatched,[]);
+});

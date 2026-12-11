@@ -12,6 +12,7 @@
         const confirmationLabel = get('aps-retry-confirmation-label');
         const toolbar = get('aps-retry-batch-toolbar'), batchOpen = get('aps-retry-batch-open');
         const batchClear = get('aps-retry-batch-clear'), batchCount = get('aps-retry-batch-count');
+        let selected = null, action = null, token = null, reading = null, posting = false, seq = 0, feedbackTimer;
         const picks = new Map();
         const batchLabels = {reserved:'Demande enregistrée',duplicate:'Déjà enregistrée',ineligible:'Non éligible',quota:'Quota atteint',changed:'Contexte modifié',unavailable:'Service indisponible',not_processed:'Non traitée'};
         function updatePicks() {
@@ -47,7 +48,7 @@
             updatePicks();
             document.addEventListener('change', event => {
                 const input = event.target;
-                if (!input.matches('[data-aps-retry-pick]')) return;
+                if (!input.matches?.('[data-aps-retry-pick]')) return;
                 if (posting || (input.checked && !picks.has(input.dataset.id) && picks.size >= 2)) {
                     input.checked = picks.has(input.dataset.id);
                     batchCount.textContent = posting ? 'Demande en cours.' : 'Maximum : 2 destinataires. Désélectionnez une adresse.';
@@ -59,9 +60,14 @@
             });
             batchOpen.addEventListener('click',openBatch);
             batchClear.addEventListener('click',clearPicks);
-            document.addEventListener('aps:relance-liste-remplacee',clearPicks);
+            document.addEventListener('aps:relance-liste-remplacee',() => {
+                clearPicks();
+                if (!posting && action?.batch) {
+                    action = null; check.checked = false; wrap.hidden = true; ready();
+                    result.textContent = 'La liste a changé. Fermez puis sélectionnez de nouveau les adresses.';
+                }
+            });
         }
-        let selected = null, action = null, token = null, reading = null, posting = false, seq = 0, feedbackTimer;
         const labels = {failed:'Échec', reserved:'Réservé', submitted:'Soumis', delayed:'Retardé', delivered:'Délivré', awaiting_dispatch:'À confirmer', pending:'En attente', processing:'En cours', retrying:'Nouvel essai'};
         function ready() { submit.disabled = posting || !action || !check.checked; }
         function notify(message) {
