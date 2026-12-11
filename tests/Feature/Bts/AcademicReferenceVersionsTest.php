@@ -194,6 +194,56 @@ class AcademicReferenceVersionsTest extends TestCase
         }
         self::assertEquals(7.5, $bulletin->fresh()->moyenne_generale);
         self::assertEquals(1, $bulletin->fresh()->note_assiduite);
+
+        $lecteur = app(\App\Services\Reinscription\BtsApprovedSemesterEvidence::class);
+        $lire = fn (int $student, int $class, string $period, string $hash, int $validation) =>
+            $lecteur->lire($student, $class, $this->annee->id, $period, $id, $validation, $hash);
+        $avantBulletin = $bulletin->fresh()->getAttributes();
+        DB::transaction(function () use ($lire, $etudiant, $empreinte, $approval, $bulletin): void {
+            DB::enableQueryLog();
+            DB::flushQueryLog();
+            try {
+                $preuve = $lire($etudiant->id, $this->classe->id, 'semestre1', $empreinte, $approval);
+                self::assertCount(4, DB::getQueryLog());
+            } finally {
+                DB::disableQueryLog();
+            }
+            self::assertSame($bulletin->id, $preuve['bulletin_id']);
+            self::assertSame($approval, $preuve['approval_id']);
+            self::assertSame(7.5, $preuve['moyenne_brute_rejouee']);
+            self::assertEquals(1, $preuve['note_assiduite_enregistree']);
+            self::assertFalse($preuve['sources_notes_verifiees']);
+            self::assertFalse($preuve['assiduite_verifiee']);
+            self::assertFalse($preuve['decision_officielle']);
+            foreach ([
+                [$etudiant->id, $this->classe->id, 'semestre1', str_repeat('0', 64), $approval],
+                [$etudiant->id, $this->classe->id, 'semestre1', $empreinte, $approval + 1],
+                [$etudiant->id, $this->classe->id + 1000, 'semestre1', $empreinte, $approval],
+                [$etudiant->id, $this->classe->id, 'semestre2', $empreinte, $approval],
+                [$etudiant->id + 1000, $this->classe->id, 'semestre1', $empreinte, $approval],
+                [$etudiant->id, $this->classe->id, 'S1', $empreinte, $approval],
+            ] as $arguments) {
+                try {
+                    $lire(...$arguments);
+                    self::fail('Une preuve hors périmètre ou périmée doit être refusée.');
+                } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+                    self::assertSame(409, $exception->getStatusCode());
+                }
+            }
+        });
+        self::assertSame($avantBulletin, $bulletin->fresh()->getAttributes());
+
+        // Une modification réelle des lignes est relue, jamais masquée par
+        // une preuve conservée en mémoire ou la moyenne du bulletin.
+        DB::table('esbtp_resultats_matieres')->where('id', $lignes[0]->id)->update(['moyenne' => 2]);
+        try {
+            DB::transaction(fn () => $lire($etudiant->id, $this->classe->id, 'semestre1', $empreinte, $approval));
+            self::fail('Les lignes modifiées ne concordent plus.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            self::assertSame(409, $exception->getStatusCode());
+            self::assertStringContainsString('moyenne_brute_divergente', $exception->getMessage());
+        }
+        self::assertSame($avantBulletin, $bulletin->fresh()->getAttributes());
     }
 
     public function test_revision_explicite_sans_ecrasement_et_refus_reference_obsolete(): void

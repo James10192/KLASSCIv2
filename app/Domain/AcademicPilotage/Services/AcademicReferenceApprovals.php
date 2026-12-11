@@ -168,6 +168,25 @@ final class AcademicReferenceApprovals
         return $preuve + ['politique' => $politique, 'usage' => $usage];
     }
 
+    /**
+     * Maquette BTS semestrielle exacte, distincte de la politique de conseil S2.
+     * La transaction du consommateur doit rester ouverte jusqu'à son écriture.
+     */
+    public function maquetteBtsPourCalcul(
+        int $referenceId, int $approvalId, string $empreinte,
+        int $classeId, int $anneeId, string $periode
+    ): array {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('Une transaction du consommateur est obligatoire.');
+        }
+        abort_unless(in_array($periode, ['semestre1', 'semestre2'], true), 409, 'Semestre BTS canonique requis.');
+        $preuve = $this->lireApprobation($referenceId, $classeId, $anneeId, $periode, AcademicSystemNormalizer::BTS, true);
+        abort_unless($preuve['approval_id'] === $approvalId && hash_equals($preuve['empreinte'], $empreinte),
+            409, 'La validation attendue ne correspond plus à la référence.');
+
+        return $preuve;
+    }
+
     private function lireApprobation(
         int $referenceId, int $classeId, int $anneeId, string $periode, string $systeme, bool $verrou
     ): array {
