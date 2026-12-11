@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals;
 use App\Services\Reinscription\BtsApprovedAnnualEvidence;
+use App\Services\Reinscription\BtsRetainedResultEvidence;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -24,7 +25,7 @@ final class AcademicBtsAuditDossierCommand extends Command
 
     protected $description = 'Auditer un dossier BTS de cette instance, sans publication ni décision officielle.';
 
-    public function handle(BtsApprovedAnnualEvidence $lecteur, AcademicReferenceApprovals $approvals): int
+    public function handle(BtsApprovedAnnualEvidence $lecteur, AcademicReferenceApprovals $approvals, BtsRetainedResultEvidence $resultats): int
     {
         $ids = [];
         foreach (['inscription', 'annee', 'reference-s1', 'approval-s1', 'reference-s2', 'approval-s2'] as $cle) {
@@ -47,7 +48,7 @@ final class AcademicBtsAuditDossierCommand extends Command
         }
 
         try {
-            $rapport = DB::transaction(function () use ($lecteur, $approvals, $ids, $refs): array {
+            $rapport = DB::transaction(function () use ($lecteur, $approvals, $resultats, $ids, $refs): array {
                 $preuve = $lecteur->lire($ids['inscription'], $ids['annee'], $refs['s1'], $refs['s2']);
                 $rapport = [
                     'scope' => 'diagnostic_bts_non_officiel',
@@ -64,6 +65,11 @@ final class AcademicBtsAuditDossierCommand extends Command
                         'classe_id', 'bulletin_id', 'reference_id', 'approval_id', 'empreinte',
                         'mode_moyenne_conserve', 'moyenne_brute_rejouee', 'concordance_assiduite_enregistree',
                     ]));
+                    $controle = $resultats->lire($semestre);
+                    $rapport[$periode]['concordance_resultats_actifs'] = $controle;
+                    foreach ($controle['anomalies'] as $motif) {
+                        $rapport['blocages'][] = $periode.':'.$motif;
+                    }
                     $assiduite = $semestre['concordance_assiduite_enregistree'];
                     if (! $assiduite['concordance']) {
                         $rapport['blocages'][] = $periode.':'.$assiduite['motif'];

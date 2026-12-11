@@ -310,6 +310,11 @@ class AcademicReferenceVersionsTest extends TestCase
             \App\Models\ESBTPResultatMatiere::poserSurLeBulletin($bulletin->id, $m->id, [
                 'moyenne' => $note, 'coefficient' => 2, 'statut' => 'note',
             ]);
+            \App\Models\ESBTPResultat::create([
+                'etudiant_id' => $etudiant->id, 'classe_id' => $c->id, 'matiere_id' => $m->id,
+                'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre'.$n,
+                'moyenne' => $note, 'coefficient' => 2,
+            ]);
             $bulletins[$n] = $bulletin;
         }
         $lecteur = app(\App\Services\Reinscription\BtsApprovedAnnualEvidence::class);
@@ -339,6 +344,22 @@ class AcademicReferenceVersionsTest extends TestCase
         self::assertFalse($audit['decision_officielle']);
         self::assertArrayNotHasKey('conseil_automatique', $audit['simulation_moyennes']);
         self::assertArrayNotHasKey('lignes', $audit['semestre1']);
+        self::assertTrue($audit['semestre1']['concordance_resultats_actifs']['concordance']);
+        self::assertSame(1, $audit['semestre1']['concordance_resultats_actifs']['rapproches']);
+        self::assertFalse($audit['semestre1']['concordance_resultats_actifs']['provenance_verifiee']);
+        $source = \App\Models\ESBTPResultat::where('etudiant_id', $etudiant->id)->where('matiere_id', $m2->id)->firstOrFail();
+        $source->update(['moyenne' => 14]);
+        self::assertSame(1, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $args));
+        $divergence = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true, 512, JSON_THROW_ON_ERROR);
+        self::assertNull($divergence['simulation_moyennes']);
+        self::assertContains('semestre2:resultat_actif_divergent', $divergence['blocages']);
+        $source->update(['moyenne' => 15]);
+        $source->delete();
+        self::assertSame(1, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $args));
+        $manquant = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true, 512, JSON_THROW_ON_ERROR);
+        self::assertContains('semestre2:resultat_actif_manquant', $manquant['blocages']);
+        $source->restore();
+
         self::assertSame($avant, $bulletins[2]->fresh()->getAttributes());
         self::assertSame(2, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', array_replace($args, ['--empreinte-s2' => 'invalide'])));
         self::assertSame(1, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', array_replace($args, ['--empreinte-s2' => str_repeat('0', 64)])));
