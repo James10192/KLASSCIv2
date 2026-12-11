@@ -163,10 +163,20 @@ class NouveautesTest extends TestCase
             Permission::findOrCreate($p, 'web');
         }
         $contenu = require resource_path('data/nouveautes.php');
-        $nouvelles = array_slice($contenu['entrees'], 0, 7);
-        $this->assertSame(7, count($nouvelles));
-        $this->assertSame(['students.edit'], $nouvelles[0]['permissions']);
-        $this->assertSame(['inscriptions.edit'], $nouvelles[6]['permissions']);
+        $titresAttendus = [
+            'Dossiers étudiants : édition rapide et sélecteurs premium',
+            'Inscription : choisir la classe et confirmer le transfert',
+            'Inscription : vérifier les doublons',
+            'Exporter les étudiants depuis un téléphone',
+            'Réinscription groupée : sélectionner les étudiants',
+            'Réinscription groupée : examiner le diagnostic',
+            'Modification d’une inscription : préserver les informations',
+        ];
+        $nouvelles = array_values(array_filter($contenu['entrees'], static fn (array $e): bool => in_array($e['titre'], $titresAttendus, true)));
+        $this->assertCount(count($titresAttendus), $nouvelles);
+        $parTitre = array_column($nouvelles, null, 'titre');
+        $this->assertSame(['students.edit'], $parTitre[$titresAttendus[0]]['permissions']);
+        $this->assertSame(['inscriptions.edit'], $parTitre[$titresAttendus[6]]['permissions']);
         $lecteur = User::factory()->create();
         $lecteur->givePermissionTo('students.view');
         $this->assertSame(['Exporter les étudiants depuis un téléphone'], array_column(Nouveautes::pour($lecteur, ['titre' => 'T', 'entrees' => $nouvelles])['entrees'], 'titre'));
