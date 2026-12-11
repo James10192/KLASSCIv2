@@ -897,7 +897,7 @@ class AnnonceMailPulseTest extends TestCase
         $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 4);
         config(['services.mailpulse.announcement_retry_reconcile_enabled' => false]);
         $this->assertTrue(\App\Services\Annonces\SuppressionCourrielAnnonce::estBloquee($ancien));
-        config(['services.mailpulse.announcement_attempt_previous_keys' => '{}']);
+        config(['services.mailpulse.announcement_attempt_previous_keys' => json_encode(['TEST-KEY' => base64_encode($key)])]);
         try {
             \App\Services\Annonces\SuppressionCourrielAnnonce::estBloquee('nouveau-v3@etudiants-ecole.ci');
             $this->fail('Une clé historique manquante doit interrompre le contrôle, sans inventer un rebond.');
