@@ -42,7 +42,13 @@ Les deux voies de lecture (par `mailpulse_message_id` ou par clé d'idempotence)
 
 Le job vérifie également l'adresse et la référence figée juste avant le `POST` réseau. Si le destinataire a changé pendant la préparation du gabarit, il met la ligne en quarantaine sous le code `pre_submission_context_changed` sans appeler MailPulse. Cette quarantaine n'est **pas** un échec confirmé de Resend et ne rend pas l'e-mail éligible à une relance aveugle.
 
+## Lecture des tentatives v3 (préparation, aucune relance)
+
+Le client GET accepte les références `klassci-v3-<tenant>-annonce-<id>-courriel-<id>-essai-<N>` (N >= 2, entiers sûrs JavaScript, établissement exact). L'ancien worker, les callbacks historiques et le CRON historique restent exclus de ces références. MailPulse #67 ajoute `message.pre_dispatch_failure` ; KLASSCI le lit en booléen strict, `null` s'il manque ou si le type est invalide, et ne considère jamais une preuve positive sur un statut autre que `failed`. Le GET doit toujours correspondre au tenant et à la référence. La preuve de non-soumission ne permet pas à elle seule de relancer : journal par essai, destinataire exact, permission, suppression, contrôle du POST fournisseur et activation explicite restent requis. Un 404 ne prouve rien. Aucune nouvelle route POST ni migration dans ce lot.
+
 ## Historique
+
+- 2026-12-11 — Compatibilité GET v3 et champ additif `pre_dispatch_failure`, sans activation. Ancien fournisseur compatible (preuve inconnue).
 
 - 2026-10-30 — Les états `delivered`, `delivery_delayed` et `sent` confirmés par MailPulse effacent les anciens codes internes de résultat indéterminé lorsqu'ils sont effectivement enregistrés, sans toucher aux preuves d'erreur terminale.
 - 2026-10-30 — Protection contre les modifications de destinataire ou de référence pendant l'appel fournisseur : SQL CAS sur le contexte exact, compteurs uniquement après écriture effective ; arrêt avant HTTP et quarantaine immédiate si le contexte a changé. Aucune nouvelle réémission.

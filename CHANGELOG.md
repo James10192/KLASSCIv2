@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Le client MailPulse distingue la preuve explicite de non-soumission d'un résultat inconnu et accepte la lecture de références v3 validées ; aucune relance n'est activée (#1758, #2028).
+
 - Les workers, callbacks et rapprochements historiques ne traitent plus les références de tentatives v3, réservées au futur journal immuable ; la prise de livraison vérifie aussi la référence lue (#1758, #2028).
 
 - Les notifications de retard MailPulse anciennes ou identiques ne régressent plus la date de retard et ne repoussent pas le rapprochement (#2028).

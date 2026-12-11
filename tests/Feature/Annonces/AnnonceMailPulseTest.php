@@ -792,6 +792,61 @@ class AnnonceMailPulseTest extends TestCase
         $this->assertNull($service::pourRapprochement($avant[0], 'presentation'));
     }
 
+    public function test_lecture_v3_stricte_et_preuve_fournisseur_sans_autorisation_de_relance(): void
+    {
+        $tenant = 'esbtp-abidjan';
+        $ref = 'klassci-v3-esbtp-abidjan-annonce-12-courriel-581-essai-2';
+        $service = \App\Services\Annonces\ReferenceCourrielAnnonce::class;
+        $this->assertSame(['annonce_id' => 12, 'livraison_id' => 581, 'tentative' => 2],
+            $service::extraireTentative($ref, $tenant));
+        $this->assertNull($service::extraire($ref, $tenant));
+        $api = Mockery::mock(\App\Services\MailPulse\MailPulseApi::class);
+        $reader = new MailPulseStatutsMessages($api);
+        $path = '/api/v1/messages/by-idempotency-key?key='.rawurlencode($ref).'&tenant='.$tenant;
+        $message = [
+            'id' => 'mp-v3', 'recipient' => ['type' => 'email', 'value' => 'A@example.test'],
+            'external_tenant_id' => $tenant, 'external_reference' => $ref,
+            'status' => 'failed', 'error_code' => 'email_sender_not_configured',
+        ];
+        $response = static fn (array $payload, int $status = 200) =>
+            new \Illuminate\Http\Client\Response(new \GuzzleHttp\Psr7\Response(
+                $status, ['Content-Type' => 'application/json'], json_encode($payload, JSON_THROW_ON_ERROR)
+            ));
+        $api->shouldReceive('appeler')->with('GET', $path, null, 'announcement_lookup', 10, 2)
+            ->times(7)->andReturn(
+                $response(['message' => $message]),
+                $response(['message' => $message + ['pre_dispatch_failure' => true]]),
+                $response(['message' => $message + ['pre_dispatch_failure' => 'true']]),
+                $response(['message' => array_replace($message, ['status' => 'sent', 'pre_dispatch_failure' => true])]),
+                $response(['message' => $message + ['pre_dispatch_failure' => false]]),
+                $response(['message' => array_replace($message, ['external_tenant_id' => 'esbtp-yakro', 'pre_dispatch_failure' => true])]),
+                $response([], 404)
+            );
+        foreach ([
+            str_replace('essai-2', 'essai-1', $ref),
+            str_replace('essai-2', 'essai-02', $ref),
+            str_replace('essai-2', 'essai-9007199254740992', $ref),
+            str_replace('annonce-12', 'annonce-9007199254740992', $ref),
+            str_replace('courriel-581', 'courriel-0581', $ref),
+            str_replace($tenant, 'esbtp-yakro', $ref),
+            $ref."\n",
+        ] as $invalide) {
+            $this->assertNull($service::extraireTentative($invalide, $tenant));
+            $this->assertSame('invalid_dispatch_contract', $reader->lireParReference($invalide, $tenant));
+        }
+        $this->assertSame('invalid_dispatch_contract', $reader->lireParReference($ref, 'default'));
+        $this->assertSame('invalid_dispatch_contract', $reader->lireParReference($ref, 'esbtp-yakro'));
+        $this->assertNull($reader->lireParReference($ref, $tenant)['pre_dispatch_failure']);
+        $preuve = $reader->lireParReference($ref, $tenant);
+        $this->assertTrue($preuve['pre_dispatch_failure']);
+        $this->assertSame('a@example.test', $preuve['recipient']);
+        $this->assertNull($reader->lireParReference($ref, $tenant)['pre_dispatch_failure']);
+        $this->assertFalse($reader->lireParReference($ref, $tenant)['pre_dispatch_failure']);
+        $this->assertFalse($reader->lireParReference($ref, $tenant)['pre_dispatch_failure']);
+        $this->assertSame('invalid_dispatch_contract', $reader->lireParReference($ref, $tenant));
+        $this->assertSame('introuvable', $reader->lireParReference($ref, $tenant));
+    }
+
     public function test_ref_v2_est_stockee_avant_http_et_reste_stable_apres_une_reponse_incertaine(): void
     {
         $annonce = $this->annonce();

@@ -82,6 +82,27 @@ final class ReferenceCourrielAnnonce
         return self::ancienne((int) $ligne->annonce_id, (int) $ligne->id);
     }
 
+    /** @return array{annonce_id:int,livraison_id:int,tentative:int}|null */
+    public static function extraireTentative(string $reference, string $tenant): ?array
+    {
+        if (! self::tenantValide($tenant) || strlen($reference) > 191
+            || ! preg_match('/^klassci-v3-([a-z0-9][a-z0-9_-]{1,62})-annonce-([1-9][0-9]*)-courriel-([1-9][0-9]*)-essai-([2-9]|[1-9][0-9]+)$/D', $reference, $match)
+            || ! hash_equals($tenant, $match[1])
+            || ! self::identifiantsValides($match[2], $match[3])
+            || ! self::identifiantsValides($match[4], $match[4])
+            || (int) $match[2] > 9007199254740991
+            || (int) $match[3] > 9007199254740991
+            || (int) $match[4] > 9007199254740991) {
+            return null;
+        }
+
+        return [
+            'annonce_id' => (int) $match[2],
+            'livraison_id' => (int) $match[3],
+            'tentative' => (int) $match[4],
+        ];
+    }
+
     /** @return array{annonce_id:int,livraison_id:int,v2:bool}|null */
     public static function extraire(string $reference, string $tenant): ?array
     {
