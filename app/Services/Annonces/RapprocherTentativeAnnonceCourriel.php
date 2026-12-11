@@ -117,7 +117,10 @@ final class RapprocherTentativeAnnonceCourriel
             }
             $preuveSuppression = [];
             if (SuppressionCourrielAnnonce::estCodeSuppression($correction['error_code'] ?? null)) {
-                $key = base64_decode((string) config('services.mailpulse.announcement_attempt_key', ''), true);
+                $key = ClesTentativesAnnonce::pourVersion($tentative->recipient_key_id);
+                if ($key === null) {
+                    return 'conflict';
+                }
                 $preuveSuppression['suppression_fingerprint'] = SuppressionCourrielAnnonce::empreinteSuppression($courante->email, $tenant, $key);
             }
             $poll = in_array($correction['status'] ?? $essai->status, self::ACTIFS, true)
@@ -148,10 +151,8 @@ final class RapprocherTentativeAnnonceCourriel
 
     private function contexte(object $essai, ?object $ligne, string $tenant): bool
     {
-        $key = base64_decode((string) config('services.mailpulse.announcement_attempt_key', ''), true);
-        $keyId = (string) config('services.mailpulse.announcement_attempt_key_id', '');
-        if (! $ligne || $key === false || strlen($key) !== 32 || $keyId === ''
-            || $essai->recipient_key_id !== $keyId || ! is_string($essai->recipient_fingerprint)
+        $key = ClesTentativesAnnonce::pourVersion($essai->recipient_key_id);
+        if (! $ligne || $key === null || ! is_string($essai->recipient_fingerprint)
             || $ligne->mailpulse_request_id !== $essai->external_reference
             || $ligne->status !== $essai->status || $ligne->mailpulse_message_id !== $essai->provider_message_id
             || $ligne->submitted_at !== $essai->submitted_at

@@ -37,14 +37,13 @@ final class AppliquerEvenementTentativeAnnonce
                 ->where('annonce_id', $ref['annonce_id'])->lockForUpdate()->first();
             $essai = DB::table('esbtp_annonce_email_attempts')->where('external_reference', $event['external_reference'])
                 ->lockForUpdate()->first();
-            $key = base64_decode((string) config('services.mailpulse.announcement_attempt_key', ''), true);
-            $keyId = (string) config('services.mailpulse.announcement_attempt_key_id', '');
+            $key = ClesTentativesAnnonce::pourVersion($essai->recipient_key_id ?? null);
             $email = strtolower(trim($event['recipient_email']));
             if (! $essai || (int) $essai->annonce_id !== $ref['annonce_id']
                 || (int) $essai->delivery_id !== $ref['livraison_id']
                 || (int) $essai->attempt_number !== $ref['tentative']
                 || ($ref['tentative'] >= 2 && ($essai->dispatch_started_at === null || $date < $essai->dispatch_started_at))
-                || $key === false || strlen($key) !== 32 || $keyId === '' || $essai->recipient_key_id !== $keyId
+                || $key === null
                 || ! is_string($essai->recipient_fingerprint)
                 || ! hash_equals($essai->recipient_fingerprint, RelanceCourrielsAnnonce::empreinte(
                     $tenant, $ref['annonce_id'], $ref['livraison_id'], $email, $key

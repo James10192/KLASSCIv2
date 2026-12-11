@@ -31,12 +31,12 @@ final class RelanceCourrielsAnnonce
         $tenant = (string) config('app.tenant_code', 'default');
         $precedente = ReferenceCourrielAnnonce::nouvelle($tenant, $annonceId, $deliveryId);
         $reference = ReferenceCourrielAnnonce::tentative($tenant, $annonceId, $deliveryId, 2);
-        $keyId = (string) config('services.mailpulse.announcement_attempt_key_id', '');
-        $key = base64_decode((string) config('services.mailpulse.announcement_attempt_key', ''), true);
-        if ($precedente === null || $reference === null || ! preg_match('/^[a-zA-Z0-9_-]{1,32}$/D', $keyId)
-            || $key === false || strlen($key) !== 32) {
+        $active = ClesTentativesAnnonce::active();
+        if ($precedente === null || $reference === null || $active === null) {
             return 'unavailable';
         }
+        $keyId = $active['id'];
+        $key = $active['key'];
 
         $annonce = ESBTPAnnonce::find($annonceId, ['id', 'is_published', 'date_publication', 'date_expiration', 'email_notification_enabled']);
         if (! $annonce || ! $annonce->isActive() || ! $annonce->email_notification_enabled) {
@@ -59,6 +59,7 @@ final class RelanceCourrielsAnnonce
         }
 
         // Never hold a SQL lock during the remote read.
+        $debutPreuve = hrtime(true);
         $preuve = $this->mailpulse->lireParReference($precedente, $tenant);
         $datePreuve = now();
         if (! self::preuveValide($preuve, $ligne, $email)) {
@@ -68,7 +69,7 @@ final class RelanceCourrielsAnnonce
         // Scoped fingerprint: no clear address or cross-campaign address identifier.
         $empreinte = self::empreinte($tenant, $annonceId, $deliveryId, $email, $key);
 
-        return DB::transaction(function () use ($annonceId, $deliveryId, $acteurId, $token, $ligne, $precedente, $reference, $email, $empreinte, $keyId, $datePreuve): string {
+        return DB::transaction(function () use ($annonceId, $deliveryId, $acteurId, $token, $ligne, $precedente, $reference, $email, $empreinte, $keyId, $key, $datePreuve, $debutPreuve): string {
             // One lock order: announcement, delivery, attempt. No HTTP or queue dispatch here.
             $annonce = ESBTPAnnonce::query()->select(['id', 'is_published', 'date_publication', 'date_expiration', 'email_notification_enabled'])
                 ->whereKey($annonceId)->lockForUpdate()->first();
@@ -88,7 +89,12 @@ final class RelanceCourrielsAnnonce
             if ($dernier) {
                 return $this->doublon($dernier, $acteurId, $token);
             }
-            if (SuppressionCourrielAnnonce::estBloquee($email)) {
+            $active = ClesTentativesAnnonce::active();
+            if (! filter_var(config('services.mailpulse.announcement_retry_reservation_enabled'), FILTER_VALIDATE_BOOLEAN)
+                || config('queue.default') !== 'database'
+                || $active === null || $active['id'] !== $keyId || ! hash_equals($key, $active['key'])
+                || SuppressionCourrielAnnonce::estBloquee($email)
+                || ! self::preuveRecente($debutPreuve)) {
                 return 'changed';
             }
 
@@ -139,6 +145,13 @@ final class RelanceCourrielsAnnonce
     public static function empreinte(string $tenant, int $annonceId, int $deliveryId, string $email, string $key): string
     {
         return hash_hmac('sha256', implode("\0", ['announcement-email-v1', $tenant, $annonceId, $deliveryId, $email]), $key);
+    }
+
+    public static function preuveRecente(int $debut): bool
+    {
+        $age = hrtime(true) - $debut;
+
+        return $age >= 0 && $age <= 30_000_000_000;
     }
 
     public static function preuveValide(array|string $preuve, object $ligne, string $email): bool

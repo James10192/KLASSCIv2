@@ -5,6 +5,7 @@ namespace App\Jobs\Annonces;
 use App\Mail\Transport\CadenceMailPulse;
 use App\Models\ESBTPAnnonce;
 use App\Services\Annonces\CourrielAnnonce;
+use App\Services\Annonces\ClesTentativesAnnonce;
 use App\Services\Annonces\ReferenceCourrielAnnonce;
 use App\Services\Annonces\RelanceCourrielsAnnonce;
 use App\Services\Annonces\SuppressionCourrielAnnonce;
@@ -60,6 +61,7 @@ final class EnvoyerTentativeAnnonceCourriel implements ShouldQueue
         $charge = app(CourrielAnnonce::class)->chargePourMailPulse(
             $annonce, $email, $essai->external_reference, $client, $essai->previous_reference
         );
+        $debutPreuve = hrtime(true);
         $preuve = $statuts->lireParReference($essai->previous_reference, $tenant);
         $datePreuve = now();
         if (! RelanceCourrielsAnnonce::preuveValide($preuve, $ligne, $email)) {
@@ -71,7 +73,7 @@ final class EnvoyerTentativeAnnonceCourriel implements ShouldQueue
             return;
         }
 
-        $pris = DB::transaction(function () use ($annonce, $ligne, $essai, $tenant, $email, $datePreuve): bool {
+        $pris = DB::transaction(function () use ($annonce, $ligne, $essai, $tenant, $email, $datePreuve, $debutPreuve): bool {
             // Same lock order as reservation: announcement, delivery, attempts.
             $actuelle = ESBTPAnnonce::query()->whereKey($annonce->id)->lockForUpdate()->first();
             $courante = $this->livraison($essai)->lockForUpdate()->first();
@@ -88,7 +90,8 @@ final class EnvoyerTentativeAnnonceCourriel implements ShouldQueue
                 || $courante->updated_at !== $ligne->updated_at
                 || $actuelle->getRawOriginal('updated_at') !== $annonce->getRawOriginal('updated_at')
                 || $actuelle->titre !== $annonce->titre || $actuelle->contenu !== $annonce->contenu
-                || SuppressionCourrielAnnonce::estBloquee($email)) {
+                || SuppressionCourrielAnnonce::estBloquee($email)
+                || ! RelanceCourrielsAnnonce::preuveRecente($debutPreuve)) {
                 return false;
             }
             $now = now();
@@ -150,12 +153,10 @@ final class EnvoyerTentativeAnnonceCourriel implements ShouldQueue
 
     private function contexteValide(?ESBTPAnnonce $annonce, ?object $ligne, object $essai, string $tenant): bool
     {
-        $key = base64_decode((string) config('services.mailpulse.announcement_attempt_key', ''), true);
-        $keyId = (string) config('services.mailpulse.announcement_attempt_key_id', '');
+        $key = ClesTentativesAnnonce::pourVersion($essai->recipient_key_id);
         if (! $annonce || ! $annonce->isActive() || ! $annonce->email_notification_enabled
             || ! $ligne || ! RelanceCourrielsAnnonce::eligible($ligne, $essai->previous_reference)
-            || $key === false || strlen($key) !== 32 || $keyId === ''
-            || $essai->recipient_key_id !== $keyId || ! is_string($essai->recipient_fingerprint)) {
+            || $key === null || ! is_string($essai->recipient_fingerprint)) {
             return false;
         }
         $email = strtolower(trim((string) $ligne->email));

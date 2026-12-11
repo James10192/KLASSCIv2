@@ -229,7 +229,12 @@ class AnnonceMailPulseTest extends TestCase
             return true;
         })->andReturn(new MailPulseResult(false, 'rate_limited', 429, 'http-429'));
         $job->handle($client, new CadenceMailPulse, $reader); // disabled
-        config(['services.mailpulse.announcement_retry_dispatch_enabled' => true]);
+        config([
+            'services.mailpulse.announcement_attempt_previous_keys' => json_encode(['test-key' => base64_encode(str_repeat('k', 32))]),
+            'services.mailpulse.announcement_attempt_key_id' => 'rotated',
+            'services.mailpulse.announcement_attempt_key' => base64_encode(str_repeat('n', 32)),
+            'services.mailpulse.announcement_retry_dispatch_enabled' => true,
+        ]);
         $job->handle($client, new CadenceMailPulse, $reader); // negative proof
         $this->assertDatabaseHas('esbtp_annonce_email_attempts', ['id' => $id, 'status' => 'reserved']);
         $job->handle($client, new CadenceMailPulse, $reader); // fresh proof, one simulated POST
@@ -342,6 +347,28 @@ class AnnonceMailPulseTest extends TestCase
         $this->assertSame(1, $bilan['v3_examines']);
         $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 1);
         Bus::assertNothingDispatched();
+    }
+
+    public function test_registre_cles_annonces_borne_et_preuve_recente(): void
+    {
+        $classe = \App\Services\Annonces\ClesTentativesAnnonce::class;
+        $old = base64_encode(str_repeat('a', 32));
+        $new = base64_encode(str_repeat('b', 32));
+        config([
+            'services.mailpulse.announcement_attempt_key_id' => 'v2',
+            'services.mailpulse.announcement_attempt_key' => $new,
+            'services.mailpulse.announcement_attempt_previous_keys' => json_encode(['v1' => $old]),
+        ]);
+        $this->assertSame(['id' => 'v2', 'key' => str_repeat('b', 32)], $classe::active());
+        $this->assertSame(str_repeat('a', 32), $classe::pourVersion('v1'));
+        $this->assertNull($classe::pourVersion('unknown'));
+        foreach (['[]', '{"V2":"'.$old.'"}', '{"v1":"bad"}', '{"v1":"'.$new.'"}', json_encode(array_fill_keys(['a','b','c','d','e'], $old))] as $invalid) {
+            config(['services.mailpulse.announcement_attempt_previous_keys' => $invalid]);
+            $this->assertNull($classe::registre());
+        }
+        $this->assertTrue(\App\Services\Annonces\RelanceCourrielsAnnonce::preuveRecente(hrtime(true)));
+        $this->assertFalse(\App\Services\Annonces\RelanceCourrielsAnnonce::preuveRecente(hrtime(true) - 31_000_000_000));
+        $this->assertFalse(\App\Services\Annonces\RelanceCourrielsAnnonce::preuveRecente(hrtime(true) + 1_000_000_000));
     }
 
     public function test_une_nouvelle_campagne_ne_samorce_pas_avec_la_queue_sync(): void
@@ -799,7 +826,12 @@ class AnnonceMailPulseTest extends TestCase
             ], $body);
         };
         $post($event)->assertStatus(202);
-        config(['services.mailpulse.announcement_retry_reconcile_enabled' => true]);
+        config([
+            'services.mailpulse.announcement_attempt_previous_keys' => json_encode(['test-key' => base64_encode($key)]),
+            'services.mailpulse.announcement_attempt_key_id' => 'rotated',
+            'services.mailpulse.announcement_attempt_key' => base64_encode(str_repeat('n', 32)),
+            'services.mailpulse.announcement_retry_reconcile_enabled' => true,
+        ]);
         $post($event, 'bad')->assertUnauthorized();
         $post(array_replace($event, ['tenant_id' => 'wrong-org']))->assertStatus(202);
         $post(array_replace_recursive($event, ['data' => ['message' => ['recipient' => ['value' => 'wrong@etudiants-ecole.ci']]]]))->assertStatus(202);
@@ -865,6 +897,13 @@ class AnnonceMailPulseTest extends TestCase
         $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 4);
         config(['services.mailpulse.announcement_retry_reconcile_enabled' => false]);
         $this->assertTrue(\App\Services\Annonces\SuppressionCourrielAnnonce::estBloquee($ancien));
+        config(['services.mailpulse.announcement_attempt_previous_keys' => '{}']);
+        try {
+            \App\Services\Annonces\SuppressionCourrielAnnonce::estBloquee('nouveau-v3@etudiants-ecole.ci');
+            $this->fail('Une clé historique manquante doit interrompre le contrôle, sans inventer un rebond.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Vérification des suppressions annonces indisponible.', $exception->getMessage());
+        }
         Bus::assertNothingDispatched();
     }
 

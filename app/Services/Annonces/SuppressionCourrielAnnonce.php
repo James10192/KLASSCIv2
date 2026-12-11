@@ -56,26 +56,33 @@ final class SuppressionCourrielAnnonce
     /** @return array<string, true> */
     public static function historiquesBloquees(array $emails): array
     {
-        $keyId = (string) config('services.mailpulse.announcement_attempt_key_id', '');
-        $key = base64_decode((string) config('services.mailpulse.announcement_attempt_key', ''), true);
+        $keys = ClesTentativesAnnonce::registre();
         $tenant = (string) config('app.tenant_code', 'default');
-        if ($key === false || strlen($key) !== 32 || $keyId === ''
-            || ReferenceCourrielAnnonce::nouvelle($tenant, 1, 1) === null) {
-            return [];
+        if ($keys === null) {
+            throw new \RuntimeException('Registre de clés annonces invalide.');
+        }
+        // Never interpret a missing historical key as an unblocked address.
+        // Fail the operation, not the recipient: do not manufacture a bounce.
+        $inconnues = DB::table('esbtp_annonce_email_attempts')->whereNotNull('suppression_fingerprint')
+            ->where(function ($query) use ($keys): void {
+                $query->whereNull('recipient_key_id')->orWhereNotIn('recipient_key_id', array_keys($keys));
+            })->exists();
+        if ($inconnues || ($keys !== [] && ReferenceCourrielAnnonce::nouvelle($tenant, 1, 1) === null)) {
+            throw new \RuntimeException('Vérification des suppressions annonces indisponible.');
         }
         $bloquees = [];
-        // Caller normally has one email or a 200-row page. Never load the
-        // entire suppression journal into memory, nor query one row per email.
         foreach (array_chunk(array_unique($emails), 200) as $lot) {
-            $parEmpreinte = [];
-            foreach ($lot as $email) {
-                $parEmpreinte[self::empreinteSuppression($email, $tenant, $key)] = strtolower(trim($email));
-            }
-            $empreintes = DB::table('esbtp_annonce_email_attempts')
-                ->where('recipient_key_id', $keyId)->whereIn('suppression_fingerprint', array_keys($parEmpreinte))
-                ->distinct()->pluck('suppression_fingerprint');
-            foreach ($empreintes as $empreinte) {
-                $bloquees[$parEmpreinte[$empreinte]] = true;
+            foreach ($keys as $keyId => $key) {
+                $parEmpreinte = [];
+                foreach ($lot as $email) {
+                    $parEmpreinte[self::empreinteSuppression($email, $tenant, $key)] = strtolower(trim($email));
+                }
+                $empreintes = DB::table('esbtp_annonce_email_attempts')
+                    ->where('recipient_key_id', (string) $keyId)->whereIn('suppression_fingerprint', array_keys($parEmpreinte))
+                    ->distinct()->pluck('suppression_fingerprint');
+                foreach ($empreintes as $empreinte) {
+                    $bloquees[$parEmpreinte[$empreinte]] = true;
+                }
             }
         }
 
