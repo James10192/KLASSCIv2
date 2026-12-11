@@ -13,8 +13,8 @@
         <p class="juy-review-muted">Motif précédent : <span x-text="review.voteDossiers[review.index].ancien_motif"></span></p>
         <p class="juy-review-muted">Notes effectives actuelles — les anciennes notes détaillées ne sont pas reconstituées.</p>
         <div class="juy-review-table">
-            <template x-for="ecue in review.voteDossiers[review.index].ecues_actuelles" :key="ecue.matiere_id">
-                <div class="juy-review-row"><strong x-text="ecue.nom"></strong><span x-text="Number(ecue.note).toFixed(2)+' /20'"></span></div>
+            <template x-for="ecue in review.voteDossiers[review.index].ecues_actuelles" :key="(ecue.semestre ?? '')+':'+ecue.matiere_id">
+                <div class="juy-review-row"><strong x-text="(ecue.semestre ? 'S'+ecue.semestre+' · ' : '')+ecue.nom"></strong><span x-text="Number(ecue.note).toFixed(2)+' /20'"></span></div>
             </template>
         </div>
         <x-au-select name="revue_nouvelle_decision" label="Nouvelle décision du jury" placeholder="Choisir une décision" icon="fa-scale-balanced" :options="\App\Models\ESBTPLMDJuryDecision::LIBELLES_DECISIONS" x-model="review.votes[review.index].decision" />

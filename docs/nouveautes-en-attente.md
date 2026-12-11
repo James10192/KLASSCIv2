@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-11 · #2023 · Jury annuel LMD : décisions humaines sous les deux références, conservation des votes concordants et renouvellement explicite après correction, détail par semestre. Recette avant annonce.
+
 - 2026-12-11 · #2023 · Jury LMD : rétablissement de l’enregistrement AJAX des décisions manuelles semestrielles et des refus métier explicites ; recette avant annonce.
 
 - 2026-12-11 · #2023 · Jury LMD : protection des jetons et votes dans la journalisation détaillée des requêtes, sans modifier l'audit métier.

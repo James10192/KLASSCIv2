@@ -362,8 +362,6 @@ class ESBTPLMDJuryController extends Controller
         ], 'calcul_annuel');
         $revue['exemples'] = array_slice($revue['exemples'], 0, 25);
         $revue['suivant'] = $revue['effectif'] > 25 ? 2 : null;
-        $revue['a_calculer'] = $revue['effectif'];
-        $revue['derogations_preservees'] = 0;
         $revue['aggregate_verification_available'] = true;
         unset($revue['empreinte_revue']);
         return response()->json($revue)->header('Cache-Control', 'no-store');
@@ -404,8 +402,7 @@ class ESBTPLMDJuryController extends Controller
         ]);
         try {
             if (! empty($data['jeton_revue']) && $jury->semestre === null) {
-                abort_if(! empty($data['votes']), 422, 'Les votes annuels exigent un parcours dédié.');
-                $resultat = $this->delib->confirmerDecisionsAnnuellesAvecReferences($jury, $data['jeton_revue']);
+                $resultat = $this->delib->confirmerDecisionsAnnuellesAvecReferences($jury, $data['jeton_revue'], $data['votes'] ?? []);
             } elseif (! empty($data['jeton_revue'])) {
                 $revue = JuryReviewToken::lire($data['jeton_revue'], (int) $jury->id, (int) auth()->id());
                 $selection = $revue['selection'];

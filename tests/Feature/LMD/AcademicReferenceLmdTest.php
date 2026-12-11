@@ -447,10 +447,18 @@ class AcademicReferenceLmdTest extends TestCase
         $urlVoteAnnuel = route('esbtp.lmd.jurys.decisions.override', [$juryAnnuel, $etudiant]);
         $this->patchJson($urlVoteAnnuel, ['decision' => 'invalide'])->assertUnprocessable()
             ->assertJsonValidationErrors(['decision', 'motif']);
-        $this->patchJson($urlVoteAnnuel, $vote)->assertUnprocessable()
-            ->assertJsonPath('success', false);
-        self::assertSame($decision->academic_calculation_proof, $decision->fresh()->academic_calculation_proof);
+        $this->patchJson($urlVoteAnnuel, array_replace($vote, ['vote_resultat' => null]))->assertUnprocessable();
         self::assertFalse($decision->fresh()->override_par_jury);
+        $this->patchJson($urlVoteAnnuel, $vote)->assertOk()
+            ->assertJsonPath('decision.decision', 'ajourne')->assertJsonPath('decision.override_par_jury', true);
+        self::assertSame($decision->academic_calculation_proof, $decision->fresh()->academic_calculation_proof);
+        self::assertTrue($decision->fresh()->override_par_jury);
+        $preservee = $serviceJury->revoirDecisionsAnnuellesAvecReferences($juryAnnuel, $selections);
+        self::assertSame(1, $preservee['derogations_preservees']);
+        self::assertSame(0, $preservee['a_calculer']);
+        self::assertSame('ajourne', $preservee['exemples'][0]['decision']);
+        self::assertSame(0, $serviceJury->confirmerDecisionsAnnuellesAvecReferences($juryAnnuel, $preservee['jeton'])['ecrites']);
+        self::assertSame($vote['motif'], $decision->fresh()->motif_override);
 
         // Même contrat HTTP sur le parcours semestriel historique : mutation et projection.
         $jurySemestriel = \App\Models\ESBTPLMDJury::create(['annee_universitaire_id' => $annee->id,
@@ -495,6 +503,31 @@ class AcademicReferenceLmdTest extends TestCase
         DB::table('esbtp_lmd_resultats_ecues')->where('bulletin_id', $regenere->id)->where('matiere_id', $matiere->id)
             ->update(['note_rattrapage' => 2]);
         self::assertStringContainsString('preuve annuelle approuvée', implode(' ', $garde->raisonsParEtape($juryAnnuel)['decisions']));
+        app(\App\Services\LMDBulletinService::class)->genererBulletinLMD($etudiant->id, $classe->id, $annee->id, 3, true);
+        $aRevoter = $serviceJury->revoirDecisionsAnnuellesAvecReferences($juryAnnuel, $selections);
+        self::assertSame(1, $aRevoter['synthese']['a_revoir']);
+        self::assertSame(0, $aRevoter['derogations_preservees']);
+        self::assertSame([3, 4], array_values(array_unique(array_column($aRevoter['derogations_a_revoir'][0]['ecues_actuelles'], 'semestre'))));
+        self::assertNull($aRevoter['exemples'][0]['decision']);
+        $ancienne = $decision->fresh()->getAttributes();
+        try {
+            $serviceJury->confirmerDecisionsAnnuellesAvecReferences($juryAnnuel, $aRevoter['jeton']);
+            self::fail('Un vote annuel obsolète ne doit pas être reconduit implicitement.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('nouveau vote annuel', $e->getMessage());
+        }
+        self::assertSame($ancienne, $decision->fresh()->getAttributes());
+        $nouveauVote = ['etudiant_id' => $etudiant->id, 'decision' => 'admis', 'motif' => 'Nouveau vote après correction', 'vote_resultat' => 'unanime'];
+        $this->travel(61)->seconds();
+        $httpVote = $this->postJson($url('revue-reference'), ['references' => $selections])->assertOk()
+            ->assertJsonPath('exemples.0.vote_obsolete', true)->assertJsonPath('derogations_a_revoir.0.etudiant_id', $etudiant->id)->json();
+        $this->postJson($url('auto'), ['confirmed' => true, 'jeton_revue' => $httpVote['jeton'], 'votes' => [$nouveauVote]])
+            ->assertOk()->assertJsonPath('created_count', 1);
+        self::assertSame('admis', $decision->fresh()->decision);
+        self::assertSame('unanime', $decision->fresh()->vote_resultat);
+        self::assertSame($nouveauVote['motif'], $decision->fresh()->motif_override);
+        self::assertSame([], $garde->raisonsParEtape($juryAnnuel)['decisions']);
+        $this->travelBack();
         self::assertSame(2, DB::table('esbtp_academic_reference_versions')->count());
         $this->expectException(\RuntimeException::class);
         app(AcademicReferenceVersions::class)->politiqueAcquisitionLmd($classe->id, $annee->id, 'S4', $id);

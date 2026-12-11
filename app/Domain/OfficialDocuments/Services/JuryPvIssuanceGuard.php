@@ -449,7 +449,8 @@ class JuryPvIssuanceGuard
                     || $decision->moyenne_generale === null || (int) $decision->credits_obtenus !== $attendue['credits_obtenus']
                     || (int) $decision->credits_attendus !== $attendue['credits_attendus']
                     || (! $decision->override_par_jury && $decision->decision !== $decision->decision_auto)
-                    || ($decision->override_par_jury && trim((string) $decision->motif_override) === '')) {
+                    || ($decision->override_par_jury && (mb_strlen(trim((string) $decision->motif_override)) < 5
+                        || ! in_array($decision->vote_resultat, ESBTPLMDJuryDecision::VOTE_RESULTATS, true)))) {
                     return ['La preuve annuelle approuvée a changé pour le dossier '.$id.' : nouvelle revue obligatoire.'];
                 }
             }
