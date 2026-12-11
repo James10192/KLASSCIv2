@@ -245,10 +245,19 @@ class AcademicReferenceLmdTest extends TestCase
         $this->postJson($urlTache, $lot + ['incomplete_reason' => 'Motif provisoire interdit'])->assertUnprocessable();
         $this->postJson($urlTache, $scope + ['reference' => array_replace($selectionHttp, ['empreinte' => str_repeat('0', 64)])])->assertConflict();
         $tacheId = $this->postJson($urlTache, $lot)->assertCreated()->json('tache.id');
+        // MySQL peut réordonner les clés JSON ; reproduire aussi le cas sur MariaDB.
+        $tacheReordonnee = \App\Domain\Bulletins\Taches\BulletinTache::findOrFail($tacheId);
+        $parametresTache = $tacheReordonnee->parametres;
+        $parametresTache['reference'] = array_reverse($selectionHttp, true);
+        $tacheReordonnee->forceFill(['parametres' => $parametresTache])->save();
         $this->postJson($urlTache, $lot)->assertCreated()->assertJsonPath('tache.id', $tacheId);
         $this->postJson($urlTache, $scope)->assertConflict();
         $tache = \App\Domain\Bulletins\Taches\BulletinTache::findOrFail($tacheId);
-        self::assertSame($selectionHttp, $tache->parametre('reference'));
+        $selectionConservee = $tache->parametre('reference');
+        ksort($selectionConservee);
+        $selectionCanonique = $selectionHttp;
+        ksort($selectionCanonique);
+        self::assertSame($selectionCanonique, $selectionConservee);
         self::assertSame([$etudiant->id], $tache->elements);
         $executeur = app(\App\Domain\Bulletins\Taches\ExecuteurTachesBulletins::class);
         $executeur->avancer($tache, 20, 1);
@@ -257,6 +266,70 @@ class AcademicReferenceLmdTest extends TestCase
         $executeur->avancer($tache->fresh(), 20, 1);
         self::assertSame('terminee', $tache->fresh()->statut);
         self::assertSame(1, $tache->fresh()->resultat['regenerated']);
+
+        // Sept dossiers réels, deux tranches. Isoler les données supplémentaires
+        // pour ne pas modifier le périmètre des scénarios de jury qui suivent.
+        DB::beginTransaction();
+        try {
+            $notesInitiales = ESBTPNote::where('etudiant_id', $etudiant->id)->get();
+            for ($i = 0; $i < 6; $i++) {
+                $autre = ESBTPEtudiant::factory()->create();
+                \App\Models\ESBTPInscription::withoutEvents(fn () => \App\Models\ESBTPInscription::factory()->create([
+                    'etudiant_id' => $autre->id, 'classe_id' => $classe->id, 'annee_universitaire_id' => $annee->id,
+                    'filiere_id' => $classe->filiere_id, 'niveau_id' => $niveau->id,
+                ]));
+                foreach ($notesInitiales as $source) {
+                    ESBTPNote::withoutEvents(function () use ($source, $autre) {
+                        $note = $source->replicate();
+                        $note->etudiant_id = $autre->id;
+                        $note->save();
+                    });
+                }
+            }
+            $this->actingAs($checker->fresh());
+            $nouvelleTache = \App\Domain\Bulletins\Taches\BulletinTache::findOrFail(
+                $this->postJson($urlTache, $lot)->assertCreated()->json('tache.id'));
+            self::assertSame(7, $nouvelleTache->total);
+            $executeur->avancer($nouvelleTache, 20, 1);
+            self::assertSame(6, $nouvelleTache->fresh()->position);
+            $dernier = $nouvelleTache->fresh()->elements[6];
+            $bulletinsLot = fn () => \App\Models\ESBTPLMDBulletin::where('classe_id', $classe->id)
+                ->where('annee_universitaire_id', $annee->id)->where('semestre', 3);
+            self::assertSame(6, $bulletinsLot()->count());
+            self::assertFalse($bulletinsLot()->where('etudiant_id', $dernier)->exists());
+
+            // Désactivation réelle du demandeur entre deux tranches.
+            $checker->fresh()->forceFill(['is_active' => false])->save();
+            $executeur->avancer($nouvelleTache->fresh(), 20, 1);
+            self::assertSame('echouee', $nouvelleTache->fresh()->statut);
+            self::assertSame(6, $nouvelleTache->fresh()->position);
+            self::assertSame(6, $bulletinsLot()->count());
+            self::assertFalse($bulletinsLot()->where('etudiant_id', $dernier)->exists());
+
+            $checker->fresh()->forceFill(['is_active' => true])->save();
+            $this->actingAs($checker->fresh());
+            $reprise = \App\Domain\Bulletins\Taches\BulletinTache::findOrFail(
+                $this->postJson($urlTache, $lot)->assertCreated()->json('tache.id'));
+            self::assertNotSame($nouvelleTache->id, $reprise->id);
+            $executeur->avancer($reprise, 20, 1);
+            self::assertSame(6, $reprise->fresh()->position);
+            // Relecture du modèle comme lors d'un nouveau passage du planificateur.
+            $executeur->avancer($reprise->fresh(), 20, 1);
+            self::assertSame(7, $reprise->fresh()->position);
+            $executeur->avancer($reprise->fresh(), 20, 1);
+            self::assertSame('terminee', $reprise->fresh()->statut);
+            self::assertSame(7, $bulletinsLot()->count());
+            foreach ($bulletinsLot()->get() as $b) {
+                self::assertTrue($b->generation_proof['reference_verified']);
+                self::assertSame($id, $b->generation_proof['reference_generation']['reference_id']);
+                self::assertEquals(15, $b->moyenne_generale);
+                self::assertEquals(1, $b->rang);
+                self::assertEquals(7, $b->effectif);
+            }
+        } finally {
+            DB::rollBack();
+            $this->actingAs($checker->fresh());
+        }
         $this->postJson(route('esbtp.lmd.bulletins.generer-classe'), $payload)->assertUnprocessable();
         $this->postJson(route('esbtp.lmd.bulletins.generer'), array_replace($payload, ['reference' => ['reference_id' => $id]]))->assertUnprocessable();
         $this->postJson(route('esbtp.lmd.bulletins.generer'), array_replace($payload, ['reference' => array_replace($selectionHttp, ['empreinte' => str_repeat('0', 64)])]))->assertConflict();

@@ -47,7 +47,7 @@ class LancementTachesBulletins
         $existante = $this->enCours(BulletinTache::TYPE_GENERATION, $classe->id, $anneeId, $periode);
         if ($existante !== null) {
             $ancienneReference = $existante->parametre('reference');
-            abort_if($ancienneReference !== $reference
+            abort_if(! $this->memeReference($ancienneReference, $reference)
                 || ($reference !== null && $existante->elements !== array_values(array_map('intval', $etudiantIds))),
                 409, 'Une génération avec une autre référence ou cohorte est déjà en cours.');
             $existante->abonner($demandeur->id);
@@ -72,6 +72,21 @@ class LancementTachesBulletins
             'elements' => array_values(array_map('intval', $etudiantIds)),
             'total' => count($etudiantIds),
         ]);
+    }
+
+    /** Comparaison stricte des valeurs, indépendante de l'ordre des clés JSON (MySQL/MariaDB). */
+    private function memeReference(mixed $ancienne, ?array $nouvelle): bool
+    {
+        if ($ancienne === null || $nouvelle === null) {
+            return $ancienne === $nouvelle;
+        }
+        if (! is_array($ancienne)) {
+            return false;
+        }
+        ksort($ancienne);
+        ksort($nouvelle);
+
+        return $ancienne === $nouvelle;
     }
 
     /**
