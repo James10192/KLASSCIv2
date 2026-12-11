@@ -54,7 +54,7 @@ final class BtsApprovedSemesterEvidence
         $bulletin = $candidats->first();
         $lignes = DB::table('esbtp_resultats_matieres')->where('bulletin_id', $bulletin->id)
             ->whereNull('deleted_at')->orderBy('id')->lockForUpdate()
-            ->get(['id', 'matiere_id', 'moyenne', 'coefficient', 'statut']);
+            ->get(['id', 'matiere_id', 'moyenne', 'coefficient', 'statut', 'dispense_id', 'motif_dispense']);
         $controle = $this->verifier->verifier($preuve['reference']['contenu'], $lignes, $bulletin->moyenne_generale);
         abort_unless($controle['concordance'], 409, 'Concordance BTS refusée : '.$controle['motif']);
 

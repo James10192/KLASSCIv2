@@ -264,7 +264,8 @@ class AcademicReferenceVersionsTest extends TestCase
         $m1 = $this->matiereConfiguree();
         $m2 = \App\Models\ESBTPMatiere::factory()->create(['unite_enseignement_id' => null, 'is_active' => true]);
         $m1->update(['is_active' => true]);
-        foreach ([[$m1, $this->filiere, $this->classe, 1], [$m2, $specialite, $classe2, 2]] as [$m, $f, $c, $n]) {
+        $m3 = \App\Models\ESBTPMatiere::factory()->create(['unite_enseignement_id' => null, 'is_active' => true]);
+        foreach ([[$m1, $this->filiere, $this->classe, 1], [$m2, $specialite, $classe2, 2], [$m3, $specialite, $classe2, 2]] as [$m, $f, $c, $n]) {
             ESBTPMatiereFilierNiveau::create([
                 'matiere_id' => $m->id, 'filiere_id' => $f->id, 'niveau_etude_id' => $this->niveau->id,
                 'semestre' => $n, 'semestre_renseigne' => true,
@@ -317,6 +318,12 @@ class AcademicReferenceVersionsTest extends TestCase
             ]);
             $bulletins[$n] = $bulletin;
         }
+        $dispense = app(\App\Domain\Dispenses\DispenseService::class)->accorder(
+            $etudiant->id, $m3->id, $this->annee->id, null, 'Dispense annuelle documentée', $checker);
+        \App\Models\ESBTPResultatMatiere::poserSurLeBulletin($bulletins[2]->id, $m3->id, [
+            'moyenne' => null, 'coefficient' => 2, 'statut' => 'dispense',
+            'dispense_id' => $dispense->id, 'motif_dispense' => $dispense->motif,
+        ]);
         $lecteur = app(\App\Services\Reinscription\BtsApprovedAnnualEvidence::class);
         $lire = fn ($a, $b) => DB::transaction(fn () => $lecteur->lire($inscription->id, $this->annee->id, $a, $b));
         $preuve = $lire($references[1], $references[2]);
@@ -407,6 +414,28 @@ class AcademicReferenceVersionsTest extends TestCase
         $rejeu = json_decode(trim($sortie), true, 512, JSON_THROW_ON_ERROR);
         self::assertTrue($rejeu['semestre1']['concordance_evaluations_vivantes']['concordance']);
         self::assertTrue($rejeu['semestre2']['concordance_evaluations_vivantes']['concordance']);
+        self::assertSame(1, $rejeu['semestre2']['concordance_evaluations_vivantes']['dispenses_hors_rejeu']);
+        self::assertTrue($rejeu['semestre2']['concordance_dispenses_actives']['concordance']);
+        self::assertSame(1, $rejeu['semestre2']['concordance_dispenses_actives']['dispenses_rapprochees']);
+        self::assertSame(0, $rejeu['semestre1']['concordance_dispenses_actives']['dispenses_rapprochees']);
+        self::assertFalse($rejeu['semestre2']['concordance_dispenses_actives']['provenance_historique_verifiee']);
+        DB::table('esbtp_resultats_matieres')->where('bulletin_id', $bulletins[2]->id)->where('matiere_id', $m3->id)
+            ->update(['motif_dispense' => 'Motif divergent']);
+        self::assertSame(1, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $args));
+        $motif = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true, 512, JSON_THROW_ON_ERROR);
+        self::assertContains('semestre2:preuve_dispense_divergente_ou_incomplete', $motif['blocages']);
+        DB::table('esbtp_resultats_matieres')->where('bulletin_id', $bulletins[2]->id)->where('matiere_id', $m3->id)
+            ->update(['motif_dispense' => $dispense->motif]);
+        app(\App\Domain\Dispenses\DispenseService::class)->revoquer($dispense, 'Contrôle de révocation', $checker);
+        self::assertSame(1, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $strict));
+        $revoquee = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true, 512, JSON_THROW_ON_ERROR);
+        self::assertContains('semestre2:dispense_active_absente', $revoquee['blocages']);
+        self::assertNull($revoquee['simulation_moyennes']);
+        // Rétablir le jeu de données pour les scénarios indépendants suivants.
+        DB::table('esbtp_dispenses')->where('id', $dispense->id)->update([
+            'revoquee_le' => null, 'revoquee_par' => null, 'motif_revocation' => null,
+        ]);
+
         self::assertSame(1, $rejeu['semestre2']['concordance_evaluations_vivantes']['notes_absentes']);
         self::assertFalse($rejeu['sources_notes_verifiees']);
         self::assertFalse($rejeu['decision_officielle']);

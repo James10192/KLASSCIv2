@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals;
 use App\Services\Reinscription\BtsApprovedAnnualEvidence;
+use App\Services\Reinscription\BtsRetainedDispenseEvidence;
 use App\Services\Reinscription\BtsRetainedEvaluationEvidence;
 use App\Services\Reinscription\BtsRetainedResultEvidence;
 use Illuminate\Console\Command;
@@ -27,7 +28,7 @@ final class AcademicBtsAuditDossierCommand extends Command
 
     protected $description = 'Auditer un dossier BTS de cette instance, sans publication ni décision officielle.';
 
-    public function handle(BtsApprovedAnnualEvidence $lecteur, AcademicReferenceApprovals $approvals, BtsRetainedResultEvidence $resultats, BtsRetainedEvaluationEvidence $evaluations): int
+    public function handle(BtsApprovedAnnualEvidence $lecteur, AcademicReferenceApprovals $approvals, BtsRetainedResultEvidence $resultats, BtsRetainedEvaluationEvidence $evaluations, BtsRetainedDispenseEvidence $dispenses): int
     {
         $ids = [];
         foreach (['inscription', 'annee', 'reference-s1', 'approval-s1', 'reference-s2', 'approval-s2'] as $cle) {
@@ -50,7 +51,7 @@ final class AcademicBtsAuditDossierCommand extends Command
         }
 
         try {
-            $rapport = DB::transaction(function () use ($lecteur, $approvals, $resultats, $evaluations, $ids, $refs): array {
+            $rapport = DB::transaction(function () use ($lecteur, $approvals, $resultats, $evaluations, $dispenses, $ids, $refs): array {
                 $preuve = $lecteur->lire($ids['inscription'], $ids['annee'], $refs['s1'], $refs['s2']);
                 $rapport = [
                     'scope' => 'diagnostic_bts_non_officiel',
@@ -73,14 +74,16 @@ final class AcademicBtsAuditDossierCommand extends Command
                     foreach ($controle['anomalies'] as $motif) {
                         $rapport['blocages'][] = $periode.':'.$motif;
                     }
+                    $controleDispenses = $dispenses->lire($semestre);
+                    $rapport[$periode]['concordance_dispenses_actives'] = $controleDispenses;
+                    foreach ($controleDispenses['anomalies'] as $motif) {
+                        $rapport['blocages'][] = $periode.':'.$motif;
+                    }
                     $controleEvaluations = $evaluations->lire($semestre);
                     $rapport[$periode]['concordance_evaluations_vivantes'] = $controleEvaluations;
                     if ($rapport['evaluations_exigees'] && ! $controleEvaluations['concordance']) {
                         foreach ($controleEvaluations['anomalies'] as $motif) {
                             $rapport['blocages'][] = $periode.':'.$motif;
-                        }
-                        if ($controleEvaluations['dispenses_non_verifiees'] > 0) {
-                            $rapport['blocages'][] = $periode.':dispenses_non_verifiees';
                         }
                     }
                     $assiduite = $semestre['concordance_assiduite_enregistree'];

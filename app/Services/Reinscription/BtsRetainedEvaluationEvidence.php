@@ -32,7 +32,7 @@ final class BtsRetainedEvaluationEvidence
             ->get(['n.id', 'n.evaluation_id', 'n.matiere_id as matiere_note', 'n.classe_id as classe_note',
                 'n.note', 'n.is_absent', 'e.matiere_id', 'e.periode', 'e.bareme', 'e.coefficient']);
         $rapport = ['concordance' => false, 'matieres_rejouees' => 0, 'notes_absentes' => 0,
-            'dispenses_non_verifiees' => 0, 'anomalies' => [], 'provenance_historique_verifiee' => false];
+            'dispenses_hors_rejeu' => 0, 'anomalies' => [], 'provenance_historique_verifiee' => false];
         if ($notes->count() > 2000) {
             $rapport['anomalies'][] = 'volume_evaluations_excessif';
 
@@ -79,7 +79,7 @@ final class BtsRetainedEvaluationEvidence
         }
         foreach ($lignes as $id => $ligne) {
             if ($ligne->statut === 'dispense') {
-                $rapport['dispenses_non_verifiees']++;
+                $rapport['dispenses_hors_rejeu']++;
 
                 continue;
             }
@@ -99,7 +99,7 @@ final class BtsRetainedEvaluationEvidence
         }
 
         $rapport['anomalies'] = array_values(array_unique($rapport['anomalies']));
-        $rapport['concordance'] = $rapport['anomalies'] === [] && $rapport['dispenses_non_verifiees'] === 0;
+        $rapport['concordance'] = $rapport['anomalies'] === [];
 
         return $rapport;
     }
