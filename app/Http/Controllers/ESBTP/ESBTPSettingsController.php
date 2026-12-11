@@ -109,6 +109,13 @@ class ESBTPSettingsController extends Controller
             return $refus;
         }
 
+        $cleGardeAcademique = \App\Services\Reinscription\GardeDossierAcademique::CLE;
+        $gardeSoumise = $this->estSoumis($request->all(), $cleGardeAcademique);
+        $modeGarde = $this->valeurSoumise($request->all(), $cleGardeAcademique);
+        if ($gardeSoumise && (! is_string($modeGarde) || ! array_key_exists($modeGarde, \App\Services\Reinscription\GardeDossierAcademique::MODES))) {
+            return $this->refus($request, 'Politique académique de réinscription invalide.');
+        }
+
         $rangAnnuelDemande = $request->input('setting_'.\App\Domain\BtsTroncCommun\BtsAnnualRankingPolicy::KEY);
         if ($rangAnnuelDemande !== null && ! in_array($rangAnnuelDemande, [
             \App\Domain\BtsTroncCommun\BtsAnnualRankingPolicy::SPECIALISATION,
@@ -621,6 +628,15 @@ class ESBTPSettingsController extends Controller
             // refuserParcoursInscriptionIncoherent() avant toute ecriture.
             $reglagesTexte = array_merge($reglagesTexte, array_keys(InscriptionWorkflowSettings::choix()));
 
+            if ($gardeSoumise) {
+                Setting::firstOrCreate(['key' => $cleGardeAcademique], [
+                    'value' => \App\Services\Reinscription\GardeDossierAcademique::AVERTISSEMENT,
+                    'type' => 'string', 'group' => 'scolarite', 'category' => 'scolarite',
+                    'description' => 'Politique de contrôle académique des réinscriptions',
+                    'is_active' => true,
+                ]);
+            }
+            $reglagesTexte[] = $cleGardeAcademique;
             $reglagesPointes = Setting::whereIn('key', array_merge($basculesGerees, $reglagesTexte))->get();
 
             $treatMissingCheckboxesAsOff = $request->boolean('settings_save_display');

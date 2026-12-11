@@ -15,7 +15,8 @@ il sert à traiter à distance une réclamation validée par l'école.
 - **Motif obligatoire** (10 caractères au moins). Il est écrit au journal
   (`Log::warning`, « CLI: moyennes enregistrees ») avec l'avant et l'après.
   Chaque ligne passe aussi par l'audit du modèle `ESBTPResultat`.
-- **Tout ou rien.** Une ligne refusée annule toute la demande.
+- **Tout ou rien.** Une ligne refusée annule toute la demande. L’écriture prend le verrou étudiant commun aux saisies et recalculs BTS.
+- **Coefficient obligatoire :** une nouvelle moyenne sans coefficient configuré est refusée, y compris en simulation. Le coefficient existant est conservé.
 - **Doublons refusés.** Si une matière porte déjà deux moyennes vivantes pour ce
   semestre, la saisie est refusée : modifier l'une laisserait le bulletin lire
   l'autre. À dédoublonner d'abord.
@@ -58,6 +59,8 @@ il sert à traiter à distance une réclamation validée par l'école.
 | 422 | matière LMD (ECUE) dans une classe BTS — refusé dès la simulation |
 | 422 | deux moyennes vivantes sur la même matière (à dédoublonner)                 |
 | 422 | validation (motif trop court, moyenne hors de 0 à 20, matière en double) |
+| 422 | coefficient manquant pour une nouvelle moyenne |
+| 422 | période historique non canonique sur la moyenne active (simulation et écriture) |
 
 ## Réponse
 
@@ -81,6 +84,8 @@ demandé sans moyenne enregistrée).
 - **Transaction :** la demande s'exécute dans une seule transaction.
 
 ## Historique
+
+- **Décembre 2026** — changement de comportement : plus de coefficient 1 implicite ; refus explicite en simulation et en écriture. Lectures groupées, verrou étudiant et validation de l’état présenté par l’assistant avant mutation.
 
 - **Septembre 2026** — création, pour traiter la réclamation d'un élève de 1BTS GTP C
   à l'ESBTP Abidjan.

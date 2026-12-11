@@ -33,7 +33,7 @@ use Illuminate\Support\Facades\Log;
  * C'est l'IMPRIMEE que la reinscription doit suivre, et
  * `MoyennesAnnuellesPariteBulletinTest` verifie que les deux concordent —
  *
- * - chaque semestre : le bulletin enregistre (`esbtp_bulletins`, moyenne > 0)
+ * - chaque semestre : le bulletin enregistre (`esbtp_bulletins`, moyenne non nulle, zéro compris)
  *   s'il existe, via `getEffectiveBulletinAverage()` (moyenne + assiduite),
  *   sinon le calcul courant (snapshot du semestre + note d'assiduite), comme
  *   `getAlignedBulletinAverageForPeriode()` ;
@@ -263,7 +263,7 @@ class MoyennesAnnuellesDuBulletin
 
     /**
      * Les moyennes des bulletins enregistres, comme `getAlignedBulletinAverageForPeriode()`
-     * les lit : periode et ses alias, classe du semestre, moyenne strictement positive.
+     * les lit : periode et ses alias, classe du semestre, moyenne renseignée (zéro compris).
      *
      * @param  array<int, array{semestre1: int, semestre2: int}>  $classesDuSemestre
      * @return array<int, array<string, float>>
@@ -293,8 +293,7 @@ class MoyennesAnnuellesDuBulletin
                 if ($semestre === null
                     || (int) $bulletin->classe_id !== $classesDuSemestre[$inscription->id][$semestre]
                     || isset($moyennes[$inscription->id][$semestre])
-                    || $bulletin->moyenne_generale === null
-                    || $bulletin->moyenne_generale <= 0) {
+                    || $bulletin->moyenne_generale === null) {
                     continue;
                 }
 

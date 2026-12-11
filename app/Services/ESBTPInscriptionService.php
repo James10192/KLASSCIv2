@@ -1386,6 +1386,25 @@ class ESBTPInscriptionService
         ?string $affectationStatus,
         InscriptionWorkflowService $workflowService
     ): array {
+        return DB::transaction(function () use ($inscription, $nouvelleClasseId, $affectationStatus, $workflowService): array {
+            ESBTPEtudiant::withTrashed()->whereKey($inscription->etudiant_id)->lockForUpdate()->firstOrFail(['id']);
+            $courante = ESBTPInscription::whereKey($inscription->id)->lockForUpdate()->firstOrFail();
+            if ((int) $courante->etudiant_id !== (int) $inscription->etudiant_id
+                || (int) $courante->classe_id !== (int) $inscription->classe_id
+                || (int) $courante->annee_universitaire_id !== (int) $inscription->annee_universitaire_id) {
+                return ['success' => false, 'message' => 'Inscription modifiée : actualisez le dossier.', 'data' => null];
+            }
+
+            return $this->changerClasseVerrouillee($courante, $nouvelleClasseId, $affectationStatus, $workflowService);
+        });
+    }
+
+    private function changerClasseVerrouillee(
+        ESBTPInscription $inscription,
+        int $nouvelleClasseId,
+        ?string $affectationStatus,
+        InscriptionWorkflowService $workflowService
+    ): array {
         $ancienneClasseId = $inscription->classe_id;
         $nouvelleClasse = ESBTPClasse::with('filiere')->findOrFail($nouvelleClasseId);
 
@@ -1404,6 +1423,10 @@ class ESBTPInscriptionService
             return ['success' => false, 'message' => 'La nouvelle classe est identique à l\'ancienne.', 'data' => null];
         }
 
+        app(\App\Domain\Notes\RestaurationResultats::class)->restaurer(
+            (int) $inscription->etudiant_id, $nouvelleClasseId, (int) $inscription->annee_universitaire_id
+        );
+
         // Archiver les notes/résultats/bulletins de l'ancienne classe
         if ($ancienneClasseId) {
             $etudiantId = $inscription->etudiant_id;
@@ -1412,6 +1435,7 @@ class ESBTPInscriptionService
                 ->rattacheesALaClasse($ancienneClasseId)
                 ->update(['archived_at' => $now]);
             ESBTPResultat::where('etudiant_id', $etudiantId)
+                ->where('annee_universitaire_id', $inscription->annee_universitaire_id)
                 ->where('classe_id', $ancienneClasseId)
                 ->update(['archived_at' => $now]);
             ESBTPBulletin::where('etudiant_id', $etudiantId)
@@ -1429,11 +1453,6 @@ class ESBTPInscriptionService
             ->rattacheesALaClasse($nouvelleClasseId)
             ->whereNotNull('archived_at')
             ->sansJumelleVivante()
-            ->update(['archived_at' => null]);
-        ESBTPResultat::withoutGlobalScope('not_archived')
-            ->where('etudiant_id', $etudiantId)
-            ->where('classe_id', $nouvelleClasseId)
-            ->whereNotNull('archived_at')
             ->update(['archived_at' => null]);
         ESBTPBulletin::withoutGlobalScope('not_archived')
             ->where('etudiant_id', $etudiantId)

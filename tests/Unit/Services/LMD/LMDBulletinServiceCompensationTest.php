@@ -190,6 +190,18 @@ class LMDBulletinServiceCompensationTest extends TestCase
         $this->assertSame(ESBTPLMDResultatUE::STATUT_NAQ, $this->statutEnBase(2));
     }
 
+    public function test_l_ancienne_cle_de_compensation_desactive_toujours_la_compensation(): void
+    {
+        $unites = [
+            $this->resultatUe(1, 14.0, 6, ESBTPLMDResultatUE::STATUT_AQ),
+            $this->resultatUe(2, 8.0, 4, ESBTPLMDResultatUE::STATUT_APC),
+        ];
+
+        $this->assertSame(6, $this->service(['lmd_compensation_enabled' => '0'])->appliquerCompensation($unites, 11.6));
+        $this->assertSame(ESBTPLMDResultatUE::STATUT_AQ, $this->statutEnBase(1));
+        $this->assertSame(ESBTPLMDResultatUE::STATUT_NAQ, $this->statutEnBase(2));
+    }
+
     public function test_une_moyenne_generale_sous_le_seuil_ne_compense_rien(): void
     {
         $unites = [

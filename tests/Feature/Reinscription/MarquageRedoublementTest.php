@@ -62,6 +62,45 @@ class MarquageRedoublementTest extends TestCase
         ]);
     }
 
+    public function test_la_garde_academique_est_configurable_et_la_derogation_est_tracee(): void
+    {
+        $garde = \App\Services\Reinscription\GardeDossierAcademique::class;
+        [$etudiant] = $this->etudiantInscritEn($this->premiereAnnee);
+        $cible = $this->classeDe($this->deuxiemeAnnee, 'BTS2 cible');
+        $source = ESBTPInscription::where('etudiant_id', $etudiant->id)->firstOrFail();
+        $acteur = User::findOrFail(1);
+        $executer = fn ($motif = null) => app(ReeinscriptionService::class)->effectuerReinscription(
+            etudiantId: $etudiant->id, nouvelleClasseId: $cible->id, decision: 'passage',
+            observations: $motif, anneeUniversitaireId: $this->anneeSuivante->id, sendNotification: false,
+        );
+
+        $this->assertSame($garde::AVERTISSEMENT, $garde::mode());
+        $this->assertTrue(\App\Models\Setting::setOrCreate($garde::CLE, $garde::JUSTIFICATION, 'scolarite'));
+        try {
+            $executer();
+            $this->fail('Un dossier non vérifiable exige une justification.');
+        } catch (\App\Exceptions\ReinscriptionRefuseeException $e) {
+            $this->assertStringContainsString('justification', $e->getMessage());
+        }
+        $this->assertSame(1, ESBTPInscription::where('etudiant_id', $etudiant->id)->count());
+
+        $this->assertTrue(\App\Models\Setting::setOrCreate($garde::CLE, $garde::BLOCAGE, 'scolarite'));
+        \Spatie\Permission\Models\Permission::findOrCreate($garde::DEROGATION, 'web');
+        try {
+            $executer('Décision du conseil.');
+            $this->fail('La justification seule ne suffit pas en mode blocage.');
+        } catch (\App\Exceptions\ReinscriptionRefuseeException $e) {
+            $this->assertStringContainsString('permission de dérogation', $e->getMessage());
+        }
+        $this->assertSame(1, ESBTPInscription::where('etudiant_id', $etudiant->id)->count());
+        $acteur->givePermissionTo($garde::DEROGATION);
+        $this->actingAs($acteur);
+        $nouvelle = $executer('Décision du conseil.');
+        $this->assertStringContainsString('Décision du conseil.', $nouvelle->fresh()->reinscription_observations);
+        $this->assertStringContainsString('derogation_motivee', $nouvelle->fresh()->reinscription_observations);
+        $this->assertStringContainsString('source='.$source->id, $nouvelle->fresh()->reinscription_observations);
+    }
+
     public function test_rester_sur_le_meme_niveau_marque_le_redoublement(): void
     {
         [$etudiant, $classeActuelle] = $this->etudiantInscritEn($this->deuxiemeAnnee);
@@ -126,6 +165,28 @@ class MarquageRedoublementTest extends TestCase
         );
 
         $this->assertTrue((bool) $this->derniereInscription($etudiant)->is_redoublant);
+    }
+
+    public function test_les_modifications_de_regle_academique_conservent_les_valeurs_precedentes(): void
+    {
+        config(['audit.enabled' => true, 'audit.console' => true, 'audit.queue.enable' => false]);
+        $regle = ESBTPRegleAcademique::create([
+            'niveau' => $this->premiereAnnee->name,
+            'filiere' => $this->filiere->name,
+            'moyenne_passage' => 10,
+            'moyenne_rattrapage' => 8,
+            'max_matieres_rattrapage' => 3,
+            'autoriser_redoublement' => true,
+            'max_redoublements' => 2,
+            'actif' => true,
+        ]);
+        $regle->update(['moyenne_passage' => 12, 'max_matieres_rattrapage' => 2]);
+        $audit = $regle->audits()->where('event', 'updated')->latest('id')->firstOrFail();
+        $this->assertSame(10.0, (float) $audit->old_values['moyenne_passage']);
+        $this->assertSame(12.0, (float) $audit->new_values['moyenne_passage']);
+        $this->assertSame(3, (int) $audit->old_values['max_matieres_rattrapage']);
+        $this->assertSame(2, (int) $audit->new_values['max_matieres_rattrapage']);
+        $this->assertSame(1, (int) $audit->user_id);
     }
 
     public function test_analyser_une_situation_ne_cree_aucune_regle_en_base(): void

@@ -1,12 +1,10 @@
 ﻿{{-- Un jury publié ou archivé n'a plus de pré-requis à remplir : le contrôle
      d'émission renvoyait alors un message interne en rouge sur un jury terminé. --}}
-@if(in_array($jury->status, ['publie', 'archive'], true))
-<div class="juy-readiness juy-readiness--ok">
+<div class="juy-readiness juy-readiness--ok" x-show="['publie','archive'].includes(juryStatus)" x-cloak>
     <i class="fas fa-circle-check" style="margin-top:.15rem;"></i>
-    <div><strong>{{ $jury->libelleStatut() }}</strong> — les décisions sont définitives. Une correction passe par la rectification du procès-verbal.</div>
+    <div><strong x-text="statut">{{ $jury->libelleStatut() }}</strong> — les décisions sont définitives. Une correction passe par la rectification du procès-verbal.</div>
 </div>
-@else
-<section class="juy-prep" aria-labelledby="juy-prep-titre">
+<section class="juy-prep" aria-labelledby="juy-prep-titre" x-show="!['publie','archive'].includes(juryStatus)" x-cloak>
     <header class="juy-prep__tete">
         <i :class="readiness.ok ? 'fas fa-circle-check juy-prep__ok' : 'fas fa-list-check'"></i>
         <div>
@@ -54,4 +52,3 @@
         </div>
     </template>
 </section>
-@endif
