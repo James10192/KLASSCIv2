@@ -219,6 +219,31 @@ class AcademicReferenceLmdTest extends TestCase
             self::assertSame(409, $e->getStatusCode());
         }
         self::assertSame($avantRefus, $certifie->fresh()->getAttributes());
+        // Parcours HTTP individuel : sélection explicite et contrôle de cohorte.
+        foreach (['admin.access', 'module.lmd.access'] as $permission) {
+            Role::findByName('superAdmin', 'web')->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate($permission, 'web'));
+        }
+        $this->withoutMiddleware([\App\Http\Middleware\CheckInstalled::class, \App\Http\Middleware\PaywallMiddleware::class]);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->actingAs($checker->fresh());
+        \App\Models\ESBTPInscription::withoutEvents(fn () => \App\Models\ESBTPInscription::factory()->create([
+            'etudiant_id' => $etudiant->id, 'classe_id' => $classe->id, 'annee_universitaire_id' => $annee->id,
+            'filiere_id' => $classe->filiere_id, 'niveau_id' => $niveau->id,
+        ]));
+        $scope = ['classe_id' => $classe->id, 'annee_universitaire_id' => $annee->id, 'semestre' => 3];
+        $selectionHttp = ['reference_id' => $id, 'approval_id' => $approval, 'empreinte' => $empreinte];
+        $payload = $scope + ['etudiant_id' => $etudiant->id, 'reference' => $selectionHttp];
+        $this->getJson(route('esbtp.lmd.bulletins.select', $scope + ['references' => 1]))
+            ->assertOk()->assertJsonCount(1, 'references')->assertJsonPath('references.0.reference_id', $id);
+        $this->postJson(route('esbtp.lmd.bulletins.preflight'), $payload + ['mode' => 'etudiant'])
+            ->assertOk()->assertJsonPath('can_generate', true)->assertJsonPath('requires_incomplete_reason', false);
+        $this->postJson(route('esbtp.lmd.bulletins.generer-classe.tache'), $payload)->assertUnprocessable();
+        $this->postJson(route('esbtp.lmd.bulletins.generer-classe'), $payload)->assertUnprocessable();
+        $this->postJson(route('esbtp.lmd.bulletins.generer'), array_replace($payload, ['reference' => ['reference_id' => $id]]))->assertUnprocessable();
+        $this->postJson(route('esbtp.lmd.bulletins.generer'), array_replace($payload, ['reference' => array_replace($selectionHttp, ['empreinte' => str_repeat('0', 64)])]))->assertConflict();
+        $this->postJson(route('esbtp.lmd.bulletins.generer'), $payload)->assertRedirect(route('esbtp.lmd.bulletins.show', $certifie));
+        self::assertTrue($certifie->fresh()->generation_proof['reference_verified']);
+        self::assertEquals(15, $certifie->fresh()->moyenne_generale);
         // Génération réelle sous les réglages courants : ne pas attribuer la référence approuvée.
         $bulletin = app(\App\Services\LMDBulletinService::class)->genererBulletinLMD(
             $etudiant->id, $classe->id, $annee->id, 3, true

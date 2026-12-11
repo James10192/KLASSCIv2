@@ -280,6 +280,19 @@ class LMDBulletinService
             ->map(fn ($id): int => (int) $id);
     }
 
+    /** Vérifie un seul dossier, sans charger toute la cohorte. */
+    public function verifierInscritSousVerrou(int $etudiantId, int $classeId, int $anneeId): void
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new \LogicException('Vérification de cohorte hors transaction.');
+        }
+        $inscription = $this->requeteCohortesGeneration($anneeId)->where('classe_id', $classeId)
+            ->where('etudiant_id', $etudiantId)->orderBy('id')->lockForUpdate()->first(['id']);
+        if (! $inscription) {
+            throw new \LogicException('Inscription active introuvable pour la génération sous référence.');
+        }
+    }
+
     /** Même périmètre que la génération, pour un lot borné de classes. */
     public function studentIdsForGenerationCohorts(array $classeIds, int $anneeUniversitaireId): Collection
     {

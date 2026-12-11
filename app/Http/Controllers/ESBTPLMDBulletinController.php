@@ -20,6 +20,8 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdfDocument;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals;
 
 class ESBTPLMDBulletinController extends Controller
 {
@@ -99,8 +101,12 @@ class ESBTPLMDBulletinController extends Controller
     /**
      * Formulaire de selection classe + semestre pour generation.
      */
-    public function select()
+    public function select(Request $request)
     {
+        if ($request->boolean('references')) {
+            return $this->referencesGeneration($request);
+        }
+
         $classes = ESBTPClasse::where('systeme_academique', 'LMD')
             ->orderBy('name')
             ->get();
@@ -110,12 +116,59 @@ class ESBTPLMDBulletinController extends Controller
         return view('esbtp.lmd.bulletins.select', compact('classes', 'annees'));
     }
 
+    /** Catalogue paginé, strictement borné à la classe/année/semestre sélectionnés. */
+    private function referencesGeneration(Request $request)
+    {
+        $data = $request->validate([
+            'classe_id' => 'required|integer|exists:esbtp_classes,id',
+            'annee_universitaire_id' => 'required|integer|exists:esbtp_annee_universitaires,id',
+            'semestre' => 'required|integer|min:1|max:10',
+            'avant' => 'nullable|integer|min:1',
+        ]);
+        $classe = ESBTPClasse::findOrFail($data['classe_id']);
+        abort_unless($classe->isLMD() && in_array((int) $data['semestre'], $classe->getSemestresLMD(), true), 422);
+        $lignes = DB::table('esbtp_academic_reference_versions as r')
+            ->join('esbtp_academic_reference_approvals as a', 'a.reference_id', '=', 'r.id')
+            ->where('r.classe_id', $classe->id)->where('r.annee_universitaire_id', $data['annee_universitaire_id'])
+            ->where('r.periode', 'semestre'.$data['semestre'])->where('r.systeme', 'LMD')
+            ->where('a.status', 'approved')->whereNotNull('a.decided_at')->whereNotNull('a.decided_by')
+            ->whereColumn('a.requested_by', '<>', 'a.decided_by')
+            ->whereRaw('a.id = (SELECT MAX(h.id) FROM esbtp_academic_reference_approvals h WHERE h.reference_id = r.id)')
+            ->when(isset($data['avant']), fn ($q) => $q->where('r.version', '<', (int) $data['avant']))
+            ->orderByDesc('r.version')->limit(26)
+            ->get(['r.id as reference_id', 'r.version', 'r.capturee_le', 'a.id as approval_id', 'a.empreinte']);
+        $page = $lignes->take(25)->values();
+
+        return response()->json(['references' => $page,
+            'suivant' => $lignes->count() > 25 ? (int) $page->last()->version : null])->header('Cache-Control', 'no-store');
+    }
+
+    private function reglesReferenceGeneration(): array
+    {
+        return [
+            'reference' => ['sometimes', 'required', 'array:reference_id,approval_id,empreinte'],
+            'reference.reference_id' => ['required_with:reference', 'integer', 'min:1'],
+            'reference.approval_id' => ['required_with:reference', 'integer', 'min:1'],
+            'reference.empreinte' => ['required_with:reference', 'string', 'regex:/^[a-f0-9]{64}$/D'],
+        ];
+    }
+
+    /** Le précontrôle est informatif ; la génération revérifie sous transaction. */
+    private function verifierReferenceGeneration(array $data): void
+    {
+        $reference = $data['reference'];
+        app(AcademicReferenceApprovals::class)->politiquePourCalcul(
+            (int) $reference['reference_id'], (int) $reference['approval_id'], $reference['empreinte'],
+            (int) $data['classe_id'], (int) $data['annee_universitaire_id'], 'semestre'.$data['semestre'], 'acquisition_lmd');
+    }
+
     /**
      * Generer le bulletin pour un etudiant individuel.
      */
     public function generer(Request $request)
     {
-        $request->validate([
+        $data = $request->validate([
+            ...$this->reglesReferenceGeneration(),
             'etudiant_id' => 'required|exists:esbtp_etudiants,id',
             'classe_id' => 'required|exists:esbtp_classes,id',
             'annee_universitaire_id' => 'required|exists:esbtp_annee_universitaires,id',
@@ -125,6 +178,7 @@ class ESBTPLMDBulletinController extends Controller
 
         // Vérifier que le semestre correspond au niveau de la classe
         $classe = ESBTPClasse::findOrFail($request->classe_id);
+        abort_unless($classe->isLMD(), 422, 'Cette classe ne relève pas du LMD.');
         $semestresAutorises = $classe->getSemestresLMD();
         if (! in_array((int) $request->semestre, $semestresAutorises)) {
             return redirect()->back()->with('error',
@@ -140,6 +194,37 @@ class ESBTPLMDBulletinController extends Controller
             return redirect()->back()
                 ->withInput()
                 ->with('error', 'Cet étudiant ne possède pas une inscription active valide pour cette classe et cette année universitaire.');
+        }
+
+        if (isset($data['reference'])) {
+            // Une preuve de génération ne peut pas être obtenue par dérogation provisoire.
+            abort_if($request->filled('incomplete_reason'), 422, 'La génération sous référence exclut le bulletin provisoire.');
+            try {
+                $bulletin = DB::transaction(function () use ($data, $request) {
+                    $id = (int) $data['etudiant_id'];
+                    $classe = (int) $data['classe_id'];
+                    $annee = (int) $data['annee_universitaire_id'];
+                    $semestre = (int) $data['semestre'];
+                    $this->service->verifierInscritSousVerrou($id, $classe, $annee);
+                    $inspection = $this->bulletinReadiness->inspect('LMD', $id, $classe, $annee, 'semestre'.$semestre);
+                    abort_unless($inspection->ready, 422, 'Le dossier doit être complet avant la génération sous référence.');
+                    $r = $data['reference'];
+                    $bulletin = $this->service->genererSousReferenceApprouvee(
+                        $id, $classe, $annee, $semestre, (int) $r['reference_id'], (int) $r['approval_id'], $r['empreinte']);
+                    // Même contrat de classement que la génération ordinaire, sans le certifier.
+                    $this->service->calculerRangsClasse($classe, $annee, $semestre);
+                    $this->service->calculerStatsPromo($classe, $annee, $semestre);
+                    return $bulletin;
+                });
+            } catch (MaquetteSansCompositionException|\LogicException $e) {
+                if ($request->expectsJson()) {
+                    return response()->json(['message' => $e->getMessage()], 422)->header('Cache-Control', 'no-store');
+                }
+                return redirect()->back()->withInput()->with('error', $e->getMessage());
+            }
+
+            return redirect()->route('esbtp.lmd.bulletins.show', $bulletin)
+                ->with('success', 'Bulletin LMD généré sous référence approuvée (notes et crédits vérifiés).');
         }
 
         try {
@@ -210,6 +295,7 @@ class ESBTPLMDBulletinController extends Controller
     public function genererClasse(Request $request)
     {
         $request->validate([
+            'reference' => ['prohibited'],
             'classe_id' => 'required|exists:esbtp_classes,id',
             'annee_universitaire_id' => 'required|exists:esbtp_annee_universitaires,id',
             'semestre' => 'required|integer|min:1|max:10',
@@ -278,6 +364,7 @@ class ESBTPLMDBulletinController extends Controller
     public function preflight(Request $request)
     {
         $validated = $request->validate([
+            ...$this->reglesReferenceGeneration(),
             'mode' => 'required|in:classe,etudiant',
             'classe_id' => 'required|exists:esbtp_classes,id',
             'annee_universitaire_id' => 'required|exists:esbtp_annee_universitaires,id',
@@ -346,7 +433,12 @@ class ESBTPLMDBulletinController extends Controller
             $studentIds = collect([$etudiantId]);
         }
 
-        $hasOverride = $request->user()?->can('bulletins.generate_incomplete') ?? false;
+        $sousReference = isset($validated['reference']);
+        if ($sousReference) {
+            abort_unless($validated['mode'] === 'etudiant' && $classe->isLMD(), 422, 'La génération sous référence est individuelle à cette étape.');
+            DB::transaction(fn () => $this->verifierReferenceGeneration($validated));
+        }
+        $hasOverride = ! $sousReference && ($request->user()?->can('bulletins.generate_incomplete') ?? false);
         // withTrashed : un étudiant à la corbeille doit garder son nom à l'écran,
         // pas devenir « Étudiant #2870 », que personne ne sait retrouver.
         $students = ESBTPEtudiant::withTrashed()->select('id', 'matricule', 'nom', 'prenoms', 'deleted_at')
@@ -411,8 +503,9 @@ class ESBTPLMDBulletinController extends Controller
             // Une cause, une action : l'écran n'énumère plus 26 fois la même phrase.
             'groupes' => ConstatsRegroupes::depuis(array_merge($blocking, $avertis)),
             'exige_fiches_validees' => LmdBulletinPreparationService::exigeFichesValidees(),
-            'message' => $this->preflightMessage($total, $ready, $blocking, $hasOverride, count($avertis)),
-        ]);
+            'message' => $this->preflightMessage($total, $ready, $blocking, $hasOverride, count($avertis))
+                .($sousReference ? ' Calcul sous référence approuvée : notes et crédits uniquement.' : ''),
+        ])->header('Cache-Control', 'no-store');
     }
 
     /**
