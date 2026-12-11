@@ -27,7 +27,6 @@
 @media(max-width:767.98px) {
   .km-class-trigger { flex-direction:column; }
   .km-class-trigger button { min-height:44px; width:100%; }
-  .km-class-desktop { display:none; }
   .km-modal.modal.show { padding:0 !important; }
   .km-modal.modal.show .modal-dialog.modal-dialog-centered { width:100% !important; max-width:100% !important; min-height:0; }
   .km-modal.km-fullscreen.modal.show { align-items:stretch !important; }
@@ -44,3 +43,43 @@
   .km-modal .form-check { min-height:44px; }
   .km-class-filters > div { width:100%; }
 }
+
+/* La modale Bootstrap reste etroite en tablette : carte lisible jusqu'au seuil lg. */
+@media(max-width:991.98px) {
+  .km-class-desktop { display:none; }
+  .km-class-actions .btn { min-height:44px; white-space:normal; }
+}
+
+.km-modal .modal-body { background:#f8fafc; }
+.km-modal .km-class-filters { background:#fff; border:1px solid #dce3ef; border-radius:12px; padding:12px; margin:0 0 14px; }
+.km-modal label { font-size:.82rem; color:#334155; font-weight:600; margin-bottom:5px; }
+.km-modal .form-control:not(.au-select-native) { min-height:44px; border-radius:10px; border:1px solid #dce3ef; padding:.6rem .8rem; }
+.km-modal .form-control:focus { border-color:#0453cb; box-shadow:0 0 0 3px rgba(4,83,203,.12); }
+.km-modal .km-class-card { background:#fff; border:1px solid #dce3ef; border-radius:12px; padding:14px; }
+.km-class-card strong { color:#0f172a; font-size:.95rem; }
+.km-class-card p { font-size:.82rem; line-height:1.45; }
+.km-modal .km-class-table { background:#fff; margin:0; }
+.km-modal .km-class-desktop { border:1px solid #dce3ef; border-radius:12px; }
+.km-modal .km-class-table th { background:#f0f4ff; color:#334155; font-size:.78rem; padding:12px; }
+.km-modal .km-class-table td { padding:12px; font-size:.85rem; }
+.km-modal .btn { border-radius:10px; font-weight:600; }
+#transfertConfirmationModal .form-check { display:flex; align-items:center; gap:12px; padding:12px; min-height:56px; border:1px solid #dce3ef; background:#fff; border-radius:12px; }
+#transfertConfirmationModal .form-check:has(input:checked) { background:#edf4ff; border-color:#0453cb; }
+#transfertConfirmationModal .form-check input { float:none; margin:0; flex:0 0 18px; width:18px; height:18px; accent-color:#0453cb; }
+#transfertConfirmationModal .form-check label { flex:1; margin:0; cursor:pointer; font-weight:400; }
+#transfertConfirmationModal .form-check strong { color:#0f172a; font-weight:700; }
+#transfertConfirmationModal .alert-info { background:#edf4ff; color:#1e3a68; border:1px solid #dce7f8; border-radius:12px; }
+#duplicateModal .dupe-card { background:#fff; border-radius:12px; border:1px solid #dce3ef; gap:12px; box-shadow:none; }
+#duplicateModal .dupe-actions button { min-height:44px; border-radius:10px; font-weight:600; }
+@media(max-width:767.98px) {
+ #duplicateModal .dupe-card { display:grid; grid-template-columns:40px minmax(0,1fr); padding:12px; }
+ #duplicateModal .dupe-actions { grid-column:1/-1; display:grid; grid-template-columns:1fr; width:100%; }
+ #duplicateModal .dupe-info { min-width:0; overflow-wrap:anywhere; }
+ #duplicateModal .dupe-meta { flex-wrap:wrap; }
+}
+
+#duplicateModal .dupe-avatar { background:#e7f0ff!important; color:#0453cb; border-radius:10px; }
+#duplicateModal .dupe-name { font-size:.95rem; color:#0f172a; line-height:1.4; overflow-wrap:anywhere; }
+#duplicateModal .dupe-meta { color:#64748b; line-height:1.5; }
+#duplicateModal .dupe-score-label { font-size:.78rem; font-weight:600; }
+#duplicateModal .dupe-card:hover { box-shadow:none; }

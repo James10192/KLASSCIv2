@@ -162,6 +162,51 @@ Une capture d'une instance d'école (ISLG, esbtp-abidjan…) est permise si elle
 montre **aucune donnée personnelle lisible** (nom, matricule, téléphone, montant
 nominatif) ; sinon, presentation uniquement.
 
+### Repli obligatoire — captures GitHub Actions si presentation est inaccessible
+
+Décision Marcel (10 décembre 2026), valable pour tout agent et environnement :
+la référence reste le vrai écran de `https://presentation.klassci.com` avec le
+rôle concerné, avant/après déploiement. Si l'agent ne peut pas naviguer sur ce
+tenant (pas de navigateur, session authentifiée indisponible, restriction réseau
+ou accès LWS impossible), il ne s'arrête pas faute de capture pour les annonces :
+il utilise le rendu réel de l'application en CI GitHub Actions.
+
+1. Réutiliser la recette Chromium/Puppeteer existante ou la compléter pour le
+   parcours concerné (ex. `tests/scripts/quick-edit-browser.cjs` dans
+   `.github/workflows/laravel-ci.yml`). Employer les vraies vues Blade, CSS,
+   scripts, composants et données de test déterministes, jamais une maquette
+   dessinée ou une imitation HTML de l'écran à illustrer.
+2. Pour l'avant/après, exécuter la même recette sur le SHA de base pertinent
+   et sur le SHA exact du candidat livré (ou le commit de fusion équivalent
+   vérifié). Garder le même rôle, données, état, viewport et cadrage. Si l'ancien
+   écran n'est pas reproductible, ne pas inventer l'avant ; signaler la preuve
+   manquante dans la PR et laisser le comparatif en attente.
+3. Publier les PNG et le rapport des assertions en artefact GitHub Actions
+   (`actions/upload-artifact`), puis télécharger et examiner les images.
+   Contrôler l'écran rempli, les menus ouverts si pertinents, la lisibilité,
+   l'absence de données personnelles, d'erreurs et de débordement. Ne retenir
+   que des captures de la recette réussie pour les visuels définitifs.
+4. Convertir les images retenues au format WebP ci-dessous, les ranger dans
+   les chemins canoniques et renseigner `captures` dans
+   `resources/data/nouveautes.php` ainsi que le comparatif FR/EN public lorsque
+   requis. Ne pas référencer l'URL temporaire de l'artefact dans une annonce :
+   versionner les images et utiliser leurs URLs d'application/site stables.
+5. Tracer dans la PR de Nouveautés le motif d'inaccessibilité, la provenance
+   « CI — données de démonstration », les SHA, les liens des runs/artefacts,
+   les fichiers choisis, les dimensions et le résultat de la revue visuelle.
+   Indiquer la provenance des visuels sans les présenter comme des captures
+   de production.
+
+Ce repli couvre les **illustrations des annonces de nouveautés, de la modale
+Nouveautés et du changelog public** ; il permet de les préparer même sans accès
+au tenant. Il ne prouve pas un déploiement, une permission réelle ou le
+comportement LWS. Il ne dispense ni de la CI, ni de la revue, ni du
+`visual-check` sur presentation exigé par [pre-merge-checklist.md](pre-merge-checklist.md)
+avant propagation aux écoles. Ne publier les annonces aux utilisateurs qu'après
+les validations de livraison applicables. Remplacer les visuels CI par les
+captures du tenant quand celles-ci deviennent disponibles et apporter une
+meilleure preuve ou une meilleure fidélité (nouveau nom de fichier si modifié).
+
 ### Format
 
 | | Téléphone | Ordinateur |
@@ -207,7 +252,7 @@ commits l'ont été un par un, et la CI relit chaque commit séparément.
 ### Anti-patterns à BLOQUER
 
 1. ❌ Entrée « refonte » ou « redesign » sans captures
-2. ❌ « Avant » reconstitué ou imaginé : il se capture, sinon l'entrée n'en a pas
+2. ❌ « Avant » reconstitué ou imaginé : il se capture (tenant ou SHA de base exécuté en CI), sinon ne pas inventer de comparatif
 3. ❌ Deux captures de cadrages différents (on ne compare rien)
 4. ❌ PNG de 2 Mo ; image écrasée sous le même nom
 5. ❌ Donnée personnelle lisible d'une école sur le site public

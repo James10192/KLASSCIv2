@@ -990,6 +990,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/inscriptions/duplicate-cards.js') }}?v={{ @filemtime(public_path('js/inscriptions/duplicate-cards.js')) ?: '1' }}"></script>
 <!-- Choices.js -->
 <script src="https://cdn.jsdelivr.net/npm/choices.js/public/assets/scripts/choices.min.js"></script>
 
@@ -1305,86 +1306,8 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    function getInitials(fullName) {
-        return (fullName || '?')
-            .split(' ')
-            .slice(0, 2)
-            .map(p => p[0] || '')
-            .join('')
-            .toUpperCase();
-    }
-
     function renderDuplicateModal() {
-        if (!duplicateModalContent) return;
-
-        if (duplicateState.results.length === 0) {
-            duplicateModalContent.innerHTML = `
-                <div class="alert-kl alert-kl-success">
-                    <i class="fas fa-check-circle"></i>
-                    <span>Aucun doublon détecté.</span>
-                </div>`;
-            return;
-        }
-
-        const confidenceColors = {
-            'quasi-certain': { cls: 'score-high',  icon: 'fa-exclamation-triangle', label: 'Quasi-certain', color: '#dc3545' },
-            'probable':      { cls: 'score-high',  icon: 'fa-exclamation-circle',   label: 'Probable',      color: '#e67e22' },
-            'possible':      { cls: 'score-med',   icon: 'fa-question-circle',       label: 'Possible',      color: '#f39c12' },
-            'faible':        { cls: 'score-low',   icon: 'fa-info-circle',           label: 'Faible',        color: '#6c757d' },
-        };
-
-        const cards = duplicateState.results.map(item => {
-            const score      = Number(item.score ?? 0);
-            const confidence = item.confidence || (score >= 75 ? 'probable' : (score >= 55 ? 'possible' : 'faible'));
-            const conf       = confidenceColors[confidence] || confidenceColors['faible'];
-            const initials   = getInitials(item.full_name);
-            const matricule  = item.matricule  || 'N/A';
-            const date       = item.date_naissance || 'N/A';
-            const sexe       = item.sexe === 'M' ? 'Masculin' : (item.sexe === 'F' ? 'Féminin' : 'N/A');
-            const showUrl    = item.show_url || '#';
-
-            // Détail des champs qui ont matché
-            const breakdown = item.breakdown || {};
-            const matchDetails = [];
-            if (breakdown.nom   > 0) matchDetails.push(`Nom (${breakdown.nom} pts)`);
-            if (breakdown.prenoms > 0) matchDetails.push(`Prénom (${breakdown.prenoms} pts)`);
-            if (breakdown.date  > 0) matchDetails.push(`Date naissance (${breakdown.date} pts)`);
-            const matchSummary = matchDetails.length
-                ? `<span style="color:#555;font-size:.78rem"><i class="fas fa-check-double me-1"></i>${matchDetails.join(' · ')}</span>`
-                : '';
-
-            return `
-                <div class="dupe-card ${conf.cls}" style="border-left:4px solid ${conf.color}">
-                    <div class="dupe-avatar" style="background:${conf.color}">${initials}</div>
-                    <div class="dupe-info">
-                        <div class="dupe-name">${item.full_name ?? ''}</div>
-                        <div class="dupe-meta">
-                            <span><i class="fas fa-id-card"></i> ${matricule}</span>
-                            <span><i class="fas fa-calendar"></i> ${date}</span>
-                            <span><i class="fas fa-venus-mars"></i> ${sexe}</span>
-                        </div>
-                        ${matchSummary ? `<div class="mt-1">${matchSummary}</div>` : ''}
-                        <div class="dupe-score-bar mt-2">
-                            <div class="dupe-score-fill" style="width:${Math.min(score, 100)}%;background:${conf.color}"></div>
-                        </div>
-                        <div class="dupe-score-label">
-                            <i class="fas ${conf.icon} me-1" style="color:${conf.color}"></i>
-                            Doublon ${conf.label.toLowerCase()} — score ${Math.round(score)}/100
-                        </div>
-                    </div>
-                    <div class="dupe-actions">
-                        <button type="button" class="btn-dupe-same mark-duplicate" data-show-url="${showUrl}">
-                            <i class="fas fa-user-check me-1"></i>C'est la même personne
-                        </button>
-                        <button type="button" class="btn-dupe-view view-duplicate" data-show-url="${showUrl}">
-                            <i class="fas fa-external-link-alt me-1"></i>Voir la fiche
-                        </button>
-                    </div>
-                </div>
-            `;
-        }).join('');
-
-        duplicateModalContent.innerHTML = cards;
+        window.klassciRenderDuplicateCards(duplicateModalContent, duplicateState.results);
     }
 
     // Init UI avec données de session (retour après erreur)
@@ -1429,7 +1352,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const viewBtn = e.target.closest('.view-duplicate');
         if (viewBtn) {
             const url = viewBtn.getAttribute('data-show-url');
-            if (url && url !== '#') window.open(url, '_blank');
+            if (url && url !== '#') window.open(url, '_blank', 'noopener');
         }
     });
 

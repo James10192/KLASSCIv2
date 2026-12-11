@@ -329,6 +329,14 @@ class PoidsListeEtudiantsTest extends TestCase
         }
         // Conserver les scripts de configuration Blade réellement rendus.
         $xpath = new \DOMXPath($dom);
+        $picker = $dom->getElementById('km-premium-select-template');
+        $this->assertNotNull($picker);
+        file_put_contents($dir . '/premium-template.html', $dom->saveHTML($picker));
+        foreach (['//style[contains(., ".au-select-native")]' => 'au-select.css', '//script[contains(., "window.auSelect = function")]' => 'au-select.js'] as $query => $file) {
+            $asset = $xpath->query($query)->item(0);
+            $this->assertNotNull($asset, $file);
+            file_put_contents($dir . '/' . $file, $asset->textContent);
+        }
         foreach (['window.etuIndexConfig' => 'export-config', 'window.reinscriptionBulkModal_bulkReinscriptionModal' => 'bulk-config'] as $needle => $name) {
             $script = $xpath->query('//script[contains(., "' . $needle . '")]')->item(0);
             $this->assertNotNull($script, $name);
@@ -344,6 +352,28 @@ class PoidsListeEtudiantsTest extends TestCase
             $this->assertNotNull($node, $id);
             file_put_contents($dir . '/' . $id . '.html', $createDom->saveHTML($node));
         }
+        // Utiliser le vrai déclencheur et les champs du formulaire de création.
+        $classInput = $createDom->getElementById('classe_id');
+        $this->assertNotNull($classInput);
+        // Le parcours complet garde le formulaire, le stepper, les dialogs et
+        // leurs scripts Blade, sans les widgets globaux sans rapport avec la recette.
+        $createXPath = new \DOMXPath($createDom);
+        $createContent = $createXPath->query('ancestor::div[contains(concat(" ", normalize-space(@class), " "), " dashboard-acasi ")][1]', $classInput)->item(0);
+        $this->assertNotNull($createContent);
+        $createScript = $createXPath->query('//script[contains(., "const duplicateCheckUrl") and contains(., "function updateFraisContainer")]')->item(0);
+        $this->assertNotNull($createScript);
+        $this->assertNotNull($createDom->getElementById('inscriptionForm'));
+        $this->assertNotNull($createDom->getElementById('km-premium-select-template'));
+        file_put_contents($dir . '/creation-content.html', $createDom->saveHTML($createContent));
+        file_put_contents($dir . '/creation-page.js', $createScript->textContent);
+        $classGroup = $classInput->parentNode->parentNode;
+        $classMarkup = $createDom->saveHTML($classGroup);
+        foreach (['est_transfert', 'etablissement_origine'] as $id) {
+            $field = $createDom->getElementById($id);
+            $this->assertNotNull($field, $id);
+            $classMarkup .= $createDom->saveHTML($field);
+        }
+        file_put_contents($dir . '/class-fields.html', $classMarkup);
         $selector = (new \DOMXPath($createDom))->query('//script[contains(., "function selectClasse(classeId, classeName)")]')->item(0);
         $this->assertNotNull($selector);
         file_put_contents($dir . '/class-selector.js', $selector->textContent);

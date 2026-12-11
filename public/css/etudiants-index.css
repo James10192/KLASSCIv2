@@ -2678,3 +2678,13 @@
     #exportModal .export-format-buttons { display:grid; grid-template-columns:1fr 1fr; width:100%; gap:8px; }
     #exportModal .export-format-buttons .export-btn { min-height:48px; width:100%; }
 }
+
+#exportModal .export-filiere-toggle { display:inline-flex; align-items:center; gap:4px; padding:6px 9px; border:0; border-radius:8px; background:transparent; color:#0453cb; font-size:.75rem; font-weight:600; }
+#exportModal .export-filiere-toggle:focus-visible { outline:2px solid #0453cb; }
+#exportModal .export-filiere-toggle:hover { background:#e7f0ff; }
+#exportModal .export-mobile-search { display:grid; gap:5px; margin:0 0 12px; color:#334155; font-size:.8rem; font-weight:600; }
+#exportModal .export-mobile-search input { border:1px solid #dce3ef; border-radius:10px; }
+@media(max-width:767.98px) {
+ #exportModal .export-filiere-toggle { min-height:44px; white-space:normal; }
+ #exportModal .export-filiere-card { padding:12px; }
+}

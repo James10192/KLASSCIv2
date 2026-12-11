@@ -16,25 +16,9 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 - 2026-12-11 · #2028 · Diagnostic et relance individuelle des courriels en échec depuis la fiche annonce, avec confirmation et droits dédiés (activation après recette).
 
-- 2026-12-09 · #2010 · Préservation du statut d’affectation et des observations lorsque ces champs ne sont pas transmis lors d’une mise à jour.
-
-- 2026-12-09 · #2010 · Retour au profil depuis l’inscription sans quitter l’édition rapide, avec protection de la saisie.
-
-- 2026-12-09 · #2010 · Plein écran mobile sans marge résiduelle et espace de travail stable entre les onglets d’édition rapide.
-
-- 2026-12-09 · #2010 · Vérification de capacité et transfert rattachés au formulaire et à la classe sélectionnée.
-
-- 2026-12-09 · #2010 · Sélection de classe : synchronisation du dialogue de transfert et de la capacité, liste étudiant allégée.
-
-- 2026-12-09 · #2010 · Recherche de parents existants sur tout le répertoire, tri serveur et chargement par pages dans l’édition étudiant.
-
-- 2026-12-09 · #2004 · Nouvelle inscription : sélection de classe, confirmation de transfert et doublons adaptés au téléphone ; tableau de classes conservé sur ordinateur.
-
-- 2026-12-09 · #2009 · Édition rapide étudiant et inscriptions sans iframe, accès direct sur téléphone et enregistrement AJAX.
-
-- 2026-12-09 · #2009 · Export et réinscription groupée adaptés au téléphone, recherche des filières et actions tactiles ; bureau conservé.
-
 
 Les 28 annonces de décembre 2026 ont été regroupées dans la fenêtre Nouveautés et le changelog public FR/EN. Le solde documentaire est effectué avec l'accord du mainteneur de poursuivre avec les captures déjà reçues. Le complément de recette visuelle reste ouvert séparément : voir [le dossier de recette](runbooks/recette-livraison-decembre-2026.md). Cette décision ponctuelle ne modifie pas les règles générales de livraison.
 
 Changelog public : 7106fb55556b1f0653236e479385306d06115dc6.
+
+Solde documentaire du 11 décembre 2026 : les 19 lignes #2012/#2010/#2004/#2009 sont regroupées en sept entrées dans la PR #2029, avec six WebP CI légendés et changelog FR/EN publié (SHA 5c5039c935cf4e1d0d0626e76c41ba69945c3195, Vercel READY, domaines de production assignés). Voir [matrice et limites de recette](runbooks/preparation-nouveautes-modales-2013.md). Le solde ne constitue pas une preuve de déploiement LWS ou de recette réelle exhaustive ; le contrôle visuel réel avant propagation reste obligatoire.

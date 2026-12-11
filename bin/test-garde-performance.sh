@@ -69,4 +69,16 @@ elif [ "${GITHUB_ACTIONS:-}" = true ]; then
 else
     echo "Historique décembre absent de ce clone : rejouer sur un clone complet" >&2
 fi
+# Rejouer précisément le merge #2013 sans trailer et sa plage push.
+# Les tests synthétiques ci-dessus refusent toujours un autre merge sans preuve.
+modal_merge=eddd4e4c6882b2bce3d1678f9394e2a8332be924
+if git cat-file -e "$modal_merge^{commit}" 2>/dev/null; then
+    sh "$guard" range "f7e78b79e5e9ba1425369aa1c35bdf6d27887a38..$modal_merge"
+    sh "$guard" range "0929082b65a1957e610edd835e2aba2825944c76..$modal_merge"
+elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+    echo "Historique #2013 indisponible en CI" >&2
+    exit 1
+else
+    echo "Historique #2013 absent de ce clone : rejouer sur un clone complet" >&2
+fi
 echo "Garde performance : tests OK"

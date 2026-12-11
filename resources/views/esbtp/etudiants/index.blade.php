@@ -6,7 +6,6 @@
 <link rel="stylesheet" href="{{ asset('css/dashboard-moderne.css') }}?v={{ @filemtime(public_path('css/dashboard-moderne.css')) ?: '1' }}">
 <link rel="stylesheet" href="{{ asset('css/etudiants-index.css') }}?v={{ @filemtime(public_path('css/etudiants-index.css')) ?: '1' }}">
 @can('students.edit')
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
 <link rel="stylesheet" href="{{ asset('css/quick-edit-student.css') }}?v={{ @filemtime(public_path('css/quick-edit-student.css')) ?: '1' }}">
 @endcan
 @endsection
@@ -123,11 +122,11 @@
                                         <span style="font-size: 10px; background: #e0e7ff; color: #3730a3; padding: 1px 6px; border-radius: 4px; font-weight: 500;">{{ $f->code }}</span>
                                         @endif
                                     </div>
-                                    <label style="font-size: 11px; color: var(--primary, #0453cb); cursor: pointer; display: flex; align-items: center; gap: 4px; font-weight: 500;"
-                                           @click.prevent="toggleAllNiveauxOfFiliere({{ $f->id }})">
+                                    <button type="button" class="export-filiere-toggle" :aria-pressed="isFiliereFullySelected({{ $f->id }})"
+                                           @click="toggleAllNiveauxOfFiliere({{ $f->id }})">
                                         <i class="fas" :class="isFiliereFullySelected({{ $f->id }}) ? 'fa-times-circle' : 'fa-check-double'" style="font-size: 10px;"></i>
                                         <span x-text="isFiliereFullySelected({{ $f->id }}) ? 'Tout désélect.' : 'Tout sélect.'"></span>
-                                    </label>
+                                    </button>
                                 </div>
                                 {{-- Niveaux pills --}}
                                 <div style="display: flex; flex-wrap: wrap; gap: 6px;">
@@ -701,13 +700,14 @@
 </div>
 
 @can('students.edit')
+    @include('components.partials.modal-premium-select-template')
 <div class="modal fade eqe-modal" id="etudiantEditModal" tabindex="-1" aria-labelledby="etudiantEditModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content export-modal-content">
             <div class="export-modal-header">
                 <div class="export-modal-title">
                     <div class="export-modal-icon"><i class="fas fa-user-pen" aria-hidden="true"></i></div>
-                    <div><h5 id="etudiantEditModalLabel">Modifier l'étudiant</h5><p class="export-modal-subtitle">Édition rapide · dossier et inscriptions</p></div>
+                    <div><h5 id="etudiantEditModalLabel">Modifier l'étudiant</h5><p class="export-modal-subtitle" id="quick-edit-identity">Édition rapide · dossier et inscriptions</p></div>
                 </div>
                 <button type="button" class="export-modal-close" data-bs-dismiss="modal" aria-label="Fermer"><i class="fas fa-xmark" aria-hidden="true"></i></button>
             </div>
@@ -772,7 +772,6 @@
 <script src="{{ asset('js/inscriptions/common.js') }}?v={{ @filemtime(public_path('js/inscriptions/common.js')) ?: '1' }}"></script>
 <script src="{{ asset('js/etudiants-index.js') }}?v={{ @filemtime(public_path('js/etudiants-index.js')) ?: '1' }}"></script>
 @can('students.edit')
-<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script src="{{ asset('js/quick-edit-student.js') }}?v={{ @filemtime(public_path('js/quick-edit-student.js')) ?: '1' }}"></script>
 @endcan
 @endpush
