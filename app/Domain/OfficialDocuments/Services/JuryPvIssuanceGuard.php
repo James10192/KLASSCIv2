@@ -11,6 +11,7 @@ use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPInscription;
 use App\Models\ESBTPLMDBulletin;
 use App\Models\ESBTPLMDJury;
+use App\Models\ESBTPLMDJuryDecision;
 use App\Models\ESBTPLMDResultatECUE;
 use App\Models\User;
 use App\Services\LMD\AgregatDeLaPeriode;
