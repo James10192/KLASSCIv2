@@ -251,6 +251,11 @@ class AcademicReferenceVersionsTest extends TestCase
         $this->monterLaClasse();
         $this->annee->update(['is_current' => true, 'start_date' => today()->subMonth(), 'end_date' => today()->addMonths(6)]);
         \App\Helpers\SettingsHelper::setOrCreate('bulletin_moyenne_mode', 'ponderee');
+        \App\Helpers\SettingsHelper::setOrCreate('bulletin_show_attendance_note', '0');
+        \App\Helpers\SettingsHelper::setOrCreate('tronc_commun_mga_include_s1', '1');
+        \App\Helpers\SettingsHelper::setOrCreate('bulletin_bts1_semester1_weight', '1');
+        \App\Helpers\SettingsHelper::setOrCreate('bulletin_bts1_semester2_weight', '1');
+        \App\Helpers\SettingsHelper::setOrCreate('bulletin_bts1_council_mode', 'manual');
         $specialite = \App\Models\ESBTPFiliere::factory()->create(['parent_id' => $this->filiere->id, 'is_tronc_commun' => false]);
         $classe2 = \App\Models\ESBTPClasse::factory()->create([
             'filiere_id' => $specialite->id, 'niveau_etude_id' => $this->niveau->id,
@@ -300,6 +305,7 @@ class AcademicReferenceVersionsTest extends TestCase
             $bulletin = \App\Models\ESBTPBulletin::factory()->create([
                 'etudiant_id' => $etudiant->id, 'classe_id' => $c->id, 'annee_universitaire_id' => $this->annee->id,
                 'periode' => 'semestre'.$n, 'moyenne_generale' => $note, 'note_assiduite' => 0,
+                'absences_justifiees' => 0, 'absences_non_justifiees' => 0,
             ]);
             \App\Models\ESBTPResultatMatiere::poserSurLeBulletin($bulletin->id, $m->id, [
                 'moyenne' => $note, 'coefficient' => 2, 'statut' => 'note',
@@ -317,6 +323,32 @@ class AcademicReferenceVersionsTest extends TestCase
         self::assertSame(0.0, $preuve['semestre1']['moyenne_brute_rejouee']);
         self::assertSame(15.0, $preuve['semestre2']['moyenne_brute_rejouee']);
         self::assertFalse($preuve['decision_officielle']);
+        $args = ['--inscription' => (string) $inscription->id, '--annee' => (string) $this->annee->id];
+        foreach ([1, 2] as $n) {
+            $args['--reference-s'.$n] = (string) $references[$n]['reference_id'];
+            $args['--approval-s'.$n] = (string) $references[$n]['approval_id'];
+            $args['--empreinte-s'.$n] = $references[$n]['empreinte'];
+        }
+        $avant = $bulletins[2]->fresh()->getAttributes();
+        self::assertSame(0, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $args));
+        $audit = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('diagnostic_bts_non_officiel', $audit['scope']);
+        self::assertEquals(7.5, $audit['simulation_moyennes']['moyenne_annuelle']);
+        self::assertFalse($audit['sources_notes_verifiees']);
+        self::assertFalse($audit['assiduite_verifiee']);
+        self::assertFalse($audit['decision_officielle']);
+        self::assertArrayNotHasKey('conseil_automatique', $audit['simulation_moyennes']);
+        self::assertArrayNotHasKey('lignes', $audit['semestre1']);
+        self::assertSame($avant, $bulletins[2]->fresh()->getAttributes());
+        self::assertSame(2, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', array_replace($args, ['--empreinte-s2' => 'invalide'])));
+        self::assertSame(1, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', array_replace($args, ['--empreinte-s2' => str_repeat('0', 64)])));
+        DB::table('esbtp_bulletins')->where('id', $bulletins[2]->id)->update(['note_assiduite' => 1]);
+        self::assertSame(1, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $args));
+        $bloque = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true, 512, JSON_THROW_ON_ERROR);
+        self::assertNull($bloque['simulation_moyennes']);
+        self::assertContains('semestre2:note_assiduite_divergente', $bloque['blocages']);
+        DB::table('esbtp_bulletins')->where('id', $bulletins[2]->id)->update(['note_assiduite' => 0]);
+
         try {
             $lire($references[2], $references[1]);
             self::fail('Les références inversées doivent être refusées.');
