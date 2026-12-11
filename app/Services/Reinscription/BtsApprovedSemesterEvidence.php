@@ -21,6 +21,7 @@ final class BtsApprovedSemesterEvidence
         private readonly AcademicReferenceApprovals $approvals,
         private readonly AcademicPeriodNormalizer $periods,
         private readonly BtsRetainedAggregateVerifier $verifier,
+        private readonly BtsRetainedAttendanceVerifier $assiduite,
     ) {}
 
     public function lire(
@@ -40,7 +41,7 @@ final class BtsApprovedSemesterEvidence
             ->where('annee_universitaire_id', $anneeId)
             ->whereNull('deleted_at')->whereNull('archived_at')
             ->orderBy('id')->limit(17)->lockForUpdate()
-            ->get(['id', 'periode', 'moyenne_generale', 'note_assiduite']);
+            ->get(['id', 'periode', 'moyenne_generale', 'note_assiduite', 'absences_justifiees', 'absences_non_justifiees']);
         abort_if($bulletins->count() > 16, 409, 'Historique de bulletins ambigu : vérification nécessaire.');
         $candidats = $bulletins->filter(function ($bulletin) use ($periode): bool {
             try {
@@ -57,6 +58,10 @@ final class BtsApprovedSemesterEvidence
         $controle = $this->verifier->verifier($preuve['reference']['contenu'], $lignes, $bulletin->moyenne_generale);
         abort_unless($controle['concordance'], 409, 'Concordance BTS refusée : '.$controle['motif']);
 
+        $controleAssiduite = $this->assiduite->verifier($preuve['reference']['contenu'],
+            $bulletin->absences_justifiees, $bulletin->absences_non_justifiees,
+            $bulletin->note_assiduite, $controle['moyenne_rejouee']);
+
         return [
             'scope' => 'stored_bts_weighted_aggregate_only',
             'etudiant_id' => $etudiantId, 'classe_id' => $classeId, 'annee_universitaire_id' => $anneeId,
@@ -64,6 +69,7 @@ final class BtsApprovedSemesterEvidence
             'reference_id' => $referenceId, 'approval_id' => $approvalId, 'empreinte' => $preuve['empreinte'],
             'moyenne_brute_rejouee' => $controle['moyenne_rejouee'],
             'note_assiduite_enregistree' => $bulletin->note_assiduite,
+            'concordance_assiduite_enregistree' => $controleAssiduite,
             'lignes' => $lignes->all(),
             'sources_notes_verifiees' => false, 'assiduite_verifiee' => false, 'decision_officielle' => false,
         ];

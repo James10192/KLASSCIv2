@@ -366,6 +366,50 @@ class AcademicReferenceVersionsTest extends TestCase
         self::assertEquals(15, $bulletins[2]->fresh()->moyenne_generale);
     }
 
+    public function test_assiduite_rejouee_depuis_bareme_conserve_sans_reglages_actuels(): void
+    {
+        $this->monterLaClasse();
+        $this->annee->update(['is_current' => true, 'start_date' => today()->subMonth(), 'end_date' => today()->addMonths(6)]);
+        $matiere = $this->matiereConfiguree();
+        $matiere->update(['is_active' => true]);
+        ESBTPMatiereFilierNiveau::create([
+            'matiere_id' => $matiere->id, 'filiere_id' => $this->filiere->id,
+            'niveau_etude_id' => $this->niveau->id, 'semestre' => 1, 'semestre_renseigne' => true,
+        ]);
+        $bareme = ['zero_bonus' => 1, 'unjustified' => [
+            ['min' => 0, 'max' => 2, 'note' => 0], ['min' => 2, 'max' => null, 'note' => -0.5],
+        ], 'justified' => [['min' => 0, 'max' => null, 'note' => -0.25]]];
+        \App\Helpers\SettingsHelper::setOrCreate('bulletin_show_attendance_note', '1');
+        \App\Helpers\SettingsHelper::setOrCreate('attendance_note_rules', json_encode($bareme, JSON_THROW_ON_ERROR));
+        $id = app(AcademicReferenceVersions::class)->capturer($this->classe->id, $this->annee->id, 'S1', 'Barème assiduité explicite');
+        $contenu = DB::table('esbtp_academic_reference_versions')->where('id', $id)->value('contenu');
+        $reference = json_decode($contenu, false, 512, JSON_THROW_ON_ERROR);
+        self::assertTrue($reference->regles_observees->assiduite->active);
+        \App\Helpers\SettingsHelper::setOrCreate('bulletin_show_attendance_note', '0');
+        \App\Helpers\SettingsHelper::setOrCreate('attendance_note_rules', json_encode(array_replace($bareme, ['zero_bonus' => 2]), JSON_THROW_ON_ERROR));
+
+        $verifier = new \App\Services\Reinscription\BtsRetainedAttendanceVerifier;
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            self::assertSame(1.0, $verifier->verifier($reference, 0, 0, 1, 20.0)['note_rejouee']);
+            self::assertSame(21.0, $verifier->verifier($reference, 0, 0, 1, 20.0)['moyenne_avec_assiduite']);
+            self::assertSame(9.25, $verifier->verifier($reference, 1, 2, -0.75, 10.0)['moyenne_avec_assiduite']);
+            self::assertSame('note_assiduite_divergente', $verifier->verifier($reference, 0, 0, 0, 10.0)['motif']);
+            self::assertSame('compteurs_ou_note_assiduite_invalides', $verifier->verifier($reference, null, 0, 1, 10.0)['motif']);
+            self::assertSame('compteurs_ou_note_assiduite_invalides', $verifier->verifier($reference, -1, 0, 1, 10.0)['motif']);
+            $reference->regles_observees->assiduite->active = false;
+            self::assertSame(10.0, $verifier->verifier($reference, 0, 0, 0, 10.0)['moyenne_avec_assiduite']);
+            self::assertSame('note_assiduite_divergente', $verifier->verifier($reference, 0, 0, 1, 10.0)['motif']);
+            unset($reference->regles_observees->assiduite);
+            self::assertSame('politique_assiduite_non_conservee', $verifier->verifier($reference, 0, 0, 0, 10.0)['motif']);
+            self::assertCount(0, DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+        }
+        self::assertSame($contenu, DB::table('esbtp_academic_reference_versions')->where('id', $id)->value('contenu'));
+    }
+
     public function test_revision_explicite_sans_ecrasement_et_refus_reference_obsolete(): void
     {
         $this->monterLaClasse();

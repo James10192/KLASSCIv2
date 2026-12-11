@@ -327,6 +327,10 @@ final class AcademicReferenceVersions
         return [
             'conseil_bts' => $conseil,
             'mode_moyenne' => SettingsHelper::get('bulletin_moyenne_mode', 'ponderee'),
+            'assiduite' => [
+                'active' => app(BulletinService::class)->isAttendanceNoteEnabled(),
+                'bareme' => app(BulletinService::class)->getAttendanceNoteRule()->toArray(),
+            ],
             'coef_bloc_general' => (float) SettingsHelper::get('bulletin_bloc_general_coef', 1),
             'coef_bloc_professionnel' => (float) SettingsHelper::get('bulletin_bloc_professionnel_coef', 1),
             'regle_passage_configuree' => $regle?->only(['id', 'niveau', 'filiere', 'moyenne_passage', 'moyenne_rattrapage',
