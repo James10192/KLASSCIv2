@@ -347,6 +347,48 @@ class AcademicReferenceVersionsTest extends TestCase
         self::assertTrue($audit['semestre1']['concordance_resultats_actifs']['concordance']);
         self::assertSame(1, $audit['semestre1']['concordance_resultats_actifs']['rapproches']);
         self::assertFalse($audit['semestre1']['concordance_resultats_actifs']['provenance_verifiee']);
+        self::assertFalse($audit['semestre1']['concordance_evaluations_vivantes']['concordance']);
+        self::assertContains('moyenne_sans_evaluation_comptable', $audit['semestre1']['concordance_evaluations_vivantes']['anomalies']);
+        $strict = $args + ['--exiger-evaluations' => true];
+        self::assertSame(1, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $strict));
+
+        $evaluation1 = $this->evaluationDe($m1);
+        $this->noter($etudiant, $evaluation1, 0);
+        // 15/30 de coefficient 1 et 20/20 de coefficient 1 = 15/20.
+        $evaluation2 = \App\Models\ESBTPEvaluation::factory()->create([
+            'matiere_id' => $m2->id, 'classe_id' => $classe2->id,
+            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre2',
+            'status' => 'published', 'bareme' => 30, 'coefficient' => 1,
+        ]);
+        $this->noter($etudiant, $evaluation2, 15, $classe2);
+        $evaluation3 = \App\Models\ESBTPEvaluation::factory()->create([
+            'matiere_id' => $m2->id, 'classe_id' => $classe2->id,
+            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre2',
+            'status' => 'published', 'bareme' => 20, 'coefficient' => 1,
+        ]);
+        $this->noter($etudiant, $evaluation3, 20, $classe2);
+        $evaluationAbsente = \App\Models\ESBTPEvaluation::factory()->create([
+            'matiere_id' => $m2->id, 'classe_id' => $classe2->id,
+            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre2',
+            'status' => 'published', 'bareme' => 20, 'coefficient' => 5,
+        ]);
+        $this->noter($etudiant, $evaluationAbsente, 0, $classe2);
+        DB::table('esbtp_notes')->where('evaluation_id', $evaluationAbsente->id)->where('etudiant_id', $etudiant->id)->update(['is_absent' => true]);
+
+        self::assertSame(0, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $strict));
+        $rejeu = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true, 512, JSON_THROW_ON_ERROR);
+        self::assertTrue($rejeu['semestre1']['concordance_evaluations_vivantes']['concordance']);
+        self::assertTrue($rejeu['semestre2']['concordance_evaluations_vivantes']['concordance']);
+        self::assertSame(1, $rejeu['semestre2']['concordance_evaluations_vivantes']['notes_absentes']);
+        self::assertFalse($rejeu['sources_notes_verifiees']);
+        self::assertFalse($rejeu['decision_officielle']);
+        DB::table('esbtp_notes')->where('evaluation_id', $evaluation2->id)->where('etudiant_id', $etudiant->id)->update(['note' => 12]);
+        self::assertSame(1, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $strict));
+        $ecart = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true, 512, JSON_THROW_ON_ERROR);
+        self::assertContains('semestre2:moyenne_evaluations_divergente', $ecart['blocages']);
+        self::assertNull($ecart['simulation_moyennes']);
+        DB::table('esbtp_notes')->where('evaluation_id', $evaluation2->id)->where('etudiant_id', $etudiant->id)->update(['note' => 15]);
+
         $source = \App\Models\ESBTPResultat::where('etudiant_id', $etudiant->id)->where('matiere_id', $m2->id)->firstOrFail();
         $source->update(['moyenne' => 14]);
         self::assertSame(1, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $args));
