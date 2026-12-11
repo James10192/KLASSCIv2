@@ -1020,6 +1020,210 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
      * transaction a fonctionne que parce que la requete n'a jamais atteint le
      * controleur — la forme de faux-vert que ce fichier s'interdit.
      */
+    public function test_un_identifiant_de_moyenne_d_un_autre_eleve_est_refuse_sans_ecriture_partielle(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $autreMatiere = $this->matiereConfiguree();
+        $etudiant = $this->etudiantInscrit();
+        $autre = $this->etudiantInscrit();
+        $ligne = ESBTPResultat::create([
+            'etudiant_id' => $autre->id,
+            'classe_id' => $this->classe->id,
+            'matiere_id' => $matiere->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+            'moyenne' => 13,
+            'coefficient' => 2,
+        ]);
+
+        $this->actingAs($this->unSuperAdmin())->post(route('esbtp.bulletins.moyennes-update'), [
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+            'resultats' => [
+                ['matiere_id' => $autreMatiere->id, 'moyenne' => 9, 'coefficient' => 2],
+                ['id' => $ligne->id, 'matiere_id' => $matiere->id, 'moyenne' => 0, 'coefficient' => 2],
+            ],
+        ])->assertSessionHasErrors('resultats');
+
+        self::assertSame(13.0, (float) $ligne->fresh()->moyenne);
+        self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+    }
+
+    public function test_une_matiere_creee_en_s2_enregistre_le_coefficient_en_s2(): void
+    {
+        $this->monterLaClasse();
+        $etudiant = $this->etudiantInscrit();
+        $nom = 'Matière de contrôle S2';
+        $this->actingAs($this->unSuperAdmin())->post(route('esbtp.bulletins.moyennes-update'), [
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'periode' => 'semestre2',
+            'annee_universitaire_id' => $this->annee->id,
+            'nouvelles_matieres' => [
+                ['matiere_type' => 'nouvelle', 'nom_nouvelle' => $nom, 'moyenne' => 0, 'coefficient' => 4],
+            ],
+        ])->assertSessionHasNoErrors()->assertSessionHas('success');
+
+        $matiere = ESBTPMatiere::where('name', $nom)->firstOrFail();
+        $this->assertDatabaseHas('esbtp_matiere_coefficients', [
+            'matiere_id' => $matiere->id, 'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre2', 'coefficient' => 4,
+        ]);
+        $this->assertDatabaseMissing('esbtp_matiere_coefficients', [
+            'matiere_id' => $matiere->id, 'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre1',
+        ]);
+        $this->assertDatabaseHas('esbtp_resultats', [
+            'etudiant_id' => $etudiant->id, 'matiere_id' => $matiere->id,
+            'periode' => 'semestre2', 'moyenne' => 0, 'coefficient' => 4,
+        ]);
+    }
+
+    public function test_une_creation_de_matiere_ne_reconfigure_pas_une_matiere_existante(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $etudiant = $this->etudiantInscrit();
+        $this->actingAs($this->unSuperAdmin())->post(route('esbtp.bulletins.moyennes-update'), [
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+            'nouvelles_matieres' => [
+                ['matiere_type' => 'nouvelle', 'nom_nouvelle' => $matiere->name, 'moyenne' => 12, 'coefficient' => 5],
+            ],
+        ])->assertSessionHasErrors('nouvelles_matieres');
+
+        $this->assertDatabaseHas('esbtp_matiere_coefficients', [
+            'matiere_id' => $matiere->id, 'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre1', 'coefficient' => 2,
+        ]);
+        self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+    }
+
+    public function test_un_coefficient_manquant_ne_devient_pas_un_sans_validation(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $sansCoefficient = ESBTPMatiere::factory()->create(['unite_enseignement_id' => null]);
+        $etudiant = $this->etudiantInscrit();
+
+        $this->actingAs($this->unSuperAdmin())->post(route('esbtp.bulletins.moyennes-update'), [
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+            'resultats' => [
+                ['matiere_id' => $matiere->id, 'moyenne' => 14, 'coefficient' => 2],
+                ['matiere_id' => $sansCoefficient->id, 'moyenne' => 10],
+            ],
+        ])->assertSessionHasErrors('resultats');
+
+        self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+    }
+
+    public function test_une_matiere_supplementaire_deja_saisie_ne_cree_pas_de_doublon(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $etudiant = $this->etudiantInscrit();
+        $coordonnees = [
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+        ];
+        $this->actingAs($this->unSuperAdmin())->post(route('esbtp.bulletins.moyennes-update'), $coordonnees + [
+            'resultats' => [['matiere_id' => $matiere->id, 'moyenne' => 14, 'coefficient' => 2]],
+            'nouvelles_matieres' => [['matiere_type' => 'existante', 'matiere_existante_id' => $matiere->id, 'moyenne' => 6, 'coefficient' => 2]],
+        ])->assertSessionHasErrors('nouvelles_matieres');
+
+        self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+    }
+
+    public function test_les_droits_de_moyennes_distinguent_export_modification_et_suppression(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $etudiant = $this->etudiantInscrit();
+        $this->unSuperAdmin();
+        $acteur = User::factory()->create(['must_change_password' => false, 'password_changed_at' => now()]);
+        foreach (['resultats.export', 'bulletins.edit', 'bulletins.delete'] as $droit) {
+            \Spatie\Permission\Models\Permission::findOrCreate($droit, 'web');
+        }
+        $acteur->givePermissionTo('resultats.export');
+        $coordonnees = [
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre1',
+        ];
+        $payload = $coordonnees + ['resultats' => [['matiere_id' => $matiere->id, 'moyenne' => 14, 'coefficient' => 2]]];
+        $suppression = $coordonnees + ['matiere_id' => $matiere->id];
+
+        $this->actingAs($acteur)->getJson(route('esbtp.bulletins.moyennes-preview', $coordonnees))->assertForbidden();
+        $this->postJson(route('esbtp.bulletins.moyennes-update'), $payload)->assertForbidden();
+        $this->deleteJson(route('esbtp.bulletins.moyennes-delete'), $suppression)->assertForbidden();
+
+        $acteur->revokePermissionTo('resultats.export');
+        $acteur->givePermissionTo('bulletins.edit');
+        $this->actingAs($acteur->fresh())->post(route('esbtp.bulletins.moyennes-update'), $payload)->assertSessionHasNoErrors();
+        self::assertSame(14.0, (float) ESBTPResultat::where('etudiant_id', $etudiant->id)->firstOrFail()->moyenne);
+        $this->deleteJson(route('esbtp.bulletins.moyennes-delete'), $suppression)->assertForbidden();
+
+        $acteur->givePermissionTo('bulletins.delete');
+        $this->actingAs($acteur->fresh())->deleteJson(route('esbtp.bulletins.moyennes-delete'), array_replace($suppression, ['periode' => 'inconnue']))->assertUnprocessable();
+        self::assertSame(1, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+        // L'historique ne doit jamais être choisi par first() à la place
+        // de la moyenne active, même après une suppression répétée.
+        $historique = DB::table('esbtp_resultats')->insertGetId($suppression + [
+            'moyenne' => 3, 'coefficient' => 2, 'deleted_at' => now(),
+        ]);
+        $archive = DB::table('esbtp_resultats')->insertGetId($suppression + [
+            'moyenne' => 7, 'coefficient' => 2, 'archived_at' => now(),
+        ]);
+        $this->delete(route('esbtp.bulletins.moyennes-delete'), array_replace($suppression, ['periode' => '1']))->assertSessionHas('success');
+        self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+        $this->delete(route('esbtp.bulletins.moyennes-delete'), $suppression)->assertSessionHas('error');
+        $this->assertDatabaseHas('esbtp_resultats', ['id' => $historique, 'moyenne' => 3]);
+        $this->assertDatabaseHas('esbtp_resultats', ['id' => $archive, 'moyenne' => 7]);
+    }
+
+    public function test_une_ligne_existante_est_modifiee_avec_zero_sans_creer_de_doublon(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $etudiant = $this->etudiantInscrit();
+        $ligne = ESBTPResultat::create([
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'matiere_id' => $matiere->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+            'moyenne' => 13,
+            'coefficient' => 2,
+        ]);
+
+        $payload = [
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+            'resultats' => [['id' => $ligne->id, 'matiere_id' => $matiere->id, 'moyenne' => 0, 'coefficient' => 2]],
+        ];
+
+        $this->actingAs($this->unSuperAdmin())->post(route('esbtp.bulletins.moyennes-update'), $payload)
+            ->assertSessionHasNoErrors();
+        self::assertSame(0.0, (float) $ligne->fresh()->moyenne);
+
+        unset($payload['resultats'][0]['id']);
+        $this->post(route('esbtp.bulletins.moyennes-update'), $payload)->assertSessionHasNoErrors();
+        self::assertSame(1, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+    }
+
     public function test_l_enregistrement_des_moyennes_passe_sur_une_matiere_bts(): void
     {
         $this->monterLaClasse();
@@ -1399,4 +1603,130 @@ class EcueLmdHorsDuBulletinNoteTest extends TestCase
 
         $this->assertSame(12.0, (float) $ligne->fresh()->moyenne);
     }
+
+    public function test_la_saisie_groupee_preserve_le_coefficient_et_resout_la_maquette(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $ancien = $this->etudiantInscrit();
+        $nouveau = $this->etudiantInscrit();
+        $ligne = ESBTPResultat::create([
+            'etudiant_id' => $ancien->id,
+            'classe_id' => $this->classe->id,
+            'matiere_id' => $matiere->id,
+            'periode' => 'semestre1',
+            'annee_universitaire_id' => $this->annee->id,
+            'moyenne' => 12,
+            'coefficient' => 3,
+        ]);
+
+        $this->actingAs($this->unSuperAdmin())->postJson(route('esbtp.resultats.bulk-update-moyennes'), [
+            'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id,
+            'semestre' => 1,
+            'moyennes' => [
+                ['etudiant_id' => $ancien->id, 'matiere_id' => $matiere->id, 'moyenne' => 0, 'coefficient' => 1],
+                ['etudiant_id' => $nouveau->id, 'matiere_id' => $matiere->id, 'moyenne' => 14, 'coefficient' => 1],
+            ],
+        ])->assertOk()->assertJsonPath('stats.created', 1)->assertJsonPath('stats.updated', 1);
+
+        self::assertEquals(0, (float) $ligne->refresh()->moyenne);
+        self::assertEquals(3, (float) $ligne->coefficient);
+        $this->assertDatabaseHas('esbtp_resultats', [
+            'etudiant_id' => $nouveau->id, 'matiere_id' => $matiere->id,
+            'moyenne' => 14, 'coefficient' => 2, 'periode' => 'semestre1',
+        ]);
+    }
+
+    public function test_la_saisie_groupee_et_individuelle_refusent_alias_actif_sans_mutation(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $autre = $this->matiereConfiguree();
+        $eleve = $this->etudiantInscrit();
+        $coordonnees = ['etudiant_id' => $eleve->id, 'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre1'];
+        $id = DB::table('esbtp_resultats')->insertGetId(array_replace($coordonnees, [
+            'matiere_id' => $matiere->id, 'periode' => '1', 'moyenne' => 0, 'coefficient' => 2,
+        ]));
+        $avant = DB::table('esbtp_resultats')->orderBy('id')->get()->toArray();
+        $this->actingAs($this->unSuperAdmin());
+        $this->post(route('esbtp.bulletins.moyennes-update'), $coordonnees + ['resultats' => [
+            ['matiere_id' => $autre->id, 'moyenne' => 14, 'coefficient' => 2],
+            ['id' => $id, 'matiere_id' => $matiere->id, 'moyenne' => 12, 'coefficient' => 2],
+        ]])->assertSessionHasErrors('resultats');
+        $this->postJson(route('esbtp.resultats.bulk-update-moyennes'), [
+            'classe_id' => $this->classe->id, 'annee_universitaire_id' => $this->annee->id, 'semestre' => 1,
+            'moyennes' => [
+                ['etudiant_id' => $eleve->id, 'matiere_id' => $autre->id, 'moyenne' => 14],
+                ['etudiant_id' => $eleve->id, 'matiere_id' => $matiere->id, 'moyenne' => 12],
+            ],
+        ])->assertStatus(422)->assertJsonValidationErrors('moyennes');
+        $this->delete(route('esbtp.bulletins.moyennes-delete'), $coordonnees + ['matiere_id' => $matiere->id])
+            ->assertSessionHas('error');
+        self::assertEquals($avant, DB::table('esbtp_resultats')->orderBy('id')->get()->toArray());
+    }
+
+    public function test_la_saisie_groupee_refuse_les_doublons_et_le_coefficient_manquant(): void
+    {
+        $this->monterLaClasse();
+        $matiere = $this->matiereConfiguree();
+        $sansCoefficient = ESBTPMatiere::factory()->create(['unite_enseignement_id' => null]);
+        $etudiant = $this->etudiantInscrit();
+        $payload = [
+            'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id,
+            'semestre' => 1,
+        ];
+        $saisie = ['etudiant_id' => $etudiant->id, 'matiere_id' => $matiere->id, 'moyenne' => 12];
+        $this->actingAs($this->unSuperAdmin());
+        $this->postJson(route('esbtp.resultats.bulk-update-moyennes'), $payload + [
+            'moyennes' => [$saisie, $saisie],
+        ])->assertStatus(422)->assertJsonValidationErrors('moyennes');
+        $this->postJson(route('esbtp.resultats.bulk-update-moyennes'), $payload + [
+            'moyennes' => [$saisie, array_replace($saisie, ['matiere_id' => $sansCoefficient->id])],
+        ])->assertStatus(422)->assertJsonValidationErrors('moyennes');
+
+        self::assertSame(0, ESBTPResultat::where('etudiant_id', $etudiant->id)->count());
+    }
+
+
+    public function test_la_saisie_groupee_ne_charge_pas_les_couples_non_demandes(): void
+    {
+        $this->monterLaClasse();
+        $a = $this->etudiantInscrit();
+        $b = $this->etudiantInscrit();
+        $m1 = $this->matiereConfiguree();
+        $m2 = $this->matiereConfiguree();
+        $base = [
+            'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre1', 'moyenne' => 12, 'coefficient' => 2,
+        ];
+        $viseeA = ESBTPResultat::create($base + ['etudiant_id' => $a->id, 'matiere_id' => $m1->id]);
+        $viseeB = ESBTPResultat::create($base + ['etudiant_id' => $b->id, 'matiere_id' => $m2->id]);
+        $horsLot = ESBTPResultat::create($base + ['etudiant_id' => $a->id, 'matiere_id' => $m2->id]);
+        $lus = [];
+        ESBTPResultat::retrieved(function ($resultat) use (&$lus) {
+            $lus[] = (int) $resultat->id;
+        });
+
+        $this->actingAs($this->unSuperAdmin())->postJson(route('esbtp.resultats.bulk-update-moyennes'), [
+            'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id,
+            'semestre' => 1,
+            'moyennes' => [
+                ['etudiant_id' => $a->id, 'matiere_id' => $m1->id, 'moyenne' => 0],
+                ['etudiant_id' => $b->id, 'matiere_id' => $m2->id, 'moyenne' => 17],
+            ],
+        ])->assertOk()->assertJsonPath('stats.updated', 2);
+
+        self::assertContains((int) $viseeA->id, $lus);
+        self::assertContains((int) $viseeB->id, $lus);
+        self::assertNotContains((int) $horsLot->id, $lus);
+        self::assertEquals(0, (float) $viseeA->refresh()->moyenne);
+        self::assertEquals(17, (float) $viseeB->refresh()->moyenne);
+        self::assertEquals(12, (float) $horsLot->refresh()->moyenne);
+    }
+
 }

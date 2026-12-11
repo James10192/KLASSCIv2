@@ -121,7 +121,54 @@ La table `esbtp_pv_sequences` porte une séquence distincte par tenant et année
 
 Événements principaux: `issued`, `downloaded`, `verified`, `revoked`, `superseded`, `reconciled`, `integrity_failed`.
 
+## Revue et calcul avec référence approuvée
+
+Toutes les routes suivantes nécessitent `lmd.jury.deliberate` et le périmètre du jury ; le jeton n'est jamais transmis en query string.
+
+| Route nommée | Contrat |
+|---|---|
+| GET `esbtp.lmd.jurys.decisions.references` | `avant` (version facultative), 25 résultats par page, `suivant`, `reference_epinglee`; sans maquette JSON |
+| POST `esbtp.lmd.jurys.decisions.revue-reference` | `reference_id`, `approval_id`, `empreinte`; revue sans écriture, synthèse complète, première page, jeton chiffré valable 10 min |
+| POST `esbtp.lmd.jurys.decisions.revue-reference.page` | `jeton`, `page`; `lignes`, `total`, `page`, `suivant`; 25 dossiers au plus, cache temporaire chiffré |
+| POST `esbtp.lmd.jurys.decisions.auto` | `confirmed: true`, `jeton_revue` pour la politique approuvée; paramètres libres de référence interdits; retour décisions, statistiques, readiness et statut |
+
+Une référence épinglée exclut le repli sur les réglages courants. La confirmation recalcule la cohorte sous verrou et refuse tout écart avec l'empreinte revue (422), jeton invalide/expiré/hors compte (409), permission absente (403). Un dossier incomplet bloque le calcul approuvé entier. La trace du jury ne certifie pas la provenance de génération du bulletin. Les réponses de revue et d'application sont `Cache-Control: no-store`.
+
+L'émission, la rectification et la publication retournent désormais un objet `jury` avec `id`, `status`, `statut`, `locked`, `pv_numero`, `pv_genere`, `publie_at`; la rectification retourne aussi `decisions` et `stats`. La publication d'un PV sous référence approuvée revérifie la preuve, les ECUE et la concordance des décisions verrouillées avec le snapshot scellé avant toute projection vers les bulletins. En cas de divergence, réponse 422 avec `reasons`, aucune projection. Les PV historiques sans preuve approuvée conservent leur parcours.
+
+## Rectification d'un PV sous référence approuvée
+
+POST `esbtp.lmd.jurys.pv-revoir-rectification` : permission publication, et délibération pour un PV approuvé ; séparation des tâches contrôlée. Retour `requise: false` pour le parcours historique, sinon `requise: true`, `version_pv`, `effectif`, `recalculees`, `derogations_a_revoir` (anciennes décisions, nouveaux calculs, notes effectives actuelles) et `jeton` valable 10 minutes, lié au compte, au jury, à l'ID de document et à l'usage rectification. Aucune écriture de décision lors de la revue.
+
+POST `esbtp.lmd.jurys.pv-rectify` : `motif` (12–1000 caractères), `jeton_rectification` obligatoire pour le PV approuvé, `votes` contenant exactement les dossiers obsolètes (`etudiant_id`, `decision`, `motif` de 5–1000 caractères, `vote_resultat` canonique). 403 si permission ou séparation des tâches, 409 si PV ou jeton différent/expiré, 422 si divergence ou votes incomplets. Le serveur relit le PV courant sous verrou, réexécute la revue et émet le rectificatif dans une même transaction ; aucune modification implicite des votes historiques.
+
+La rectification d'un jury déjà publié projette également les nouvelles décisions vers les bulletins dans la transaction d'émission, avant rendu du PDF. Le jury reste publié. Les bulletins conformes ne sont pas réécrits. Les références de bulletin incohérentes bloquent la transaction.
+
+Avant première émission, la revue de référence retourne aussi `derogations_a_revoir` : anciennes décisions, nouvelles propositions et notes effectives pour les seuls votes obsolètes. Ces dossiers sont comptés dans `a_revoir`, pas comme décisions finales. La confirmation `decisions.auto` accepte `votes` avec les mêmes champs et validations que le rectificatif ; les votes doivent couvrir exactement les dossiers obsolètes et ne sont acceptés qu'avec le jeton de revue. Aucun repli ou vote implicite.
+
+## Jury annuel multi-références
+
+Les routes existantes sont étendues sans breaking change semestriel. GET `decisions.references` retourne `annuel: true`, `groupes` (semestre, références, suivant) pour un jury annuel de classe ; pagination `semestre` + `avant` par groupe (25 références). POST `decisions.revue-reference` accepte `references` (liste exacte de deux objets semestre, reference_id, approval_id, empreinte), renvoie les dossiers paginés et le jeton annuel. POST `decisions.revue-reference.page` utilise le jeton annuel ; POST `decisions.auto` accepte le jeton et les nouveaux votes requis pour les seules dérogations annuelles obsolètes (aucune référence libre). Les votes concordants sont conservés sans écriture ; les dossiers obsolètes sont présentés avec les ECUE actuels identifiés par semestre. Un vote manquant ou surnuméraire annule la transaction. Les mêmes permissions, throttles et CSRF s'appliquent ; projection compacte chiffrée, no-store. La confirmation exige un jeton authentifié `calcul_annuel`, lié à l'acteur et au jury, valable 10 minutes. Les deux références et l'empreinte sont relues dans la transaction de confirmation. Aucun repli vers le calcul courant après confirmation annuelle. La garde d'émission et de publication rejoue les deux preuves, exige une feuille validée par semestre, et refuse une divergence ou une cohorte mixte. La rectification annuelle utilise les routes existantes de revue et de confirmation du PV, avec un rejeu annuel dédié et le jeton lié au document courant. Les deux références doivent rester celles du PV scellé ; pas de repli sur une référence unique ni sur les réglages courants. Les décisions doivent être verrouillées et la cohorte inchangée ; votes concordants conservés, votes obsolètes renouvelés explicitement, projection terminale selon le contrat existant si jury publié. Aucun changement du contrat semestriel.
+
+La route PATCH `decisions.override` valide la décision, le motif (5–1000 caractères) et le résultat de vote optionnel canonique, puis appelle le service transactionnel existant. Retour 403 sans permission, 422 si garde métier ou données invalides ; projection de la décision, statistiques et readiness sans cache. Une dérogation annuelle sous deux références exige un dossier déjà calculé et concordant, le quorum et un résultat de vote canonique obligatoire. Si les sources ont changé, la revue annuelle et un nouveau vote explicite sont nécessaires. Après émission, seul le parcours transactionnel de rectification annuelle avec revue et jeton du document permet de modifier les décisions.
+
 ## Historique
+
+### 2026-12-11
+
+- Rectification annuelle sous deux références du PV scellé : réutilisation du cycle officiel, rejeu annuel, verrouillage et renouvellement explicite des votes obsolètes.
+
+- Votes annuels avant première émission : conservation des votes concordants, renouvellement motivé des votes obsolètes, détail des ECUE par semestre, garde PV renforcée.
+
+- Rétablissement et test HTTP de la décision manuelle : validation, service et réponse canonique ; garde annuelle conservée.
+
+### 2026-12-10
+
+- Extension AJAX des routes de revue et confirmation au jury annuel, sélection et pagination par semestre, preuve annuelle dédiée.
+
+- Socle interne de confirmation annuelle, garde PV/publication multi-références et refus explicite de la rectification via le parcours semestriel. Pas d'endpoint annuel à cette étape.
+- Revue de référence, confirmation et consultation paginée, preuve de calcul et garde de publication.
+- Réponses AJAX enrichies pour le cycle du PV. Breaking change métier : une publication sous référence approuvée incohérente exige un rectificatif ; aucun repli automatique. Les anciens contrats de réponse sont conservés.
 
 ### 2026-07-22
 

@@ -611,7 +611,7 @@
 
                 selectedStudents.forEach(student => {
                     const resultat = response.resultats && response.resultats.find ? response.resultats.find(r => r.etudiant_id == student.id) : null;
-                    const moyenne = resultat ? resultat.moyenne : '';
+                    const moyenne = resultat ? resultat.moyenne : null;
                     const moyenneCalculee = resultat ? resultat.moyenne_calculee : null;
                     const source = resultat ? resultat.source : 'manuelle';
 
@@ -647,7 +647,7 @@
                                        name="moyenne_${student.id}"
                                        data-student-id="${student.id}"
                                        data-matiere-id="${matiereId}"
-                                       value="${moyenne || moyenneCalculee || ''}"
+                                       value="${moyenne ?? moyenneCalculee ?? ''}"
                                        placeholder="0.00">
                             </td>
                         </tr>
@@ -1084,8 +1084,7 @@
                     moyennes.push({
                         etudiant_id: $(this).data('student-id'),
                         matiere_id: $(this).data('matiere-id'),
-                        moyenne: parseFloat(value),
-                        coefficient: 1
+                        moyenne: parseFloat(value)
                     });
                 }
             });
@@ -1096,8 +1095,7 @@
                     moyennes.push({
                         etudiant_id: $(this).data('student-id'),
                         matiere_id: $(this).data('matiere-id'),
-                        moyenne: parseFloat(value),
-                        coefficient: 1
+                        moyenne: parseFloat(value)
                     });
                 }
             });
@@ -1110,7 +1108,7 @@
         }
 
         $.ajax({
-            url: '{{ url("/esbtp-special/resultats/bulk-update-moyennes") }}',
+            url: '{{ route("esbtp.resultats.bulk-update-moyennes") }}',
             method: 'POST',
             data: {
                 _token: '{{ csrf_token() }}',
@@ -1157,7 +1155,7 @@
         }
 
         $.ajax({
-            url: '{{ url("/esbtp-special/resultats/bulk-update-professeurs") }}',
+            url: '{{ route("esbtp.resultats.bulk-update-professeurs") }}',
             method: 'POST',
             data: {
                 _token: '{{ csrf_token() }}',
@@ -1260,7 +1258,7 @@
         }
 
         $.ajax({
-            url: '{{ url("/esbtp-special/resultats/bulk-update-matieres-config") }}',
+            url: '{{ route("esbtp.resultats.bulk-update-matieres-config") }}',
             method: 'POST',
             data: {
                 _token: '{{ csrf_token() }}',
@@ -1323,7 +1321,7 @@
         
         // Appel AJAX pour récupérer le coefficient configuré
         $.ajax({
-            url: '{{ url("/esbtp-special/resultats/get-matiere-coefficient") }}',
+            url: '{{ route("esbtp.resultats.get-matiere-coefficient") }}',
             method: 'GET',
             data: {
                 matiere_id: matiereId,
@@ -1375,7 +1373,7 @@
         // Si des coefficients ont été modifiés, les sauvegarder
         if (Object.keys(modifiedCoefficients).length > 0) {
             $.ajax({
-                url: '{{ url("/esbtp-special/resultats/bulk-update-coefficients") }}',
+                url: '{{ route("esbtp.resultats.bulk-update-coefficients") }}',
                 method: 'POST',
                 data: {
                     _token: '{{ csrf_token() }}',
