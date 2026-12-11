@@ -352,30 +352,56 @@ class AcademicReferenceVersionsTest extends TestCase
         $strict = $args + ['--exiger-evaluations' => true];
         self::assertSame(1, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $strict));
 
-        $evaluation1 = $this->evaluationDe($m1);
-        $this->noter($etudiant, $evaluation1, 0);
-        // 15/30 de coefficient 1 et 20/20 de coefficient 1 = 15/20.
-        $evaluation2 = \App\Models\ESBTPEvaluation::factory()->create([
-            'matiere_id' => $m2->id, 'classe_id' => $classe2->id,
-            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre2',
-            'status' => 'published', 'bareme' => 30, 'coefficient' => 1,
+        // Ces notes constituent le jeu de données de l'audit, pas un test
+        // du writer de recalcul. Celui-ci peut toucher le bulletin et les
+        // résultats au moment du save, même dans un test transactionnel.
+        $ancienMute = \App\Observers\ESBTPNoteObserver::$muted;
+        \App\Observers\ESBTPNoteObserver::$muted = true;
+        try {
+            $evaluation1 = $this->evaluationDe($m1);
+            $this->noter($etudiant, $evaluation1, 0);
+            // 15/30 de coefficient 1 et 20/20 de coefficient 1 = 15/20.
+            $evaluation2 = \App\Models\ESBTPEvaluation::factory()->create([
+                'matiere_id' => $m2->id, 'classe_id' => $classe2->id,
+                'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre2',
+                'status' => 'published', 'bareme' => 30, 'coefficient' => 1,
+            ]);
+            $this->noter($etudiant, $evaluation2, 15, $classe2);
+            $evaluation3 = \App\Models\ESBTPEvaluation::factory()->create([
+                'matiere_id' => $m2->id, 'classe_id' => $classe2->id,
+                'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre2',
+                'status' => 'published', 'bareme' => 20, 'coefficient' => 1,
+            ]);
+            $this->noter($etudiant, $evaluation3, 20, $classe2);
+            $evaluationAbsente = \App\Models\ESBTPEvaluation::factory()->create([
+                'matiere_id' => $m2->id, 'classe_id' => $classe2->id,
+                'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre2',
+                'status' => 'published', 'bareme' => 20, 'coefficient' => 5,
+            ]);
+            \App\Models\ESBTPNote::create([
+                'evaluation_id' => $evaluationAbsente->id, 'etudiant_id' => $etudiant->id,
+                'matiere_id' => $m2->id, 'classe_id' => $classe2->id,
+                'note' => 0, 'is_absent' => true,
+            ]);
+        } finally {
+            \App\Observers\ESBTPNoteObserver::$muted = $ancienMute;
+        }
+        $this->assertDatabaseHas('esbtp_resultats', [
+            'etudiant_id' => $etudiant->id, 'classe_id' => $classe2->id, 'matiere_id' => $m2->id,
+            'periode' => 'semestre2', 'moyenne' => 15, 'coefficient' => 2, 'deleted_at' => null,
         ]);
-        $this->noter($etudiant, $evaluation2, 15, $classe2);
-        $evaluation3 = \App\Models\ESBTPEvaluation::factory()->create([
-            'matiere_id' => $m2->id, 'classe_id' => $classe2->id,
-            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre2',
-            'status' => 'published', 'bareme' => 20, 'coefficient' => 1,
+        self::assertSame($avant, $bulletins[2]->fresh()->getAttributes());
+        $this->assertDatabaseHas('esbtp_notes', [
+            'evaluation_id' => $evaluation2->id, 'etudiant_id' => $etudiant->id,
+            'matiere_id' => $m2->id, 'classe_id' => $classe2->id, 'note' => 15, 'is_absent' => false,
         ]);
-        $this->noter($etudiant, $evaluation3, 20, $classe2);
-        $evaluationAbsente = \App\Models\ESBTPEvaluation::factory()->create([
-            'matiere_id' => $m2->id, 'classe_id' => $classe2->id,
-            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre2',
-            'status' => 'published', 'bareme' => 20, 'coefficient' => 5,
+        $this->assertDatabaseHas('esbtp_notes', [
+            'evaluation_id' => $evaluationAbsente->id, 'etudiant_id' => $etudiant->id, 'is_absent' => true,
         ]);
-        $this->noter($etudiant, $evaluationAbsente, 0, $classe2);
-        DB::table('esbtp_notes')->where('evaluation_id', $evaluationAbsente->id)->where('etudiant_id', $etudiant->id)->update(['is_absent' => true]);
+        $this->assertDatabaseHas('esbtp_evaluations', ['id' => $evaluation2->id, 'bareme' => 30, 'coefficient' => 1]);
 
-        self::assertSame(0, \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $strict));
+        $code = \Illuminate\Support\Facades\Artisan::call('academique:auditer-dossier-bts', $strict);
+        self::assertSame(0, $code, \Illuminate\Support\Facades\Artisan::output());
         $rejeu = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true, 512, JSON_THROW_ON_ERROR);
         self::assertTrue($rejeu['semestre1']['concordance_evaluations_vivantes']['concordance']);
         self::assertTrue($rejeu['semestre2']['concordance_evaluations_vivantes']['concordance']);
