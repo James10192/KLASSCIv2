@@ -36,7 +36,7 @@ final class SynchroniserCourrielsAnnonce
         $cutoff = now()->subMinutes($minutes);
         // Never lock or rewrite an unbounded historic campaign in one cron.
         // Read a small, indexed candidate page, then CAS every selected row.
-        $idsBloques = DB::table('esbtp_annonce_email_deliveries')
+        $idsBloques = ReferenceCourrielAnnonce::livraisonsHistoriques()
             ->where('status', 'processing')
             ->whereNotNull('processing_at')
             ->where('processing_at', '<=', $cutoff)
@@ -46,7 +46,7 @@ final class SynchroniserCourrielsAnnonce
             ->limit($max)
             ->pluck('id');
         $bilan['quarantaines'] = $idsBloques->isEmpty() ? 0
-            : DB::table('esbtp_annonce_email_deliveries')
+            : ReferenceCourrielAnnonce::livraisonsHistoriques()
                 ->whereIn('id', $idsBloques)
                 ->where('status', 'processing')
                 ->where('processing_at', '<=', $cutoff)
@@ -64,7 +64,7 @@ final class SynchroniserCourrielsAnnonce
         // Quarantine is local and bounded; do it before selecting the page.
         $tenant = trim((string) config('app.tenant_code', ''));
         $tenantConfigure = $tenant !== '' && $tenant !== 'default';
-        $cibles = DB::table('esbtp_annonce_email_deliveries')
+        $cibles = ReferenceCourrielAnnonce::livraisonsHistoriques()
             ->where('created_at', '>=', now()->subDays(self::FENETRE_JOURS))
             ->where(function ($query) use ($tenantConfigure) {
                 $query->where(function ($q) {
@@ -214,7 +214,7 @@ final class SynchroniserCourrielsAnnonce
         // Keep the existing configuration signal without letting an invalid
         // tenant starve the known-ID queue or issuing an unscoped GET.
         if (!$tenantConfigure && $bilan['bloque'] === null
-            && DB::table('esbtp_annonce_email_deliveries')
+            && ReferenceCourrielAnnonce::livraisonsHistoriques()
                 ->whereNull('mailpulse_message_id')->where('status', 'awaiting_dispatch')
                 ->whereIn('error_code', ['submission_outcome_unknown', 'queue_outcome_unknown'])
                 ->where('created_at', '>=', now()->subDays(self::FENETRE_JOURS))->exists()) {
@@ -258,7 +258,7 @@ final class SynchroniserCourrielsAnnonce
     /** Same identity guard for both read-only lookup paths. */
     private function ligneCourante(object $cible): \Illuminate\Database\Query\Builder
     {
-        return DB::table('esbtp_annonce_email_deliveries')
+        return ReferenceCourrielAnnonce::livraisonsHistoriques()
             ->where('id', $cible->id)
             ->where('annonce_id', $cible->annonce_id)
             ->where('email', $cible->email)

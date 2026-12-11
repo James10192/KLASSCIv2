@@ -5,6 +5,7 @@ namespace App\Jobs\Annonces;
 use App\Mail\Transport\CadenceMailPulse;
 use App\Models\ESBTPAnnonce;
 use App\Models\Setting;
+use App\Services\Annonces\ReferenceCourrielAnnonce;
 use App\Services\Annonces\SuppressionCourrielAnnonce;
 use App\Services\MailPulse\MailPulseClient;
 use App\Services\MailPulse\RefusMailPulse;
@@ -36,7 +37,7 @@ class EnvoyerAnnonceCourriel implements ShouldQueue
 
     public function handle(MailPulseClient $client, CadenceMailPulse $cadence): void
     {
-        $ligne = DB::table('esbtp_annonce_email_deliveries')->where('id', $this->deliveryId)->first();
+        $ligne = ReferenceCourrielAnnonce::livraisonsHistoriques()->where('id', $this->deliveryId)->first();
         if (! $ligne || $ligne->submitted_at !== null || in_array($ligne->status, ['submitted', 'awaiting_dispatch', 'failed'], true)) {
             return;
         }
@@ -52,7 +53,7 @@ class EnvoyerAnnonceCourriel implements ShouldQueue
         // Fail closed BEFORE any HTTP call: no provider failure is asserted.
         $tenant = (string) config('app.tenant_code', 'default');
         if ($tenant === 'default' || ! preg_match('/^[a-z0-9][a-z0-9_-]{1,62}$/D', $tenant)) {
-            DB::table('esbtp_annonce_email_deliveries')
+            ReferenceCourrielAnnonce::livraisonsHistoriques()
                 ->where('id', $this->deliveryId)
                 ->whereIn('status', ['pending', 'retrying'])
                 ->whereNull('submitted_at')
@@ -69,9 +70,9 @@ class EnvoyerAnnonceCourriel implements ShouldQueue
 
         // A retry from the old rail must retain its LEGACY key; only truly
         // untouched rows get the new school-qualified reference.
-        $reference = \App\Services\Annonces\ReferenceCourrielAnnonce::pourEnvoi($ligne, $tenant);
+        $reference = ReferenceCourrielAnnonce::pourEnvoi($ligne, $tenant);
         if ($reference === null) {
-            DB::table('esbtp_annonce_email_deliveries')
+            ReferenceCourrielAnnonce::livraisonsHistoriques()
                 ->where('id', $this->deliveryId)
                 ->whereIn('status', ['pending', 'retrying'])
                 ->whereNull('submitted_at')
@@ -89,11 +90,12 @@ class EnvoyerAnnonceCourriel implements ShouldQueue
         }
 
         // Un seul worker prend la ligne; la prochaine relance est permise depuis retrying.
-        $pris = DB::table('esbtp_annonce_email_deliveries')
+        $pris = ReferenceCourrielAnnonce::livraisonsHistoriques()
             ->where('id', $this->deliveryId)
             ->whereIn('status', ['pending', 'retrying'])
             ->where('annonce_id', $ligne->annonce_id)
             ->where('email', $ligne->email)
+            ->where('mailpulse_request_id', $ligne->mailpulse_request_id)
             ->whereNull('mailpulse_message_id')
             ->whereNull('submitted_at')
             ->update([
@@ -142,7 +144,7 @@ class EnvoyerAnnonceCourriel implements ShouldQueue
             // execution MUST NOT resend; a read-only lookup will reconcile it.
             // Also prevents a suspended worker from sending after a stale
             // processing lease was quarantined by the scheduler.
-            $frontiere = DB::table('esbtp_annonce_email_deliveries')
+            $frontiere = ReferenceCourrielAnnonce::livraisonsHistoriques()
                 ->where('id', $this->deliveryId)
                 ->where('status', 'processing')
                 ->where('annonce_id', $ligne->annonce_id)
@@ -162,7 +164,7 @@ class EnvoyerAnnonceCourriel implements ShouldQueue
                 // worker's snapshot. Quarantine the stale lease immediately,
                 // rather than waiting for a later scheduled cleanup. Nothing
                 // has crossed the HTTP boundary yet; no provider failure claim.
-                DB::table('esbtp_annonce_email_deliveries')
+                ReferenceCourrielAnnonce::livraisonsHistoriques()
                     ->where('id', $this->deliveryId)
                     ->where('status', 'processing')
                     ->whereNull('submitted_at')
@@ -265,7 +267,7 @@ class EnvoyerAnnonceCourriel implements ShouldQueue
         if (! SuppressionCourrielAnnonce::estBloquee((string) $ligne->email)) {
             return false;
         }
-        DB::table('esbtp_annonce_email_deliveries')
+        ReferenceCourrielAnnonce::livraisonsHistoriques()
             ->where('id', $this->deliveryId)
             ->whereIn('status', ['pending', 'retrying'])
             ->whereNull('submitted_at')
@@ -292,7 +294,7 @@ class EnvoyerAnnonceCourriel implements ShouldQueue
 
     private function statut(string $statut, array $attributs = []): void
     {
-        DB::table('esbtp_annonce_email_deliveries')->where('id', $this->deliveryId)
+        ReferenceCourrielAnnonce::livraisonsHistoriques()->where('id', $this->deliveryId)
             ->whereIn('status', ['processing', 'retrying', 'awaiting_dispatch'])
             ->whereNull('submitted_at')
             ->whereNull('provider_delivered_at')
@@ -305,7 +307,7 @@ class EnvoyerAnnonceCourriel implements ShouldQueue
 
     public function failed(Throwable $exception): void
     {
-        DB::table('esbtp_annonce_email_deliveries')->where('id', $this->deliveryId)
+        ReferenceCourrielAnnonce::livraisonsHistoriques()->where('id', $this->deliveryId)
             ->whereIn('status', ['processing', 'retrying'])
             ->update([
                 // A local timeout / exhausted worker cannot prove that the

@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Services\Annonces\ReferenceCourrielAnnonce;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Contrat avec MailPulse, PAS avec Resend directement.
@@ -59,7 +58,7 @@ class MailPulseAnnonceEvenementController extends Controller
 
         // A signed event must also belong to the precise MailPulse message:
         // a stale callback from another delivery or attempt has no authority.
-        $base = DB::table('esbtp_annonce_email_deliveries')
+        $base = ReferenceCourrielAnnonce::livraisonsHistoriques()
             ->where('id', $referenceLue['livraison_id'])
             ->where('annonce_id', $referenceLue['annonce_id'])
             ->where('mailpulse_message_id', $valide['message_id']);

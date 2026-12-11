@@ -2,6 +2,9 @@
 
 namespace App\Services\Annonces;
 
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
 /**
  * Les anciens identifiants restent lisibles, jamais réécrits.
  * Pour les nouveaux envois la clé est qualifiée par établissement et conservée
@@ -10,6 +13,21 @@ namespace App\Services\Annonces;
  */
 final class ReferenceCourrielAnnonce
 {
+    private const PREFIXE_TENTATIVE_V3 = 'klassci-v3-';
+
+    /**
+     * The historical rail must never claim, reconcile or settle a v3 attempt.
+     * The immutable attempt journal will own those transitions (#1758).
+     */
+    public static function livraisonsHistoriques(): Builder
+    {
+        return DB::table('esbtp_annonce_email_deliveries')
+            ->where(function ($query): void {
+                $query->whereNull('mailpulse_request_id')
+                    ->orWhere('mailpulse_request_id', 'not like', self::PREFIXE_TENTATIVE_V3.'%');
+            });
+    }
+
     public static function ancienne(int $annonceId, int $livraisonId): string
     {
         return 'klassci-annonce-'.$annonceId.'-courriel-'.$livraisonId;
@@ -35,6 +53,9 @@ final class ReferenceCourrielAnnonce
             return null;
         }
         $stockee = (string) ($ligne->mailpulse_request_id ?? '');
+        if (str_starts_with($stockee, self::PREFIXE_TENTATIVE_V3)) {
+            return null;
+        }
         if (str_starts_with($stockee, 'klassci-v2-')) {
             return hash_equals($nouvelle, $stockee) ? $stockee : null;
         }
@@ -49,6 +70,9 @@ final class ReferenceCourrielAnnonce
     public static function pourRapprochement(object $ligne, string $tenant): ?string
     {
         $stockee = (string) ($ligne->mailpulse_request_id ?? '');
+        if (str_starts_with($stockee, self::PREFIXE_TENTATIVE_V3)) {
+            return null;
+        }
         if (str_starts_with($stockee, 'klassci-v2-')) {
             $attendue = self::nouvelle($tenant, (int) $ligne->annonce_id, (int) $ligne->id);
 

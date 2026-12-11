@@ -755,6 +755,43 @@ class AnnonceMailPulseTest extends TestCase
         $this->assertNull(\App\Services\Annonces\ReferenceCourrielAnnonce::pourRapprochement($ligne, 'esbtp-yakro'));
     }
 
+    public function test_les_anciens_workers_et_le_rapprochement_ignorent_les_tentatives_v3(): void
+    {
+        $annonce = $this->annonce();
+        $ids = [];
+        foreach (['retrying', 'processing', 'submitted', 'awaiting_dispatch'] as $statut) {
+            $id = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+                'annonce_id' => $annonce->id, 'email' => $statut.'@example.test',
+                'status' => $statut, 'attempts' => 2,
+                'error_code' => 'submission_outcome_unknown',
+                'processing_at' => $statut === 'processing' ? now()->subHours(2) : null,
+                'mailpulse_message_id' => $statut === 'submitted' ? 'mp-v3' : null,
+                'created_at' => now(), 'updated_at' => now()->subHours(2),
+            ]);
+            DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->update([
+                'mailpulse_request_id' => "klassci-v3-presentation-annonce-{$annonce->id}-courriel-{$id}-essai-2",
+            ]);
+            $ids[] = $id;
+        }
+        $avant = DB::table('esbtp_annonce_email_deliveries')->whereIn('id', $ids)->orderBy('id')->get()->toArray();
+        $client = Mockery::mock(MailPulseClient::class);
+        $client->shouldNotReceive('getSetting');
+        $client->shouldNotReceive('sendEmailMessage');
+        $job = new EnvoyerAnnonceCourriel($ids[0]);
+        $job->handle($client, new CadenceMailPulse);
+        $job->failed(new \RuntimeException('old worker'));
+        $reader = Mockery::mock(MailPulseStatutsMessages::class);
+        $reader->shouldNotReceive('lire');
+        $reader->shouldNotReceive('lireParReference');
+        $bilan = (new SynchroniserCourrielsAnnonce($reader))->synchroniser();
+        $this->assertSame(0, $bilan['lues']);
+        $this->assertSame(0, $bilan['quarantaines']);
+        $this->assertEquals($avant, DB::table('esbtp_annonce_email_deliveries')->whereIn('id', $ids)->orderBy('id')->get()->toArray());
+        $service = \App\Services\Annonces\ReferenceCourrielAnnonce::class;
+        $this->assertNull($service::pourEnvoi($avant[0], 'presentation'));
+        $this->assertNull($service::pourRapprochement($avant[0], 'presentation'));
+    }
+
     public function test_ref_v2_est_stockee_avant_http_et_reste_stable_apres_une_reponse_incertaine(): void
     {
         $annonce = $this->annonce();
@@ -897,6 +934,19 @@ class AnnonceMailPulseTest extends TestCase
         $this->assertSame(200, $post($event)->getStatusCode());
         $this->assertSame(200, $post($event)->getStatusCode());
         $this->assertSame('delivered', DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->value('status'));
+
+        $v3 = "klassci-v3-esbtp-abidjan-annonce-{$annonce->id}-courriel-{$id}-essai-2";
+        DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->update([
+            'status' => 'submitted', 'mailpulse_request_id' => $v3,
+            'provider_delivered_at' => null,
+        ]);
+        foreach ([$legacy, $ref, $v3] as $reference) {
+            $post(array_replace_recursive($event, ['data' => ['message' => ['metadata' => ['external_reference' => $reference]]]]))->assertStatus(202);
+        }
+        $this->assertDatabaseHas('esbtp_annonce_email_deliveries', [
+            'id' => $id, 'status' => 'submitted', 'mailpulse_request_id' => $v3,
+            'provider_delivered_at' => null,
+        ]);
     }
 
     public function test_un_get_ancien_n_ecrase_pas_une_reference_modifiee_pendant_le_reseau(): void
