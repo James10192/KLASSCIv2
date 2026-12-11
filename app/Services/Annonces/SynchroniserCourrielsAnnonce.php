@@ -82,10 +82,44 @@ final class SynchroniserCourrielsAnnonce
             ->orderBy('updated_at')->orderBy('id')
             ->limit($max)->get();
 
-        foreach ($cibles as $cible) {
+        $v3 = new RapprocherTentativeAnnonceCourriel($this->statuts);
+        if ($v3->actif()) {
+            $bilan += ['v3_examines' => 0, 'v3_modifies' => 0, 'v3_sans_preuve' => 0,
+                'v3_erreurs' => 0, 'v3_conflits' => 0];
+            // Merge two bounded pages in memory, with a single shared cap
+            // and deterministic oldest-first ordering. No COUNT or full scan
+            // is requested; verify the actual query plan on the target DB.
+            $cibles = $cibles->map(fn ($ligne) => [
+                'v3' => false, 'date' => (string) $ligne->updated_at, 'ligne' => $ligne,
+            ])->concat($v3->candidats($max)->map(fn ($ligne) => [
+                'v3' => true, 'date' => (string) $ligne->reconcile_due_at, 'ligne' => $ligne,
+            ]))->sort(fn ($a, $b) => [$a['date'], $a['v3'], (int) $a['ligne']->id]
+                <=> [$b['date'], $b['v3'], (int) $b['ligne']->id])->take($max)->values();
+        } else {
+            $cibles = $cibles->map(fn ($ligne) => ['v3' => false, 'ligne' => $ligne]);
+        }
+
+        foreach ($cibles as $entree) {
             if (hrtime(true) >= $deadline) {
                 $bilan['bloque'] = 'budget_epuise';
                 break;
+            }
+            $cible = $entree['ligne'];
+            if ($entree['v3']) {
+                $bilan['v3_examines']++;
+                $resultat = $v3->rapprocherPlanifie($cible);
+                if (RefusMailPulse::bloquant($resultat)) {
+                    $bilan['bloque'] = $resultat;
+                    break;
+                }
+                match ($resultat) {
+                    'changed' => $bilan['v3_modifies']++,
+                    'introuvable' => $bilan['v3_sans_preuve']++,
+                    'conflict' => $bilan['v3_conflits']++,
+                    'unchanged' => null,
+                    default => $bilan['v3_erreurs']++,
+                };
+                continue;
             }
             if ($cible->mailpulse_message_id === null) {
                 $reference = ReferenceCourrielAnnonce::pourRapprochement($cible, $tenant);

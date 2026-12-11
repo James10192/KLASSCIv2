@@ -3,12 +3,13 @@
 namespace App\Services\Annonces;
 
 use App\Services\MailPulse\MailPulseStatutsMessages;
+use App\Services\MailPulse\RefusMailPulse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Reconcile one v3 attempt by exact reference, never by POST.
- * Internal service only; no scheduler/route until the bounded integration is ready.
+ * Bounded read-only provider integration, independently gated from dispatch.
  */
 final class RapprocherTentativeAnnonceCourriel
 {
@@ -16,7 +17,52 @@ final class RapprocherTentativeAnnonceCourriel
 
     public function __construct(private readonly MailPulseStatutsMessages $statuts) {}
 
-    /** @return string changed|unchanged|invalid|introuvable|error|conflict */
+    /**
+     * At most 60 due attempts, ordered by polling deadline. The flag is
+     * deliberately independent of the send flags: stopping new sends must
+     * not prevent reconciliation of already submitted messages.
+     */
+    public function candidats(int $max): \Illuminate\Support\Collection
+    {
+        if (! $this->actif()) {
+            return collect();
+        }
+
+        return DB::table('esbtp_annonce_email_attempts')
+            ->whereIn('status', self::ACTIFS)
+            ->where('dispatch_started_at', '>=', now()->subDays(30))
+            ->where('reconcile_due_at', '<=', now())
+            ->orderBy('reconcile_due_at')->orderBy('id')
+            ->limit(max(1, min(60, $max)))
+            ->get(['id', 'status', 'reconcile_due_at']);
+    }
+
+    public function actif(): bool
+    {
+        return filter_var(config('services.mailpulse.announcement_retry_reconcile_enabled'), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
+     * A local CAS rotates the polling slot BEFORE the GET. It never grants
+     * permission to send or changes business timestamps/audit. A crash or
+     * overlapping cron will leave a bounded five-minute polling delay.
+     */
+    public function rapprocherPlanifie(object $candidat): string
+    {
+        if (! $this->actif()) {
+            return 'invalid';
+        }
+        $pris = DB::table('esbtp_annonce_email_attempts')->where('id', $candidat->id)
+            ->where('status', $candidat->status)->whereIn('status', self::ACTIFS)
+            ->where('reconcile_due_at', $candidat->reconcile_due_at)
+            ->where('reconcile_due_at', '<=', now())
+            ->where('dispatch_started_at', '>=', now()->subDays(30))
+            ->update(['reconcile_due_at' => now()->addMinutes(5)]);
+
+        return $pris === 1 ? $this->rapprocher((int) $candidat->id) : 'conflict';
+    }
+
+    /** @return string changed|unchanged|invalid|introuvable|error|conflict|provider refusal code */
     public function rapprocher(int $id): string
     {
         $tenant = (string) config('app.tenant_code', 'default');
@@ -30,7 +76,7 @@ final class RapprocherTentativeAnnonceCourriel
         }
         $etat = $this->statuts->lireParReference($essai->external_reference, $tenant);
         if (is_string($etat)) {
-            return $etat === 'introuvable' ? 'introuvable' : 'error';
+            return $etat === 'introuvable' || RefusMailPulse::bloquant($etat) ? $etat : 'error';
         }
         $messageId = $etat['id'] ?? null;
         if (! is_string($messageId) || $messageId === '' || strlen($messageId) > 191
@@ -69,8 +115,10 @@ final class RapprocherTentativeAnnonceCourriel
                     $parent[$destination] = $correction[$source];
                 }
             }
+            $poll = in_array($correction['status'] ?? $essai->status, self::ACTIFS, true)
+                ? [] : ['reconcile_due_at' => null];
             DB::table('esbtp_annonce_email_attempts')->where('id', $essai->id)
-                ->update($correction + ['updated_at' => $now]);
+                ->update($correction + $poll + ['updated_at' => $now]);
             $this->livraison($essai)->update($parent + ['updated_at' => $now]);
             DB::table('esbtp_annonce_email_attempt_events')->insert([
                 'attempt_id' => $essai->id, 'event' => 'reconciled_'.($correction['status'] ?? $essai->status),

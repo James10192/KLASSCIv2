@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Rapprochement v3 par lots désactivé par défaut : budget partagé avec le synchroniseur historique, rotation CAS et arrêt sur refus bloquant, sans CRON supplémentaire (#1758, #2028).
+
 - Rapprochement interne v3 par référence exacte : journal, livraison et événement mis à jour atomiquement, sans réexpédition ni régression d'un retard (#1758, #2028).
 
 - Worker de relance v3 dormant : revalidation du prédécesseur, charge commune et frontière SQL atomique sans réémission après appel ; aucun producteur ni activation (#1758, #2028).

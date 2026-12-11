@@ -274,6 +274,76 @@ class AnnonceMailPulseTest extends TestCase
         Bus::assertNothingDispatched();
     }
 
+    public function test_rapprochement_v3_par_lots_partage_budget_et_ne_rejoue_pas_404(): void
+    {
+        Bus::fake();
+        $annonce = $this->annonce();
+        $key = str_repeat('k', 32);
+        config([
+            'services.mailpulse.announcement_retry_reconcile_enabled' => false,
+            'services.mailpulse.announcement_retry_reservation_enabled' => false,
+            'services.mailpulse.announcement_retry_dispatch_enabled' => false,
+            'services.mailpulse.announcement_attempt_key_id' => 'test-key',
+            'services.mailpulse.announcement_attempt_key' => base64_encode($key),
+        ]);
+        $historique = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+            'annonce_id' => $annonce->id, 'email' => 'ancien-lot@etudiants-ecole.ci',
+            'status' => 'awaiting_dispatch', 'error_code' => 'submission_outcome_unknown',
+            'created_at' => now()->subDay(), 'updated_at' => now()->subHour(),
+        ]);
+        $histRef = \App\Services\Annonces\ReferenceCourrielAnnonce::nouvelle('presentation', $annonce->id, $historique);
+        DB::table('esbtp_annonce_email_deliveries')->where('id', $historique)->update(['mailpulse_request_id' => $histRef]);
+        $ids = $refs = $livraisons = [];
+        foreach (['a', 'b', 'c'] as $nom) {
+            $email = 'lot-v3-'.$nom.'@etudiants-ecole.ci';
+            $delivery = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+                'annonce_id' => $annonce->id, 'email' => $email, 'status' => 'awaiting_dispatch',
+                'error_code' => 'submission_outcome_unknown', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $livraisons[$nom] = $delivery;
+            $ref = $refs[$nom] = \App\Services\Annonces\ReferenceCourrielAnnonce::tentative('presentation', $annonce->id, $delivery, 2);
+            DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->update(['mailpulse_request_id' => $ref]);
+            $ids[$nom] = DB::table('esbtp_annonce_email_attempts')->insertGetId([
+                'annonce_id' => $annonce->id, 'delivery_id' => $delivery,
+                'live_annonce_id' => $annonce->id, 'live_delivery_id' => $delivery,
+                'attempt_number' => 2, 'external_reference' => $ref, 'status' => 'awaiting_dispatch',
+                'recipient_key_id' => 'test-key',
+                'recipient_fingerprint' => \App\Services\Annonces\RelanceCourrielsAnnonce::empreinte('presentation', $annonce->id, $delivery, $email, $key),
+                'dispatch_started_at' => now(), 'reconcile_due_at' => now()->subMinute(),
+                'error_code' => 'submission_outcome_unknown', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        $reader = Mockery::mock(MailPulseStatutsMessages::class);
+        $reader->shouldReceive('lireParReference')->with($histRef, 'presentation')->once()->andReturn('introuvable');
+        $reader->shouldReceive('lireParReference')->with($refs['a'], 'presentation')->once()->andReturn('introuvable');
+        $reader->shouldReceive('lireParReference')->with($refs['b'], 'presentation')->once()->andReturn([
+            'id' => 'mp-failed-v3', 'recipient' => 'lot-v3-b@etudiants-ecole.ci', 'status' => 'failed',
+            'error_code' => 'email_bounced', 'pre_dispatch_failure' => false,
+        ]);
+        $reader->shouldReceive('lireParReference')->with($refs['c'], 'presentation')->once()->andReturn('rate_limited');
+        $service = new SynchroniserCourrielsAnnonce($reader);
+        $this->assertArrayNotHasKey('v3_examines', $service->synchroniser(1));
+        config(['services.mailpulse.announcement_retry_reconcile_enabled' => true]);
+        $v3 = new \App\Services\Annonces\RapprocherTentativeAnnonceCourriel($reader);
+        $ancienCandidat = $v3->candidats(1)->first();
+        $bilan = $service->synchroniser(2);
+        $this->assertSame(2, $bilan['v3_examines']);
+        $this->assertSame(1, $bilan['v3_sans_preuve']);
+        $this->assertSame(1, $bilan['v3_modifies']);
+        $this->assertSame('conflict', $v3->rapprocherPlanifie($ancienCandidat));
+        $this->assertDatabaseHas('esbtp_annonce_email_attempts', ['id' => $ids['a'], 'status' => 'awaiting_dispatch', 'provider_message_id' => null]);
+        $this->assertDatabaseHas('esbtp_annonce_email_attempts', ['id' => $ids['b'], 'status' => 'failed', 'error_code' => 'email_bounced', 'reconcile_due_at' => null, 'proof_code' => null]);
+        $this->assertDatabaseHas('esbtp_annonce_email_deliveries', ['id' => $livraisons['b'], 'status' => 'failed', 'error_code' => 'email_bounced', 'mailpulse_message_id' => 'mp-failed-v3']);
+        $this->assertTrue(\App\Services\Annonces\SuppressionCourrielAnnonce::estBloquee('lot-v3-b@etudiants-ecole.ci'));
+        $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 1);
+        $bilan = $service->synchroniser(3);
+        $this->assertSame('rate_limited', $bilan['bloque']);
+        $this->assertSame(1, $bilan['v3_examines']);
+        $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 1);
+        Bus::assertNothingDispatched();
+    }
+
     public function test_une_nouvelle_campagne_ne_samorce_pas_avec_la_queue_sync(): void
     {
         \Illuminate\Support\Facades\Bus::fake([EnvoyerAnnonceCourriel::class]);

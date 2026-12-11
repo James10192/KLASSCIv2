@@ -94,6 +94,7 @@ final class EnvoyerTentativeAnnonceCourriel implements ShouldQueue
             $now = now();
             DB::table('esbtp_annonce_email_attempts')->where('id', $tentative->id)->update([
                 'status' => 'awaiting_dispatch', 'dispatch_started_at' => $now,
+                'reconcile_due_at' => $now,
                 'error_code' => 'submission_outcome_unknown', 'updated_at' => $now,
             ]);
             DB::table('esbtp_annonce_email_deliveries')->where('id', $courante->id)->update([

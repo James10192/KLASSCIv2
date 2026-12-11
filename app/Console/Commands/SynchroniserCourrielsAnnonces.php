@@ -50,6 +50,13 @@ final class SynchroniserCourrielsAnnonces extends Command
             $bilan['lues'], $bilan['delivrees'], $bilan['retardees'],
             $bilan['echecs'], $bilan['en_transit'], $bilan['erreurs']
         ));
+        if (isset($bilan['v3_examines'])) {
+            $this->line(sprintf(
+                'v3 examinées : %d ; modifiées : %d ; sans preuve : %d ; erreurs : %d ; conflits : %d',
+                $bilan['v3_examines'], $bilan['v3_modifies'], $bilan['v3_sans_preuve'],
+                $bilan['v3_erreurs'], $bilan['v3_conflits']
+            ));
+        }
         if ($bilan['bloque'] !== null && $bilan['bloque'] !== 'budget_epuise') {
             $this->warn('MailPulse momentanément indisponible : '.$bilan['bloque']);
             return self::FAILURE;
