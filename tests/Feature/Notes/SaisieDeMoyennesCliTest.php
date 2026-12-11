@@ -130,6 +130,56 @@ class SaisieDeMoyennesCliTest extends TestCase
         $this->assertNull($this->moyenne($this->anglais));
     }
 
+    public function test_recalcul_de_meme_valeur_supplante_la_trace_manuelle_sans_certifier_la_provenance(): void
+    {
+        $this->appeler(['dry_run' => false, 'moyennes' => [['matiere_id' => $this->anglais->id, 'moyenne' => 15]]])->getData(true);
+        $resultat = ESBTPResultat::where('matiere_id', $this->anglais->id)->firstOrFail();
+        $dossier = ['etudiant_id' => $this->eleve->id, 'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre1',
+            'lignes' => [(object) ['matiere_id' => $this->anglais->id, 'statut' => 'note', 'moyenne' => 15, 'coefficient' => 2]]];
+        $lire = fn () => DB::transaction(fn () => app(\App\Services\Reinscription\BtsRetainedResultEvidence::class)->lire($dossier));
+        $initial = $lire();
+        self::assertTrue($initial['concordance']);
+        self::assertSame(1, $initial['diagnostic_traces']['candidates_manuelles']);
+        self::assertFalse($initial['provenance_verifiee']);
+
+        $job = new \App\Jobs\RecomputeStudentResultatJob($this->eleve->id, $this->classe->id,
+            $this->anglais->id, $this->annee->id, 'semestre1');
+        $recalculer = fn () => $job->handle(app(\App\Services\NoteCalculationService::class));
+        self::assertFalse($recalculer(), 'Sans notes, aucune nouvelle provenance.');
+        self::assertSame(1, $lire()['diagnostic_traces']['candidates_manuelles']);
+
+        $ancienMute = \App\Observers\ESBTPNoteObserver::$muted;
+        \App\Observers\ESBTPNoteObserver::$muted = true;
+        try {
+            $this->noter($this->eleve, $this->evaluationDe($this->anglais), 15);
+        } finally {
+            \App\Observers\ESBTPNoteObserver::$muted = $ancienMute;
+        }
+        DB::beginTransaction();
+        try {
+            self::assertTrue($recalculer());
+            self::assertSame(1, $lire()['diagnostic_traces']['derniers_recalculs']);
+            self::assertSame(0, $lire()['diagnostic_traces']['candidates_manuelles']);
+        } finally {
+            DB::rollBack();
+        }
+        self::assertSame(1, $lire()['diagnostic_traces']['candidates_manuelles']);
+        self::assertTrue($recalculer());
+        self::assertSame(15.0, (float) $resultat->fresh()->moyenne);
+        $audit = $lire();
+        self::assertSame(1, $audit['diagnostic_traces']['derniers_recalculs']);
+        self::assertSame(0, $audit['diagnostic_traces']['candidates_manuelles']);
+        self::assertFalse($audit['diagnostic_traces']['couverture_writers_complete']);
+        self::assertFalse($audit['provenance_verifiee']);
+        $trace = DB::table('audits')->where('auditable_id', $resultat->id)
+            ->where('auditable_type', ESBTPResultat::class)->where('event', 'bts_recalcul_resultat')->latest('id')->first();
+        self::assertNotNull($trace);
+        self::assertNull($trace->user_id);
+        self::assertSame(15, json_decode($trace->old_values, true, 512, JSON_THROW_ON_ERROR)['moyenne']);
+        self::assertSame(15, json_decode($trace->new_values, true, 512, JSON_THROW_ON_ERROR)['moyenne']);
+    }
+
     /** @test */
     public function sans_motif_la_demande_est_refusee(): void
     {

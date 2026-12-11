@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Domain\Notes\TraceSaisieMoyenne;
 use App\Models\ESBTPBulletin;
 use App\Models\ESBTPEvaluation;
 use App\Models\ESBTPEtudiant;
@@ -159,6 +160,7 @@ class RecomputeStudentResultatJob implements ShouldQueue
                     return false;
                 }
 
+                $etatAvant = $resultatExistant ? TraceSaisieMoyenne::etat($resultatExistant) : null;
                 $moyenneAvant = $resultatExistant?->moyenne !== null
                     ? (float) $resultatExistant->moyenne
                     : null;
@@ -201,7 +203,11 @@ class RecomputeStudentResultatJob implements ShouldQueue
                 //    jamais laissee ni remise a 0.
                 if ($moyenneApres === null) {
                     if ($resultatExistant) {
-                        $resultatExistant->delete();
+                        if (! $resultatExistant->delete()) {
+                            throw new \RuntimeException('Retrait par recalcul non enregistré.');
+                        }
+                        TraceSaisieMoyenne::enregistrer([TraceSaisieMoyenne::recalcul(
+                            $resultatExistant, $etatAvant, true, $this->triggeredBy)]);
                         $this->touchBulletinIfExists($periode);
                     }
 
@@ -232,7 +238,11 @@ class RecomputeStudentResultatJob implements ShouldQueue
                     'updated_by' => $this->triggeredBy,
                     'created_by' => $resultatExistant?->created_by ?? $this->triggeredBy,
                 ]);
-                $resultat->save();
+                if (! $resultat->save()) {
+                    throw new \RuntimeException('Résultat du recalcul non enregistré.');
+                }
+                TraceSaisieMoyenne::enregistrer([TraceSaisieMoyenne::recalcul(
+                    $resultat, $etatAvant, false, $this->triggeredBy)]);
 
                 // 6. Signaler au bulletin existant que ses sources ont changé.
                 $this->touchBulletinIfExists($periode);
