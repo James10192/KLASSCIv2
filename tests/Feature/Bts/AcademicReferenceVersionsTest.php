@@ -15,6 +15,78 @@ class AcademicReferenceVersionsTest extends TestCase
 {
     use MonteUneClasseBts, RefreshDatabase;
 
+    public function test_rapprochement_absences_sessions_et_priorites_sans_double_appel(): void
+    {
+        $this->monterLaClasse();
+        $this->annee->update(['start_date' => today()->subMonth(), 'end_date' => today()->addMonths(6)]);
+        $etudiant = $this->etudiantInscrit();
+        $matiere = $this->matiereConfiguree();
+        $edt = DB::table('esbtp_emploi_temps')->insertGetId([
+            'titre' => 'EDT audit', 'classe_id' => $this->classe->id, 'semestre' => 'semestre1',
+            'date_debut' => today()->subMonth()->toDateString(), 'date_fin' => today()->addMonth()->toDateString(),
+            'annee_universitaire_id' => $this->annee->id, 'is_active' => 1, 'is_current' => 1,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $jour = today()->toDateString();
+        $seance = DB::table('esbtp_seance_cours')->insertGetId([
+            'emploi_temps_id' => $edt, 'classe_id' => $this->classe->id, 'jour' => 'lundi',
+            'date_seance' => $jour, 'heure_debut' => '08:00:00', 'heure_fin' => '09:30:00',
+            'annee_universitaire_id' => $this->annee->id, 'type' => 'course', 'is_recurring' => 0,
+            'priority' => 0, 'is_active' => 1, 'type_seance' => 'CM', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $ligne = [
+            'etudiant_id' => $etudiant->id, 'classe_id' => $this->classe->id, 'seance_cours_id' => $seance,
+            'annee_universitaire_id' => $this->annee->id, 'matiere_id' => $matiere->id,
+            'date' => $jour, 'statut' => 'absent', 'call_type' => 'merged',
+            'heure_debut' => '08:00:00', 'heure_fin' => '09:30:00', 'justification_status' => 'approved',
+            'created_at' => now(), 'updated_at' => now(),
+        ];
+        $absence = DB::table('esbtp_attendances')->insertGetId($ligne);
+        $dossier = ['etudiant_id' => (int) $etudiant->id, 'classe_id' => (int) $this->classe->id,
+            'annee_universitaire_id' => (int) $this->annee->id, 'periode' => 'semestre1',
+            'compteurs_absences' => ['justifiees' => 1.5, 'non_justifiees' => 0]];
+        $lecteur = app(\App\Services\Reinscription\BtsRetainedAbsenceEvidence::class);
+        $lire = fn (array $dossier, bool $commune = false) => DB::transaction(fn () => $lecteur->lire($dossier, $commune));
+
+        self::assertTrue($lire($dossier)['concordance']);
+        self::assertSame('seances_non_ventilees_par_semestre', $lire($dossier, true)['motif']);
+        DB::table('esbtp_attendances')->where('id', $absence)->update(['justification_status' => 'pending']);
+        self::assertSame('compteurs_absences_divergents', $lire($dossier)['motif']);
+        $dossier['compteurs_absences'] = ['justifiees' => 0, 'non_justifiees' => 1.5];
+        self::assertTrue($lire($dossier)['concordance']);
+
+        $debut = DB::table('esbtp_attendances')->insertGetId(array_replace($ligne, [
+            'call_type' => 'start', 'justification_status' => null,
+        ]));
+        self::assertSame('appels_absence_multiples', $lire($dossier)['motif']);
+        DB::table('esbtp_attendances')->where('id', $debut)->update(['deleted_at' => now()]);
+        self::assertTrue($lire($dossier)['concordance']);
+
+        $manuel = \App\Models\ESBTPAttendanceManualHours::create([
+            'etudiant_id' => $etudiant->id, 'classe_id' => $this->classe->id, 'matiere_id' => $matiere->id,
+            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre1',
+            'heures_presence' => 0, 'heures_absence_justifiees' => 0, 'heures_absence_non_justifiees' => 2,
+        ]);
+        $dossier['compteurs_absences']['non_justifiees'] = 2;
+        self::assertTrue($lire($dossier, true)['concordance']);
+        $global = \App\Models\ESBTPAttendanceManualHours::create([
+            'etudiant_id' => $etudiant->id, 'classe_id' => $this->classe->id, 'matiere_id' => null,
+            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre1',
+            'heures_presence' => 0, 'heures_absence_justifiees' => 0, 'heures_absence_non_justifiees' => 0,
+        ]);
+        $dossier['compteurs_absences']['non_justifiees'] = 0;
+        $rapport = $lire($dossier, true);
+        self::assertTrue($rapport['concordance']);
+        self::assertSame('manuel_global', $rapport['source']);
+        self::assertFalse($rapport['provenance_historique_verifiee']);
+        $global->delete();
+        $manuel->delete();
+        DB::table('esbtp_attendances')->where('id', $absence)->update(['heure_fin' => '07:30:00']);
+        self::assertSame('horaire_absence_invalide', $lire($dossier)['motif']);
+        DB::table('esbtp_attendances')->where('id', $absence)->update(['deleted_at' => now()]);
+        self::assertTrue($lire($dossier)['concordance']);
+    }
+
     public function test_capture_explicite_immutable_et_lecture_sans_reconstruction(): void
     {
         $this->monterLaClasse();

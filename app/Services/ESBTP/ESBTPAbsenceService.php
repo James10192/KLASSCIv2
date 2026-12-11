@@ -207,20 +207,38 @@ class ESBTPAbsenceService
 
         $exclusions = $snapshot->matiereIdsWithManual();
         $sessions = $this->requeteSessionsCohorte([$etudiantId], $classeId, $debut, $fin)
-            ->addSelect(['id', 'annee_universitaire_id'])
+            ->addSelect(['id', 'annee_universitaire_id', 'seance_cours_id', 'call_type'])
             ->when($exclusions !== [], fn ($q) => $q->where(fn ($q) =>
                 $q->whereNull('matiere_id')->orWhereNotIn('matiere_id', $exclusions)))
             ->orderBy('id')->limit(5001)->lockForUpdate()->get();
         if ($sessions->count() > 5000) {
             throw new \InvalidArgumentException('volume_seances_excessif');
         }
+        $appels = [];
         foreach ($sessions as $session) {
             if ((int) $session->annee_universitaire_id !== $anneeId) {
                 throw new \InvalidArgumentException('annee_seance_divergente');
             }
-            if (($this->isApprovedOrExcused($session) || $session->statut === 'absent')
-                && (! $session->heure_debut || ! $session->heure_fin)) {
+            $absence = $this->isApprovedOrExcused($session) || $session->statut === 'absent';
+            if ($absence && (! $session->heure_debut || ! $session->heure_fin)) {
                 throw new \InvalidArgumentException('horaire_absence_incomplet');
+            }
+            if ($absence && $session->heure_fin <= $session->heure_debut) {
+                throw new \InvalidArgumentException('horaire_absence_invalide');
+            }
+            // Le moteur historique somme toutes les lignes, contrairement
+            // au pilotage qui ne retient que l'appel final. Ne pas certifier
+            // un total dont une absence pourrait être comptée deux fois.
+            if ($session->seance_cours_id !== null) {
+                $id = (int) $session->seance_cours_id;
+                $precedent = $appels[$id] ?? null;
+                if ($precedent !== null && ($absence || $precedent)) {
+                    throw new \InvalidArgumentException('appels_absence_multiples');
+                }
+                $appels[$id] = $absence;
+            }
+            if ($absence && $session->call_type === 'end') {
+                throw new \InvalidArgumentException('appel_fin_non_fusionne');
             }
         }
         $sommes = $this->sumSessionRows($sessions);
