@@ -26,16 +26,27 @@ fail() {
     exit 1
 }
 
-# Attestation rétrospective UNIQUE (#1934), pour un objet Git immuable.
-# #1950 : candidat c393f3e validé par CI 47125801424, arbre identique au merge.
-# Ne pas généraliser aux merges futurs : leurs trailers restent obligatoires.
-# Preuves et limites : docs/runbooks/recette-livraison-decembre-2026.md.
+# Attestations rétrospectives nominatives : objets Git immuables uniquement.
+# Pas d'exemption pour un futur merge, même si son arbre est identique.
+# Chaque entrée vérifie SHA, parents ordonnés et arbre, puis le second parent.
 historical_attestation() {
-    [ "$1" = "4d15861abdc38d01d08269ed1f5284b7d625809f" ] || return 1
-    [ "$(git rev-list --parents -n 1 "$1")" = "$1 344e1d59f015b3304476c29c0abeb0a33feb55cf c393f3e7e38c4abd65197370736a143ceab48684" ] || return 1
-    [ "$(git rev-parse "$1^{tree}")" = "7aab4e43cf4cc5fa1a37445f33fb2bc9aa0b6036" ] || return 1
-    [ "$(git rev-parse "$1^2^{tree}")" = "$(git rev-parse "$1^{tree}")" ] || return 1
-    printf '%s\n' 'Performance: differe | caisse, admissions, reliquats et exports de #1950 | recette et mesures LWS restent dues dans #1934 et #1951 | CI 47125801424 et tests post-merge 47130207743 hors trailer; arbre identique au candidat'
+    case "$1" in
+        4d15861abdc38d01d08269ed1f5284b7d625809f)
+            parents='344e1d59f015b3304476c29c0abeb0a33feb55cf c393f3e7e38c4abd65197370736a143ceab48684'
+            tree='7aab4e43cf4cc5fa1a37445f33fb2bc9aa0b6036'
+            attestation='Performance: differe | caisse, admissions, reliquats et exports de #1950 | recette et mesures LWS restent dues dans #1934 et #1951 | CI 47125801424 et tests post-merge 47130207743 hors trailer; arbre identique au candidat'
+            ;;
+        eddd4e4c6882b2bce3d1678f9394e2a8332be924)
+            parents='f7e78b79e5e9ba1425369aa1c35bdf6d27887a38 0929082b65a1957e610edd835e2aba2825944c76'
+            tree='f75ff8c54335d9a58df975f2d47397fe9507d4a5'
+            attestation='Performance: optimise | modales et formulaires etudiants inscriptions #2013 | arbre identique au candidat, revue thermo et validation visuelle MD; mesures LWS non effectuees | CI 48586438996 48586438216 48684385548; post-merge 48686564131 48686564217; #2012'
+            ;;
+        *) return 1 ;;
+    esac
+    [ "$(git rev-list --parents -n 1 "$1")" = "$1 $parents" ] || return 1
+    [ "$(git rev-parse "$1^{tree}")" = "$tree" ] || return 1
+    [ "$(git rev-parse "$1^2^{tree}")" = "$tree" ] || return 1
+    printf '%s\n' "$attestation"
 }
 
 case "${1:-}" in
@@ -66,7 +77,7 @@ case "${1:-}" in
                 concerne=1
                 if ! git log -1 --format=%B "$sha" | validate Performance; then
                     historical_attestation "$sha" | validate Performance || fail "$sha : trailer Performance manquant ou invalide."
-                    printf '%s\n' "Performance : $sha : attestation historique explicite #1934 / #1950 (arbre et parents vérifiés)." >&2
+                    printf '%s\n' "Performance : $sha : attestation historique nominative (arbre et parents vérifiés)." >&2
                 fi
             fi
         done
