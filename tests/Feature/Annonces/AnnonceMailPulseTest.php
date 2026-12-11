@@ -1305,20 +1305,50 @@ class AnnonceMailPulseTest extends TestCase
         Bus::assertNotDispatched(EnvoyerAnnonceCourriel::class);
     }
 
-    public function test_epuisement_queue_ne_devient_pas_faussement_un_echec_fournisseur(): void
+    public function test_callback_failed_ne_possede_pas_la_prise_courante(): void
     {
+        Bus::fake([EnvoyerAnnonceCourriel::class]);
+        config(['services.mailpulse.announcement_stale_minutes' => 15]);
         $annonce = $this->annonce();
-        $id = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
-            'annonce_id' => $annonce->id, 'email' => 'reconciliation@etudiants-ecole.ci',
-            'status' => 'retrying', 'created_at' => now(), 'updated_at' => now(),
-        ]);
-        (new EnvoyerAnnonceCourriel($id))->failed(new \RuntimeException('worker timeout'));
-        $ligne = DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->first();
-        $this->assertSame('awaiting_dispatch', $ligne->status);
-        $this->assertSame('queue_outcome_unknown', $ligne->error_code);
-        $this->assertNull($ligne->provider_failed_at);
-    }
+        $ids = [];
+        foreach ([
+            'retrying' => ['status' => 'retrying', 'error_code' => 'local_rate_limit'],
+            'active' => ['status' => 'processing', 'processing_at' => now()->subMinute()],
+            'stale' => ['status' => 'processing', 'processing_at' => now()->subMinutes(20)],
+            'uncertain' => ['status' => 'awaiting_dispatch', 'error_code' => 'submission_outcome_unknown'],
+        ] as $nom => $attributs) {
+            $id = DB::table('esbtp_annonce_email_deliveries')->insertGetId($attributs + [
+                'annonce_id' => $annonce->id, 'email' => $nom.'@etudiants-ecole.ci',
+                'attempts' => 2, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $ids[$nom] = $id;
+            $avant = DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->first();
+            // A recreated job only knows the delivery ID, not the active lease.
+            (new EnvoyerAnnonceCourriel($id))->failed(new \RuntimeException('worker timeout'));
+            $this->assertEquals($avant, DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->first());
+        }
 
+        $reader = Mockery::mock(MailPulseStatutsMessages::class);
+        foreach (['stale', 'uncertain'] as $nom) {
+            $reader->shouldReceive('lireParReference')->once()
+                ->with("klassci-annonce-{$annonce->id}-courriel-{$ids[$nom]}", 'presentation')
+                ->andReturn('introuvable');
+        }
+        $result = (new SynchroniserCourrielsAnnonce($reader))->synchroniser(5);
+        $this->assertSame(1, $result['quarantaines']);
+        $this->assertSame(2, $result['sans_preuve']);
+        $this->assertDatabaseHas('esbtp_annonce_email_deliveries', [
+            'id' => $ids['stale'], 'status' => 'awaiting_dispatch', 'error_code' => 'queue_outcome_unknown',
+            'provider_failed_at' => null,
+        ]);
+        $this->assertDatabaseHas('esbtp_annonce_email_deliveries', [
+            'id' => $ids['active'], 'status' => 'processing', 'attempts' => 2,
+        ]);
+        $this->assertDatabaseHas('esbtp_annonce_email_deliveries', [
+            'id' => $ids['retrying'], 'status' => 'retrying', 'error_code' => 'local_rate_limit',
+        ]);
+        Bus::assertNothingDispatched();
+    }
 
     public function test_la_reprise_de_queue_sync_est_une_simulation_par_defaut(): void
     {

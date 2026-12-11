@@ -330,16 +330,15 @@ class EnvoyerAnnonceCourriel implements ShouldQueue
 
     public function failed(Throwable $exception): void
     {
-        ReferenceCourrielAnnonce::livraisonsHistoriques()->where('id', $this->deliveryId)
-            ->whereIn('status', ['processing', 'retrying'])
-            ->update([
-                // A local timeout / exhausted worker cannot prove that the
-                // upstream provider did not accept the email. Quarantine it
-                // until reconciliation, never offer it for blind resending.
-                'status' => 'awaiting_dispatch',
-                'error_code' => 'queue_outcome_unknown',
-                'processing_at' => null,
-                'updated_at' => now(),
-            ]);
+        // Laravel recreates this instance before calling failed(): it has
+        // no authoritative claim counter from handle(). Even a fresh SELECT
+        // would see the *current* owner, not the failed execution.
+        // Keep this callback diagnostic only. The bounded synchronizer
+        // quarantines stale processing leases; awaiting_dispatch is already
+        // protected. Retrying keeps its actual reason for controlled recovery.
+        Log::warning('Annonce : job de file en echec, etat de livraison conserve', [
+            'livraison_id' => $this->deliveryId,
+            'exception_type' => get_class($exception),
+        ]);
     }
 }
