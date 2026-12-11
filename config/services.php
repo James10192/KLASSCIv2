@@ -84,6 +84,8 @@ return [
         'announcement_webhook_secret' => env('MAILPULSE_ANNOUNCEMENT_WEBHOOK_SECRET'),
         // Internal reservation only. Keep OFF until worker, rights and retention are validated.
         'announcement_retry_reservation_enabled' => env('MAILPULSE_ANNOUNCEMENT_RETRY_RESERVATION_ENABLED', false),
+        // No producer or scheduler until v3 reconciliation, retention and permissions are complete.
+        'announcement_retry_dispatch_enabled' => env('MAILPULSE_ANNOUNCEMENT_RETRY_DISPATCH_ENABLED', false),
         'announcement_attempt_key_id' => env('MAILPULSE_ANNOUNCEMENT_ATTEMPT_KEY_ID'),
         'announcement_attempt_key' => env('MAILPULSE_ANNOUNCEMENT_ATTEMPT_KEY'),
         // A crashed announcement worker is quarantined, NEVER silently resent.

@@ -44,7 +44,7 @@ final class RelanceCourrielsAnnonce
         }
 
         $ligne = $this->livraison($annonceId, $deliveryId)->first();
-        if (! $ligne || ! $this->eligible($ligne, $precedente)) {
+        if (! $ligne || ! self::eligible($ligne, $precedente)) {
             return 'ineligible';
         }
         // Avoid remote reads on repeated requests. The authoritative check is under lock.
@@ -61,19 +61,12 @@ final class RelanceCourrielsAnnonce
         // Never hold a SQL lock during the remote read.
         $preuve = $this->mailpulse->lireParReference($precedente, $tenant);
         $datePreuve = now();
-        if (! is_array($preuve)
-            || ($preuve['pre_dispatch_failure'] ?? null) !== true
-            || ($preuve['status'] ?? null) !== 'failed'
-            || ($preuve['id'] ?? null) !== $ligne->mailpulse_message_id
-            || ($preuve['recipient'] ?? null) !== $email
-            || ($preuve['error_code'] ?? null) !== $ligne->error_code
-            || ($preuve['delivered_at'] ?? null) !== null
-            || ! empty($preuve['delivery_delays'])) {
+        if (! self::preuveValide($preuve, $ligne, $email)) {
             return 'ineligible';
         }
 
         // Scoped fingerprint: no clear address or cross-campaign address identifier.
-        $empreinte = hash_hmac('sha256', implode("\0", ['announcement-email-v1', $tenant, $annonceId, $deliveryId, $email]), $key);
+        $empreinte = self::empreinte($tenant, $annonceId, $deliveryId, $email, $key);
 
         return DB::transaction(function () use ($annonceId, $deliveryId, $acteurId, $token, $ligne, $precedente, $reference, $email, $empreinte, $keyId, $datePreuve): string {
             // One lock order: announcement, delivery, attempt. No HTTP or queue dispatch here.
@@ -83,7 +76,7 @@ final class RelanceCourrielsAnnonce
                 return 'changed';
             }
             $courant = $this->livraison($annonceId, $deliveryId)->lockForUpdate()->first();
-            if (! $courant || ! $this->eligible($courant, $precedente)
+            if (! $courant || ! self::eligible($courant, $precedente)
                 || $courant->email !== $ligne->email
                 || $courant->mailpulse_message_id !== $ligne->mailpulse_message_id
                 || $courant->error_code !== $ligne->error_code
@@ -143,7 +136,24 @@ final class RelanceCourrielsAnnonce
             ->orderByDesc('attempt_number')->select(['id', 'requested_by', 'request_token']);
     }
 
-    private function eligible(object $ligne, string $precedente): bool
+    public static function empreinte(string $tenant, int $annonceId, int $deliveryId, string $email, string $key): string
+    {
+        return hash_hmac('sha256', implode("\0", ['announcement-email-v1', $tenant, $annonceId, $deliveryId, $email]), $key);
+    }
+
+    public static function preuveValide(array|string $preuve, object $ligne, string $email): bool
+    {
+        return is_array($preuve)
+            && ($preuve['pre_dispatch_failure'] ?? null) === true
+            && ($preuve['status'] ?? null) === 'failed'
+            && ($preuve['id'] ?? null) === $ligne->mailpulse_message_id
+            && ($preuve['recipient'] ?? null) === $email
+            && ($preuve['error_code'] ?? null) === $ligne->error_code
+            && ($preuve['delivered_at'] ?? null) === null
+            && empty($preuve['delivery_delays']);
+    }
+
+    public static function eligible(object $ligne, string $precedente): bool
     {
         return $ligne->status === 'failed'
             && in_array($ligne->error_code, self::REFUS_AVANT_FOURNISSEUR, true)
