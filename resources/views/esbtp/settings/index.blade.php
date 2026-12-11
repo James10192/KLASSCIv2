@@ -2628,6 +2628,18 @@
                             </label>
                         </div>
                     </div>
+                    <div class="bc-card">
+                        <div class="bc-icon"><i class="fas fa-clipboard-check"></i></div>
+                        <div class="bc-body">
+                            <label for="reinscriptions_academic_policy" class="bc-label">Contrôle académique des réinscriptions</label>
+                            <select id="reinscriptions_academic_policy" name="reinscriptions_academic_policy" class="form-select">
+                                @foreach(\App\Services\Reinscription\GardeDossierAcademique::MODES as $mode => $libelle)
+                                    <option value="{{ $mode }}" @selected(\App\Services\Reinscription\GardeDossierAcademique::mode() === $mode)>{{ $libelle }}</option>
+                                @endforeach
+                            </select>
+                            <div class="bc-desc">Le contrôle porte sur le référentiel actuellement configuré. Les modes contraignants exigent une observation motivée si le dossier est incomplet ou non vérifiable. Le blocage exige en plus le droit de dérogation académique.</div>
+                        </div>
+                    </div>
                     {{-- Le canal des NOUVEAUX candidats. Distinct de la réinscription
                          juste au-dessus : une école peut vouloir réinscrire les siens
                          sans ouvrir aux extérieurs, ou l'inverse. La fenêtre de dates,

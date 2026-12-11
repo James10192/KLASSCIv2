@@ -144,12 +144,9 @@ class EnregistrerMoyennes extends ActionAgent
         if (! $classe || ! $this->estInscrit($d['etudiant_id'], $d['classe_id'], $d['annee_universitaire_id'])) {
             throw new PropositionPerimee("L'inscription de l'étudiant dans cette classe a changé.");
         }
-        $appliquer = fn (bool $simuler) => $this->saisie->appliquer((int) $d['etudiant_id'], $classe, (int) $d['annee_universitaire_id'], $d['periode'], $d['moyennes'], $simuler, (int) $user->id);
         try {
-            if ($appliquer(true)['lignes'] !== $proposition->etat['lignes']) {
-                throw new PropositionPerimee('Ces moyennes ont changé depuis la proposition.');
-            }
-            $resultat = $appliquer(false);
+            $resultat = $this->saisie->appliquer((int) $d['etudiant_id'], $classe, (int) $d['annee_universitaire_id'],
+                $d['periode'], $d['moyennes'], false, (int) $user->id, $proposition->etat['lignes']);
         } catch (ValidationException $e) {
             throw new PropositionPerimee(collect($e->errors())->flatten()->implode(' '));
         }

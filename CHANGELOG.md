@@ -25,6 +25,72 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Export et réinscription groupée : fenêtres adaptées au téléphone, recherche des filières et actions tactiles ; rendu bureau conservé (#2009).
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
+### Fiabilité académique et documents de scolarité (9 décembre)
+- Jury annuel LMD : rectification sous deux références du PV scellé, revue obligatoire et renouvellement explicite des votes obsolètes.
+- Jury annuel LMD : dérogations motivées et renouvellement des votes obsolètes avant première émission, avec détail des deux semestres et garde de preuve.
+- Jury LMD : rétablissement de la validation et de l’enregistrement AJAX d’une décision manuelle, avec conservation de la garde annuelle.
+- Jury LMD : corps des requêtes confidentiels exclus des journaux HTTP détaillés ; audit des mutations conservé.
+- Jury annuel : sélection des références par semestre et revue/confirmation AJAX paginée dans le modal existant.
+- Jury annuel : correction du regroupement des bulletins verrouillés pour le rejeu avant émission.
+- Jury annuel LMD : optimisation du rejeu par lots et contrôle de la synthèse du PV multi-références.
+- Jury annuel LMD : garde et publication sous preuves multi-références, réutilisation des bulletins verrouillés, affichage des deux références dans le PV.
+- Jury annuel LMD : confirmation interne sous jeton, rollback sur revue obsolète et protection contre le repli sur les réglages courants.
+- Jury annuel LMD : empreinte de revue stable et sensible aux modifications de sources même à moyenne constante.
+- Jury annuel LMD : revue interne multi-références, contrôle des semestres attendus, règles communes et agrégation pondérée sans écriture.
+- Jury LMD : validation de structure des traces de génération et intégration explicite des tests de comparaison typée dans la CI.
+- Jury LMD : comparaison stricte des sources normales, sans assimiler zéro à une valeur absente.
+- Jury LMD : contrôle indépendant du rejeu de session normale, même en présence d'une finale inchangée.
+- Jury LMD : contrôle des notes de seconde session actuelles, distinction zéro/absence et refus de preuve divergente avant émission approuvée.
+- Jury LMD : comparaison groupée des notes normales actuelles aux sources de génération avant calcul et émission approuvés.
+- Jury LMD : rejeu des notes sources tracées, pondération et rattrapage avant validation de la concordance du bulletin.
+- Jury LMD : comparaison des paramètres réellement tracés à la maquette et aux règles conservées, catégories de divergence distinguées de la certification.
+- Jury LMD : contrôle de concordance de la trace de génération avec les agrégats et ECUE effectifs, empreinte vérifiée à l’émission.
+- Bulletins LMD : trace interne des évaluations, pondérations CC/examen et paramètres de rattrapage utilisés à la génération.
+- Bulletins LMD : trace transactionnelle interne des coefficients, notes effectives, crédits et politique d’acquisition réellement consommés à la génération, sans certification de référence.
+- PV LMD : synthèse scellée des traces de calcul, règles et références effectivement utilisées, distinction des paramètres d’émission et de la provenance des bulletins.
+- Jury LMD : concordance des moyennes et crédits avec les coefficients et règles d’acquisition conservés, distincte de la provenance de génération du bulletin.
+- Jury LMD : nouvelle revue des dérogations obsolètes avant première émission, vote motivé obligatoire et confirmation transactionnelle.
+- Jury LMD : contrôle exhaustif des inscrits actifs avant émission, et refus de rectification sous référence approuvée si le périmètre a changé.
+- Jury LMD : les décisions d’un PV rectificatif déjà publié sont synchronisées avec les bulletins dans la même transaction ; projection groupée et sans réécriture inutile.
+- Jury LMD : revue préalable du rectificatif sous référence approuvée, nouveau vote motivé des dérogations obsolètes et confirmation liée à la version du PV.
+- Jury LMD : revue détaillée paginée et catalogue des versions par curseur ; continuité AJAX après émission, rectification et publication du PV, état du jury et commandes actualisés.
+- Jury LMD : choix explicite d’une référence approuvée pour un jury de classe semestriel, synthèse de revue et confirmation liée aux données contrôlées ; actualisation AJAX du tableau et des indicateurs.
+- Trace persistante des nouveaux calculs de jury LMD : seuils utilisés, plage de mention, bulletins consommés ; le PV distingue les paramètres observés à l’émission, sans reconstituer de preuve historique.
+- Interface SuperAdmin de consultation et double validation des versions académiques, accessible depuis le pilotage ; filtres, historique et motifs de validation.
+- Référentiels : API de double validation par deux superAdmins distincts, avec empreinte sémantique et historique des demandes ; aucune association rétroactive automatique.
+- Compensation LMD : même règle d'acquisition des UE pour le bulletin et sa projection ; lecture explicite des seuils conservés pour la recette historique.
+- Réconciliation LMD : une collision de moyennes sous des alias de période est signalée ; un retrait est annulé si le recalcul échoue, pour préserver le dossier.
+- Saisies BTS et recalcul : refus des résultats actifs sous un alias de période plutôt que création d’une seconde moyenne ; historique inchangé.
+- Retour de classe : restauration des résultats de l’année sous verrou étudiant, conflits entre moyennes archivées/vivantes ou alias signalés sans choisir ni écraser une valeur.
+- Saisie distante BTS (CLI et assistant) : verrou étudiant, lectures groupées, coefficient manquant refusé, contrôle de l'état présenté avant mutation ; aucune suppression des historiques.
+- Résultats BTS : verrou dossier pour la suppression de moyenne et le seed CLI ; la suppression explicite cible uniquement la ligne active et préserve les historiques.
+- Référentiel : révisions explicites ajoutées sans écrasement, référence précédente attendue, justificatif externe déclaré et provenance de la dernière version dans le diagnostic.
+- BTS : capture groupée des sources de coefficients de la classe physique, repli et absence explicites, même décodeur que le bulletin, sans recalcul officiel historique.
+- LMD : conservation des crédits UE/ECUE et coefficients ECUE effectifs ; les moyennes non publiées de réinscription réutilisent pondération CC/examen et choix de rattrapage conservés, sans toucher aux résultats publiés.
+- Référentiel par classe, année et semestre : capture explicite de la composition et des paramètres observés, sans reconstruction du passé ; diagnostic de réinscription utilise la composition conservée si disponible et indique sa provenance.
+- Recette statistiques/classement BTS : la fixture de moyenne manuelle met à jour la clé métier existante sans doublon, assertions de parité inchangées.
+- Génération BTS : verrou du dossier avant calcul officiel, lecture des résultats par lots, priorité à la ligne active et préservation des archives ; contrôle SQL et régressions sur les deux moteurs (#2002).
+- Contrainte SQL d'unicité des résultats actifs BTS, sans modification des historiques : migration refuse les doublons préexistants ; tests de création/restauration et fixtures legacy isolées (#2002).
+- Recalcul BTS : verrou de l'étudiant avant lecture et écriture, refus journalisé des doublons actifs, réutilisation de la ligne verrouillée et audit conservé ; même verrou pour les saisies individuelles/groupées (#2002).
+- Édition groupée BTS : cinq appels AJAX pointent vers les routes nommées existantes (moyennes, enseignants, configuration des matières et coefficients), au lieu d’anciens chemins inexistants.
+- Diagnostic technique read-only des doublons actifs de résultats BTS par année/classe, compteurs agrégés sans données nominatives ; la saisie groupée ne charge que les couples réellement demandés (#2002).
+- Saisie groupée BTS : conservation des coefficients existants, résolution de la maquette pour les nouvelles lignes, refus des doublons et rollback si coefficient manquant ; lecture groupée des résultats existants.
+- Journal d'audit des modifications de règles et des justifications ; transaction et verrou d'étudiant pour les saisies historiques concurrentes, relecture du statut avant mutation.
+- Préparation documentaire intégrée à la fiche étudiant : fragments privés à la demande, formulaires AJAX et garde PDF inchangée ; page dédiée conservée.
+- Couverture groupée : lecture par classe et semestre pour les dossiers sélectionnés, compteurs individuels et respect du périmètre académique.
+- Politique de réinscription configurable : avertissement, justification ou blocage sauf dérogation motivée ; trace de contrôle sur le dossier validé.
+- Correction de la projection groupée : conservation de la provenance et des moyennes semestrielles, sans conserver les collections de notes en mémoire.
+- Permissions spécifiques de préparation et PDF pour certificat et attestation, contrôles serveur et liens cohérents, compatibilité des droits globaux.
+- Réinscriptions groupées : provenance des moyennes issue du calcul groupé, distinction annuelle/décision, contrôle des décisions exécutables et lecture groupée des identités.
+- LMD : diagnostic de réinscription des ECUE avec moyennes courantes ou publiées, rattrapage et distinction entre note non renseignée et zéro réel.
+- Réinscription : diagnostic de maquette individuel à la demande, compteurs de matières et notes manquantes, périmètre par semestre et contrôle du dossier source.
+- Saisie des moyennes BTS : distinction entre zéro et moyenne absente dans les formulaires individuel et par matière (#1992).
+- Suivi des notes : distinction entre droit de consultation et de recalcul forcé, contrôle du périmètre et affichage du lien selon les permissions (#1993).
+- Certificats et attestations : cartouche identité avec photo ou avatar des bulletins, images bornées, lieu et logo issus du paramétrage (#1994).
+- Documents de scolarité : fiche de préparation sans rendu officiel HTML, PDF protégé par le droit d'impression et le circuit d'approbation existant (#1996).
+- Saisie individuelle BTS : refus des lignes étrangères au dossier, des doublons existants et des matières répétées (#1997). Séparation des droits de modification, suppression et export ; période de suppression validée. Aucun coefficient 1 inventé si la configuration manque ; refus des doublons entre les deux formulaires. Le coefficient d'une nouvelle matière est enregistré dans le semestre demandé, sans reconfigurer une matière homonyme.
+- Réinscription : distinction des moyennes S1, S2, annuelle et de décision, de leur source et des poids ; complétude de maquette explicitement non vérifiée (#1998).
+
 ### Préparer un jury LMD (7 décembre)
 - Jurys, bulletins et résultats LMD : « Préparer un jury » exporte en Excel ou en PDF toutes les notes d'une ou plusieurs classes, avant même la création du jury : un tableau par classe et semestre, au format des PV de l'USAT avec le logo et les couleurs de l'école, ou une fiche par étudiant avec chaque évaluation. Document de travail : note retenue après rattrapage, décision proposée, inscrits sans bulletin signalés ; aucune écriture (#1853)
 - PV détaillé du semestre : le PDF se coupe entre deux UE et garde des caractères de 7 pt ; l'Excel a ses filtres, ses en-têtes répétés à l'impression et des crédits numériques (#1853)

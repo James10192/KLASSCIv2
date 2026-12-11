@@ -371,15 +371,17 @@
                     @php
                         $classeQuittee = $analyse['inscription']->classe ?? null;
                         $estLmd = $classeQuittee?->niveau?->estUnCycleLmd() ?? false;
+                        $syntheseMoyennes = \App\Services\Reinscription\SyntheseMoyennesReinscription::depuisAnalyse($analyse, count($analyse['notes'] ?? []));
                     @endphp
                     <div class="alert" style="background:#e8f0fe;color:#0a3d8f;border:none;border-radius:10px;padding:.85rem 1rem;margin-bottom:1.25rem;">
                         <strong>{{ $estLmd ? 'Parcours LMD' : 'Cycle '.($classeQuittee?->niveau?->etiquetteCycle() ?? 'BTS') }}</strong>
-                        — décision proposée : {{ $analyse['decision'] ?? '—' }}.
+                        — décision proposée : {{ $syntheseMoyennes['decision_disponible'] ? ($analyse['decision'] ?? '—') : 'À vérifier' }}.
                         @if($estLmd)
                             La classe suivante suit le parcours, puis la mention.
                         @else
                             La classe suivante est l’année d’après dans la même filière.
                         @endif
+                        @include('esbtp.reinscription.partials.synthese-moyennes', ['syntheseMoyennes' => $syntheseMoyennes])
                     </div>
                     @php
                         $classesPassage = collect($classesParDecision['passage'] ?? []);
@@ -664,6 +666,9 @@
                     <!-- Observations -->
                     <div class="form-group-moderne mb-lg">
                         <label for="observations" class="form-label-moderne">Observations</label>
+                        @if(\App\Services\Reinscription\GardeDossierAcademique::mode() !== \App\Services\Reinscription\GardeDossierAcademique::AVERTISSEMENT)
+                            <div class="small text-muted mb-1">Si le dossier académique est à vérifier ou non consultable, justifiez explicitement votre décision. En mode blocage, le droit de dérogation est aussi requis.</div>
+                        @endif
                         <textarea name="observations" id="observations" class="form-textarea-moderne" rows="3"
                                   placeholder="Observations particulières concernant cette réinscription..."></textarea>
                     </div>

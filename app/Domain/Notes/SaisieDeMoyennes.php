@@ -3,8 +3,10 @@
 namespace App\Domain\Notes;
 
 use App\Domain\Academique\CoherenceSystemeAcademique;
+use App\Exceptions\CoefficientMissingException;
 use App\Models\ESBTPBulletin;
 use App\Models\ESBTPClasse;
+use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPMatiere;
 use App\Models\ESBTPResultat;
 use App\Services\AppreciationScaleService;
@@ -18,7 +20,7 @@ use Illuminate\Validation\ValidationException;
  * l'ecran. Sert aux reclamations traitees a distance.
  *
  * Meme ecriture que `ESBTPResultatController::updateMoyennes()` — coefficient
- * de la ligne existante, a defaut celui de la combinaison, a defaut 1 ;
+ * de la ligne existante, sinon celui de la combinaison (absence refusee) ;
  * appreciation tiree du bareme — pour qu'une moyenne posee ici ne se
  * distingue en rien d'une moyenne posee a l'ecran.
  *
@@ -52,105 +54,97 @@ final class SaisieDeMoyennes
         array $lignes,
         bool $simuler,
         ?int $auteurId,
+        ?array $lignesAttendues = null,
     ): array {
-        // Refus AVANT toute ecriture, et aussi en simulation : l'apercu doit
-        // annoncer le refus que l'ecriture rencontrerait (garde d'ESBTPResultat,
-        // moyennes en double).
-        foreach ($lignes as $ligne) {
-            $matiere = ESBTPMatiere::findOrFail($ligne['matiere_id']);
-            $this->refuserUneMatiereEtrangere($classe, $matiere);
-            $this->laLigneLue([
-                'etudiant_id' => $etudiantId, 'classe_id' => $classe->id, 'matiere_id' => $matiere->id,
-                'periode' => $periode, 'annee_universitaire_id' => $anneeId,
-            ], $matiere);
-        }
+        $traiter = function () use ($etudiantId, $classe, $anneeId, $periode, $lignes, $simuler, $auteurId, $lignesAttendues): array {
+            // Même verrou dossier que le recalcul, la génération et la saisie web.
+            // La simulation reste en lecture seule, sans verrou d'écriture.
+            if (! $simuler) {
+                ESBTPEtudiant::withTrashed()->whereKey($etudiantId)->lockForUpdate()->firstOrFail(['id']);
+            }
 
-        $ecrire = fn () => array_map(
-            fn (array $ligne) => $this->uneLigne($etudiantId, $classe, $anneeId, $periode, $ligne, $simuler, $auteurId),
-            $lignes
-        );
-        $rapport = $simuler ? $ecrire() : DB::transaction($ecrire);
+            $ids = array_map('intval', array_column($lignes, 'matiere_id'));
+            if (count($ids) !== count(array_unique($ids))) {
+                throw ValidationException::withMessages(['moyennes' => 'Une matière ne peut être saisie deux fois.']);
+            }
+
+            $matieres = ESBTPMatiere::whereIn('id', $ids)->get()->keyBy('id');
+            $perimetre = ['etudiant_id' => $etudiantId, 'classe_id' => $classe->id,
+                'periode' => $periode, 'annee_universitaire_id' => $anneeId];
+            $resultats = ESBTPResultat::where(\Illuminate\Support\Arr::except($perimetre, ['periode']))
+                ->periodeMetier($periode)->whereIn('matiere_id', $ids)
+                ->orderBy('id')->when(! $simuler, fn ($q) => $q->lockForUpdate())
+                ->get()->groupBy('matiere_id');
+
+            $rapport = [];
+            $mutations = [];
+            // Préparer toutes les lignes avant toute mutation, même en simulation.
+            foreach ($lignes as $ligne) {
+                $matiere = $matieres->get((int) $ligne['matiere_id']);
+                if (! $matiere) {
+                    throw ValidationException::withMessages(['moyennes' => 'Matière introuvable.']);
+                }
+                $this->refuserUneMatiereEtrangere($classe, $matiere);
+                $vivantes = $resultats->get($matiere->id, collect());
+                if ($vivantes->count() > 1) {
+                    throw ValidationException::withMessages([
+                        'moyennes' => "« {$matiere->name} » porte plusieurs moyennes enregistrées pour ce semestre : à dédoublonner avant toute saisie.",
+                    ]);
+                }
+                $existante = $vivantes->first();
+                if ($existante && $existante->periode !== $periode) {
+                    throw ValidationException::withMessages(['moyennes' => 'Période historique non canonique : faites vérifier cette moyenne avant toute saisie.']);
+                }
+                $avant = $existante?->moyenne === null ? null : (float) $existante->moyenne;
+                $cible = $ligne['moyenne'] === null ? null : round((float) $ligne['moyenne'], 2);
+                $detail = ['matiere_id' => $matiere->id, 'matiere' => $matiere->name, 'avant' => $avant, 'apres' => $cible];
+
+                if ($cible === null) {
+                    $rapport[] = $detail + ['action' => $existante ? 'retiree' : 'absente'];
+                    if ($existante && ! $simuler) {
+                        $mutations[] = fn () => $existante->delete();
+                    }
+                    continue;
+                }
+                if ($existante && $avant === $cible) {
+                    $rapport[] = $detail + ['action' => 'inchangee', 'coefficient' => $existante->coefficient];
+                    continue;
+                }
+
+                $coefficient = $existante?->coefficient ?? $this->coefficient($matiere->id, $classe->id, $anneeId, $periode, $etudiantId);
+                $rapport[] = $detail + ['action' => $existante ? 'modifiee' : 'creee', 'coefficient' => $coefficient];
+                if (! $simuler) {
+                    $valeurs = ['moyenne' => $cible, 'coefficient' => $coefficient,
+                        'appreciation' => $this->appreciations->labelFor($cible, 'bts'), 'updated_by' => $auteurId];
+                    $cle = $perimetre + ['matiere_id' => $matiere->id];
+                    $mutations[] = fn () => $existante
+                        ? $existante->update($valeurs)
+                        : ESBTPResultat::create($cle + $valeurs + ['created_by' => $auteurId]);
+                }
+            }
+
+            // L'état validé par l'assistant est comparé sous le même verrou,
+            // à partir des lignes qui seront effectivement écrites. JSON
+            // neutralise uniquement la représentation 12.0/12 après transport.
+            if ($lignesAttendues !== null && json_encode($rapport, JSON_THROW_ON_ERROR) !== json_encode($lignesAttendues, JSON_THROW_ON_ERROR)) {
+                throw ValidationException::withMessages(['moyennes' => 'Ces moyennes ont changé depuis la proposition.']);
+            }
+            foreach ($mutations as $mutation) {
+                $mutation();
+            }
+
+            return $rapport;
+        };
+        $rapport = $simuler ? $traiter() : DB::transaction($traiter);
 
         return [
             'lignes' => $rapport,
-            // Le bulletin fige sa moyenne generale a la generation : il ne
-            // bougera qu'une fois regenere.
             'bulletins_a_regenerer' => ESBTPBulletin::where('etudiant_id', $etudiantId)
                 ->where('classe_id', $classe->id)
                 ->where('annee_universitaire_id', $anneeId)
                 ->where('periode', $periode)
                 ->pluck('id')->all(),
         ];
-    }
-
-    /** @param array{matiere_id:int, moyenne:float|int|string|null} $ligne */
-    private function uneLigne(int $etudiantId, ESBTPClasse $classe, int $anneeId, string $periode, array $ligne, bool $simuler, ?int $auteurId): array
-    {
-        $matiere = ESBTPMatiere::findOrFail($ligne['matiere_id']);
-        $cle = [
-            'etudiant_id' => $etudiantId,
-            'classe_id' => $classe->id,
-            'matiere_id' => $matiere->id,
-            'periode' => $periode,
-            'annee_universitaire_id' => $anneeId,
-        ];
-        $existante = $this->laLigneLue($cle, $matiere);
-        $avant = $existante ? (float) $existante->moyenne : null;
-        $cible = $ligne['moyenne'] === null ? null : round((float) $ligne['moyenne'], 2);
-
-        $rapport = ['matiere_id' => $matiere->id, 'matiere' => $matiere->name, 'avant' => $avant, 'apres' => $cible];
-
-        if ($cible === null) {
-            if ($existante && ! $simuler) {
-                $existante->delete();
-            }
-
-            return $rapport + ['action' => $existante ? 'retiree' : 'absente'];
-        }
-
-        if ($existante && $avant === $cible) {
-            return $rapport + ['action' => 'inchangee', 'coefficient' => $existante->coefficient];
-        }
-
-        $coefficient = $existante?->coefficient ?: $this->coefficient($matiere->id, $classe->id, $anneeId, $periode, $etudiantId);
-        $valeurs = [
-            'moyenne' => $cible,
-            'coefficient' => $coefficient,
-            'appreciation' => $this->appreciations->labelFor($cible, 'bts'),
-            'updated_by' => $auteurId,
-        ];
-
-        if (! $simuler) {
-            $existante
-                ? $existante->update($valeurs)
-                : ESBTPResultat::create($cle + $valeurs + ['created_by' => $auteurId]);
-        }
-
-        return $rapport + ['action' => $existante ? 'modifiee' : 'creee', 'coefficient' => $coefficient];
-    }
-
-    /**
-     * La ligne que le bulletin lira — et refus s'il y en a plusieurs.
-     *
-     * L'index unique d'esbtp_resultats inclut `deleted_at`, et MySQL tient les
-     * NULL pour distincts : rien n'empeche DEUX lignes vivantes sur la meme cle
-     * (une course de recalcul suffit). Modifier la premiere laisserait le
-     * bulletin lire l'autre, et la reclamation paraitrait traitee sans l'etre.
-     * On refuse plutot que de deviner laquelle compte.
-     *
-     * @param  array<string,int|string>  $cle
-     */
-    private function laLigneLue(array $cle, ESBTPMatiere $matiere): ?ESBTPResultat
-    {
-        $vivantes = ESBTPResultat::where($cle)->get();
-        if ($vivantes->count() > 1) {
-            throw ValidationException::withMessages([
-                'moyennes' => "« {$matiere->name} » porte {$vivantes->count()} moyennes enregistrées pour ce semestre "
-                    .'(lignes '.$vivantes->pluck('id')->implode(', ').') : à dédoublonner avant toute saisie.',
-            ]);
-        }
-
-        return $vivantes->first();
     }
 
     private function refuserUneMatiereEtrangere(ESBTPClasse $classe, ESBTPMatiere $matiere): void
@@ -162,13 +156,13 @@ final class SaisieDeMoyennes
         }
     }
 
-    /** Meme repli que l'ecran : un coefficient introuvable ne bloque pas la saisie. */
+    /** Même contrat que la saisie web : aucun coefficient inventé. */
     private function coefficient(int $matiereId, int $classeId, int $anneeId, string $periode, int $etudiantId): float
     {
         try {
             return $this->bulletins->getCoefficientForCombination($matiereId, $classeId, $anneeId, $periode, $etudiantId);
-        } catch (\RuntimeException) {
-            return 1.0;
+        } catch (CoefficientMissingException $exception) {
+            throw ValidationException::withMessages(['moyennes' => $exception->getMessage()]);
         }
     }
 }

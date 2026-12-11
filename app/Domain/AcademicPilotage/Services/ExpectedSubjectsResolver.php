@@ -60,13 +60,13 @@ final class ExpectedSubjectsResolver
      *     systeme: string
      * }
      */
-    public function forClasse(ESBTPClasse $classe, string $periode): array
+    public function forClasse(ESBTPClasse $classe, string $periode, bool $avecParametresLmd = false): array
     {
         $systeme = $this->systems->normalize($classe->systeme_academique);
         $semestre = $this->periods->semesterNumber($periode);
 
         if ($systeme === AcademicSystemNormalizer::LMD) {
-            $elements = $this->elementsDeLaMaquetteLmd($classe, $semestre);
+            $elements = $this->elementsDeLaMaquetteLmd($classe, $semestre, $avecParametresLmd);
 
             // Vide, c'est la maquette qui manque pour ce semestre : le dire
             // « referentiel absent », pas « rien d'attendu ce semestre ».
@@ -181,7 +181,7 @@ final class ExpectedSubjectsResolver
      *
      * @return Collection<int, ESBTPMatiere>
      */
-    private function elementsDeLaMaquetteLmd(ESBTPClasse $classe, ?int $semestre): Collection
+    private function elementsDeLaMaquetteLmd(ESBTPClasse $classe, ?int $semestre, bool $avecParametres = false): Collection
     {
         $bulletin = app(LMDBulletinService::class);
         $parcoursId = $classe->parcours_id ? (int) $classe->parcours_id : null;
@@ -190,7 +190,19 @@ final class ExpectedSubjectsResolver
         return collect($semestres)
             ->flatMap(fn (int $s) => $bulletin->getUEsForSemestre($classe, $s))
             ->flatMap(fn ($ue) => $ue->getEcuesEffectifs($parcoursId)
-                ->each(fn (ESBTPMatiere $ecue) => $ecue->setAttribute('ue_libelle', trim(($ue->code_affiche ?? '').' — '.$ue->name, ' —'))))
+                ->each(function (ESBTPMatiere $ecue) use ($ue, $avecParametres): void {
+                    $ecue->setAttribute('ue_libelle', trim(($ue->code_affiche ?? '').' — '.$ue->name, ' —'));
+                    if ($avecParametres) {
+                        // Réutiliser les pivots déjà chargés par le bulletin.
+                        $ecue->setAttribute('reference_lmd', [
+                            'ue_id' => (int) $ue->id,
+                            'credit_ue' => $ue->creditEffectif(),
+                            'credit_ecue' => (int) ($ecue->pivot?->credit_ecue ?? $ecue->credit_ecue ?? 0),
+                            'coefficient_ecue' => (float) ($ecue->pivot?->coefficient_ecue ?? $ecue->coefficient_ecue ?? $ecue->coefficient ?? 1),
+                            'origine' => $ecue->pivot ? 'pivot' : 'matiere',
+                        ]);
+                    }
+                }))
             ->unique('id')
             ->values();
     }

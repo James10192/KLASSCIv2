@@ -319,7 +319,7 @@ class BulletinService
             ->whereIn('periode', array_unique($periodeOptions))
             ->first();
 
-        if ($bulletin && $bulletin->moyenne_generale !== null && $bulletin->moyenne_generale > 0) {
+        if ($bulletin && $bulletin->moyenne_generale !== null) {
             return $this->getEffectiveBulletinAverage($bulletin);
         }
 
@@ -343,7 +343,13 @@ class BulletinService
      */
     public function genererDonneesBulletin($etudiantId, $classeId, $anneeUniversitaireId, $periode = 'semestre1')
     {
-        return $this->buildDonneesBulletin($etudiantId, $classeId, $anneeUniversitaireId, $periode, true);
+        return DB::transaction(function () use ($etudiantId, $classeId, $anneeUniversitaireId, $periode) {
+            // Même verrou que le recalcul automatique et les saisies BTS,
+            // avant les lectures de notes et les écritures du bulletin.
+            ESBTPEtudiant::whereKey($etudiantId)->lockForUpdate()->firstOrFail(['id']);
+
+            return $this->buildDonneesBulletin($etudiantId, $classeId, $anneeUniversitaireId, $periode, true);
+        });
     }
 
     public function genererDonneesBulletinPreview($etudiantId, $classeId, $anneeUniversitaireId, $periode = 'semestre1')
@@ -763,7 +769,7 @@ class BulletinService
             ->where('classe_id', $classeId)
             ->where('annee_universitaire_id', $anneeUniversitaireId)
             ->where('periode', $otherPeriode)
-            ->where('moyenne_generale', '>', 0)
+            ->whereNotNull('moyenne_generale')
             ->exists();
 
         // La carte annuelle reste obligatoire dans les deux politiques :
@@ -1394,16 +1400,7 @@ class BulletinService
 
     public function calculateAnnualAverage(?float $semester1, ?float $semester2, array $weights): ?float
     {
-        if ($semester1 === null || $semester2 === null) {
-            return null;
-        }
-
-        $total = $weights['semester1'] + $weights['semester2'];
-        if ($total <= 0) {
-            return null;
-        }
-
-        return (($semester1 * $weights['semester1']) + ($semester2 * $weights['semester2'])) / $total;
+        return BtsBulletinPolicy::weightedAnnualAverage($semester1, $semester2, $weights);
     }
 
     /**
@@ -1581,75 +1578,75 @@ class BulletinService
     private function persistResultats(array $resultatsParMatiere, int $etudiantId, int $classeId, int $anneeUniversitaireId, string $periode): void
     {
         $userId = Auth::id();
+        $coordonnees = [
+            'etudiant_id' => $etudiantId,
+            'classe_id' => $classeId,
+            'periode' => $periode,
+            'annee_universitaire_id' => $anneeUniversitaireId,
+        ];
+        $aPersister = collect($resultatsParMatiere)->filter(fn ($resultat) =>
+            isset($resultat->matiere_id) && ($resultat->moyenne !== null
+                || ($resultat->statut ?? ESBTPResultatMatiere::STATUT_NOTE) === ESBTPResultatMatiere::STATUT_DISPENSE));
 
-        foreach ($resultatsParMatiere as $resultat) {
-            if (! isset($resultat->matiere_id)) {
-                continue;
-            }
+        foreach ($aPersister->chunk(100) as $lot) {
+            // Une lecture par lot, sous le verrou du dossier. Les archives
+            // restent historiques, même si elles portent la même clé.
+            $existantes = ESBTPResultat::withTrashed()
+                ->where(\Illuminate\Support\Arr::except($coordonnees, ['periode']))
+                ->periodeMetier($periode)
+                ->whereIn('matiere_id', $lot->pluck('matiere_id')->unique()->values())
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->groupBy('matiere_id');
 
-            // Une dispense retire la matiere du dossier de l'etudiant : il n'a
-            // pas de resultat dans une matiere dont il est dispense, et la
-            // ligne agregee doit donc partir. Suppression douce : une
-            // revocation la fera revivre a la generation suivante.
-            //
-            // CE QUE CELA NE FAIT PAS, et il faut le savoir : le rang par
-            // matiere de ses camarades ne bouge pas. Il se calcule par
-            // preferRicherSubjectRank(), qui retient le MAXIMUM entre le rang
-            // stocke et un rang recalcule en direct sur `esbtp_notes` — ou les
-            // notes de l'etudiant dispense sont toujours la. Exclure vraiment
-            // un dispense du classement d'une matiere demanderait de filtrer
-            // aussi ce calcul en direct ; ce n'est pas fait.
-            if (($resultat->statut ?? ESBTPResultatMatiere::STATUT_NOTE) === ESBTPResultatMatiere::STATUT_DISPENSE) {
-                ESBTPResultat::where('etudiant_id', $etudiantId)
-                    ->where('classe_id', $classeId)
-                    ->where('matiere_id', $resultat->matiere_id)
-                    ->where('periode', $periode)
-                    ->where('annee_universitaire_id', $anneeUniversitaireId)
-                    ->delete();
+            foreach ($lot as $resultat) {
+                $lignes = $existantes->get($resultat->matiere_id, collect());
+                $actives = $lignes->filter(fn ($ligne) => ! $ligne->trashed());
 
-                continue;
-            }
+                if ($actives->count() > 1) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'resultats' => 'Plusieurs résultats actifs existent pour cette matière. Faites vérifier le dossier.',
+                    ]);
+                }
+                if ($actives->contains(fn ($ligne) => $ligne->periode !== $periode)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'resultats' => 'Période historique non canonique : faites vérifier cette moyenne avant de générer le bulletin.',
+                    ]);
+                }
+                // Une ligne supprimée sous un alias reste historique.
+                $lignes = $lignes->filter(fn ($ligne) => $ligne->periode === $periode);
 
-            if ($resultat->moyenne === null) {
-                continue;
-            }
+                // La dispense retire le résultat actif. Le classement des
+                // autres étudiants reste calculé selon les règles existantes.
+                if (($resultat->statut ?? ESBTPResultatMatiere::STATUT_NOTE) === ESBTPResultatMatiere::STATUT_DISPENSE) {
+                    $actives->first()?->delete();
 
-            // withTrashed + sans le scope d'archivage : une ligne supprimee ou
-            // archivee occupe la cle unique mais reste invisible au
-            // updateOrCreate par defaut, qui tentait alors un INSERT sur le
-            // meme quintuple -- `Duplicate entry`, 500 definitif sur cet
-            // etudiant des qu'une note revenait apres une suppression.
-            //
-            // Pas d'`updateOrCreate` : il réécrivait `created_by` et `updated_by`
-            // à chaque génération, donc la ligne était sauvée (et auditée) même
-            // quand ni la moyenne, ni le coefficient, ni l'appréciation ne
-            // bougeaient. L'auteur de la création reste celui de la création, et
-            // `updated_by` ne change qu'avec une vraie modification.
-            $ligne = ESBTPResultat::withTrashed()
-                ->withoutGlobalScope('not_archived')
-                ->firstOrNew([
-                    'etudiant_id' => $etudiantId,
-                    'classe_id' => $classeId,
-                    'matiere_id' => $resultat->matiere_id,
-                    'periode' => $periode,
-                    'annee_universitaire_id' => $anneeUniversitaireId,
+                    continue;
+                }
+
+                // Priorité absolue à la ligne active. On ne réécrit jamais
+                // une archive. Une suppression douce non ambiguë peut revivre ;
+                // plusieurs historiques restent intacts, une nouvelle ligne naît.
+                $ligne = $actives->first()
+                    ?? ($lignes->count() === 1 ? $lignes->first() : null)
+                    ?? new ESBTPResultat($coordonnees + ['matiere_id' => $resultat->matiere_id]);
+
+                $ligne->fill([
+                    'moyenne' => $resultat->moyenne,
+                    'coefficient' => $resultat->coefficient ?? 1,
+                    'appreciation' => $resultat->appreciation ?? $this->getAppreciation($resultat->moyenne),
                 ]);
-            $ligne->fill([
-                'moyenne' => $resultat->moyenne,
-                'coefficient' => $resultat->coefficient ?? 1,
-                'appreciation' => $resultat->appreciation ?? $this->getAppreciation($resultat->moyenne),
-            ]);
-            if (! $ligne->exists) {
-                $ligne->created_by = $userId;
-            }
-            if (! $ligne->exists || $ligne->isDirty()) {
-                $ligne->updated_by = $userId;
-                $ligne->save();
-            }
-
-            // Une note qui revient rend la moyenne legitime : la ligne revit.
-            if ($ligne->trashed()) {
-                $ligne->restore();
+                if (! $ligne->exists) {
+                    $ligne->created_by = $userId;
+                }
+                if (! $ligne->exists || $ligne->isDirty()) {
+                    $ligne->updated_by = $userId;
+                    $ligne->save();
+                }
+                if ($ligne->trashed()) {
+                    $ligne->restore();
+                }
             }
         }
     }
@@ -2264,64 +2261,7 @@ class BulletinService
      */
     private function preparePhotoEtudiantBase64($etudiant)
     {
-        if (! $etudiant->photo) {
-            return null;
-        }
-
-        $photo = $etudiant->photo;
-        $photoCandidates = [
-            storage_path('app/public/' . $photo),
-            storage_path('app/public/photos/etudiants/' . basename($photo)),
-            public_path('storage/' . $photo),
-            public_path('storage/photos/etudiants/' . basename($photo)),
-        ];
-
-        $photoPath = null;
-        foreach ($photoCandidates as $candidate) {
-            if (file_exists($candidate)) {
-                $photoPath = $candidate;
-                break;
-            }
-        }
-
-        if (! $photoPath) {
-            return null;
-        }
-
-        // Convertir en JPEG truecolor pour compatibilité DomPDF
-        // DomPDF ne supporte pas les PNG indexés (palette 8-bit)
-        if (! function_exists('imagecreatefromstring')) {
-            $mime = mime_content_type($photoPath) ?: 'image/jpeg';
-            return 'data:'.$mime.';base64,'.base64_encode(file_get_contents($photoPath));
-        }
-
-        try {
-            $rawData = file_get_contents($photoPath);
-            $src = @imagecreatefromstring($rawData);
-            if (! $src) {
-                $mime = mime_content_type($photoPath) ?: 'image/jpeg';
-                return 'data:'.$mime.';base64,'.base64_encode($rawData);
-            }
-
-            $w = imagesx($src);
-            $h = imagesy($src);
-            $dst = imagecreatetruecolor($w, $h);
-            $white = imagecolorallocate($dst, 255, 255, 255);
-            imagefill($dst, 0, 0, $white);
-            imagecopy($dst, $src, 0, 0, 0, 0, $w, $h);
-            imagedestroy($src);
-
-            ob_start();
-            imagejpeg($dst, null, 85);
-            $jpegData = ob_get_clean();
-            imagedestroy($dst);
-
-            return 'data:image/jpeg;base64,'.base64_encode($jpegData);
-        } catch (\Exception $e) {
-            \Log::error('Erreur lors de la préparation de la photo étudiant: '.$e->getMessage());
-
-            return null;
-        }
+        return app(\App\Services\Documents\StudentDocumentPhotoResolver::class)->photo($etudiant->photo ?? null);
     }
 
     public function calculateMoyennesForStudent($etudiantId, $classeId, $periode, $anneeUniversitaireId, $matieres)
@@ -4213,13 +4153,7 @@ class BulletinService
             ->where('annee_universitaire_id', $anneeUniversitaireId)
             ->where('periode', $periode)
             ->value('config');
-        for ($decode = 0; $decode < 3 && is_string($configLocale); $decode++) {
-            $configLocale = json_decode($configLocale, true);
-        }
-        $coefficientLocal = is_array($configLocale) ? ($configLocale['coefficient'] ?? null) : null;
-
-        return $coefficientLocal !== null && is_numeric($coefficientLocal) && (float) $coefficientLocal > 0
-            ? (float) $coefficientLocal : null;
+        return ESBTPConfigMatiere::coefficientDepuisConfig($configLocale);
     }
 
     /**
@@ -4407,7 +4341,7 @@ class BulletinService
             ->whereIn('periode', array_unique($periodeOptions))
             ->first();
 
-        if (! $bulletin || $bulletin->moyenne_generale === null || $bulletin->moyenne_generale <= 0) {
+        if (! $bulletin || $bulletin->moyenne_generale === null) {
             // Fallback: calculer à la volée depuis les notes/résultats + ajouter assiduité
             $rawAvg = $this->calculateStudentAverageForPeriode($etudiantId, $classeId, $anneeUniversitaireId, $periode);
             if ($rawAvg === null) {
@@ -4421,47 +4355,12 @@ class BulletinService
             );
         }
 
-        return floatval($bulletin->moyenne_generale + ($bulletin->note_assiduite ?? 0));
+        return $this->getEffectiveBulletinAverage($bulletin);
     }
 
 
     public function convertImageToJpegBase64(string $photoPath): ?string
     {
-        if (! function_exists('imagecreatefromstring')) {
-            // GD non disponible : fallback sur file_get_contents brut
-            $mime = mime_content_type($photoPath) ?: 'image/jpeg';
-            return 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($photoPath));
-        }
-
-        try {
-            $rawData = file_get_contents($photoPath);
-            $src = @imagecreatefromstring($rawData);
-            if (! $src) {
-                // Impossible de lire l'image avec GD : fallback brut
-                $mime = mime_content_type($photoPath) ?: 'image/jpeg';
-                return 'data:' . $mime . ';base64,' . base64_encode($rawData);
-            }
-
-            $w = imagesx($src);
-            $h = imagesy($src);
-
-            // Créer une image truecolor avec fond blanc (pour gérer la transparence PNG)
-            $dst = imagecreatetruecolor($w, $h);
-            $white = imagecolorallocate($dst, 255, 255, 255);
-            imagefill($dst, 0, 0, $white);
-            imagecopy($dst, $src, 0, 0, 0, 0, $w, $h);
-            imagedestroy($src);
-
-            ob_start();
-            imagejpeg($dst, null, 85);
-            $jpegData = ob_get_clean();
-            imagedestroy($dst);
-
-            return 'data:image/jpeg;base64,' . base64_encode($jpegData);
-        } catch (\Exception $e) {
-            \Log::error('Erreur conversion image pour PDF: ' . $e->getMessage());
-            return null;
-        }
+        return app(\App\Services\Documents\StudentDocumentPhotoResolver::class)->fromPath($photoPath);
     }
-
 }
