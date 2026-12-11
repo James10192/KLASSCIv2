@@ -82,6 +82,10 @@ return [
 
     'mailpulse' => [
         'announcement_webhook_secret' => env('MAILPULSE_ANNOUNCEMENT_WEBHOOK_SECRET'),
+        // Internal reservation only. Keep OFF until worker, rights and retention are validated.
+        'announcement_retry_reservation_enabled' => env('MAILPULSE_ANNOUNCEMENT_RETRY_RESERVATION_ENABLED', false),
+        'announcement_attempt_key_id' => env('MAILPULSE_ANNOUNCEMENT_ATTEMPT_KEY_ID'),
+        'announcement_attempt_key' => env('MAILPULSE_ANNOUNCEMENT_ATTEMPT_KEY'),
         // A crashed announcement worker is quarantined, NEVER silently resent.
         'announcement_stale_minutes' => (int) env('MAILPULSE_ANNOUNCEMENT_STALE_MINUTES', 30),
         'enabled' => env('MAILPULSE_ENABLED', true),

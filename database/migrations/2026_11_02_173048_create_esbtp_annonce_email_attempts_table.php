@@ -25,6 +25,7 @@ return new class extends Migration
             // Empreinte HMAC du destinataire, jamais une deuxième copie de son adresse.
             // Nullable pour la future purge explicite des données personnelles.
             $table->string('recipient_fingerprint', 64)->nullable();
+            $table->string('recipient_key_id', 32)->nullable();
             $table->string('status', 32);
             $table->string('proof_code', 64)->nullable();
             $table->timestamp('proof_checked_at')->nullable();

@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Réservation interne transactionnelle du premier essai v3 avec preuve fournisseur, protection contre le double clic et empreinte contextualisée ; aucune relance ni tâche programmée (#1758, #2028).
+
 - Préparation du journal des tentatives d'annonces : identités et événements conservés indépendamment des suppressions de livraisons, sans copie d'adresse en clair, sans backfill ni activation des relances (#1758, #2028).
 
 - Le client MailPulse distingue la preuve explicite de non-soumission d'un résultat inconnu et accepte la lecture de références v3 validées ; aucune relance n'est activée (#1758, #2028).

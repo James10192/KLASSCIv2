@@ -125,6 +125,66 @@ class AnnonceMailPulseTest extends TestCase
         Bus::assertNothingDispatched();
     }
 
+    public function test_reservation_v3_atomique_sans_job_et_sans_mutation_parent(): void
+    {
+        Bus::fake();
+        $annonce = $this->annonce();
+        $email = 'reservation@etudiants-ecole.ci';
+        $delivery = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+            'annonce_id' => $annonce->id, 'email' => $email,
+            'status' => 'failed', 'error_code' => 'email_sender_not_configured',
+            'mailpulse_message_id' => 'mp-reservation',
+            'provider_failed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $reference = \App\Services\Annonces\ReferenceCourrielAnnonce::nouvelle('presentation', $annonce->id, $delivery);
+        DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->update(['mailpulse_request_id' => $reference]);
+        $avant = DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->first();
+        $token = 'f26eec0d-a2c0-4f47-9af0-3c67985c2784';
+        $autre = '40a26164-c3c6-470f-99d7-b79fafb1e718';
+        $reader = Mockery::mock(MailPulseStatutsMessages::class);
+        $service = new \App\Services\Annonces\RelanceCourrielsAnnonce($reader);
+        config([
+            'services.mailpulse.announcement_retry_reservation_enabled' => false,
+            'services.mailpulse.announcement_attempt_key_id' => 'test-key',
+            'services.mailpulse.announcement_attempt_key' => base64_encode(str_repeat('k', 32)),
+        ]);
+        $this->assertSame('unavailable', $service->reserver($annonce->id, $delivery, 42, $token));
+        config(['services.mailpulse.announcement_retry_reservation_enabled' => true]);
+        $preuve = [
+            'id' => 'mp-reservation', 'recipient' => $email, 'status' => 'failed',
+            'error_code' => 'email_sender_not_configured', 'pre_dispatch_failure' => true,
+        ];
+        $reader->shouldReceive('lireParReference')->with($reference, 'presentation')->times(3)
+            ->andReturnUsing(
+                fn () => array_replace($preuve, ['pre_dispatch_failure' => null]),
+                function () use ($delivery, $preuve) {
+                    DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->update(['email' => 'changed@etudiants-ecole.ci']);
+                    return $preuve;
+                },
+                fn () => $preuve
+            );
+        $this->assertSame('ineligible', $service->reserver($annonce->id, $delivery, 42, $token));
+        $this->assertSame('changed', $service->reserver($annonce->id, $delivery, 42, $token));
+        $this->assertDatabaseCount('esbtp_annonce_email_attempts', 0);
+        DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->update(['email' => $email]);
+        $this->assertSame('reserved', $service->reserver($annonce->id, $delivery, 42, $token));
+        $this->assertSame('duplicate', $service->reserver($annonce->id, $delivery, 42, $token));
+        $this->assertSame('ineligible', $service->reserver($annonce->id, $delivery, 43, $autre));
+        $this->assertDatabaseCount('esbtp_annonce_email_attempts', 2);
+        $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 2);
+        $this->assertDatabaseHas('esbtp_annonce_email_attempts', [
+            'delivery_id' => $delivery, 'attempt_number' => 1, 'status' => 'failed',
+            'external_reference' => $reference, 'proof_code' => 'email_sender_not_configured',
+        ]);
+        $this->assertDatabaseHas('esbtp_annonce_email_attempts', [
+            'delivery_id' => $delivery, 'attempt_number' => 2, 'status' => 'reserved',
+            'recipient_key_id' => 'test-key', 'request_token' => $token,
+            'recipient_fingerprint' => hash_hmac('sha256', implode("\0", ['announcement-email-v1', 'presentation', $annonce->id, $delivery, $email]), str_repeat('k', 32)),
+        ]);
+        $this->assertEquals($avant, DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->first());
+        Bus::assertNothingDispatched();
+    }
+
     public function test_une_nouvelle_campagne_ne_samorce_pas_avec_la_queue_sync(): void
     {
         \Illuminate\Support\Facades\Bus::fake([EnvoyerAnnonceCourriel::class]);
