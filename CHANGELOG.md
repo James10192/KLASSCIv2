@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Annonces : empêcher les anciennes prises du worker d'écraser un traitement plus récent, y compris après une réponse MailPulse ou avant le transport (#1758, #2028).
+
 - Annonces : conserver l'identifiant durable d'un refus MailPulse 422, isoler les réponses incomplètes et empêcher une réponse tardive de modifier une autre livraison (#1758, #2028).
 
 - Réservation interne transactionnelle du premier essai v3 avec preuve fournisseur, protection contre le double clic et empreinte contextualisée ; aucune relance ni tâche programmée (#1758, #2028).

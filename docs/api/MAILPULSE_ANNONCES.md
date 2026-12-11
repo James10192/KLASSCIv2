@@ -58,6 +58,10 @@ Le fichier de migration `2026_11_02_173048_create_esbtp_annonce_email_attempts_t
 
 Pour le canal email, seul un HTTP 422 avec `dispatch.state=failed`, `message.status=failed` et un `message.id` textuel valide fournit un identifiant durable d'échec. Le champ `id` de premier niveau et l'identifiant HTTP ne sont jamais substitués. Le worker conserve cette identité par CAS sur référence, destinataire, numéro de prise, statut et absence de preuve concurrente. Un code de non-soumission sans ID reste en `awaiting_dispatch` pour rapprochement par GET ; aucun renvoi. Une preuve GET indépendante, strictement positive et corrélée reste requise avant réservation v3. Aucun reclassement de l'historique ni nouvelle émission.
 
+## Concurrence du worker historique
+
+Le compteur `attempts` existant sert de fence : prise initiale, frontière HTTP et écritures de résultat contrôlent le contexte exact et le numéro de prise. Un ancien worker ne peut pas modifier une nouvelle prise même si la référence et le destinataire sont identiques. La remise en file d'un 429/local pacing ne s'effectue que si son CAS gagne. La quarantaine de changement d'adresse reste limitée à la même prise et référence. Le callback Laravel `failed()` (instance recréée sans snapshot de `handle`) reste conservateur et doit encore être traité séparément avec le cycle de récupération ; il ne peut pas être utilisé comme preuve de non-soumission. Aucun changement de schéma ou d'appels réseau.
+
 ## Historique
 
 - 2026-12-11 — Compatibilité GET v3 et champ additif `pre_dispatch_failure`, sans activation. Ancien fournisseur compatible (preuve inconnue).

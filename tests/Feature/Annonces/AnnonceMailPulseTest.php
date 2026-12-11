@@ -356,6 +356,64 @@ class AnnonceMailPulseTest extends TestCase
         $this->assertNull($ligne->provider_failed_at);
     }
 
+    public function test_ancien_worker_ne_peut_pas_franchir_frontiere_apres_nouvelle_prise(): void
+    {
+        $annonce = $this->annonce();
+        $id = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+            'annonce_id' => $annonce->id, 'email' => 'prise@etudiants-ecole.ci',
+            'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $client = Mockery::mock(MailPulseClient::class);
+        $client->shouldReceive('getSetting')->twice()->andReturnUsing(function () use ($id) {
+            DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->update(['attempts' => 2]);
+            return '';
+        });
+        $client->shouldNotReceive('sendEmailMessage');
+        (new EnvoyerAnnonceCourriel($id))->handle($client, new CadenceMailPulse);
+        $ligne = DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->first();
+        $this->assertSame('processing', $ligne->status);
+        $this->assertSame(2, (int) $ligne->attempts);
+        $this->assertNotNull($ligne->processing_at);
+    }
+
+    public function test_reponses_obsoletes_ne_peuvent_pas_modifier_prise_suivante(): void
+    {
+        $annonce = $this->annonce();
+        $cas = [
+            new MailPulseResult(true, 'accepted', 201, 'req', 'mp-old', null, null, null, 'accepted'),
+            new MailPulseResult(false, 'rate_limited', 429, 'req'),
+            new MailPulseResult(false, 'provider_unavailable', 503, 'req'),
+            new MailPulseResult(false, 'auth_failed', 401, 'req'),
+            new \RuntimeException('lost response'),
+        ];
+        foreach ($cas as $i => $reponse) {
+            Cache::flush();
+            $id = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+                'annonce_id' => $annonce->id, 'email' => 'ancienne-prise'.$i.'@etudiants-ecole.ci',
+                'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $client = Mockery::mock(MailPulseClient::class);
+            $client->shouldReceive('getSetting')->twice()->andReturn('');
+            $client->shouldReceive('sendEmailMessage')->once()->andReturnUsing(function () use ($id, $reponse) {
+                DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->update([
+                    'attempts' => 2, 'status' => 'awaiting_dispatch',
+                    'error_code' => 'submission_outcome_unknown',
+                ]);
+                if ($reponse instanceof \Throwable) {
+                    throw $reponse;
+                }
+                return $reponse;
+            });
+            (new EnvoyerAnnonceCourriel($id))->handle($client, new CadenceMailPulse);
+            $ligne = DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->first();
+            $this->assertSame(2, (int) $ligne->attempts);
+            $this->assertSame('awaiting_dispatch', $ligne->status);
+            $this->assertSame('submission_outcome_unknown', $ligne->error_code);
+            $this->assertNull($ligne->mailpulse_message_id);
+            $this->assertNull($ligne->submitted_at);
+        }
+    }
+
     public function test_mailpulse_pending_reconciliation_n_est_jamais_compte_comme_delivre(): void
     {
         $annonce = $this->annonce();
