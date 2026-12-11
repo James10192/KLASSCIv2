@@ -510,8 +510,11 @@ class JuryPvIssuanceGuard
                 $traceConcordante = false;
                 if ($source) {
                     try {
-                        $traceConcordante = LmdGenerationTraceCheck::verifier($source, $ecues, $verificateurAgregats, $sourcesActuelles[$source->id] ?? null, $resultatsCourants)
-                            == ($preuve['generation_trace_check'] ?? null);
+                        $controle = LmdGenerationTraceCheck::verifier($source, $ecues, $verificateurAgregats, $sourcesActuelles[$source->id] ?? null, $resultatsCourants);
+                        $generationVerifiee = LmdGenerationTraceCheck::referenceGenerationVerifiee($source, $controle,
+                            $agregatsConcordants ? ($preuve['aggregate_verification'] ?? null) : null, $reference, count($matieres));
+                        $traceConcordante = $controle == ($preuve['generation_trace_check'] ?? null)
+                            && $generationVerifiee === ($preuve['bulletin_generation_verified'] ?? false);
                     } catch (\LogicException) {
                         // La trace est obsolète, ou ne correspond pas au bulletin.
                     }

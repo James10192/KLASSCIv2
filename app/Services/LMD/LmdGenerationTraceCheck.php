@@ -115,6 +115,34 @@ final class LmdGenerationTraceCheck
         return true;
     }
 
+    /** La concordance seule ne constitue jamais une preuve de génération sous référence. Aucun SQL. */
+    public static function referenceGenerationVerifiee(ESBTPLMDBulletin $bulletin, ?array $controle, ?array $agregats, array $reference, int $effectif): bool
+    {
+        $trace = $bulletin->generation_proof;
+        if (($trace['reference_verified'] ?? false) !== true) {
+            return false;
+        }
+        $marque = $trace['reference_generation'] ?? null;
+        if (! is_array($marque) || ($marque['scope'] ?? null) !== 'effective_grades_and_credits'
+            || ! is_int($marque['reference_id'] ?? null) || ! is_int($marque['approval_id'] ?? null)
+            || $marque['reference_id'] <= 0 || $marque['approval_id'] <= 0
+            || ! is_string($marque['empreinte'] ?? null) || ! preg_match('/^[a-f0-9]{64}$/D', $marque['empreinte'])
+            || ! is_array($marque['aggregate_verification'] ?? null)) {
+            throw new LogicException('Marque de génération LMD sous référence invalide.');
+        }
+        if ($marque['reference_id'] !== $reference['reference']['id'] || $marque['approval_id'] !== $reference['approval_id']
+            || ! hash_equals($marque['empreinte'], $reference['empreinte'])) {
+            // Une autre référence ne reçoit pas rétroactivement la preuve du générateur.
+            return false;
+        }
+        if (! self::concordanceComplete($controle, $effectif) || $agregats === null
+            || $marque['aggregate_verification'] != $agregats) {
+            throw new LogicException('La marque de génération LMD ne concorde plus avec la référence.');
+        }
+
+        return true;
+    }
+
     /** Compare la seconde session même quand la meilleure note reste inchangée. */
     private static function verifierRattrapage(array $trace, ?Collection $resultats): array
     {

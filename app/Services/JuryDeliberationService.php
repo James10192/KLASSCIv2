@@ -314,11 +314,13 @@ class JuryDeliberationService
             foreach ($existantes as $decision) {
                 $this->ajouterRevue($hash, ['existante' => $decision->getAttributes()]);
             }
+            $generationsVerifiees = 0;
             $parEtudiant = $students->keyBy('id');
             $inclureDetails = $existantes->contains(fn ($d) => $d->override_par_jury);
             foreach ($this->proposerPourCohorteAnnuelle($locked, $students->pluck('id'), $annuel, null, $inclureDetails) as $id => $calcul) {
                 $this->ajouterRevue($hash, ['etudiant' => (int) $id, 'calcul' => $calcul]);
                 $calcul = ApprovedAnnualJuryEvidence::pourPersistance($calcul, $references, $annuel['politique']);
+                $generationsVerifiees += (int) $calcul['academic_calculation_proof']['bulletin_generation_verified'];
                 $decision = $existantes->get($id);
                 $obsolete = false;
                 $finale = $calcul['decision_auto'];
@@ -380,7 +382,8 @@ class JuryDeliberationService
                 'references' => $references, 'empreinte_revue' => $empreinteCalculee,
                 'effectif' => $students->count(), 'synthese' => $synthese, 'exemples' => $exemples,
                 'a_calculer' => $ecrites, 'derogations_preservees' => $preservees, 'derogations_a_revoir' => $dossiers,
-                'parametres' => $annuel['politique']->parametres(), 'bulletin_generation_verified' => false];
+                'parametres' => $annuel['politique']->parametres(), 'generation_verified_count' => $generationsVerifiees,
+                'bulletin_generation_verified' => $generationsVerifiees === $students->count()];
         });
     }
 
@@ -422,6 +425,7 @@ class JuryDeliberationService
                 }
             }
             $count = 0;
+            $generationsVerifiees = 0;
             $incompletes = [];
             $synthese = [];
             $exemples = [];
@@ -479,6 +483,7 @@ class JuryDeliberationService
                     continue;
                 }
 
+                $generationsVerifiees += (int) (($calculation['academic_calculation_proof']['bulletin_generation_verified'] ?? false) === true);
                 if ($hash !== null) {
                     $this->ajouterRevue($hash, ['etudiant' => (int) $id, 'calcul' => $calculation]);
                 }
@@ -566,7 +571,8 @@ class JuryDeliberationService
                     'exemples' => $exemples,
                     'parametres' => $preuve['politique']->parametres(),
                     'version' => (int) $preuve['reference']['version'],
-                    'bulletin_generation_verified' => false,
+                    'generation_verified_count' => $generationsVerifiees,
+                    'bulletin_generation_verified' => $students->isNotEmpty() && $generationsVerifiees === $students->count(),
                     'aggregate_verification_available' => $preuve !== null
                         && LmdRetainedAggregateVerifier::depuisReference($preuve['reference']['contenu']) !== null,
                 ];
@@ -1448,6 +1454,9 @@ class JuryDeliberationService
             if ($trace !== null) {
                 $calcul['academic_calculation_proof']['generation_trace_check'] = $trace;
             }
+            $calcul['academic_calculation_proof']['bulletin_generation_verified'] =
+                LmdGenerationTraceCheck::referenceGenerationVerifiee($bulletins->first(), $trace,
+                    $calcul['academic_calculation_proof']['aggregate_verification'] ?? null, $preuve, count($attendues));
         } catch (\LogicException $e) {
             throw new \LogicException('Référence approuvée : dossier '.$etudiantId.' — '.$e->getMessage(), 0, $e);
         }

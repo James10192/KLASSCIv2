@@ -26,6 +26,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Jury LMD : propagation et rejeu de la preuve de génération numérique sous référence jusqu’au PV, certification annuelle uniquement si les deux semestres concordent.
 - Bulletins LMD : génération numérique interne sous référence approuvée, règles isolées et vérification complète des sources avant conservation de la trace.
 - Jury annuel LMD : rectification sous deux références du PV scellé, revue obligatoire et renouvellement explicite des votes obsolètes.
 - Jury annuel LMD : dérogations motivées et renouvellement des votes obsolètes avant première émission, avec détail des deux semestres et garde de preuve.

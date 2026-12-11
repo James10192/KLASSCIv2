@@ -112,7 +112,7 @@
         <tr><td class="label">Décisions sous réglages courants tracés</td><td>{{ $trace['current'] }}</td></tr>
         <tr><td class="label">Décisions sans trace exploitable</td><td>{{ $trace['untraced'] }}</td></tr>
         <tr><td class="label">Agrégats contrôlés sur ECUE conservés</td><td>{{ $trace['aggregate_verified'] }} / {{ $snapshot['statistics']['total'] }}</td></tr>
-        <tr><td class="label">Provenance de génération certifiée</td><td>{{ $trace['generation_verified'] }} / {{ $snapshot['statistics']['total'] }}</td></tr>
+        <tr><td class="label">Génération numérique vérifiée sous référence (notes et crédits)</td><td>{{ $trace['generation_verified'] }} / {{ $snapshot['statistics']['total'] }}</td></tr>
     </table>
     @if($trace['policies'] !== [])
         <table class="data" style="margin-top:6px;">

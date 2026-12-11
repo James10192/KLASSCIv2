@@ -27,7 +27,7 @@ final class ApprovedAnnualJuryEvidence
                 'minimum_ecue' => $calcul['minimum_ecue'],
                 'eliminatory_detected' => $parametres['eliminatoire'] > 0 && $calcul['minimum_ecue'] < $parametres['eliminatoire'],
                 'source_bulletins' => array_column($calcul['sources'], 'bulletin'),
-                'semester_evidence' => $calcul['sources'], 'bulletin_generation_verified' => false,
+                'semester_evidence' => $calcul['sources'], 'bulletin_generation_verified' => ($calcul['bulletin_generation_verified'] ?? false) === true,
             ],
         ];
     }
@@ -159,6 +159,10 @@ final class ApprovedAnnualJuryEvidence
                 'bulletin' => $source, 'ecue_count' => $preuve['ecue_count'], 'ecue_digest' => $preuve['ecue_digest'],
                 'aggregate_verification' => $preuve['aggregate_verification'],
                 'generation_trace_check' => $preuve['generation_trace_check'] ?? null];
+            // Conserver la forme des anciennes preuves non certifiées.
+            if (($preuve['bulletin_generation_verified'] ?? false) === true) {
+                $sources[count($sources) - 1]['bulletin_generation_verified'] = true;
+            }
         }
         $moyenne = AgregatDeLaPeriode::moyenne($bulletins);
         $obtenus = AgregatDeLaPeriode::creditsObtenus($bulletins);
@@ -169,6 +173,6 @@ final class ApprovedAnnualJuryEvidence
         }
         return ['moyenne' => $moyenne, 'credits_obtenus' => $obtenus, 'credits_attendus' => $attendus,
             'minimum_ecue' => $minimum, 'decision_auto' => $simulation['decision_proposee'], 'mention' => $simulation['mention'],
-            'sources' => $sources, 'bulletin_generation_verified' => false];
+            'sources' => $sources, 'bulletin_generation_verified' => collect($sources)->every(fn ($s) => ($s['bulletin_generation_verified'] ?? false) === true)];
     }
 }
