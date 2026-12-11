@@ -839,7 +839,13 @@ class AnnonceMailPulseTest extends TestCase
             'recipient_fingerprint' => \App\Services\Annonces\RelanceCourrielsAnnonce::empreinte('presentation', $annonce->id, $delivery, $ancien, $key),
             'created_at' => now(), 'updated_at' => now(),
         ]);
-        DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->update(['email' => 'nouveau-v3@etudiants-ecole.ci']);
+        DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->update([
+            'email' => 'nouveau-v3@etudiants-ecole.ci',
+            'mailpulse_request_id' => \App\Services\Annonces\ReferenceCourrielAnnonce::tentative('presentation', $annonce->id, $delivery, 3),
+            'mailpulse_message_id' => 'mp-current',
+            'status' => 'submitted', 'submitted_at' => now(), 'error_code' => null,
+            'provider_failed_at' => null, 'provider_delivered_at' => null, 'provider_delayed_at' => null,
+        ]);
         $avant = DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->first();
         $historique = array_replace_recursive($complaint, [
             'event_id' => 'old-complaint', 'data' => ['message' => [
