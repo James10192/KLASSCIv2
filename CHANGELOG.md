@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Annonces : récupération locale explicite d'une réservation v3 par génération de queue, sans nouvelle tentative métier ni réémission après frontière (#1758, #2028).
+
 - Annonces : producteur de relance interne transactionnel, journal et job SQL atomiques, désactivé par défaut (#1758, #2028).
 
 - Annonces : registre HMAC versionné borné, vérification des suppressions historiques et preuve de relance à durée limitée (#1758, #2028).

@@ -242,6 +242,30 @@ class AnnonceMailPulseTest extends TestCase
         $payload = json_decode(DB::table('jobs')->where('queue', 'annonces')->orderByDesc('id')->value('payload'), true);
         $this->assertSame(\App\Jobs\Annonces\EnvoyerTentativeAnnonceCourriel::class, $payload['displayName']);
         $this->assertEquals($avant, DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->first());
+        // A still queued job is not proof of submission; recover the local
+        // reservation once, fencing the old generation instead of scanning jobs.
+        $this->assertSame('ineligible', $service->recuperer($annonce->id, $delivery, $id, 42));
+        DB::table('esbtp_annonce_email_attempts')->where('id', $id)->update(['updated_at' => now()->subHours(3)]);
+        $this->assertSame('ineligible', $service->recuperer($annonce->id, $delivery, $id, 43));
+        DB::beginTransaction();
+        try {
+            $this->assertSame('recovered', $service->recuperer($annonce->id, $delivery, $id, 42));
+            $this->assertDatabaseCount('jobs', $nbJobs + 2);
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertDatabaseCount('jobs', $nbJobs + 1);
+        $this->assertDatabaseHas('esbtp_annonce_email_attempts', ['id' => $id, 'queue_generation' => 1, 'status' => 'reserved']);
+        $this->assertSame('recovered', $service->recuperer($annonce->id, $delivery, $id, 42));
+        $this->assertSame('ineligible', $service->recuperer($annonce->id, $delivery, $id, 42));
+        $this->assertDatabaseCount('jobs', $nbJobs + 2);
+        $this->assertDatabaseHas('esbtp_annonce_email_attempts', ['id' => $id, 'queue_generation' => 2, 'status' => 'reserved']);
+        $this->assertDatabaseHas('esbtp_annonce_email_attempt_events', ['attempt_id' => $id, 'event' => 'recovery_enqueued', 'actor_id' => 42]);
+        $client = Mockery::mock(MailPulseClient::class);
+        $client->shouldNotReceive('getSetting');
+        $client->shouldNotReceive('sendEmailMessage');
+        (new \App\Jobs\Annonces\EnvoyerTentativeAnnonceCourriel($id, 1))->handle($client, new CadenceMailPulse, $reader);
+        $this->assertEquals($avant, DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->first());
         \Illuminate\Support\Facades\Http::assertNothingSent();
     }
 

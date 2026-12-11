@@ -5,6 +5,8 @@ namespace App\Services\Annonces;
 use App\Models\ESBTPAnnonce;
 use App\Jobs\Annonces\EnvoyerTentativeAnnonceCourriel;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Queue\DatabaseQueue;
 use App\Services\MailPulse\MailPulseStatutsMessages;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -133,6 +135,7 @@ final class RelanceCourrielsAnnonce
                 'attempt_number' => 2, 'external_reference' => $reference,
                 'previous_reference' => $precedente, 'status' => 'reserved',
                 'requested_by' => $acteurId, 'request_token' => $token,
+                'queue_generation' => $enfiler ? 1 : 0,
             ]);
             DB::table('esbtp_annonce_email_attempt_events')->insert([
                 ['attempt_id' => $initial, 'event' => 'prior_failure_verified',
@@ -142,13 +145,7 @@ final class RelanceCourrielsAnnonce
             ]);
 
             if ($enfiler) {
-                // Synchronous insertion into the database queue, not synchronous
-                // job execution. No deferred dispatch after the SQL commit.
-                $jobId = Bus::dispatch((new EnvoyerTentativeAnnonceCourriel($nouveau))
-                    ->onConnection('database')->onQueue('annonces')->beforeCommit());
-                if (! is_int($jobId) && ! (is_string($jobId) && ctype_digit($jobId))) {
-                    throw new \RuntimeException('Insertion du job de relance non confirmée.');
-                }
+                $this->enfiler($nouveau, 1);
                 DB::table('esbtp_annonce_email_attempt_events')->insert([
                     'attempt_id' => $nouveau, 'event' => 'enqueued',
                     'actor_id' => $acteurId, 'created_at' => $maintenant,
@@ -157,6 +154,93 @@ final class RelanceCourrielsAnnonce
 
             return 'reserved';
         }, 3);
+    }
+
+    /**
+     * Explicit, single-attempt recovery. Never infer provider non-submission
+     * from a missing SQL job ID. Caller must authorize the actor and quota.
+     * A new generation fences even a still-running old queue job.
+     */
+    public function recuperer(int $annonceId, int $deliveryId, int $tentativeId, int $acteurId): string
+    {
+        if ($acteurId < 1 || ! $this->fileAutorisee()
+            || ! filter_var(config('services.mailpulse.announcement_retry_reservation_enabled'), FILTER_VALIDATE_BOOLEAN)) {
+            return 'unavailable';
+        }
+        $tenant = (string) config('app.tenant_code', 'default');
+        $ref = ReferenceCourrielAnnonce::tentative($tenant, $annonceId, $deliveryId, 2);
+        $precedente = ReferenceCourrielAnnonce::nouvelle($tenant, $annonceId, $deliveryId);
+        if ($ref === null || $precedente === null) {
+            return 'ineligible';
+        }
+
+        return DB::transaction(function () use ($annonceId, $deliveryId, $tentativeId, $acteurId, $tenant, $ref, $precedente): string {
+            $annonce = ESBTPAnnonce::query()->whereKey($annonceId)->lockForUpdate()->first();
+            $ligne = $this->livraison($annonceId, $deliveryId)->lockForUpdate()->first();
+            $avant = DB::table('esbtp_annonce_email_attempts')->where('delivery_id', $deliveryId)
+                ->where('attempt_number', 1)->lockForUpdate()->first();
+            $essai = DB::table('esbtp_annonce_email_attempts')->where('id', $tentativeId)
+                ->where('annonce_id', $annonceId)->where('delivery_id', $deliveryId)->lockForUpdate()->first();
+            if (! $this->fileAutorisee()
+                || ! filter_var(config('services.mailpulse.announcement_retry_reservation_enabled'), FILTER_VALIDATE_BOOLEAN)
+                || ! $annonce || ! $annonce->isActive() || ! $annonce->email_notification_enabled
+                || ! $ligne || ! self::eligible($ligne, $precedente)
+                || ! $essai || ! $avant || (int) $essai->requested_by !== $acteurId
+                || (int) $essai->attempt_number !== 2 || $essai->status !== 'reserved'
+                || ! in_array((int) $essai->queue_generation, [0, 1], true)
+                || $essai->external_reference !== $ref || $essai->previous_reference !== $precedente
+                || (int) $essai->live_annonce_id !== $annonceId || (int) $essai->live_delivery_id !== $deliveryId
+                || $essai->dispatch_started_at !== null || $essai->provider_message_id !== null
+                || $essai->submitted_at !== null || $essai->failed_at !== null
+                || $essai->delivered_at !== null || $essai->provider_delayed_at !== null
+                || $essai->updated_at === null || $essai->updated_at > now()->subHours(2)->format('Y-m-d H:i:s')
+                || $avant->status !== 'failed' || $avant->external_reference !== $precedente
+                || (int) $avant->annonce_id !== $annonceId
+                || (int) $avant->live_annonce_id !== $annonceId || (int) $avant->live_delivery_id !== $deliveryId
+                || $avant->provider_message_id !== $ligne->mailpulse_message_id
+                || $avant->proof_code !== $ligne->error_code || $avant->error_code !== $ligne->error_code
+                || $avant->proof_checked_at === null || $avant->submitted_at !== null
+                || $avant->delivered_at !== null || $avant->provider_delayed_at !== null
+                || $avant->recipient_key_id !== $essai->recipient_key_id
+                || $avant->recipient_fingerprint !== $essai->recipient_fingerprint) {
+                return 'ineligible';
+            }
+            $key = ClesTentativesAnnonce::pourVersion($essai->recipient_key_id);
+            $email = strtolower(trim($ligne->email));
+            if ($key === null || ! is_string($essai->recipient_fingerprint)
+                || ! filter_var($email, FILTER_VALIDATE_EMAIL)
+                || ! hash_equals($essai->recipient_fingerprint, self::empreinte($tenant, $annonceId, $deliveryId, $email, $key))
+                || SuppressionCourrielAnnonce::estBloquee($email)) {
+                return 'ineligible';
+            }
+            // At most ONE explicit recovery, even for a reservation-only row.
+            // The worker still needs fresh provider proof before any POST.
+            $now = now();
+            DB::table('esbtp_annonce_email_attempts')->where('id', $essai->id)->update([
+                'queue_generation' => 2, 'updated_at' => $now,
+            ]);
+            $this->enfiler($tentativeId, 2);
+            DB::table('esbtp_annonce_email_attempt_events')->insert([
+                'attempt_id' => $tentativeId, 'event' => 'recovery_enqueued',
+                'actor_id' => $acteurId, 'created_at' => $now,
+            ]);
+
+            return 'recovered';
+        }, 3);
+    }
+
+    private function enfiler(int $id, int $generation): void
+    {
+        $queue = Queue::connection('database');
+        if (! $queue instanceof DatabaseQueue || $queue->getDatabase() !== DB::connection()
+            || DB::transactionLevel() < 1) {
+            throw new \RuntimeException('Connexion SQL effective de relance incompatible.');
+        }
+        $jobId = Bus::dispatch((new EnvoyerTentativeAnnonceCourriel($id, $generation))
+            ->onConnection('database')->onQueue('annonces')->beforeCommit());
+        if ((! is_int($jobId) && ! (is_string($jobId) && ctype_digit($jobId))) || (int) $jobId < 1) {
+            throw new \RuntimeException('Insertion du job de relance non confirmée.');
+        }
     }
 
     private function fileAutorisee(): bool

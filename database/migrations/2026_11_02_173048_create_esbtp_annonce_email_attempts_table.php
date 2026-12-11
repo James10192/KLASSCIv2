@@ -37,6 +37,8 @@ return new class extends Migration
             $table->string('error_code', 64)->nullable();
             $table->unsignedBigInteger('requested_by')->nullable();
             $table->uuid('request_token')->nullable();
+            // Queue generations fence stale jobs; not a provider attempt number.
+            $table->unsignedTinyInteger('queue_generation')->default(0);
             $table->timestamp('dispatch_started_at')->nullable();
             // Poll scheduling is independent of business update/audit timestamps.
             $table->timestamp('reconcile_due_at')->nullable();

@@ -31,7 +31,7 @@ final class EnvoyerTentativeAnnonceCourriel implements ShouldQueue
     public int $tries = 12;
     public array $backoff = [60, 180, 600];
 
-    public function __construct(public int $tentativeId) {}
+    public function __construct(public int $tentativeId, public int $generation = 0) {}
 
     public function handle(MailPulseClient $client, CadenceMailPulse $cadence, MailPulseStatutsMessages $statuts): void
     {
@@ -143,6 +143,7 @@ final class EnvoyerTentativeAnnonceCourriel implements ShouldQueue
 
         return $reference !== null && $precedente !== null
             && (int) $essai->attempt_number === 2 && $essai->status === 'reserved'
+            && (int) $essai->queue_generation === $this->generation
             && $essai->external_reference === $reference && $essai->previous_reference === $precedente
             && (int) $essai->live_annonce_id === (int) $essai->annonce_id
             && (int) $essai->live_delivery_id === (int) $essai->delivery_id
