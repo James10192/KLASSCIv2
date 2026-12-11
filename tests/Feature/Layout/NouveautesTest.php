@@ -157,6 +157,40 @@ class NouveautesTest extends TestCase
         }
     }
 
+    public function test_les_annonces_modales_suivent_les_permissions_et_les_captures_ci(): void
+    {
+        foreach (['students.view', 'students.edit', 'inscriptions.create', 'inscriptions.edit', 'paiements.create'] as $p) {
+            Permission::findOrCreate($p, 'web');
+        }
+        $contenu = require resource_path('data/nouveautes.php');
+        $nouvelles = array_slice($contenu['entrees'], 0, 7);
+        $this->assertSame(7, count($nouvelles));
+        $this->assertSame(['students.edit'], $nouvelles[0]['permissions']);
+        $this->assertSame(['inscriptions.edit'], $nouvelles[6]['permissions']);
+        $lecteur = User::factory()->create();
+        $lecteur->givePermissionTo('students.view');
+        $this->assertSame(['Exporter les étudiants depuis un téléphone'], array_column(Nouveautes::pour($lecteur, ['titre' => 'T', 'entrees' => $nouvelles])['entrees'], 'titre'));
+        $inscripteur = User::factory()->create();
+        $inscripteur->givePermissionTo('inscriptions.create');
+        $this->assertCount(4, Nouveautes::pour($inscripteur, ['titre' => 'T', 'entrees' => $nouvelles])['entrees']);
+        $caissier = User::factory()->create();
+        $caissier->givePermissionTo('paiements.create');
+        $this->assertSame([], Nouveautes::pour($caissier, ['titre' => 'T', 'entrees' => $nouvelles])['entrees']);
+        foreach ($nouvelles as $entree) {
+            if (!isset($entree['captures'])) {
+                continue;
+            }
+            $this->assertStringContainsString('CI', $entree['captures']['legende']);
+            foreach (['avant', 'apres'] as $cle) {
+                if (isset($entree['captures'][$cle])) {
+                    $fichier = public_path($entree['captures'][$cle]);
+                    $this->assertFileExists($fichier);
+                    $this->assertLessThanOrEqual(200000, filesize($fichier));
+                }
+            }
+        }
+    }
+
     public function test_un_compte_sans_permission_ne_voit_que_les_entrees_pour_tous(): void
     {
         $this->actingAs(User::factory()->create());
