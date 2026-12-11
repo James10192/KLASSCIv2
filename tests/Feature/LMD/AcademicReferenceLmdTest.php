@@ -382,9 +382,17 @@ class AcademicReferenceLmdTest extends TestCase
         foreach (['admin.access', 'module.lmd.access'] as $permission) {
             Role::findByName('superAdmin', 'web')->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate($permission, 'web'));
         }
-        $this->withoutMiddleware(\App\Http\Middleware\CheckSubscription::class);
+        // Fixture académique, sans dépendance au statut d'installation ou à Master.
+        // Les protections auth, permissions, liaison de modèle et throttle restent actives.
+        $this->withoutMiddleware([\App\Http\Middleware\CheckInstalled::class,
+            \App\Http\Middleware\PaywallMiddleware::class]);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->actingAs($checker->fresh());
         config(['cache.default' => 'array']);
         $url = fn ($name) => route('esbtp.lmd.jurys.decisions.'.$name, $juryAnnuel);
+        $this->actingAs($enseignant);
+        $this->getJson($url('references'))->assertForbidden();
+        $this->actingAs($checker->fresh());
         $this->getJson($url('references'))->assertOk()->assertJsonPath('annuel', true)
             ->assertJsonPath('groupes.0.semestre', 3)->assertJsonPath('groupes.1.semestre', 4);
         $this->postJson($url('revue-reference'), ['references' => [$selections[0]]])->assertUnprocessable();

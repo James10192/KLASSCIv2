@@ -64,6 +64,12 @@ class LogRequests
             return ['_masque' => 'corps non journalise (route publique)'];
         }
 
+        // Les revues et votes du jury contiennent des preuves et des jetons
+        // authentifiés de courte durée. Aucun corps ne doit être recopié.
+        if ($request->is('esbtp/lmd/jurys', 'esbtp/lmd/jurys/*')) {
+            return ['_masque' => 'corps non journalise (jury confidentiel)'];
+        }
+
         return $request->except(self::CHAMPS_MASQUES);
     }
 }

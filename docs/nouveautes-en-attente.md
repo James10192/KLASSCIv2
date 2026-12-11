@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-11 · #2023 · Jury LMD : protection des jetons et votes dans la journalisation détaillée des requêtes, sans modifier l'audit métier.
+
 - 2026-12-11 · #2023 · Jury annuel LMD : choix des deux références, revue et confirmation dans le modal existant, sans rechargement. Recette avant annonce.
 
 - 2026-12-10 · #2023 · Jury annuel : correction de la sélection des bulletins préchargés dans la garde du PV, sans lecture supplémentaire.
