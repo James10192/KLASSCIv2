@@ -241,10 +241,10 @@ class JuryDeliberationService
     }
 
     /** Revue annuelle interne, sans écriture. Le jeton est distinct du calcul semestriel. */
-    public function revoirDecisionsAnnuellesAvecReferences(ESBTPLMDJury $jury, array $selections): array
+    public function revoirDecisionsAnnuellesAvecReferences(ESBTPLMDJury $jury, array $selections, bool $projectionComplete = false): array
     {
         abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
-        $revue = $this->traiterRevueAnnuelle($jury, $selections);
+        $revue = $this->traiterRevueAnnuelle($jury, $selections, null, $projectionComplete);
         $revue['jeton'] = JuryReviewToken::creer($jury->id, (int) auth()->id(), [
             'selection' => $revue['references'], 'empreinte_revue' => $revue['empreinte_revue'],
         ], 'calcul_annuel');
@@ -259,9 +259,9 @@ class JuryDeliberationService
         return $this->traiterRevueAnnuelle($jury, $revue['selection'], $revue['empreinte_revue']);
     }
 
-    private function traiterRevueAnnuelle(ESBTPLMDJury $jury, array $selections, ?string $empreinte = null): array
+    private function traiterRevueAnnuelle(ESBTPLMDJury $jury, array $selections, ?string $empreinte = null, bool $projectionComplete = false): array
     {
-        return DB::transaction(function () use ($jury, $selections, $empreinte): array {
+        return DB::transaction(function () use ($jury, $selections, $empreinte, $projectionComplete): array {
             $locked = $this->lockMutableJury($jury->id, $empreinte !== null);
             $quorum = $this->verifierQuorum($locked);
             if (! $quorum['ok']) {
@@ -304,12 +304,19 @@ class JuryDeliberationService
             foreach ($existantes as $decision) {
                 $this->ajouterRevue($hash, ['existante' => $decision->getAttributes()]);
             }
+            $parEtudiant = $students->keyBy('id');
             foreach ($this->proposerPourCohorteAnnuelle($locked, $students->pluck('id'), $annuel) as $id => $calcul) {
                 $this->ajouterRevue($hash, ['etudiant' => (int) $id, 'calcul' => $calcul]);
                 $code = $calcul['decision_auto'];
                 $synthese[$code] = ($synthese[$code] ?? 0) + 1;
-                if ($empreinte === null && count($exemples) < 25) {
-                    $exemples[] = ['etudiant_id' => (int) $id] + $calcul;
+                if ($empreinte === null && ($projectionComplete || count($exemples) < 25)) {
+                    $student = $parEtudiant->get($id);
+                    $ligne = ['etudiant_id' => (int) $id, 'nom' => trim($student->nom.' '.$student->prenoms),
+                        'decision' => $calcul['decision_auto']];
+                    // Projection HTTP compacte ; les preuves complètes restent dans le calcul/empreinte.
+                    $exemples[] = $ligne + ($projectionComplete ? array_intersect_key($calcul, array_flip([
+                        'moyenne', 'credits_obtenus', 'credits_attendus', 'mention',
+                    ])) : $calcul);
                 }
                 if ($empreinte !== null) {
                     $attributes = $this->attributsDeDecision(ApprovedAnnualJuryEvidence::pourPersistance($calcul, $references, $annuel['politique']));

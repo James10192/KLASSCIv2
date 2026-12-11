@@ -54,10 +54,10 @@ final class ApprovedAnnualJuryEvidence
         return $selection;
     }
 
-    public static function charger(ESBTPLMDJury $jury, array $selections): array
+    public static function semestres(ESBTPLMDJury $jury): array
     {
-        if (DB::transactionLevel() === 0 || $jury->semestre !== null || ! $jury->classe_id) {
-            throw new LogicException('La revue annuelle exige un jury de classe annuel et une transaction.');
+        if ($jury->semestre !== null || ! $jury->classe_id) {
+            throw new LogicException('La revue annuelle exige un jury de classe annuel.');
         }
         // Le garde PV charge les libellés en stdClass ; ne pas les écraser.
         $classe = $jury->relationLoaded('classe') && $jury->getRelation('classe') instanceof ESBTPClasse
@@ -67,7 +67,15 @@ final class ApprovedAnnualJuryEvidence
             || ($jury->parcours_id !== null && (int) $jury->parcours_id !== (int) $classe->parcours_id)) {
             throw new LogicException('Périmètre annuel LMD incohérent.');
         }
-        $semestres = $classe->getSemestresLMD();
+        return $classe->getSemestresLMD();
+    }
+
+    public static function charger(ESBTPLMDJury $jury, array $selections): array
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('La revue annuelle exige une transaction.');
+        }
+        $semestres = self::semestres($jury);
         if (! array_is_list($selections) || count($selections) !== count($semestres)) {
             throw new LogicException('Une référence approuvée est requise pour chaque semestre attendu.');
         }

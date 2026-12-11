@@ -146,13 +146,15 @@ La rectification d'un jury déjà publié projette également les nouvelles déc
 
 Avant première émission, la revue de référence retourne aussi `derogations_a_revoir` : anciennes décisions, nouvelles propositions et notes effectives pour les seuls votes obsolètes. Ces dossiers sont comptés dans `a_revoir`, pas comme décisions finales. La confirmation `decisions.auto` accepte `votes` avec les mêmes champs et validations que le rectificatif ; les votes doivent couvrir exactement les dossiers obsolètes et ne sont acceptés qu'avec le jeton de revue. Aucun repli ou vote implicite.
 
-## Jury annuel multi-références (service interne)
+## Jury annuel multi-références
 
-La confirmation annuelle n'est pas encore exposée par un endpoint : le service interne exige un jeton authentifié `calcul_annuel`, lié à l'acteur et au jury, valable 10 minutes. Les deux références et l'empreinte sont relues dans la transaction de confirmation. Aucun repli vers le calcul courant après confirmation annuelle. La garde d'émission et de publication rejoue les deux preuves, exige une feuille validée par semestre, et refuse une divergence ou une cohorte mixte. La rectification via le parcours semestriel retourne une erreur métier : la rectification annuelle dédiée n'est pas encore raccordée. Aucun changement du contrat semestriel.
+Les routes existantes sont étendues sans breaking change semestriel. GET `decisions.references` retourne `annuel: true`, `groupes` (semestre, références, suivant) pour un jury annuel de classe ; pagination `semestre` + `avant` par groupe (25 références). POST `decisions.revue-reference` accepte `references` (liste exacte de deux objets semestre, reference_id, approval_id, empreinte), renvoie les dossiers paginés et le jeton annuel. POST `decisions.revue-reference.page` utilise le jeton annuel ; POST `decisions.auto` accepte uniquement le jeton pour une confirmation approuvée annuelle (aucune référence libre, aucun vote annuel à ce stade). Les mêmes permissions, throttles et CSRF s'appliquent ; projection compacte chiffrée, no-store. La confirmation exige un jeton authentifié `calcul_annuel`, lié à l'acteur et au jury, valable 10 minutes. Les deux références et l'empreinte sont relues dans la transaction de confirmation. Aucun repli vers le calcul courant après confirmation annuelle. La garde d'émission et de publication rejoue les deux preuves, exige une feuille validée par semestre, et refuse une divergence ou une cohorte mixte. La rectification via le parcours semestriel retourne une erreur métier : la rectification annuelle dédiée n'est pas encore raccordée. Aucun changement du contrat semestriel.
 
 ## Historique
 
 ### 2026-12-10
+
+- Extension AJAX des routes de revue et confirmation au jury annuel, sélection et pagination par semestre, preuve annuelle dédiée.
 
 - Socle interne de confirmation annuelle, garde PV/publication multi-références et refus explicite de la rectification via le parcours semestriel. Pas d'endpoint annuel à cette étape.
 - Revue de référence, confirmation et consultation paginée, preuve de calcul et garde de publication.

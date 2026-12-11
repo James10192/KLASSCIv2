@@ -10,6 +10,25 @@
                         <strong><i class="fas fa-sliders"></i> Paramètres actuels</strong>
                         <span>Calcul courant, sans référence historique approuvée.</span>
                     </button>
+                    <template x-if="review.annuel">
+                        <div>
+                            <p class="juy-review-muted">Choisissez une référence approuvée pour chacun des deux semestres.</p>
+                            <template x-for="groupe in review.groupes" :key="groupe.semestre">
+                                <div class="juy-review-panel" style="margin-top:.5rem;">
+                                    <strong x-text="'Semestre '+groupe.semestre"></strong>
+                                    <p class="juy-review-muted" x-show="!groupe.references.length">Aucune référence approuvée disponible.</p>
+                                    <template x-for="ref in groupe.references" :key="ref.reference_id">
+                                        <button type="button" class="juy-review-choice" :class="review.selections[groupe.semestre]?.reference_id === ref.reference_id ? 'is-selected' : ''" :aria-pressed="review.selections[groupe.semestre]?.reference_id === ref.reference_id" :disabled="busy" @click="choisirReferenceAnnuelle(groupe.semestre, ref)">
+                                            <strong><i class="fas fa-shield-halved"></i> Référence v<span x-text="ref.version"></span></strong>
+                                            <span x-text="'Capturée le '+ref.capturee_le+' · Approbation #'+ref.approval_id"></span>
+                                        </button>
+                                    </template>
+                                    <button type="button" class="juy-btn juy-btn--secondary" x-show="groupe.suivant" :disabled="busy" @click="chargerReferencesAnnuellesSuivantes(groupe)">Versions précédentes</button>
+                                </div>
+                            </template>
+                            <button type="button" class="juy-btn juy-btn--primary h-11" :disabled="busy || review.groupes.length !== 2 || !review.groupes.every(g => review.selections[g.semestre])" @click="revoirAnnuel()">Vérifier les deux semestres</button>
+                        </div>
+                    </template>
                     <template x-for="ref in review.references" :key="ref.reference_id">
                         <button type="button" class="juy-review-choice" :class="review.selected?.reference_id === ref.reference_id ? 'is-selected' : ''" :aria-pressed="review.selected?.reference_id === ref.reference_id" :disabled="busy" @click="choisirReference(ref)">
                             <strong><i class="fas fa-shield-halved"></i> Référence v<span x-text="ref.version"></span></strong>
@@ -18,7 +37,7 @@
                         </button>
                     </template>
                     <button type="button" class="juy-btn juy-btn--secondary" x-show="review.nextReference" :disabled="busy" @click="chargerReferencesSuivantes()">Charger les versions précédentes</button>
-                    <p class="juy-review-muted" x-show="review.pinned && review.references.length === 0">La référence épinglée n’est plus disponible : contactez le SuperAdmin.</p>
+                    <p class="juy-review-muted" x-show="review.pinned && !review.annuel && review.references.length === 0">La référence épinglée n’est plus disponible : contactez le SuperAdmin.</p>
                 </div>
             </template>
             <p role="alert" class="juy-review-error" x-show="review.error" x-text="review.error"></p>

@@ -378,6 +378,22 @@ class AcademicReferenceLmdTest extends TestCase
         }
         app(\App\Services\LMDBulletinService::class)->genererBulletinLMD($etudiant->id, $classe->id, $annee->id, 4, true);
         $revue = $serviceJury->revoirDecisionsAnnuellesAvecReferences($juryAnnuel, $selections);
+        // Contrat HTTP réel avec permission, sélection, projection et jeton annuel dédié.
+        foreach (['admin.access', 'module.lmd.access'] as $permission) {
+            Role::findByName('superAdmin', 'web')->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate($permission, 'web'));
+        }
+        $this->withoutMiddleware(\App\Http\Middleware\CheckSubscription::class);
+        config(['cache.default' => 'array']);
+        $url = fn ($name) => route('esbtp.lmd.jurys.decisions.'.$name, $juryAnnuel);
+        $this->getJson($url('references'))->assertOk()->assertJsonPath('annuel', true)
+            ->assertJsonPath('groupes.0.semestre', 3)->assertJsonPath('groupes.1.semestre', 4);
+        $this->postJson($url('revue-reference'), ['references' => [$selections[0]]])->assertUnprocessable();
+        $http = $this->postJson($url('revue-reference'), ['references' => $selections])->assertOk()
+            ->assertJsonPath('effectif', 1)->assertJsonPath('exemples.0.decision', 'admis_sous_condition')->json();
+        $this->postJson($url('revue-reference.page'), ['jeton' => $http['jeton'], 'page' => 1])->assertOk()
+            ->assertJsonPath('lignes.0.etudiant_id', $etudiant->id);
+        $this->postJson($url('auto'), ['confirmed' => true, 'jeton_revue' => $http['jeton'], 'references' => $selections])->assertUnprocessable();
+        self::assertSame(0, $juryAnnuel->decisions()->count());
         self::assertSame([3, 4], $revue['semestres']);
         self::assertSame(1, $revue['effectif']);
         self::assertEquals(15, $revue['exemples'][0]['moyenne']);
@@ -407,7 +423,11 @@ class AcademicReferenceLmdTest extends TestCase
         }
         self::assertSame(0, $juryAnnuel->decisions()->count());
         self::assertSame('preparation', $juryAnnuel->fresh()->status);
-        self::assertSame(1, $serviceJury->confirmerDecisionsAnnuellesAvecReferences($juryAnnuel, $revueModifiee['jeton'])['ecrites']);
+        $this->postJson($url('auto'), ['confirmed' => true, 'jeton_revue' => $http['jeton']])->assertUnprocessable();
+        $httpModifie = $this->postJson($url('revue-reference'), ['references' => $selections])->assertOk()->json();
+        $this->postJson($url('auto'), ['confirmed' => true, 'jeton_revue' => $httpModifie['jeton']])
+            ->assertOk()->assertJsonPath('created_count', 1);
+        $this->getJson($url('references'))->assertOk()->assertJsonPath('reference_epinglee', true);
         $decision = $juryAnnuel->decisions()->sole();
         self::assertSame('approved_annual_jury_policy', $decision->academic_calculation_proof['source']);
         self::assertSame([$id, $idS4], array_column($decision->academic_calculation_proof['references'], 'reference_id'));

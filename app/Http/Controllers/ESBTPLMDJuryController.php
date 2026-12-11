@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Services\JuryDeliberationService;
 use App\Services\LMD\JuryDecisionPresentation;
 use App\Services\LMD\JuryReviewToken;
+use App\Services\LMD\ApprovedAnnualJuryEvidence;
 use App\Services\LMD\JuryReviewProjection;
 use Illuminate\Support\Facades\DB;
 use App\Services\Security\SeparationOfDutiesService;
@@ -237,7 +238,12 @@ class ESBTPLMDJuryController extends Controller
     {
         abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
         abort_if($jury->isLocked(), 409, 'Le jury est verrouillé.');
-        $avant = request()->validate(['avant' => ['nullable', 'integer', 'min:1']])['avant'] ?? null;
+        $curseur = request()->validate(['avant' => ['nullable', 'integer', 'min:1'],
+            'semestre' => ['nullable', 'integer', 'min:1', 'max:10']]);
+        $avant = $curseur['avant'] ?? null;
+        if ($jury->semestre === null && $jury->classe_id) {
+            return $this->referencesAnnuelles($jury, $curseur);
+        }
         $epinglee = $jury->decisions()->where('academic_calculation_proof->source', 'approved_jury_policy')
             ->orderBy('id')->first(['id', 'academic_calculation_proof'])?->academic_calculation_proof;
         $lignes = collect();
@@ -263,10 +269,47 @@ class ESBTPLMDJuryController extends Controller
         ])->header('Cache-Control', 'no-store');
     }
 
+    private function referencesAnnuelles(ESBTPLMDJury $jury, array $curseur): JsonResponse
+    {
+        try {
+            $semestres = ApprovedAnnualJuryEvidence::semestres($jury);
+        } catch (\LogicException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+        $semestre = isset($curseur['semestre']) ? (int) $curseur['semestre'] : null;
+        abort_if(($semestre !== null && ! in_array($semestre, $semestres, true))
+            || (isset($curseur['avant']) && $semestre === null), 422, 'Curseur annuel hors périmètre.');
+        $epinglee = $jury->decisions()->where('academic_calculation_proof->source', ApprovedAnnualJuryEvidence::SOURCE)
+            ->orderBy('id')->first(['id', 'academic_calculation_proof'])?->academic_calculation_proof;
+        $groupes = [];
+        foreach ($semestre === null ? $semestres : [$semestre] as $s) {
+            $selection = collect($epinglee['references'] ?? [])->firstWhere('semestre', $s);
+            $lignes = DB::table('esbtp_academic_reference_versions as r')
+                ->join('esbtp_academic_reference_approvals as a', 'a.reference_id', '=', 'r.id')
+                ->where('r.classe_id', $jury->classe_id)->where('r.annee_universitaire_id', $jury->annee_universitaire_id)
+                ->where('r.periode', 'semestre'.$s)->where('r.systeme', 'LMD')->where('a.status', 'approved')
+                ->whereRaw('a.id = (SELECT MAX(h.id) FROM esbtp_academic_reference_approvals h WHERE h.reference_id = r.id)')
+                ->when($epinglee !== null, fn ($q) => $q->where('r.id', $selection['reference_id'] ?? 0)
+                    ->where('a.id', $selection['approval_id'] ?? 0)->where('a.empreinte', $selection['empreinte'] ?? ''))
+                ->when(isset($curseur['avant']) && $epinglee === null, fn ($q) => $q->where('r.version', '<', (int) $curseur['avant']))
+                ->orderByDesc('r.version')->limit(26)
+                ->get(['r.id as reference_id', 'r.version', 'r.capturee_le', 'a.id as approval_id', 'a.empreinte']);
+            $page = $lignes->take(25)->values();
+            $groupes[] = ['semestre' => $s, 'references' => $page,
+                'suivant' => $lignes->count() > 25 ? (int) $page->last()->version : null];
+        }
+        return response()->json(['annuel' => true, 'groupes' => $groupes, 'references' => [],
+            'reference_epinglee' => $epinglee !== null, 'suivant' => null])->header('Cache-Control', 'no-store');
+    }
+
     public function revoirReference(Request $request, ESBTPLMDJury $jury): JsonResponse
     {
         abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+        if ($jury->semestre === null) {
+            return $this->revoirReferenceAnnuelle($request, $jury);
+        }
         $data = $request->validate([
+            'references' => ['prohibited'],
             'reference_id' => ['required', 'integer', 'min:1'],
             'approval_id' => ['required', 'integer', 'min:1'],
             'empreinte' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/D'],
@@ -290,12 +333,48 @@ class ESBTPLMDJuryController extends Controller
         return response()->json($revue)->header('Cache-Control', 'no-store');
     }
 
+    private function revoirReferenceAnnuelle(Request $request, ESBTPLMDJury $jury): JsonResponse
+    {
+        $data = $request->validate([
+            'reference_id' => ['prohibited'], 'approval_id' => ['prohibited'], 'empreinte' => ['prohibited'],
+            'references' => ['required', 'array', 'list', 'size:2'],
+            'references.*' => ['required', 'array:semestre,reference_id,approval_id,empreinte'],
+            'references.*.semestre' => ['required', 'integer', 'min:1', 'max:10', 'distinct'],
+            'references.*.reference_id' => ['required', 'integer', 'min:1', 'distinct'],
+            'references.*.approval_id' => ['required', 'integer', 'min:1', 'distinct'],
+            'references.*.empreinte' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/D'],
+        ]);
+        $selections = array_map(fn ($r) => ['semestre' => (int) $r['semestre'], 'reference_id' => (int) $r['reference_id'],
+            'approval_id' => (int) $r['approval_id'], 'empreinte' => $r['empreinte']], $data['references']);
+        try {
+            $revue = $this->delib->revoirDecisionsAnnuellesAvecReferences($jury, $selections, true);
+        } catch (\LogicException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+        try {
+            $projection = JuryReviewProjection::conserver($revue['exemples']);
+        } catch (\RuntimeException $e) {
+            Log::warning('Projection temporaire annuelle indisponible.', ['jury_id' => $jury->id]);
+            return response()->json(['success' => false, 'message' => 'La revue détaillée est temporairement indisponible. Réessayez.'], 503);
+        }
+        $revue['jeton'] = JuryReviewToken::creer((int) $jury->id, (int) auth()->id(), [
+            'selection' => $revue['references'], 'empreinte_revue' => $revue['empreinte_revue'], 'projection' => $projection,
+        ], 'calcul_annuel');
+        $revue['exemples'] = array_slice($revue['exemples'], 0, 25);
+        $revue['suivant'] = $revue['effectif'] > 25 ? 2 : null;
+        $revue['a_calculer'] = $revue['effectif'];
+        $revue['derogations_preservees'] = 0;
+        $revue['aggregate_verification_available'] = true;
+        unset($revue['empreinte_revue']);
+        return response()->json($revue)->header('Cache-Control', 'no-store');
+    }
+
     public function pageRevueReference(Request $request, ESBTPLMDJury $jury): JsonResponse
     {
         abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
         abort_if($jury->isLocked(), 409, 'Le jury est verrouillé.');
         $data = $request->validate(['jeton' => ['required', 'string', 'max:4096'], 'page' => ['required', 'integer', 'min:1', 'max:1000000']]);
-        $revue = JuryReviewToken::lire($data['jeton'], (int) $jury->id, (int) auth()->id());
+        $revue = JuryReviewToken::lire($data['jeton'], (int) $jury->id, (int) auth()->id(), $jury->semestre === null ? 'calcul_annuel' : 'calcul');
 
         return response()->json(JuryReviewProjection::page($revue['projection'] ?? null, (int) $data['page']))
             ->header('Cache-Control', 'no-store');
@@ -321,10 +400,13 @@ class ESBTPLMDJuryController extends Controller
             'votes.*.motif' => ['required', 'string', 'min:5', 'max:1000'],
             'votes.*.vote_resultat' => ['required', \Illuminate\Validation\Rule::in(ESBTPLMDJuryDecision::VOTE_RESULTATS)],
             // La sélection approuvée ne doit jamais venir de paramètres libres à l'application.
-            'reference_id' => ['prohibited'], 'approval_id' => ['prohibited'], 'empreinte' => ['prohibited'],
+            'reference_id' => ['prohibited'], 'approval_id' => ['prohibited'], 'empreinte' => ['prohibited'], 'references' => ['prohibited'],
         ]);
         try {
-            if (! empty($data['jeton_revue'])) {
+            if (! empty($data['jeton_revue']) && $jury->semestre === null) {
+                abort_if(! empty($data['votes']), 422, 'Les votes annuels exigent un parcours dédié.');
+                $resultat = $this->delib->confirmerDecisionsAnnuellesAvecReferences($jury, $data['jeton_revue']);
+            } elseif (! empty($data['jeton_revue'])) {
                 $revue = JuryReviewToken::lire($data['jeton_revue'], (int) $jury->id, (int) auth()->id());
                 $selection = $revue['selection'];
                 $resultat = $this->delib->confirmerDecisionsAvecReference($jury, $selection['reference_id'],

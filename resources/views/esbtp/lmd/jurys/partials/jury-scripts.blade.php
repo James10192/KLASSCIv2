@@ -150,19 +150,67 @@ function jurySalle(juryId) {
                 actionLabel: 'Appliquer les décisions',
                 member: null, motif: '', references: [], pinned: false, loaded: false,
                 mode: '', selected: null, preview: null, error: '', nextReference: null, page: 1,
-                votes: [], voteDossiers: [], index: 0,
+                votes: [], voteDossiers: [], index: 0, annuel: false, groupes: [], selections: {},
             };
             this.reviewOpen = true;
             try {
                 const data = await this.request('GET', '{{ route('esbtp.lmd.jurys.decisions.references', $jury) }}');
                 if (!this.reviewOpen || this.review.kind !== 'auto') return;
                 this.review.references = data.references;
+                this.review.annuel = !!data.annuel;
+                this.review.groupes = data.groupes || [];
                 this.review.pinned = data.reference_epinglee;
                 this.review.nextReference = data.suivant;
                 this.review.loaded = true;
             } catch (e) {
                 this.review.error = e.message;
             }
+        },
+
+        choisirReferenceAnnuelle(semestre, reference) {
+            if (this.busy) return;
+            this.review.selections[semestre] = reference;
+            this.review.mode = '';
+            this.review.preview = null;
+            this.review.error = '';
+        },
+
+        async chargerReferencesAnnuellesSuivantes(groupe) {
+            if (this.busy || !groupe.suivant) return;
+            try {
+                const data = await this.request('GET', '{{ route('esbtp.lmd.jurys.decisions.references', $jury) }}?semestre='+encodeURIComponent(groupe.semestre)+'&avant='+encodeURIComponent(groupe.suivant));
+                const page = data.groupes?.[0];
+                if (!page || page.semestre !== groupe.semestre) throw new Error('Références hors périmètre.');
+                if (data.reference_epinglee) {
+                    groupe.references = page.references;
+                    this.review.pinned = true;
+                    this.review.selections = {};
+                    this.review.mode = '';
+                    this.review.preview = null;
+                } else {
+                    groupe.references.push(...page.references);
+                }
+                groupe.suivant = page.suivant;
+            } catch (e) { this.review.error = e.message; }
+        },
+
+        async revoirAnnuel() {
+            if (this.busy || this.review.groupes.length !== 2 || !this.review.groupes.every(g => this.review.selections[g.semestre])) return;
+            this.review.preview = null;
+            this.review.mode = '';
+            this.review.error = '';
+            try {
+                const references = this.review.groupes.map(g => {
+                    const r = this.review.selections[g.semestre];
+                    return {semestre: g.semestre, reference_id: r.reference_id, approval_id: r.approval_id, empreinte: r.empreinte};
+                });
+                const data = await this.post('{{ route('esbtp.lmd.jurys.decisions.revue-reference', $jury) }}', {references});
+                if (!this.reviewOpen || this.review.kind !== 'auto') return;
+                this.review.mode = 'approved';
+                this.review.preview = data;
+                this.review.page = 1;
+                this.initialiserNouveauxVotes(data);
+            } catch (e) { this.review.error = e.message; }
         },
 
         async chargerReferencesSuivantes() {
