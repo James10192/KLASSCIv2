@@ -26,7 +26,7 @@ return [
             'titre' => 'Bulletins : heures d’absence sans double comptage',
             'icone' => 'fa-calendar-check',
             'texte' => 'Le relevé fusionné d’une séance remplace l’appel de début dans les calculs d’absences. Les saisies manuelles conservent leur priorité. Les bulletins déjà enregistrés restent inchangés tant qu’ils ne sont pas régénérés.',
-            'permissions' => ['lmd.bulletins.export.bulk'],
+            'permissions' => ['bulletins.view', 'resultats.view', 'bulletins.configure'],
         ],
         [
             'titre' => 'Dossiers étudiants : édition rapide et sélecteurs premium',
