@@ -122,6 +122,80 @@ class AcademicReferenceVersionsTest extends TestCase
         $service->politiqueDecisionBts($this->classe->id, $this->annee->id + 1000, $id);
     }
 
+    public function test_rejeu_bts_des_lignes_enregistrees_sous_reference_approuvee(): void
+    {
+        $this->monterLaClasse();
+        $this->annee->update(['is_current' => true, 'start_date' => today()->subMonth(), 'end_date' => today()->addMonths(6)]);
+        \App\Helpers\SettingsHelper::setOrCreate('bulletin_moyenne_mode', 'ponderee');
+        $matieres = [$this->matiereConfiguree(), $this->matiereConfiguree()];
+        foreach ($matieres as $matiere) {
+            $matiere->update(['is_active' => true]);
+            ESBTPMatiereFilierNiveau::create([
+                'matiere_id' => $matiere->id, 'filiere_id' => $this->filiere->id,
+                'niveau_etude_id' => $this->niveau->id, 'semestre' => 1, 'semestre_renseigne' => true,
+            ]);
+        }
+        $id = app(AcademicReferenceVersions::class)->capturer($this->classe->id, $this->annee->id, 'S1', 'Programme BTS vérifié');
+        \Spatie\Permission\Models\Role::findOrCreate('superAdmin', 'web');
+        $maker = \App\Models\User::factory()->create(['is_active' => true]);
+        $checker = \App\Models\User::factory()->create(['is_active' => true]);
+        $maker->assignRole('superAdmin');
+        $checker->assignRole('superAdmin');
+        $approvals = app(\App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals::class);
+        $this->actingAs($maker);
+        $empreinte = $approvals->apercu($id)['empreinte'];
+        $approval = $approvals->demander($id, $empreinte, 'Validation de la maquette BTS');
+        $this->actingAs($checker);
+        $approvals->trancher($id, $approval, $empreinte, 'approved', 'Vérification indépendante');
+        $preuve = $approvals->approuvee($id, $this->classe->id, $this->annee->id, 'semestre1', 'BTS');
+        self::assertSame($approval, $preuve['approval_id']);
+        $reference = $preuve['reference']['contenu'];
+
+        $etudiant = $this->etudiantInscrit();
+        $bulletin = \App\Models\ESBTPBulletin::factory()->create([
+            'etudiant_id' => $etudiant->id, 'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre1',
+            'moyenne_generale' => 7.5, 'note_assiduite' => 1,
+        ]);
+        foreach ($matieres as $index => $matiere) {
+            \App\Models\ESBTPResultatMatiere::poserSurLeBulletin($bulletin->id, $matiere->id, [
+                'moyenne' => $index === 0 ? 0 : 15, 'coefficient' => 2, 'statut' => 'note',
+            ]);
+        }
+        $lignes = DB::table('esbtp_resultats_matieres')->where('bulletin_id', $bulletin->id)
+            ->whereNull('deleted_at')->orderBy('matiere_id')->get();
+        $verificateur = new \App\Services\Reinscription\BtsRetainedAggregateVerifier;
+        $moyenne = $bulletin->fresh()->getRawOriginal('moyenne_generale');
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            self::assertSame(['concordance' => true, 'motif' => null, 'moyenne_rejouee' => 7.5],
+                $verificateur->verifier($reference, $lignes, $moyenne));
+            self::assertSame('moyenne_brute_divergente', $verificateur->verifier($reference, $lignes, 8.5)['motif']);
+            self::assertSame('couverture_ou_moyenne_incomplete', $verificateur->verifier($reference, [$lignes[0]], 0)['motif']);
+            self::assertSame('matiere_hors_maquette_ou_dupliquee', $verificateur->verifier($reference, [$lignes[0], $lignes[0]], 0)['motif']);
+            $invalide = clone $lignes[1];
+            $invalide->coefficient = 3;
+            self::assertSame('coefficient_divergent', $verificateur->verifier($reference, [$lignes[0], $invalide], 9)['motif']);
+            $invalide = clone $lignes[1];
+            $invalide->moyenne = null;
+            $invalide->statut = 'non_note';
+            self::assertSame('note_manquante_ou_etat_invalide', $verificateur->verifier($reference, [$lignes[0], $invalide], 0)['motif']);
+            $invalide->statut = 'dispense';
+            self::assertSame(0.0, $verificateur->verifier($reference, [$lignes[0], $invalide], 0)['moyenne_rejouee']);
+            self::assertSame('couverture_ou_moyenne_incomplete', $verificateur->verifier($reference, $lignes, null)['motif']);
+            $autreMode = clone $reference;
+            $autreMode->regles_observees = clone $reference->regles_observees;
+            $autreMode->regles_observees->mode_moyenne = 'blocs';
+            self::assertSame('reference_non_prise_en_charge', $verificateur->verifier($autreMode, $lignes, 7.5)['motif']);
+            self::assertCount(0, DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+        }
+        self::assertEquals(7.5, $bulletin->fresh()->moyenne_generale);
+        self::assertEquals(1, $bulletin->fresh()->note_assiduite);
+    }
+
     public function test_revision_explicite_sans_ecrasement_et_refus_reference_obsolete(): void
     {
         $this->monterLaClasse();
