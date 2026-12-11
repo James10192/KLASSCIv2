@@ -186,7 +186,7 @@ class AcademicReferenceVersionsTest extends TestCase
             self::assertSame('couverture_ou_moyenne_incomplete', $verificateur->verifier($reference, $lignes, null)['motif']);
             $autreMode = clone $reference;
             $autreMode->regles_observees = clone $reference->regles_observees;
-            $autreMode->regles_observees->mode_moyenne = 'blocs';
+            $autreMode->regles_observees->mode_moyenne = 'inconnu';
             self::assertSame('reference_non_prise_en_charge', $verificateur->verifier($autreMode, $lignes, 7.5)['motif']);
             self::assertCount(0, DB::getQueryLog());
         } finally {
@@ -403,6 +403,60 @@ class AcademicReferenceVersionsTest extends TestCase
             self::assertSame('note_assiduite_divergente', $verifier->verifier($reference, 0, 0, 1, 10.0)['motif']);
             unset($reference->regles_observees->assiduite);
             self::assertSame('politique_assiduite_non_conservee', $verifier->verifier($reference, 0, 0, 0, 10.0)['motif']);
+            self::assertCount(0, DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+        }
+        self::assertSame($contenu, DB::table('esbtp_academic_reference_versions')->where('id', $id)->value('contenu'));
+    }
+
+    public function test_calcul_bts_par_blocs_sous_classification_locale_conservee(): void
+    {
+        $this->monterLaClasse();
+        $this->annee->update(['is_current' => true, 'start_date' => today()->subMonth(), 'end_date' => today()->addMonths(6)]);
+        $matieres = [$this->matiereConfiguree(), $this->matiereConfiguree()];
+        foreach ($matieres as $index => $matiere) {
+            $matiere->update(['is_active' => true]);
+            ESBTPMatiereFilierNiveau::create([
+                'matiere_id' => $matiere->id, 'filiere_id' => $this->filiere->id,
+                'niveau_etude_id' => $this->niveau->id, 'semestre' => 1, 'semestre_renseigne' => true,
+            ]);
+            \App\Models\ESBTPConfigMatiere::where('matiere_id', $matiere->id)->firstOrFail()
+                ->update(['config' => ['type' => $index === 0 ? 'general' : 'technique', 'coefficient' => 2]]);
+        }
+        foreach (['bulletin_moyenne_mode' => 'blocs', 'bulletin_bloc_general_coef' => '1', 'bulletin_bloc_professionnel_coef' => '3'] as $key => $value) {
+            \App\Helpers\SettingsHelper::setOrCreate($key, $value);
+        }
+        $id = app(AcademicReferenceVersions::class)->capturer($this->classe->id, $this->annee->id, 'S1', 'Classification par blocs');
+        $contenu = DB::table('esbtp_academic_reference_versions')->where('id', $id)->value('contenu');
+        $reference = json_decode($contenu, false, 512, JSON_THROW_ON_ERROR);
+        $blocs = collect($reference->subjects)->keyBy('id');
+        self::assertSame('generale', $blocs[$matieres[0]->id]->reference_bts->bloc_classe_explicite);
+        self::assertSame('technologique_professionnelle', $blocs[$matieres[1]->id]->reference_bts->bloc_classe_explicite);
+        \App\Helpers\SettingsHelper::setOrCreate('bulletin_moyenne_mode', 'ponderee');
+        \App\Models\ESBTPConfigMatiere::where('matiere_id', $matieres[1]->id)->firstOrFail()
+            ->update(['config' => ['type' => 'general', 'coefficient' => 2]]);
+        $lignes = [(object) ['matiere_id' => $matieres[0]->id, 'moyenne' => 0, 'coefficient' => 2, 'statut' => 'note'],
+            (object) ['matiere_id' => $matieres[1]->id, 'moyenne' => 16, 'coefficient' => 2, 'statut' => 'note']];
+        $verifier = new \App\Services\Reinscription\BtsRetainedAggregateVerifier;
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            self::assertSame(12.0, $verifier->verifier($reference, $lignes, 12)['moyenne_rejouee']);
+            self::assertSame('moyenne_brute_divergente', $verifier->verifier($reference, $lignes, 8)['motif']);
+            $dispense = clone $lignes[1];
+            $dispense->statut = 'dispense';
+            $dispense->moyenne = null;
+            self::assertSame(0.0, $verifier->verifier($reference, [$lignes[0], $dispense], 0)['moyenne_rejouee']);
+            $reference->regles_observees->coef_bloc_general = 0;
+            self::assertSame(16.0, $verifier->verifier($reference, $lignes, 16)['moyenne_rejouee']);
+            $reference->regles_observees->coef_bloc_professionnel = 0;
+            self::assertSame(8.0, $verifier->verifier($reference, $lignes, 8)['moyenne_rejouee']);
+            $reference->regles_observees->coef_bloc_general = -1;
+            self::assertSame('poids_blocs_invalides', $verifier->verifier($reference, $lignes, 8)['motif']);
+            $reference->regles_observees->coef_bloc_general = 1;
+            unset($reference->subjects[0]->reference_bts->bloc_classe_explicite);
+            self::assertSame('classification_blocs_non_conservee', $verifier->verifier($reference, $lignes, 8)['motif']);
             self::assertCount(0, DB::getQueryLog());
         } finally {
             DB::disableQueryLog();

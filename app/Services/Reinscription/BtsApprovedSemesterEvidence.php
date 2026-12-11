@@ -63,7 +63,8 @@ final class BtsApprovedSemesterEvidence
             $bulletin->note_assiduite, $controle['moyenne_rejouee']);
 
         return [
-            'scope' => 'stored_bts_weighted_aggregate_only',
+            'scope' => 'stored_bts_aggregate_only',
+            'mode_moyenne_conserve' => $preuve['reference']['contenu']->regles_observees->mode_moyenne,
             'etudiant_id' => $etudiantId, 'classe_id' => $classeId, 'annee_universitaire_id' => $anneeId,
             'periode' => $periode, 'bulletin_id' => (int) $bulletin->id,
             'reference_id' => $referenceId, 'approval_id' => $approvalId, 'empreinte' => $preuve['empreinte'],

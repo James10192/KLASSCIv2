@@ -263,12 +263,22 @@ final class AcademicReferenceVersions
                     throw new RuntimeException('Sources de coefficients BTS ambiguës : vérifier le paramétrage avant capture.');
                 }
 
-                $local = ESBTPConfigMatiere::coefficientDepuisConfig($loc->first()?->config);
+                $config = $loc->first()?->config;
+                // Même décodage que resolveMatiereTypeFormation : seul un
+                // classement local explicite prime sur le JSON individuel.
+                $cfg = is_string($config) ? json_decode($config, true) : $config;
+                $bloc = match (is_array($cfg) ? ($cfg['type'] ?? null) : null) {
+                    'general', 'generale' => 'generale',
+                    'technique', 'technologique_professionnelle' => 'technologique_professionnelle',
+                    default => null,
+                };
+                $local = ESBTPConfigMatiere::coefficientDepuisConfig($config);
                 $courant = $direct->first()?->coefficient;
                 $alternatif = $repli->first()?->coefficient;
                 $valeur = $local ?? $courant ?? $alternatif;
                 $resultat[(int) $id] = [
                     'coefficient_local' => $local,
+                    'bloc_classe_explicite' => $bloc,
                     'coefficient_filiere' => $courant === null ? null : (float) $courant,
                     'coefficient_autre_semestre' => $alternatif === null ? null : (float) $alternatif,
                     'coefficient_classe' => $valeur === null ? null : (float) $valeur,
