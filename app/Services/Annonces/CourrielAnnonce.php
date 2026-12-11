@@ -18,6 +18,35 @@ final class CourrielAnnonce
     {
     }
 
+    public function chargePourMailPulse(ESBTPAnnonce $annonce, string $email, string $reference, \App\Services\MailPulse\MailPulseClient $client, ?string $precedente = null): array
+    {
+        $ecole = (string) \App\Models\Setting::get('school_name', config('app.name'));
+        $contenu = trim(html_entity_decode(strip_tags((string) $annonce->contenu), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $texte = $annonce->titre."\n\n".$contenu."\n\nConsultez l'annonce dans votre espace étudiant : "
+            .route('esbtp.mes-annonces.index')."\n\n".$ecole;
+        $metadata = array_filter([
+            'source' => 'klassci',
+            'workflow_event' => 'announcement_email',
+            'external_tenant_id' => (string) config('app.tenant_code', ''),
+            'subject' => 'Annonce - '.$annonce->titre,
+            'sender_email' => $client->getSetting('mailpulse_sender_email', 'sender_email', ''),
+            'sender_name' => $client->getSetting('mailpulse_sender_name', 'sender_name', 'KLASSCI'),
+            'external_reference' => $reference,
+        ], fn ($v) => $v !== '');
+        if ($precedente !== null) {
+            $metadata['retry_of'] = $precedente;
+        }
+        $html = $this->htmlPourMailPulse($annonce, $metadata);
+        if ($html !== null) {
+            $metadata['email_html'] = $html;
+        }
+
+        return [
+            'channel' => 'email', 'recipient' => ['type' => 'email', 'value' => $email],
+            'content' => ['type' => 'text', 'text' => $texte], 'metadata' => $metadata,
+        ];
+    }
+
     public function html(ESBTPAnnonce $annonce): string
     {
         $identite = $this->identite->decrire();

@@ -263,6 +263,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: node --test tests/js/rendez-vous-recherche-http.test.cjs
 
+      - name: Annonces relance AJAX
+        run: node --test tests/js/annonces-relance-http.test.cjs tests/js/annonces-historique-http.test.cjs
+
       - name: Recherche globale — concurrence et surcharge
         if: github.event_name == 'pull_request'
         run: node --test tests/js/spotlight-http.test.cjs
@@ -465,6 +468,10 @@ jobs:
         env:
           QUICK_EDIT_BROWSER_FIXTURES: ${{ runner.temp }}/quick-edit-fixtures
         run: php artisan test tests/Feature/Etudiants/PoidsListeEtudiantsTest.php --stop-on-failure
+      - name: Annonces — rapprochement et non-réexpédition
+        run: |
+          php artisan test tests/Feature/Annonces/AnnonceMailPulseTest.php --stop-on-failure
+          php artisan test tests/Unit/Annonces/JournalCourrielsAnnonceBladeTest.php --stop-on-failure
       - name: Préparer Chromium et dépendances de la recette édition rapide
         uses: actions/setup-node@v4
         with:

@@ -12,6 +12,57 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Annonces : modale premium de consultation du journal local, chargement à la demande et pagination incrémentale des tentatives et événements (#2032).
+
+- Annonces : consultation opérateur paginée des tentatives et événements locaux, sans appel fournisseur (#2014, #2032).
+
+- Annonces : sélection groupée bornée et confirmation AJAX dans la modale de relance existante, résultats par destinataire (#2031).
+
+- Annonces : endpoint de relances groupées bornées, désactivé par défaut, résultats individuels sans réémission automatique (#2014, #2031).
+
+- Annonces : diagnostic et confirmation individuelle dans une modale premium AJAX, actualisation des compteurs sans rechargement (#1758, #2028).
+
+- Annonces : permission dédiée, diagnostic local individuel et points d'entrée de relance/récupération protégés, quota horaire par campagne et activation désactivée (#1758, #2028).
+
+- Annonces : récupération locale explicite d'une réservation v3 par génération de queue, sans nouvelle tentative métier ni réémission après frontière (#1758, #2028).
+
+- Annonces : producteur de relance interne transactionnel, journal et job SQL atomiques, désactivé par défaut (#1758, #2028).
+
+- Annonces : registre HMAC versionné borné, vérification des suppressions historiques et preuve de relance à durée limitée (#1758, #2028).
+
+- Annonces : conserver les suppressions journalisées indépendamment de la livraison courante, avec empreinte dédiée et contrôle local des futurs envois (#1758, #2028).
+
+- Webhooks v3 : enveloppe signée, déduplication transactionnelle et conservation de la preuve de remise après plainte ou suppression (#1758, #2028).
+
+- Rapprochement v3 par lots désactivé par défaut : budget partagé avec le synchroniseur historique, rotation CAS et arrêt sur refus bloquant, sans CRON supplémentaire (#1758, #2028).
+
+- Rapprochement interne v3 par référence exacte : journal, livraison et événement mis à jour atomiquement, sans réexpédition ni régression d'un retard (#1758, #2028).
+
+- Worker de relance v3 dormant : revalidation du prédécesseur, charge commune et frontière SQL atomique sans réémission après appel ; aucun producteur ni activation (#1758, #2028).
+
+- Annonces : le callback de job échoué ne modifie plus une livraison dont il ne possède pas la prise ; récupération des prises expirées par le synchroniseur existant (#1758, #2028).
+
+- Annonces : empêcher les anciennes prises du worker d'écraser un traitement plus récent, y compris après une réponse MailPulse ou avant le transport (#1758, #2028).
+
+- Annonces : conserver l'identifiant durable d'un refus MailPulse 422, isoler les réponses incomplètes et empêcher une réponse tardive de modifier une autre livraison (#1758, #2028).
+
+- Réservation interne transactionnelle du premier essai v3 avec preuve fournisseur, protection contre le double clic et empreinte contextualisée ; aucune relance ni tâche programmée (#1758, #2028).
+
+- Préparation du journal des tentatives d'annonces : identités et événements conservés indépendamment des suppressions de livraisons, sans copie d'adresse en clair, sans backfill ni activation des relances (#1758, #2028).
+
+- Le client MailPulse distingue la preuve explicite de non-soumission d'un résultat inconnu et accepte la lecture de références v3 validées ; aucune relance n'est activée (#1758, #2028).
+
+- Les workers, callbacks et rapprochements historiques ne traitent plus les références de tentatives v3, réservées au futur journal immuable ; la prise de livraison vérifie aussi la référence lue (#1758, #2028).
+
+- Les notifications de retard MailPulse anciennes ou identiques ne régressent plus la date de retard et ne repoussent pas le rapprochement (#2028).
+
+- Diagnostic CLI local et paginé des anciennes livraisons d'annonces non terminales, sans appel fournisseur ni mutation (#2028).
+
+- Le rapprochement MailPulse partage désormais son budget entre les messages avec identifiant et les soumissions incertaines, selon l’ancienneté de vérification (#2028).
+
+### Suivi des annonces (10 décembre)
+- Les retards de courriel retrouvés par référence MailPulse sont reconnus sans réexpédition ; les recherches sans preuve ne bloquent plus les autres messages du même lot (#1758).
+
 ### Fenêtres étudiants sur téléphone (9 décembre)
 - Sélecteurs premium sans doublons visuels et sans accents, cascade BTS/LMD, matricule lisible, historique en cartes, pied mobile et choix clavier/tactile ; sélecteur de classe en cartes jusqu’à 991 px, capacité et transfert synchronisés, doublons et diagnostic lisibles (#2013). Illustrations CI : `public/images/nouveautes/2026-12/` (six WebP, données de démonstration).
 - Contenu des fenêtres harmonisé avec les sélecteurs premium KLASSCI, les cartes et champs de saisie (#2012).

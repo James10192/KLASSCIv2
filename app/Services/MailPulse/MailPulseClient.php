@@ -319,7 +319,7 @@ class MailPulseClient
         $requestHeader = $response->header('x-request-id') ?: $response->header('x-vercel-id') ?: $requestId;
 
         if (in_array($operation, ['email_send', 'whatsapp_send', 'sms_send'], true)) {
-            $dispatchResult = $this->mapMessageDispatchResponse($response, is_array($body) ? $body : [], $requestHeader);
+            $dispatchResult = $this->mapMessageDispatchResponse($response, is_array($body) ? $body : [], $requestHeader, $operation);
             if ($dispatchResult !== null) {
                 return $dispatchResult;
             }
@@ -360,7 +360,7 @@ class MailPulseClient
         };
     }
 
-    private function mapMessageDispatchResponse(Response $response, array $body, string $requestId): ?MailPulseResult
+    private function mapMessageDispatchResponse(Response $response, array $body, string $requestId, string $operation): ?MailPulseResult
     {
         $dispatch = $body['dispatch'] ?? null;
         if (! is_array($dispatch)) {
@@ -382,7 +382,11 @@ class MailPulseClient
             );
         }
 
-        $id = $this->extractId($body);
+        // For an email refusal only the durable message envelope can identify
+        // the failed message. Never fall back to a top-level HTTP/request ID.
+        $id = $state === 'failed' && $operation === 'email_send'
+            ? $this->failedEmailMessageId($response, $message)
+            : $this->extractId($body);
         if ($state === 'failed') {
             $code = $this->stringValue($body['code'] ?? (is_array($message) ? $message['error_code'] ?? null : null), 'provider_error');
             $status = $this->dispatchFailureStatus($code, $messageStatus);
@@ -413,6 +417,19 @@ class MailPulseClient
             $state,
             false,
         );
+    }
+
+    private function failedEmailMessageId(Response $response, mixed $message): ?string
+    {
+        if ($response->status() !== 422 || ! is_array($message)
+            || ($message['status'] ?? null) !== 'failed'
+            || ! is_string($message['id'] ?? null)) {
+            return null;
+        }
+        $id = $message['id'];
+
+        return $id !== '' && trim($id) === $id && strlen($id) <= 191
+            && ! preg_match('/[\x00-\x20\x7f]/', $id) ? $id : null;
     }
 
     private function dispatchFailureStatus(string $code, ?string $messageStatus): string

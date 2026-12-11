@@ -26,7 +26,35 @@
                 <td><span class="aps-delivery-status aps-delivery-status--{{ $couleur }}">{{ $etatTexte }}</span></td>
                 <td>{{ (int) $livraison->attempts }}</td>
                 <td class="text-nowrap">{{ \Illuminate\Support\Carbon::parse($livraison->updated_at)->format('d/m/Y H:i') }}</td>
-                <td class="aps-deliveries-code"><small>{{ $livraison->error_code === 'local_rate_limit' ? 'Quota local temporaire' : ($livraison->error_code ?: '—') }}</small></td>
+                <td class="aps-deliveries-code">
+                    <small>{{ $livraison->error_code === 'local_rate_limit' ? 'Quota local temporaire' : ($livraison->error_code ?: '—') }}</small>
+                    @if($relanceOperateur ?? false)
+                        <button type="button" class="aps-retry-action mt-2" data-aps-history
+                            aria-haspopup="dialog" aria-label="Historique de {{ $livraison->email }}"
+                            data-email="{{ $livraison->email }}"
+                            data-history="{{ route('esbtp.annonces.courriels.historique', [$annonce, $livraison->id]) }}"
+                            data-events="{{ route('esbtp.annonces.courriels.evenements', [$annonce, $livraison->id, 'ATTEMPT']) }}">
+                            <i class="fas fa-history" aria-hidden="true"></i> Historique
+                        </button>
+                    @endif
+                    @if(($relanceOperateur ?? false) && $livraison->status === 'failed')
+                        <button type="button" class="aps-retry-action mt-2" data-aps-retry
+                            aria-haspopup="dialog" aria-label="Diagnostiquer {{ $livraison->email }}"
+                            data-email="{{ $livraison->email }}"
+                            data-diagnostic="{{ route('esbtp.annonces.courriels.diagnostic-relance', [$annonce, $livraison->id]) }}"
+                            data-relance="{{ route('esbtp.annonces.courriels.relance', [$annonce, $livraison->id]) }}">
+                            <i class="fas fa-search" aria-hidden="true"></i> Diagnostiquer
+                        </button>
+                    @endif
+                    @if(($relanceLot ?? false) && ($relanceOperateur ?? false) && $livraison->status === 'failed')
+                        <label class="d-block small mt-2">
+                            <input type="checkbox" class="form-check-input me-1" data-aps-retry-pick
+                                data-id="{{ $livraison->id }}" data-email="{{ $livraison->email }}"
+                                aria-label="Sélectionner {{ $livraison->email }} pour la relance groupée">
+                            Sélectionner
+                        </label>
+                    @endif
+                </td>
             </tr>
         @empty
             <tr><td colspan="5" class="text-muted py-3 text-center">
@@ -44,3 +72,7 @@
     <button type="button" id="aps-email-more" class="btn btn-outline-primary btn-sm" hidden>Charger plus de destinataires</button>
 </div>
 <p id="aps-email-ajax-status" class="small text-muted mt-2" role="status" aria-live="polite"></p>
+
+@if(request()->ajax() && isset($courriels, $etatCampagneCourriels))
+    <div hidden aria-hidden="true">@include('esbtp.annonces._courriels-compteurs')</div>
+@endif

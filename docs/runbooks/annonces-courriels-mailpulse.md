@@ -98,3 +98,15 @@ Les lignes bloquées sont isolées par lots bornés (`min(60, --max)`), dans l'o
 D'abord déployer l'acceptation des références v2 côté MailPulse ([PR #65](https://github.com/James10192/mailpulse/pull/65)), puis l'adaptation KLASSCI. Une nouvelle ligne `pending` non encore tentée reçoit `klassci-v2-<tenant>-annonce-<id>-courriel-<id>`, persistée dans `mailpulse_request_id` à la première prise en charge, y compris si la limitation locale fait reporter le premier HTTP. Une ligne `retrying` créée sous l'ancienne version conserve **l'ancienne clé** ; jamais changer la clé d'un envoi déjà potentiellement soumis. Le journal des événements et les rapports ne doivent pas confondre ce repère de déduplication avec un identifiant de requête HTTP.
 
 Le GET de rapprochement retrouve la référence effectivement utilisée (v2 stockée ou legacy) et vérifie le destinataire exact. Les callbacks signés vérifient la référence v2 stockée, l'instance et le message MailPulse. Ne jamais activer des reprises de campagne ou des relances automatiques dans ce déploiement : migration Artisan, journal des tentatives et recette multi-établissements sont des étapes distinctes.
+
+## Rapprochement par référence et rotation des lectures (candidat #1758)
+
+Un retard retrouvé par référence utilise la même interprétation que par ID : date de retard la plus récente connue et aucune réexpédition. Le 404 reste une absence de preuve ; seule la date de dernière vérification (`updated_at`, déjà utilisée pour la rotation) évolue, sous garde d'identité. Le passage est limité à 60 lectures et 45 secondes d'admission monotones, pas un timeout dur. Une panne globale arrête les lectures. Une page globale ordonnée par updated_at puis id partage le budget entre les deux modes de lecture, y compris avec max=1; les erreurs non bloquantes tournent sans changer la preuve ni le statut. La quarantaine locale bornée précède la sélection. Un tenant invalide ne permet aucun GET par référence et conserve le signal de configuration, sans empêcher les lectures par ID. Le coût réel du filtre OR et du tri reste à vérifier par EXPLAIN sur LWS; ne pas élargir la fenêtre de 30 jours sans supervision et mesure.
+
+## Inventaire local des livraisons anciennes (candidat #2028)
+
+La fenêtre automatique de 30 jours reste inchangée. Avant toute décision sur une ancienne campagne, utiliser sur la seule instance concernée :
+
+    php artisan annonces:synchroniser-courriels --diagnostic --annonce=2 --max=30
+
+Suivre le curseur affiché avec `--apres-id=...` jusqu'à la fin. Les chiffres sont ceux de la page, pas un total de campagne. Le diagnostic ne lit que les identifiants et états non terminaux (pending, retrying, processing, submitted, awaiting_dispatch, delayed), sans adresse, contenu, appels fournisseur, écriture ou envoi. Page de 60 maximum + une ligne de détection. Le mode planifié reste inchangé ; ne pas ajouter ce diagnostic au CRON. Les résultats sont un inventaire, jamais une preuve de non-envoi. Vérifier EXPLAIN par annonce sur MariaDB/MySQL avant usage sur une campagne très volumineuse.

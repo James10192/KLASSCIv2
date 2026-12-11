@@ -33,5 +33,32 @@ class JournalCourrielsAnnonceBladeTest extends TestCase
         $this->assertStringContainsString('Quota local temporaire', $html);
         $this->assertStringContainsString('data-livraison-id="91"', $html);
         $this->assertStringContainsString('<noscript>', $html);
+        $this->assertStringNotContainsString('data-aps-retry', $html);
+        $this->assertStringNotContainsString('data-aps-history', $html);
+        $livraisons->first()->status = 'failed';
+        $annonce = new \App\Models\ESBTPAnnonce;
+        $annonce->id = 2;
+        $html = view('esbtp.annonces._courriels-liste', [
+            'destinataires' => $paginator, 'annonce' => $annonce, 'relanceOperateur' => true,
+        ])->render();
+        $this->assertStringContainsString('data-aps-retry', $html);
+        $this->assertStringContainsString('diagnostic-relance', $html);
+        $this->assertStringContainsString('data-aps-history', $html);
+        $this->assertStringContainsString('/tentatives/ATTEMPT/evenements', $html);
+        $this->assertStringNotContainsString('data-aps-retry-pick', $html);
+        $html = view('esbtp.annonces._courriels-liste', [
+            'destinataires' => $paginator, 'annonce' => $annonce, 'relanceOperateur' => true, 'relanceLot' => true,
+        ])->render();
+        $this->assertStringContainsString('data-aps-retry-pick', $html);
+        $livraisons->first()->status = 'delivered';
+        $html = view('esbtp.annonces._courriels-liste', [
+            'destinataires' => $paginator, 'annonce' => $annonce, 'relanceOperateur' => true,
+        ])->render();
+        $this->assertStringNotContainsString('data-aps-retry', $html);
+        $this->assertStringContainsString('data-aps-history', $html);
+        $html = view('esbtp.annonces._courriels-liste', [
+            'destinataires' => $paginator, 'annonce' => $annonce, 'relanceOperateur' => true, 'relanceLot' => true,
+        ])->render();
+        $this->assertStringNotContainsString('data-aps-retry-pick', $html);
     }
 }

@@ -4,9 +4,9 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use App\Services\Annonces\ReferenceCourrielAnnonce;
+use App\Services\Annonces\AppliquerEvenementTentativeAnnonce;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Contrat avec MailPulse, PAS avec Resend directement.
@@ -50,6 +50,23 @@ class MailPulseAnnonceEvenementController extends Controller
             ]);
         }
         $reference = (string) $valide['external_reference'];
+        if (str_starts_with($reference, 'klassci-v3-')) {
+            // Only the authenticated standard envelope has the organization,
+            // recipient and event identity required by the v3 journal.
+            $applique = isset($valide['event_id'], $valide['recipient_email'])
+                && app(AppliquerEvenementTentativeAnnonce::class)->appliquer($valide);
+
+            return response()->json(['ok' => true], $applique ? 200 : 202);
+        }
+        // A journaled v2 predecessor may have a late safety signal after
+        // its aggregate has moved to v3. Do not divert ordinary v2 callbacks.
+        if (str_starts_with($reference, 'klassci-v2-') && isset($valide['event_id'], $valide['recipient_email'])
+            && \App\Services\Annonces\SuppressionCourrielAnnonce::estCodeSuppression($valide['state'])
+            && app(AppliquerEvenementTentativeAnnonce::class)->appliquer($valide)) {
+            // Continue the existing v2 path as well when it is still current.
+            // The historical rail itself refuses a moved v3 parent.
+            $historiqueSuppression = true;
+        }
         $referenceLue = ReferenceCourrielAnnonce::extraire(
             $reference, trim((string) config('app.tenant_code', ''))
         );
@@ -59,7 +76,7 @@ class MailPulseAnnonceEvenementController extends Controller
 
         // A signed event must also belong to the precise MailPulse message:
         // a stale callback from another delivery or attempt has no authority.
-        $base = DB::table('esbtp_annonce_email_deliveries')
+        $base = ReferenceCourrielAnnonce::livraisonsHistoriques()
             ->where('id', $referenceLue['livraison_id'])
             ->where('annonce_id', $referenceLue['annonce_id'])
             ->where('mailpulse_message_id', $valide['message_id']);
@@ -78,7 +95,7 @@ class MailPulseAnnonceEvenementController extends Controller
         }
         if (! (clone $base)->exists()) {
             // No hints about whether another instance/recipient has this ID.
-            return response()->json(['ok' => true], 202);
+            return response()->json(['ok' => true], isset($historiqueSuppression) ? 200 : 202);
         }
 
         $dateEvenement = isset($valide['occurred_at'])
@@ -97,7 +114,11 @@ class MailPulseAnnonceEvenementController extends Controller
                 'updated_at' => now(),
             ]);
         } elseif ($valide['state'] === 'delivery_delayed') {
-            $mutable->update([
+            // Ignore stale and duplicate delay callbacks without refreshing the rotation.
+            $mutable->where(function ($query) use ($dateEvenement): void {
+                $query->whereNull('provider_delayed_at')
+                    ->orWhere('provider_delayed_at', '<', $dateEvenement);
+            })->update([
                 'status' => 'delayed',
                 'provider_delayed_at' => $dateEvenement,
                 'error_code' => null,
@@ -158,6 +179,8 @@ class MailPulseAnnonceEvenementController extends Controller
             return null; // The envelope contradicts the provider status.
         }
         return [
+            'event_id' => $data['event_id'],
+            'organization_id' => $data['tenant_id'],
             'external_reference' => $message['metadata']['external_reference'],
             'message_id' => $message['id'],
             'state' => $state,

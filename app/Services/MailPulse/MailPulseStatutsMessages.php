@@ -2,6 +2,8 @@
 
 namespace App\Services\MailPulse;
 
+use App\Services\Annonces\ReferenceCourrielAnnonce;
+
 /**
  * Relit l'etat durable d'un message MailPulse : `GET /api/v1/messages/{id}`,
  * qui rend `{"message": {status, error_code, delivered_at, ...}}`.
@@ -55,8 +57,8 @@ class MailPulseStatutsMessages
      */
     public function lireParReference(string $reference, string $tenant): array|string
     {
-        if (\App\Services\Annonces\ReferenceCourrielAnnonce::extraire($reference, $tenant) === null
-            || trim($tenant) === '' || $tenant === 'default') {
+        if (ReferenceCourrielAnnonce::extraire($reference, $tenant) === null
+            && ReferenceCourrielAnnonce::extraireTentative($reference, $tenant) === null) {
             return 'invalid_dispatch_contract';
         }
 
@@ -95,6 +97,9 @@ class MailPulseStatutsMessages
         return [
             'id' => $message['id'],
             'recipient' => strtolower(trim($message['recipient']['value'])),
+            // Older providers do not expose proof; unknown must not become true.
+            'pre_dispatch_failure' => is_bool($message['pre_dispatch_failure'] ?? null)
+                ? ($message['pre_dispatch_failure'] && strtolower($message['status']) === 'failed') : null,
             'status' => strtolower($message['status']),
             'delivered_at' => is_string($message['delivered_at'] ?? null) ? $message['delivered_at'] : null,
             'error_code' => is_string($message['error_code'] ?? null) ? $message['error_code'] : null,

@@ -82,6 +82,18 @@ return [
 
     'mailpulse' => [
         'announcement_webhook_secret' => env('MAILPULSE_ANNOUNCEMENT_WEBHOOK_SECRET'),
+        // Internal reservation only. Keep OFF until worker, rights and retention are validated.
+        'announcement_retry_reservation_enabled' => env('MAILPULSE_ANNOUNCEMENT_RETRY_RESERVATION_ENABLED', false),
+        // No producer or scheduler until v3 reconciliation, retention and permissions are complete.
+        'announcement_retry_dispatch_enabled' => env('MAILPULSE_ANNOUNCEMENT_RETRY_DISPATCH_ENABLED', false),
+        'announcement_retry_enqueue_enabled' => env('MAILPULSE_ANNOUNCEMENT_RETRY_ENQUEUE_ENABLED', false),
+        'announcement_retry_operator_enabled' => env('MAILPULSE_ANNOUNCEMENT_RETRY_OPERATOR_ENABLED', false),
+        'announcement_retry_batch_enabled' => env('MAILPULSE_ANNOUNCEMENT_RETRY_BATCH_ENABLED', false),
+        'announcement_retry_campaign_hourly_limit' => env('MAILPULSE_ANNOUNCEMENT_RETRY_CAMPAIGN_HOURLY_LIMIT', 10),
+        'announcement_retry_reconcile_enabled' => env('MAILPULSE_ANNOUNCEMENT_RETRY_RECONCILE_ENABLED', false),
+        'announcement_attempt_key_id' => env('MAILPULSE_ANNOUNCEMENT_ATTEMPT_KEY_ID'),
+        'announcement_attempt_key' => env('MAILPULSE_ANNOUNCEMENT_ATTEMPT_KEY'),
+        'announcement_attempt_previous_keys' => env('MAILPULSE_ANNOUNCEMENT_ATTEMPT_PREVIOUS_KEYS', '{}'),
         // A crashed announcement worker is quarantined, NEVER silently resent.
         'announcement_stale_minutes' => (int) env('MAILPULSE_ANNOUNCEMENT_STALE_MINUTES', 30),
         'enabled' => env('MAILPULSE_ENABLED', true),

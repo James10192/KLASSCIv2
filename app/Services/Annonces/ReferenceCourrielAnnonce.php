@@ -2,6 +2,9 @@
 
 namespace App\Services\Annonces;
 
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
 /**
  * Les anciens identifiants restent lisibles, jamais réécrits.
  * Pour les nouveaux envois la clé est qualifiée par établissement et conservée
@@ -10,6 +13,21 @@ namespace App\Services\Annonces;
  */
 final class ReferenceCourrielAnnonce
 {
+    private const PREFIXE_TENTATIVE_V3 = 'klassci-v3-';
+
+    /**
+     * The historical rail must never claim, reconcile or settle a v3 attempt.
+     * The immutable attempt journal will own those transitions (#1758).
+     */
+    public static function livraisonsHistoriques(): Builder
+    {
+        return DB::table('esbtp_annonce_email_deliveries')
+            ->where(function ($query): void {
+                $query->whereNull('mailpulse_request_id')
+                    ->orWhere('mailpulse_request_id', 'not like', self::PREFIXE_TENTATIVE_V3.'%');
+            });
+    }
+
     public static function ancienne(int $annonceId, int $livraisonId): string
     {
         return 'klassci-annonce-'.$annonceId.'-courriel-'.$livraisonId;
@@ -35,6 +53,9 @@ final class ReferenceCourrielAnnonce
             return null;
         }
         $stockee = (string) ($ligne->mailpulse_request_id ?? '');
+        if (str_starts_with($stockee, self::PREFIXE_TENTATIVE_V3)) {
+            return null;
+        }
         if (str_starts_with($stockee, 'klassci-v2-')) {
             return hash_equals($nouvelle, $stockee) ? $stockee : null;
         }
@@ -49,6 +70,9 @@ final class ReferenceCourrielAnnonce
     public static function pourRapprochement(object $ligne, string $tenant): ?string
     {
         $stockee = (string) ($ligne->mailpulse_request_id ?? '');
+        if (str_starts_with($stockee, self::PREFIXE_TENTATIVE_V3)) {
+            return null;
+        }
         if (str_starts_with($stockee, 'klassci-v2-')) {
             $attendue = self::nouvelle($tenant, (int) $ligne->annonce_id, (int) $ligne->id);
 
@@ -56,6 +80,39 @@ final class ReferenceCourrielAnnonce
         }
 
         return self::ancienne((int) $ligne->annonce_id, (int) $ligne->id);
+    }
+
+    /**
+     * Génère uniquement une identité v3 canonique ; aucune autorisation d'envoi.
+     * Le même parseur valide la construction et la lecture.
+     */
+    public static function tentative(string $tenant, int $annonceId, int $livraisonId, int $numero): ?string
+    {
+        $reference = self::PREFIXE_TENTATIVE_V3.$tenant.'-annonce-'.$annonceId
+            .'-courriel-'.$livraisonId.'-essai-'.$numero;
+
+        return self::extraireTentative($reference, $tenant) !== null ? $reference : null;
+    }
+
+    /** @return array{annonce_id:int,livraison_id:int,tentative:int}|null */
+    public static function extraireTentative(string $reference, string $tenant): ?array
+    {
+        if (! self::tenantValide($tenant) || strlen($reference) > 191
+            || ! preg_match('/^klassci-v3-([a-z0-9][a-z0-9_-]{1,62})-annonce-([1-9][0-9]*)-courriel-([1-9][0-9]*)-essai-([2-9]|[1-9][0-9]+)$/D', $reference, $match)
+            || ! hash_equals($tenant, $match[1])
+            || ! self::identifiantsValides($match[2], $match[3])
+            || ! self::identifiantsValides($match[4], $match[4])
+            || (int) $match[2] > 9007199254740991
+            || (int) $match[3] > 9007199254740991
+            || (int) $match[4] > 9007199254740991) {
+            return null;
+        }
+
+        return [
+            'annonce_id' => (int) $match[2],
+            'livraison_id' => (int) $match[3],
+            'tentative' => (int) $match[4],
+        ];
     }
 
     /** @return array{annonce_id:int,livraison_id:int,v2:bool}|null */
