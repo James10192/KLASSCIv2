@@ -435,7 +435,7 @@ class ESBTPLMDBulletinController extends Controller
 
         $sousReference = isset($validated['reference']);
         if ($sousReference) {
-            abort_unless($validated['mode'] === 'etudiant' && $classe->isLMD(), 422, 'La génération sous référence est individuelle à cette étape.');
+            abort_unless($classe->isLMD(), 422, 'Cette classe ne relève pas du LMD.');
             DB::transaction(fn () => $this->verifierReferenceGeneration($validated));
         }
         $hasOverride = ! $sousReference && ($request->user()?->can('bulletins.generate_incomplete') ?? false);

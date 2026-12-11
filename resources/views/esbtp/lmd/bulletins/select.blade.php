@@ -540,14 +540,14 @@
                         </div>
                     </div>
 
-                    {{-- Calcul sous référence : choix explicite, individuel uniquement. --}}
-                    <div class="bs-row bs-row--1" x-show="mode === 'etudiant'" x-cloak>
+                    {{-- Calcul sous référence : choix explicite, étudiant ou classe. --}}
+                    <div class="bs-row bs-row--1" x-cloak>
                         <div class="bs-field">
                             <label class="bs-target-card d-flex align-items-center gap-3 text-start p-3" :class="sousReference ? 'bs-target-card--active' : ''">
                                 <input type="checkbox" x-model="sousReference" style="position:static;opacity:1;pointer-events:auto;flex-shrink:0">
                                 <span>
                                     <span class="bs-target-title d-block">Générer sous une référence approuvée</span>
-                                    <span class="bs-target-desc d-block">Notes et crédits vérifiés selon les règles conservées. Les mentions et rangs ne sont pas certifiés. Disponible pour un étudiant à la fois.</span>
+                                    <span class="bs-target-desc d-block">Notes et crédits vérifiés selon les règles conservées. Les mentions et rangs ne sont pas certifiés. Pour une classe, tous les dossiers doivent être prêts au lancement ; les erreurs en cours de traitement restent visibles.</span>
                                 </span>
                             </label>
                             <div x-show="sousReference" class="mt-2" aria-live="polite">
@@ -616,10 +616,13 @@
                             <input type="hidden" name="classe_id" :value="classeId">
                             <input type="hidden" name="annee_universitaire_id" :value="anneeId">
                             <input type="hidden" name="semestre" :value="semestre">
+                            <input type="hidden" name="reference[reference_id]" :value="referenceChoisie?.reference_id || ''" :disabled="!sousReference">
+                            <input type="hidden" name="reference[approval_id]" :value="referenceChoisie?.approval_id || ''" :disabled="!sousReference">
+                            <input type="hidden" name="reference[empreinte]" :value="referenceChoisie?.empreinte || ''" :disabled="!sousReference">
                             <input type="hidden" name="incomplete_reason" data-lmd-reason-field>
                             <button type="button" class="bs-btn bs-btn--primary"
                                     data-lmd-preflight data-mode="classe" data-form-id="bs-generate-classe-form"
-                                    :disabled="!classeId || !anneeId || !semestre">
+                                    :disabled="!classeId || !anneeId || !semestre || (sousReference && (!referenceChoisie || referencesLoading))">
                                 <i class="fas fa-file-export"></i>Générer les bulletins
                             </button>
                         </form>
@@ -680,7 +683,7 @@ function lmdBulletinSelect() {
             }
             this.referencesError = '';
             this.referencesLoading = false;
-            if (!this.sousReference || this.mode !== 'etudiant' || !this.classeId || !this.anneeId || !this.semestre) return;
+            if (!this.sousReference || !this.classeId || !this.anneeId || !this.semestre) return;
             const params = new URLSearchParams({references: '1', classe_id: this.classeId, annee_universitaire_id: this.anneeId, semestre: this.semestre});
             if (suite && this.referenceSuivante !== null) params.set('avant', this.referenceSuivante);
             this.referencesLoading = true;
@@ -777,7 +780,6 @@ function lmdBulletinSelect() {
                 if (this.semestresAutorises.map(Number).includes(n)) this.semestre = String(n);
             });
             this.$watch('mode', (val) => {
-                if (val !== 'etudiant') { this.sousReference = false; this.chargerReferences(); }
                 if (val === 'etudiant' && this.classeId && this.etudiants.length === 0) {
                     this.fetchEtudiants();
                 }

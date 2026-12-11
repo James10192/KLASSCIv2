@@ -4,6 +4,7 @@ namespace App\Domain\Bulletins\Taches;
 
 use App\Models\ESBTPClasse;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Crée une tâche, ou rend celle qui tourne déjà pour la même demande.
@@ -26,9 +27,29 @@ class LancementTachesBulletins
         bool $recalculer,
         ?string $raisonIncomplete,
         string $domaine = 'bts',
+        ?array $reference = null,
     ): BulletinTache {
+        abort_if($reference !== null && ($domaine !== BulletinTache::DOMAINE_LMD || $raisonIncomplete !== null), 422);
+        if ($domaine === BulletinTache::DOMAINE_LMD) {
+            // Deux lancements concurrents pour une même classe ne peuvent pas
+            // créer deux tâches incompatibles, même avant la première tranche.
+            return DB::transaction(function () use ($demandeur, $classe, $anneeId, $periode, $etudiantIds, $recalculer, $raisonIncomplete, $domaine, $reference) {
+                ESBTPClasse::query()->whereKey($classe->id)->lockForUpdate()->firstOrFail();
+                return $this->creerGeneration($demandeur, $classe, $anneeId, $periode, $etudiantIds, $recalculer, $raisonIncomplete, $domaine, $reference);
+            });
+        }
+        return $this->creerGeneration($demandeur, $classe, $anneeId, $periode, $etudiantIds, $recalculer, $raisonIncomplete, $domaine, $reference);
+    }
+
+    private function creerGeneration(User $demandeur, ESBTPClasse $classe, int $anneeId, string $periode, array $etudiantIds,
+        bool $recalculer, ?string $raisonIncomplete, string $domaine, ?array $reference): BulletinTache
+    {
         $existante = $this->enCours(BulletinTache::TYPE_GENERATION, $classe->id, $anneeId, $periode);
         if ($existante !== null) {
+            $ancienneReference = $existante->parametre('reference');
+            abort_if($ancienneReference !== $reference
+                || ($reference !== null && $existante->elements !== array_values(array_map('intval', $etudiantIds))),
+                409, 'Une génération avec une autre référence ou cohorte est déjà en cours.');
             $existante->abonner($demandeur->id);
 
             return $existante;
@@ -46,6 +67,7 @@ class LancementTachesBulletins
                 'recalculer' => $recalculer,
                 'incomplete_reason' => $raisonIncomplete,
                 'domaine' => $domaine,
+                'reference' => $reference,
             ],
             'elements' => array_values(array_map('intval', $etudiantIds)),
             'total' => count($etudiantIds),
