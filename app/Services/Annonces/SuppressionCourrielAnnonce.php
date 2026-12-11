@@ -39,7 +39,47 @@ final class SuppressionCourrielAnnonce
             ->where('email', $email)
             ->where('status', 'failed')
             ->whereIn('error_code', self::CODES)
-            ->exists();
+            ->exists() || isset(self::historiquesBloquees([$email])[$email]);
+    }
+
+    public static function estCodeSuppression(?string $code): bool
+    {
+        return in_array($code, self::CODES, true);
+    }
+
+    /** Domain-separated, tenant-local fingerprint; only stored on suppression evidence. */
+    public static function empreinteSuppression(string $email, string $tenant, string $key): string
+    {
+        return hash_hmac('sha256', implode("\0", ['announcement-suppression-v1', $tenant, strtolower(trim($email))]), $key);
+    }
+
+    /** @return array<string, true> */
+    public static function historiquesBloquees(array $emails): array
+    {
+        $keyId = (string) config('services.mailpulse.announcement_attempt_key_id', '');
+        $key = base64_decode((string) config('services.mailpulse.announcement_attempt_key', ''), true);
+        $tenant = (string) config('app.tenant_code', 'default');
+        if ($key === false || strlen($key) !== 32 || $keyId === ''
+            || ReferenceCourrielAnnonce::nouvelle($tenant, 1, 1) === null) {
+            return [];
+        }
+        $bloquees = [];
+        // Caller normally has one email or a 200-row page. Never load the
+        // entire suppression journal into memory, nor query one row per email.
+        foreach (array_chunk(array_unique($emails), 200) as $lot) {
+            $parEmpreinte = [];
+            foreach ($lot as $email) {
+                $parEmpreinte[self::empreinteSuppression($email, $tenant, $key)] = strtolower(trim($email));
+            }
+            $empreintes = DB::table('esbtp_annonce_email_attempts')
+                ->where('recipient_key_id', $keyId)->whereIn('suppression_fingerprint', array_keys($parEmpreinte))
+                ->distinct()->pluck('suppression_fingerprint');
+            foreach ($empreintes as $empreinte) {
+                $bloquees[$parEmpreinte[$empreinte]] = true;
+            }
+        }
+
+        return $bloquees;
     }
 
     /** @return array<string, true> */

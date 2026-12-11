@@ -825,6 +825,40 @@ class AnnonceMailPulseTest extends TestCase
             'error_code' => 'complained', 'provider_delivered_at' => $date]);
         $this->assertTrue(\App\Services\Annonces\SuppressionCourrielAnnonce::estBloquee($email));
         $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 3);
+
+        // A journaled v2 predecessor belongs to the OLD recipient, not to
+        // the current delivery. Its safety signal survives address edits.
+        $ancien = 'ancien-v3@etudiants-ecole.ci';
+        $v2 = \App\Services\Annonces\ReferenceCourrielAnnonce::nouvelle('presentation', $annonce->id, $delivery);
+        $idAncien = DB::table('esbtp_annonce_email_attempts')->insertGetId([
+            'annonce_id' => $annonce->id, 'delivery_id' => $delivery,
+            'live_annonce_id' => $annonce->id, 'live_delivery_id' => $delivery,
+            'attempt_number' => 1, 'external_reference' => $v2, 'status' => 'failed',
+            'provider_message_id' => 'mp-v2', 'error_code' => 'email_sender_not_configured',
+            'recipient_key_id' => 'test-key',
+            'recipient_fingerprint' => \App\Services\Annonces\RelanceCourrielsAnnonce::empreinte('presentation', $annonce->id, $delivery, $ancien, $key),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->update(['email' => 'nouveau-v3@etudiants-ecole.ci']);
+        $avant = DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->first();
+        $historique = array_replace_recursive($complaint, [
+            'event_id' => 'old-complaint', 'data' => ['message' => [
+                'id' => 'mp-v2', 'recipient' => ['value' => $ancien],
+                'metadata' => ['external_reference' => $v2],
+            ]],
+        ]);
+        $post(array_replace_recursive($historique, ['data' => ['message' => ['recipient' => ['value' => 'nouveau-v3@etudiants-ecole.ci']]]]))->assertStatus(202);
+        $post($historique)->assertOk();
+        $post($historique)->assertOk();
+        $this->assertEquals($avant, DB::table('esbtp_annonce_email_deliveries')->where('id', $delivery)->first());
+        $this->assertDatabaseHas('esbtp_annonce_email_attempts', ['id' => $idAncien, 'error_code' => 'email_sender_not_configured']);
+        $this->assertDatabaseHas('esbtp_annonce_email_attempt_events', ['attempt_id' => $idAncien, 'event' => 'historical_suppression', 'provider_event_id' => 'old-complaint']);
+        $this->assertTrue(\App\Services\Annonces\SuppressionCourrielAnnonce::estBloquee($ancien));
+        $this->assertTrue(\App\Services\Annonces\SuppressionCourrielAnnonce::estBloquee($email));
+        $this->assertFalse(\App\Services\Annonces\SuppressionCourrielAnnonce::estBloquee('nouveau-v3@etudiants-ecole.ci'));
+        $this->assertDatabaseCount('esbtp_annonce_email_attempt_events', 4);
+        config(['services.mailpulse.announcement_retry_reconcile_enabled' => false]);
+        $this->assertTrue(\App\Services\Annonces\SuppressionCourrielAnnonce::estBloquee($ancien));
         Bus::assertNothingDispatched();
     }
 

@@ -115,10 +115,15 @@ final class RapprocherTentativeAnnonceCourriel
                     $parent[$destination] = $correction[$source];
                 }
             }
+            $preuveSuppression = [];
+            if (SuppressionCourrielAnnonce::estCodeSuppression($correction['error_code'] ?? null)) {
+                $key = base64_decode((string) config('services.mailpulse.announcement_attempt_key', ''), true);
+                $preuveSuppression['suppression_fingerprint'] = SuppressionCourrielAnnonce::empreinteSuppression($courante->email, $tenant, $key);
+            }
             $poll = in_array($correction['status'] ?? $essai->status, self::ACTIFS, true)
                 ? [] : ['reconcile_due_at' => null];
             DB::table('esbtp_annonce_email_attempts')->where('id', $essai->id)
-                ->update($correction + $poll + ['updated_at' => $now]);
+                ->update($correction + $preuveSuppression + $poll + ['updated_at' => $now]);
             $this->livraison($essai)->update($parent + ['updated_at' => $now]);
             DB::table('esbtp_annonce_email_attempt_events')->insert([
                 'attempt_id' => $essai->id, 'event' => 'reconciled_'.($correction['status'] ?? $essai->status),

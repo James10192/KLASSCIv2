@@ -26,6 +26,9 @@ return new class extends Migration
             // Nullable pour la future purge explicite des données personnelles.
             $table->string('recipient_fingerprint', 64)->nullable();
             $table->string('recipient_key_id', 32)->nullable();
+            // Cross-campaign lookup only for verified suppression evidence.
+            $table->string('suppression_fingerprint', 64)->nullable();
+            $table->index(['recipient_key_id', 'suppression_fingerprint'], 'annonce_attempt_suppression_idx');
             $table->string('status', 32);
             $table->string('proof_code', 64)->nullable();
             $table->timestamp('proof_checked_at')->nullable();

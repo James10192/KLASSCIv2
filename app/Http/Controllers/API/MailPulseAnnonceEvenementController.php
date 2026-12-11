@@ -58,6 +58,15 @@ class MailPulseAnnonceEvenementController extends Controller
 
             return response()->json(['ok' => true], $applique ? 200 : 202);
         }
+        // A journaled v2 predecessor may have a late safety signal after
+        // its aggregate has moved to v3. Do not divert ordinary v2 callbacks.
+        if (str_starts_with($reference, 'klassci-v2-') && isset($valide['event_id'], $valide['recipient_email'])
+            && \App\Services\Annonces\SuppressionCourrielAnnonce::estCodeSuppression($valide['state'])
+            && app(AppliquerEvenementTentativeAnnonce::class)->appliquer($valide)) {
+            // Continue the existing v2 path as well when it is still current.
+            // The historical rail itself refuses a moved v3 parent.
+            $historiqueSuppression = true;
+        }
         $referenceLue = ReferenceCourrielAnnonce::extraire(
             $reference, trim((string) config('app.tenant_code', ''))
         );
@@ -86,7 +95,7 @@ class MailPulseAnnonceEvenementController extends Controller
         }
         if (! (clone $base)->exists()) {
             // No hints about whether another instance/recipient has this ID.
-            return response()->json(['ok' => true], 202);
+            return response()->json(['ok' => true], isset($historiqueSuppression) ? 200 : 202);
         }
 
         $dateEvenement = isset($valide['occurred_at'])

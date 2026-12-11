@@ -136,13 +136,14 @@ final class RecupererFileCourrielsAnnonce extends Command
         (clone $base)->orderBy('id')->chunkById(200, function ($lignes) use (
             $tenant, $limite, &$stricts, &$invalides, &$supprimes, &$ids, $bloquees
         ): void {
+            $historiques = SuppressionCourrielAnnonce::historiquesBloquees($lignes->pluck('email')->all());
             foreach ($lignes as $ligne) {
                 if (! $this->referenceValide($ligne, $tenant)) {
                     $invalides++;
                     continue;
                 }
                 $email = strtolower(trim((string) $ligne->email));
-                if (isset($bloquees[$email]) || SuppressionCourrielAnnonce::estFactice($email)) {
+                if (isset($bloquees[$email]) || isset($historiques[$email]) || SuppressionCourrielAnnonce::estFactice($email)) {
                     $supprimes++;
                     continue;
                 }
