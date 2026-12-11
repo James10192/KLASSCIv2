@@ -281,7 +281,7 @@ class AnnonceMailPulseTest extends TestCase
         $lecteur->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('annonces.view', 'web'));
         $operateur = \App\Models\User::factory()->create();
         $operateur->givePermissionTo($permission);
-        foreach (['diagnostic-relance', 'relance', 'recuperer'] as $nom) {
+        foreach (['diagnostic-relance', 'relance', 'recuperer', 'relances'] as $nom) {
             $route = \Illuminate\Support\Facades\Route::getRoutes()->getByName('esbtp.annonces.courriels.'.$nom);
             $this->assertNotNull($route);
             $this->assertContains('can:annonces.email_retry', $route->gatherMiddleware());
@@ -341,9 +341,42 @@ class AnnonceMailPulseTest extends TestCase
             $this->assertSame(404, $e->getStatusCode());
         }
         $jobs = DB::table('jobs')->count();
-        $this->assertSame(202, $controller->relancer($request, $annonce, $ids[0], $service)->getStatusCode());
+        $lot = [
+            ['id' => $ids[0], 'request_token' => $request->input('request_token')],
+            ['id' => $ids[1], 'request_token' => '40a26164-c3c6-470f-99d7-b79fafb1e718'],
+        ];
+        $lotRequest = function (array $items) use ($operateur) {
+            $r = \Illuminate\Http\Request::create('/', 'POST', ['confirmation' => true, 'livraisons' => $items]);
+            $r->setUserResolver(fn () => $operateur);
+            return $r;
+        };
+        $this->assertSame(503, $controller->relancerLot($lotRequest($lot), $annonce, $service)->getStatusCode());
+        config(['services.mailpulse.announcement_retry_batch_enabled' => true]);
+        try {
+            $controller->relancerLot($lotRequest($lot), $autreAnnonce, $service);
+            $this->fail('Lot hors campagne.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(404, $e->getStatusCode());
+        }
+        foreach ([[$lot[0], $lot[0]], [$lot[0], $lot[1], $lot[0]]] as $invalid) {
+            try {
+                $controller->relancerLot($lotRequest($invalid), $annonce, $service);
+                $this->fail('Lot invalide.');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $this->assertNotEmpty($e->errors());
+            }
+        }
+        $this->assertDatabaseCount('jobs', $jobs);
+        $reponse = $controller->relancerLot($lotRequest($lot), $annonce, $service);
+        $this->assertSame(200, $reponse->getStatusCode());
+        $this->assertSame([
+            'resultats' => [
+                ['livraison_id' => $ids[0], 'resultat' => 'reserved'],
+                ['livraison_id' => $ids[1], 'resultat' => 'quota'],
+            ],
+            'emission_confirmee' => false,
+        ], $reponse->getData(true));
         $this->assertSame(200, $controller->relancer($request, $annonce, $ids[0], $service)->getStatusCode());
-        $this->assertSame(429, $controller->relancer($request, $annonce, $ids[1], $service)->getStatusCode());
         $this->assertDatabaseCount('jobs', $jobs + 1);
         $this->assertDatabaseCount('esbtp_annonce_email_attempts', 2);
         \Illuminate\Support\Facades\Http::assertNothingSent();

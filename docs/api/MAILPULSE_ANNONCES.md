@@ -102,7 +102,13 @@ Permission canonique `annonces.email_retry`, aucun ajout aux défauts des rôles
 
 Avec le flag opérateur et la permission effective, le tableau affiche Diagnostiquer uniquement sur les échecs. Une modale commune charge le diagnostic à la demande, sans N+1 ni polling. Les réponses GET obsolètes sont ignorées, le POST exige confirmation/CSRF et UUID, aucun retry automatique en cas d'incertitude, fermeture bloquée pendant la requête (timeout client 45 s, sans présumer de l'annulation serveur). Le retour 202 indique une réservation et non une livraison, notification accessible et rafraîchissement du filtre et des compteurs à partir du fragment existant. Pas de nouvelle agrégation SQL ; les relations de la fiche ne sont plus chargées dans le chemin AJAX. Aucun changement aux sélecteurs ni à la pagination sans JS. Tests Blade et Node (réponses obsolètes, confirmation, double clic, suppression, récupération, timeout/réseau), captures desktop/mobile et tests HTTP complets encore requis. Relance groupée reste à réaliser. Aucun envoi réel.
 
+## Relance groupée bornée (backend dormant)
+
+POST `esbtp.annonces.courriels.relances` : confirmation explicite, liste de 1 à 2 objets `{id, request_token}`, IDs et UUID distincts, permission identique et flag supplémentaire `MAILPULSE_ANNOUNCEMENT_RETRY_BATCH_ENABLED` OFF. Contrôle unique de l'appartenance de toutes les lignes à la campagne avant tout appel fournisseur. Chaque admission réutilise le service individuel, sa preuve fraîche, son journal et sa transaction SQL. Réponse HTTP 200 avec résultat par ligne (reserved, duplicate, ineligible, quota, changed, unavailable, not_processed) ; aucun résultat ne confirme une émission. Le lot n'est pas atomique : les réservations réussies sont conservées. Arrêt des admissions sur quota, changement ou indisponibilité, ou après 5 s monotones ; ce seuil n'interrompt pas un appel déjà engagé et ne garantit pas une durée totale. Pas de retry automatique ; après une réponse incertaine, reconsulter le diagnostic. Les erreurs fournisseur autres que 404 non probant deviennent indisponibles. Aucun nouveau CRON, aucune interface groupée ni récupération groupée dans ce candidat. Quota global et vraie concurrence restent à valider.
+
 ## Historique
+
+- 2026-12-11 — Endpoint de relance groupée dormant, résultat par livraison ; les erreurs de lecture fournisseur bloquantes sont désormais signalées comme indisponibilité (503 individuelle).
 
 - 2026-12-11 — Compatibilité GET v3 et champ additif `pre_dispatch_failure`, sans activation. Ancien fournisseur compatible (preuve inconnue).
 

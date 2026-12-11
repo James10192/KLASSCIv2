@@ -80,6 +80,10 @@ final class RelanceCourrielsAnnonce
         $debutPreuve = hrtime(true);
         $preuve = $this->mailpulse->lireParReference($precedente, $tenant);
         $datePreuve = now();
+        if (is_string($preuve) && $preuve !== 'introuvable') {
+            // A provider/configuration/contract failure must stop further batch admissions.
+            return 'unavailable';
+        }
         if (! self::preuveValide($preuve, $ligne, $email)) {
             return 'ineligible';
         }

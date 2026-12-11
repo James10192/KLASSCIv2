@@ -75,6 +75,55 @@ final class AnnonceRelanceCourrielController extends Controller
         }
     }
 
+    /**
+     * Explicit, bounded batch of independent reservations, never a bulk send.
+     * No SQL lock spans a provider request and no implicit replay is performed.
+     */
+    public function relancerLot(Request $request, ESBTPAnnonce $annonce, RelanceCourrielsAnnonce $service): JsonResponse
+    {
+        Gate::authorize('annonces.email_retry');
+        if (! $this->actif()
+            || ! filter_var(config('services.mailpulse.announcement_retry_batch_enabled'), FILTER_VALIDATE_BOOLEAN)
+            || ! $service->fileAutorisee()) {
+            return $this->resultat('unavailable');
+        }
+        $data = $request->validate([
+            'confirmation' => ['required', 'accepted'],
+            'livraisons' => ['required', 'array', 'list', 'min:1', 'max:2'],
+            'livraisons.*' => ['required', 'array:id,request_token'],
+            'livraisons.*.id' => ['required', 'integer', 'min:1', 'distinct'],
+            'livraisons.*.request_token' => ['required', 'uuid', 'distinct:ignore_case'],
+        ]);
+        $ids = array_map(fn (array $item): int => (int) $item['id'], $data['livraisons']);
+        // Reject the entire request before any provider call when a row is outside the campaign.
+        abort_unless(DB::table('esbtp_annonce_email_deliveries')->where('annonce_id', $annonce->id)
+            ->whereIn('id', $ids)->count() === count($ids), 404);
+
+        $debut = hrtime(true);
+        $arrete = false;
+        $resultats = [];
+        foreach ($data['livraisons'] as $item) {
+            $id = (int) $item['id'];
+            // Admission threshold only; an in-flight provider request is not cancelled.
+            if ($arrete || hrtime(true) - $debut >= 5_000_000_000) {
+                $resultats[] = ['livraison_id' => $id, 'resultat' => 'not_processed'];
+                continue;
+            }
+            try {
+                $resultat = $service->programmer($annonce->id, $id, (int) $request->user()->id, $item['request_token']);
+            } catch (\RuntimeException $e) {
+                Log::warning('Lot de relances annonce indisponible', ['annonce_id' => $annonce->id,
+                    'livraison_id' => $id, 'exception_type' => get_class($e)]);
+                $resultat = 'unavailable';
+            }
+            $resultats[] = ['livraison_id' => $id, 'resultat' => $resultat];
+            $arrete = in_array($resultat, ['quota', 'unavailable', 'changed'], true);
+        }
+
+        return response()->json(['resultats' => $resultats, 'emission_confirmee' => false])
+            ->header('Cache-Control', 'no-store');
+    }
+
     public function recuperer(Request $request, ESBTPAnnonce $annonce, int $livraison, int $tentative, RelanceCourrielsAnnonce $service): JsonResponse
     {
         Gate::authorize('annonces.email_retry');

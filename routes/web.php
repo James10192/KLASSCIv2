@@ -1070,6 +1070,9 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
             Route::get('annonces/{annonce}/courriels/{livraison}/diagnostic-relance', [\App\Http\Controllers\AnnonceRelanceCourrielController::class, 'diagnostic'])
                 ->whereNumber('livraison')->middleware(['can:annonces.email_retry', 'throttle:20,1'])
                 ->name('annonces.courriels.diagnostic-relance');
+            Route::post('annonces/{annonce}/courriels/relances', [\App\Http\Controllers\AnnonceRelanceCourrielController::class, 'relancerLot'])
+                ->middleware(['can:annonces.email_retry', 'throttle:3,1'])
+                ->name('annonces.courriels.relances');
             Route::post('annonces/{annonce}/courriels/{livraison}/relance', [\App\Http\Controllers\AnnonceRelanceCourrielController::class, 'relancer'])
                 ->whereNumber('livraison')->middleware(['can:annonces.email_retry', 'throttle:3,1'])
                 ->name('annonces.courriels.relance');

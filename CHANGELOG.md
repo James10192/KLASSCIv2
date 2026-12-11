@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Annonces : endpoint de relances groupées bornées, désactivé par défaut, résultats individuels sans réémission automatique (#2014, #2031).
+
 - Annonces : diagnostic et confirmation individuelle dans une modale premium AJAX, actualisation des compteurs sans rechargement (#1758, #2028).
 
 - Annonces : permission dédiée, diagnostic local individuel et points d'entrée de relance/récupération protégés, quota horaire par campagne et activation désactivée (#1758, #2028).
