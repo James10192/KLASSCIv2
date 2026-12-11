@@ -284,6 +284,78 @@ class AnnonceMailPulseTest extends TestCase
         $this->assertSame('mp-test', DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->value('mailpulse_message_id'));
     }
 
+    public function test_refus_terminal_mailpulse_conserve_uniquement_identifiant_durable(): void
+    {
+        $annonce = $this->annonce();
+        config([
+            'services.mailpulse.enabled' => true,
+            'services.mailpulse.api_key' => 'test-key',
+            'services.mailpulse.base_url' => 'https://mailpulse.test',
+            'services.mailpulse.messages_endpoint' => '/api/v1/messages',
+        ]);
+        $payload = [
+            'id' => 'http-request-not-message',
+            'dispatch' => ['state' => 'failed', 'sms_fallback_eligible' => false],
+            'code' => 'email_sender_not_configured',
+            'message' => ['id' => 'mp-durable', 'status' => 'failed', 'error_code' => 'email_sender_not_configured'],
+        ];
+        $cas = [
+            [$payload, 'failed', 'mp-durable'],
+            [array_replace($payload, ['message' => ['status' => 'failed']]), 'awaiting_dispatch', null],
+            [array_replace($payload, ['message' => ['id' => 'mp-not-failed', 'status' => 'sent']]), 'awaiting_dispatch', null],
+            [array_replace($payload, ['message' => ['id' => 123, 'status' => 'failed']]), 'awaiting_dispatch', null],
+        ];
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $sequence = \Illuminate\Support\Facades\Http::fakeSequence('mailpulse.test/api/v1/messages');
+        foreach ($cas as [$reponse]) {
+            $sequence->push($reponse, 422);
+        }
+        foreach ($cas as $i => [$reponse, $statut, $messageId]) {
+            Cache::flush();
+            $id = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+                'annonce_id' => $annonce->id, 'email' => 'refus'.$i.'@etudiants-ecole.ci',
+                'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $client = app(MailPulseClient::class);
+            $job = new EnvoyerAnnonceCourriel($id);
+            $job->handle($client, new CadenceMailPulse);
+            $job->handle($client, new CadenceMailPulse);
+            $ligne = DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->first();
+            $this->assertSame($statut, $ligne->status);
+            $this->assertSame($messageId, $ligne->mailpulse_message_id);
+            $this->assertSame($statut === 'failed' ? 'email_sender_not_configured' : 'submission_outcome_unknown', $ligne->error_code);
+            $this->assertSame($statut === 'failed', $ligne->provider_failed_at !== null);
+            $this->assertNull($ligne->submitted_at);
+            $this->assertSame("klassci-v2-presentation-annonce-{$annonce->id}-courriel-{$id}", $ligne->mailpulse_request_id);
+            \Illuminate\Support\Facades\Http::assertSentCount($i + 1);
+        }
+    }
+
+    public function test_refus_terminal_tardif_ne_modifie_pas_un_contexte_change(): void
+    {
+        $annonce = $this->annonce();
+        $id = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+            'annonce_id' => $annonce->id, 'email' => 'ancien@etudiants-ecole.ci',
+            'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $client = Mockery::mock(MailPulseClient::class);
+        $client->shouldReceive('getSetting')->twice()->andReturn('');
+        $client->shouldReceive('sendEmailMessage')->once()->andReturnUsing(function () use ($id) {
+            DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->update([
+                'email' => 'nouveau@etudiants-ecole.ci',
+            ]);
+
+            return new MailPulseResult(false, 'provider_error', 422, 'http-id', 'mp-obsolete',
+                'email_sender_not_configured', null, null, 'failed');
+        });
+        (new EnvoyerAnnonceCourriel($id))->handle($client, new CadenceMailPulse);
+        $ligne = DB::table('esbtp_annonce_email_deliveries')->where('id', $id)->first();
+        $this->assertSame('nouveau@etudiants-ecole.ci', $ligne->email);
+        $this->assertSame('awaiting_dispatch', $ligne->status);
+        $this->assertNull($ligne->mailpulse_message_id);
+        $this->assertNull($ligne->provider_failed_at);
+    }
+
     public function test_mailpulse_pending_reconciliation_n_est_jamais_compte_comme_delivre(): void
     {
         $annonce = $this->annonce();

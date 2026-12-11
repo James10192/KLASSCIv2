@@ -217,10 +217,39 @@ class EnvoyerAnnonceCourriel implements ShouldQueue
                     return;
                 }
 
-                $this->statut('failed', [
-                    'error_code' => substr((string) ($resultat->errorCode ?: $resultat->status), 0, 64),
-                    'provider_failed_at' => now(),
-                ]);
+                // Correlate the terminal response to this exact submission.
+                // An obsolete response must not overwrite a changed recipient,
+                // reference, attempt or a concurrent reconciliation result.
+                $idMessage = $resultat->dispatchState === 'failed' && $resultat->httpStatus === 422
+                    && is_string($resultat->id) && $resultat->id !== ''
+                    && strlen($resultat->id) <= 191 && trim($resultat->id) === $resultat->id
+                    && ! preg_match('/[\x00-\x20\x7f]/', $resultat->id)
+                    ? $resultat->id : null;
+                $code = substr((string) ($resultat->errorCode ?: $resultat->status), 0, 64);
+                $preuveManquante = $idMessage === null && in_array($code, [
+                    'template_not_configured', 'channel_not_configured', 'email_sender_not_configured',
+                ], true);
+                ReferenceCourrielAnnonce::livraisonsHistoriques()
+                    ->where('id', $this->deliveryId)
+                    ->where('annonce_id', $ligne->annonce_id)
+                    ->where('email', $ligne->email)
+                    ->where('mailpulse_request_id', $reference)
+                    ->where('attempts', (int) $ligne->attempts + 1)
+                    ->where('status', 'awaiting_dispatch')
+                    ->where('error_code', 'submission_outcome_unknown')
+                    ->whereNull('mailpulse_message_id')
+                    ->whereNull('submitted_at')
+                    ->whereNull('provider_delivered_at')
+                    ->whereNull('provider_delayed_at')
+                    ->whereNull('provider_failed_at')
+                    ->update([
+                        'status' => $preuveManquante ? 'awaiting_dispatch' : 'failed',
+                        'error_code' => $preuveManquante ? 'submission_outcome_unknown' : $code,
+                        'mailpulse_message_id' => $idMessage,
+                        'provider_failed_at' => $preuveManquante ? null : now(),
+                        'processing_at' => null,
+                        'updated_at' => now(),
+                    ]);
                 Log::warning('Annonce : MailPulse a refuse un courriel', [
                     'annonce_id' => $annonce->id, 'livraison_id' => $ligne->id,
                     'statut' => $resultat->status, 'http' => $resultat->httpStatus,
