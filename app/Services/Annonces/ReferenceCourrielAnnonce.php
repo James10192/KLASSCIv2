@@ -82,6 +82,18 @@ final class ReferenceCourrielAnnonce
         return self::ancienne((int) $ligne->annonce_id, (int) $ligne->id);
     }
 
+    /**
+     * Génère uniquement une identité v3 canonique ; aucune autorisation d'envoi.
+     * Le même parseur valide la construction et la lecture.
+     */
+    public static function tentative(string $tenant, int $annonceId, int $livraisonId, int $numero): ?string
+    {
+        $reference = self::PREFIXE_TENTATIVE_V3.$tenant.'-annonce-'.$annonceId
+            .'-courriel-'.$livraisonId.'-essai-'.$numero;
+
+        return self::extraireTentative($reference, $tenant) !== null ? $reference : null;
+    }
+
     /** @return array{annonce_id:int,livraison_id:int,tentative:int}|null */
     public static function extraireTentative(string $reference, string $tenant): ?array
     {

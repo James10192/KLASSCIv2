@@ -48,6 +48,83 @@ class AnnonceMailPulseTest extends TestCase
         ]);
     }
 
+    public function test_journal_tentatives_conserve_identites_et_evenements_apres_suppression(): void
+    {
+        Bus::fake();
+        $annonce = $this->annonce();
+        $delivery = DB::table('esbtp_annonce_email_deliveries')->insertGetId([
+            'annonce_id' => $annonce->id, 'email' => 'journal@example.test',
+            'status' => 'failed', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $reference = \App\Services\Annonces\ReferenceCourrielAnnonce::class;
+        $v3 = $reference::tentative('presentation', $annonce->id, $delivery, 2);
+        $this->assertNotNull($v3);
+        $this->assertNull($reference::tentative('default', $annonce->id, $delivery, 2));
+        $this->assertNull($reference::tentative('presentation', $annonce->id, $delivery, 1));
+        $this->assertNull($reference::tentative('presentation', $annonce->id, $delivery, 9007199254740992));
+        $this->assertSame(['annonce_id' => $annonce->id, 'livraison_id' => $delivery, 'tentative' => 2],
+            $reference::extraireTentative($v3, 'presentation'));
+
+        $row = [
+            'annonce_id' => $annonce->id, 'delivery_id' => $delivery,
+            'live_annonce_id' => $annonce->id, 'live_delivery_id' => $delivery,
+            'attempt_number' => 2, 'external_reference' => $v3,
+            'previous_reference' => $reference::nouvelle('presentation', $annonce->id, $delivery),
+            'recipient_fingerprint' => str_repeat('a', 64), 'status' => 'queued',
+            'proof_code' => 'email_sender_not_configured', 'proof_checked_at' => now(),
+            'request_token' => 'f26eec0d-a2c0-4f47-9af0-3c67985c2784',
+            'created_at' => now(), 'updated_at' => now(),
+        ];
+        $attempt = DB::table('esbtp_annonce_email_attempts')->insertGetId($row);
+        $event = [
+            'attempt_id' => $attempt, 'event' => 'requested',
+            'provider_event_id' => 'evt-journal-1', 'created_at' => now(),
+        ];
+        DB::table('esbtp_annonce_email_attempt_events')->insert($event);
+        foreach ([
+            ['esbtp_annonce_email_attempts', array_replace($row, [
+                'external_reference' => $v3.'-duplicate',
+                'request_token' => '40a26164-c3c6-470f-99d7-b79fafb1e718',
+            ])],
+            ['esbtp_annonce_email_attempts', array_replace($row, [
+                'external_reference' => $reference::tentative('presentation', $annonce->id, $delivery, 3),
+                'attempt_number' => 3,
+            ])],
+            ['esbtp_annonce_email_attempt_events', $event],
+        ] as [$table, $duplicate]) {
+            try {
+                DB::transaction(fn () => DB::table($table)->insert($duplicate));
+                $this->fail('Une identité ou un événement dupliqué a été accepté.');
+            } catch (\Illuminate\Database\QueryException $exception) {
+                $this->assertSame('23000', (string) $exception->getCode());
+            }
+        }
+
+        $annonce->delete();
+        $this->assertSoftDeleted('esbtp_annonces', ['id' => $annonce->id]);
+        $this->assertDatabaseHas('esbtp_annonce_email_attempts', [
+            'id' => $attempt, 'live_annonce_id' => $annonce->id, 'live_delivery_id' => $delivery,
+        ]);
+
+        $annonce->forceDelete();
+        $this->assertDatabaseMissing('esbtp_annonce_email_deliveries', ['id' => $delivery]);
+        $this->assertDatabaseHas('esbtp_annonce_email_attempts', [
+            'id' => $attempt, 'annonce_id' => $annonce->id, 'delivery_id' => $delivery,
+            'live_annonce_id' => null, 'live_delivery_id' => null, 'external_reference' => $v3,
+        ]);
+        $this->assertDatabaseHas('esbtp_annonce_email_attempt_events', [
+            'attempt_id' => $attempt, 'provider_event_id' => 'evt-journal-1',
+        ]);
+        try {
+            DB::transaction(fn () => DB::table('esbtp_annonce_email_attempts')->where('id', $attempt)->delete());
+            $this->fail('La suppression accidentelle de la tentative et de son journal doit être refusée.');
+        } catch (\Illuminate\Database\QueryException $exception) {
+            $this->assertSame('23000', (string) $exception->getCode());
+        }
+        $this->assertSame(1, DB::table('esbtp_annonce_email_attempt_events')->count());
+        Bus::assertNothingDispatched();
+    }
+
     public function test_une_nouvelle_campagne_ne_samorce_pas_avec_la_queue_sync(): void
     {
         \Illuminate\Support\Facades\Bus::fake([EnvoyerAnnonceCourriel::class]);
