@@ -88,6 +88,48 @@ class SaisieDeMoyennesCliTest extends TestCase
         $this->assertSame(2.0, (float) ESBTPResultat::where('matiere_id', $this->anglais->id)->value('coefficient'));
     }
 
+    public function test_trace_metier_cli_atomique_et_distincte_des_audits_generiques(): void
+    {
+        $traces = fn () => DB::table('audits')->where('event', 'bts_saisie_manuelle')->orderBy('id')->get();
+        $this->appeler(['moyennes' => [['matiere_id' => $this->anglais->id, 'moyenne' => 0]]]);
+        $this->assertCount(0, $traces());
+        $this->appeler(['dry_run' => false, 'moyennes' => [['matiere_id' => $this->anglais->id, 'moyenne' => 0]]]);
+        $this->appeler(['dry_run' => false, 'moyennes' => [['matiere_id' => $this->anglais->id, 'moyenne' => 0]]]);
+        $this->assertCount(1, $traces());
+        $trace = $traces()->first();
+        $avant = json_decode($trace->old_values, true, 512, JSON_THROW_ON_ERROR);
+        $apres = json_decode($trace->new_values, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(1, (int) $trace->user_id);
+        $this->assertSame(ESBTPResultat::class, $trace->auditable_type);
+        $this->assertSame((int) ESBTPResultat::where('matiere_id', $this->anglais->id)->value('id'), (int) $trace->auditable_id);
+        $this->assertNull($avant['moyenne']);
+        $this->assertSame(0, $apres['moyenne']);
+        $this->assertSame('cli', $apres['canal']);
+        $this->assertSame('creee', $apres['action']);
+        $this->assertSame((int) $this->eleve->id, $apres['etudiant_id']);
+        $this->assertSame(hash('sha256', 'Réclamation de l’élève validée par la direction des études'), $apres['motif_sha256']);
+        $this->assertArrayNotHasKey('motif', $apres);
+
+        // Un rollback englobant annule ensemble la moyenne et sa trace.
+        DB::beginTransaction();
+        try {
+            $this->appeler(['dry_run' => false, 'moyennes' => [['matiere_id' => $this->anglais->id, 'moyenne' => 13]]]);
+            $this->assertCount(2, $traces());
+            $this->assertSame(13.0, $this->moyenne($this->anglais));
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertCount(1, $traces());
+        $this->assertSame(0.0, $this->moyenne($this->anglais));
+
+        $this->appeler(['dry_run' => false, 'moyennes' => [['matiere_id' => $this->anglais->id, 'moyenne' => null]]]);
+        $this->assertCount(2, $traces());
+        $retrait = json_decode($traces()->last()->new_values, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('retiree', $retrait['action']);
+        $this->assertNull($retrait['moyenne']);
+        $this->assertNull($this->moyenne($this->anglais));
+    }
+
     /** @test */
     public function sans_motif_la_demande_est_refusee(): void
     {

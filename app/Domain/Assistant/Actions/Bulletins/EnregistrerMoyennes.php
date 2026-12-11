@@ -146,7 +146,7 @@ class EnregistrerMoyennes extends ActionAgent
         }
         try {
             $resultat = $this->saisie->appliquer((int) $d['etudiant_id'], $classe, (int) $d['annee_universitaire_id'],
-                $d['periode'], $d['moyennes'], false, (int) $user->id, $proposition->etat['lignes']);
+                $d['periode'], $d['moyennes'], false, (int) $user->id, $proposition->etat['lignes'], canal: 'assistant', motif: $d['motif']);
         } catch (ValidationException $e) {
             throw new PropositionPerimee(collect($e->errors())->flatten()->implode(' '));
         }

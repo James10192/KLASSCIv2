@@ -55,14 +55,23 @@ final class SaisieDeMoyennes
         bool $simuler,
         ?int $auteurId,
         ?array $lignesAttendues = null,
+        ?string $canal = null,
+        ?string $motif = null,
     ): array {
-        $traiter = function () use ($etudiantId, $classe, $anneeId, $periode, $lignes, $simuler, $auteurId, $lignesAttendues): array {
+        $traiter = function () use ($etudiantId, $classe, $anneeId, $periode, $lignes, $simuler, $auteurId, $lignesAttendues, $canal, $motif): array {
             // Même verrou dossier que le recalcul, la génération et la saisie web.
             // La simulation reste en lecture seule, sans verrou d'écriture.
             if (! $simuler) {
                 ESBTPEtudiant::withTrashed()->whereKey($etudiantId)->lockForUpdate()->firstOrFail(['id']);
             }
 
+            // Les appelants historiques non raccordés ne reçoivent pas
+            // artificiellement une preuve de saisie. Les deux canaux connus
+            // fournissent un auteur et un motif explicites.
+            if ($canal !== null && (! in_array($canal, ['cli', 'assistant'], true)
+                || ($auteurId ?? 0) <= 0 || $motif === null || mb_strlen(trim($motif)) < 10)) {
+                throw ValidationException::withMessages(['moyennes' => 'Contexte de saisie manuelle invalide.']);
+            }
             $ids = array_map('intval', array_column($lignes, 'matiere_id'));
             if (count($ids) !== count(array_unique($ids))) {
                 throw ValidationException::withMessages(['moyennes' => 'Une matière ne peut être saisie deux fois.']);
@@ -102,7 +111,13 @@ final class SaisieDeMoyennes
                 if ($cible === null) {
                     $rapport[] = $detail + ['action' => $existante ? 'retiree' : 'absente'];
                     if ($existante && ! $simuler) {
-                        $mutations[] = fn () => $existante->delete();
+                        $mutations[] = function () use ($existante, $detail): array {
+                            if (! $existante->delete()) {
+                                throw new \RuntimeException('Retrait de moyenne non enregistré.');
+                            }
+
+                            return [$existante, $detail, 'retiree'];
+                        };
                     }
                     continue;
                 }
@@ -117,9 +132,18 @@ final class SaisieDeMoyennes
                     $valeurs = ['moyenne' => $cible, 'coefficient' => $coefficient,
                         'appreciation' => $this->appreciations->labelFor($cible, 'bts'), 'updated_by' => $auteurId];
                     $cle = $perimetre + ['matiere_id' => $matiere->id];
-                    $mutations[] = fn () => $existante
-                        ? $existante->update($valeurs)
-                        : ESBTPResultat::create($cle + $valeurs + ['created_by' => $auteurId]);
+                    $mutations[] = function () use ($existante, $valeurs, $cle, $auteurId, $detail): array {
+                        if ($existante) {
+                            if (! $existante->update($valeurs)) {
+                                throw new \RuntimeException('Modification de moyenne non enregistrée.');
+                            }
+
+                            return [$existante, $detail, 'modifiee'];
+                        }
+                        $resultat = ESBTPResultat::create($cle + $valeurs + ['created_by' => $auteurId]);
+
+                        return [$resultat, $detail, 'creee'];
+                    };
                 }
             }
 
@@ -129,8 +153,18 @@ final class SaisieDeMoyennes
             if ($lignesAttendues !== null && json_encode($rapport, JSON_THROW_ON_ERROR) !== json_encode($lignesAttendues, JSON_THROW_ON_ERROR)) {
                 throw ValidationException::withMessages(['moyennes' => 'Ces moyennes ont changé depuis la proposition.']);
             }
+            $traces = [];
             foreach ($mutations as $mutation) {
-                $mutation();
+                [$resultat, $detail, $action] = $mutation();
+                if ($canal !== null) {
+                    $traces[] = $this->traceManuelle($resultat, $detail, $action, $auteurId, $canal, $motif);
+                }
+            }
+            // Écriture synchrone dans la même transaction que les résultats.
+            // Ne dépend ni des observers génériques ni de la queue d'audit.
+            // Si l'insertion échoue, la mutation métier est annulée.
+            foreach (array_chunk($traces, 40) as $lot) {
+                DB::table('audits')->insert($lot);
             }
 
             return $rapport;
@@ -144,6 +178,27 @@ final class SaisieDeMoyennes
                 ->where('annee_universitaire_id', $anneeId)
                 ->where('periode', $periode)
                 ->pluck('id')->all(),
+        ];
+    }
+
+    private function traceManuelle(ESBTPResultat $resultat, array $detail, string $action, int $auteurId, string $canal, string $motif): array
+    {
+        $coordonnees = [
+            'etudiant_id' => (int) $resultat->etudiant_id, 'classe_id' => (int) $resultat->classe_id,
+            'annee_universitaire_id' => (int) $resultat->annee_universitaire_id,
+            'periode' => $resultat->periode, 'matiere_id' => (int) $resultat->matiere_id,
+            'coefficient' => (float) $resultat->coefficient,
+        ];
+        $instant = now();
+
+        return [
+            'user_type' => \App\Models\User::class, 'user_id' => $auteurId,
+            'auditable_type' => ESBTPResultat::class, 'auditable_id' => $resultat->id,
+            'event' => 'bts_saisie_manuelle', 'tags' => 'bts_saisie_manuelle',
+            'old_values' => json_encode($coordonnees + ['moyenne' => $detail['avant']], JSON_THROW_ON_ERROR),
+            'new_values' => json_encode($coordonnees + ['moyenne' => $detail['apres'], 'action' => $action,
+                'canal' => $canal, 'motif_sha256' => hash('sha256', trim($motif)), 'schema' => 1], JSON_THROW_ON_ERROR),
+            'created_at' => $instant, 'updated_at' => $instant,
         ];
     }
 

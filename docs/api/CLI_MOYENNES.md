@@ -120,3 +120,7 @@ dernière saisie.
 - Refus (422) : note d'un autre élève, note inexistante, note au-dessus du
   barème de son évaluation. Tout ou rien.
 - Le bulletin reste à régénérer.
+
+### 11 décembre 2026 — trace métier interne
+
+Le contrat HTTP est inchangé. Les mutations effectives du CLI enregistrent dans `audits` un événement `bts_saisie_manuelle` sous le même verrou et dans la même transaction que la moyenne (identifiant résultat, dossier, coefficient, auteur, valeurs avant/après, canal et empreinte SHA-256 du motif). Aucun événement pour une simulation ou une valeur inchangée. Échec de la trace = rollback de la mutation. Cette trace ne constitue pas une certification de l'autorisation historique ni de l'état courant du résultat après un recalcul. Aucun nouveau champ dans la réponse.
