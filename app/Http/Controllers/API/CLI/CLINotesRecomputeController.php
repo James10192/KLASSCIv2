@@ -167,10 +167,11 @@ class CLINotesRecomputeController extends BaseApiController
      */
     private function simulation(array $validated, PerimetreDeRecalcul $perimetre, Collection $couples): JsonResponse
     {
-        $lignes = $couples->map(fn (array $c) => $c + [
-            'moyenne_enregistree' => $perimetre->moyenneEnregistree($c),
-            'issue' => PerimetreDeRecalcul::diagnostic($c)['statut'],
-        ]);
+        $lignes = $couples->map(function (array $c): array {
+            $diagnostic = PerimetreDeRecalcul::diagnostic($c);
+
+            return $c + ['moyenne_enregistree' => $diagnostic['avant'], 'issue' => $diagnostic['statut']];
+        });
         $issues = $lignes->countBy('issue');
 
         return $this->successResponse([
@@ -181,6 +182,6 @@ class CLINotesRecomputeController extends BaseApiController
             'issues' => $issues->all(),
         ], 'Aucune ecriture : '.($issues[PerimetreDeRecalcul::RECALCULE] ?? 0).' couple(s) seraient recalcules, '
             .($issues[PerimetreDeRecalcul::LAISSEE] ?? 0).' laisse(s) sans rien a moyenner, '
-            .($issues[PerimetreDeRecalcul::RIEN_A_ECRIRE] ?? 0).' sans rien a ecrire.');
+            .($issues[PerimetreDeRecalcul::RIEN_A_ECRIRE] ?? 0).' sans rien a ecrire, '.($issues[PerimetreDeRecalcul::ECHEC] ?? 0).' en echec.');
     }
 }

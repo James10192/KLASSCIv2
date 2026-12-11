@@ -183,6 +183,31 @@ class ScolariteDocumentsRolesTest extends TestCase
         $apres->assertDontSee("Demander l'approbation", false);
     }
 
+    public function test_preparation_integree_reutilise_les_droits_et_la_garde_pdf(): void
+    {
+        Permission::findOrCreate('students.view', 'web');
+        Permission::findOrCreate('certificates.view', 'web');
+        $lecteur = User::factory()->create();
+        $lecteur->givePermissionTo('certificates.view');
+        $url = route('esbtp.etudiants.certificat.preview', ['etudiant' => $this->etudiantId, 'integre' => 1]);
+        $this->actingAs($lecteur)->getJson($url)->assertForbidden();
+        $lecteur->givePermissionTo('students.view');
+        $r = $this->actingAs($lecteur->fresh())->getJson($url)->assertOk()->assertJsonStructure(['html']);
+        $this->assertStringContainsString('no-store', $r->headers->get('Cache-Control'));
+        $this->assertStringContainsString('Inscriptions du dossier', $r->json('html'));
+        $this->assertStringNotContainsString('Générer PDF', $r->json('html'));
+        $this->actingAs($lecteur)->getJson(route('esbtp.etudiants.attestation-frequentation.preview', ['etudiant' => $this->etudiantId, 'integre' => 1]))->assertForbidden();
+
+        $this->service->givePermissionTo('students.view');
+        $avant = $this->actingAs($this->service)->getJson($url)->assertOk();
+        $this->assertStringContainsString("Demander l'approbation", $avant->json('html'));
+        $this->assertStringNotContainsString('Générer PDF', $avant->json('html'));
+        $this->postJson(route('esbtp.documents.approvals.store'), ['document_type' => 'certificat', 'etudiant_id' => $this->etudiantId])->assertOk()->assertJsonStructure(['message']);
+        $this->accorder('certificat');
+        $apres = $this->getJson($url)->assertOk();
+        $this->assertStringContainsString('Générer PDF', $apres->json('html'));
+    }
+
     public function test_le_pdf_du_certificat_reste_ferme_sans_accord(): void
     {
         // Le PDF, lui, est la sortie : il se refuse tant que l'accord manque.
@@ -213,6 +238,88 @@ class ScolariteDocumentsRolesTest extends TestCase
             $this->actingAs($agent)
                 ->get(route('esbtp.etudiants.certificat.preview', $this->etudiantId))
                 ->assertOk("Le {$qui} scolarite doit atteindre le certificat.");
+        }
+    }
+
+    public function test_les_permissions_individuelles_de_documents_ne_requierent_pas_un_role_scolarite(): void
+    {
+        $lecteur = User::factory()->create();
+        foreach (['documents.view', 'students.view', 'documents.print'] as $permission) {
+            Permission::findOrCreate($permission, 'web');
+        }
+        $lecteur->givePermissionTo('documents.view');
+        $this->actingAs($lecteur)->get(route('esbtp.etudiants.certificat.preview', $this->etudiantId))
+            ->assertOk()->assertDontSee('Générer PDF', false);
+        $this->actingAs($lecteur)->getJson(route('esbtp.etudiants.certificat.preview-pdf', $this->etudiantId))
+            ->assertForbidden();
+
+        $lecteur->givePermissionTo('documents.print');
+        $this->actingAs($lecteur->fresh())->get(route('esbtp.etudiants.certificat.preview', $this->etudiantId))
+            ->assertOk()->assertSee("Demander l'approbation", false);
+    }
+
+    public function test_un_droit_specifique_ne_donne_pas_acces_a_l_autre_document(): void
+    {
+        foreach (['certificates.view', 'certificates.print', 'attestations.view', 'attestations.print'] as $permission) {
+            Permission::findOrCreate($permission, 'web');
+        }
+        $agent = User::factory()->create();
+        $agent->givePermissionTo('certificates.view');
+        $this->actingAs($agent)->get(route('esbtp.etudiants.certificat.preview', $this->etudiantId))
+            ->assertOk()->assertDontSee('Générer PDF', false);
+        $this->getJson(route('esbtp.etudiants.certificat.preview-pdf', $this->etudiantId))->assertForbidden();
+        $this->getJson(route('esbtp.etudiants.attestation-frequentation.preview', $this->etudiantId))->assertForbidden();
+        $this->postJson(route('esbtp.documents.approvals.store'), [
+            'document_type' => 'attestation', 'etudiant_id' => $this->etudiantId,
+        ])->assertForbidden();
+
+        $agent->givePermissionTo('certificates.print');
+        $this->actingAs($agent->fresh())->get(route('esbtp.etudiants.certificat.preview', $this->etudiantId))
+            ->assertOk()->assertSee("Demander l'approbation", false);
+        $this->accorder('certificat');
+        $this->accorder('attestation');
+        $guard = app(DocumentPrintGuard::class);
+        $this->assertTrue($guard->decide($agent, 'certificat', $this->etudiantId)->allowed);
+        $this->assertSame(PrintDecision::PERMISSION, $guard->decide($agent, 'attestation', $this->etudiantId)->reason);
+        $this->getJson(route('esbtp.etudiants.attestation-frequentation.preview-pdf', $this->etudiantId))->assertForbidden();
+
+        $autre = User::factory()->create();
+        $autre->givePermissionTo('attestations.print');
+        $this->actingAs($autre)->get(route('esbtp.etudiants.attestation-frequentation.preview', $this->etudiantId))->assertOk();
+        $this->getJson(route('esbtp.etudiants.certificat.preview', $this->etudiantId))->assertForbidden();
+        $this->assertTrue($guard->decide($autre, 'attestation', $this->etudiantId)->allowed);
+    }
+
+    public function test_consulter_les_etudiants_ne_donne_aucun_droit_sur_les_documents(): void
+    {
+        $lecteur = User::factory()->create();
+        foreach (['students.view', 'admin.access'] as $permission) {
+            Permission::findOrCreate($permission, 'web');
+            $lecteur->givePermissionTo($permission);
+        }
+        foreach (['certificat', 'attestation-frequentation'] as $type) {
+            foreach (['.preview', '.preview-pdf', ''] as $suffix) {
+                $this->actingAs($lecteur)->getJson(route('esbtp.etudiants.'.$type.$suffix, $this->etudiantId))
+                    ->assertForbidden();
+            }
+        }
+    }
+
+    public function test_une_inscription_non_finalisee_ne_permet_pas_de_delivrer_une_attestation(): void
+    {
+        $this->inscription->update(['workflow_step' => 'documents_complets']);
+        $this->accorder('attestation');
+
+        $this->actingAs($this->service)
+            ->get(route('esbtp.etudiants.attestation-frequentation.preview', $this->etudiantId))
+            ->assertOk()
+            ->assertSee('Aucune inscription active et finalisée')
+            ->assertDontSee('Générer PDF', false);
+
+        foreach (['esbtp.etudiants.attestation-frequentation', 'esbtp.etudiants.attestation-frequentation.preview-pdf'] as $route) {
+            $this->actingAs($this->service)->get(route($route, $this->etudiantId))
+                ->assertRedirect()
+                ->assertSessionHas('error', 'Une inscription active et finalisée est nécessaire pour délivrer une attestation de fréquentation.');
         }
     }
 

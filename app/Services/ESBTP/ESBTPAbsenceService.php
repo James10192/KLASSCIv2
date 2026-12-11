@@ -101,7 +101,7 @@ class ESBTPAbsenceService
                     continue;
                 }
                 $exclusions = array_map('intval', $snapshot->matiereIdsWithManual());
-                $lignes = $sessions->get($id, collect())->filter(fn ($ligne) =>
+                $lignes = $this->appelsRetenus($sessions->get($id, collect()))->filter(fn ($ligne) =>
                     $ligne->matiere_id === null || ! in_array((int) $ligne->matiere_id, $exclusions, true));
                 $resultats[$id] = $this->totaux($this->buildSessionsWithPerMatiere(
                     $id, $classeId, $dateDebut, $dateFin, $snapshot, $this->sumSessionRows($lignes)
@@ -152,7 +152,7 @@ class ESBTPAbsenceService
                         $resultats[$id] = $this->totaux($this->buildAnnualResult(
                             $s1[$id], $s2[$id], function (array $exclusions) use ($sessions, $id) {
                                 $exclusions = array_map('intval', $exclusions);
-                                return $this->sumSessionRows($sessions->get($id, collect())->filter(
+                                return $this->sumSessionRows($this->appelsRetenus($sessions->get($id, collect()))->filter(
                                     fn ($ligne) => $ligne->matiere_id === null || ! in_array((int) $ligne->matiere_id, $exclusions, true)
                                 ));
                             }
@@ -165,6 +165,89 @@ class ESBTPAbsenceService
         return $resultats;
     }
 
+    /**
+     * Lecture fraîche bornée pour l'audit, avec les mêmes priorités et le
+     * même calcul que le bulletin. Aucun cache ni repli sur les dates du jour.
+     * La fenêtre des séances reste celle de l'année (contrat historique).
+     */
+    public function totauxPourAudit(int $etudiantId, int $classeId, int $anneeId, string $periode, $debut, $fin): array
+    {
+        if (\Illuminate\Support\Facades\DB::transactionLevel() === 0) {
+            throw new \LogicException('Une transaction du consommateur est obligatoire.');
+        }
+        if (! in_array($periode, ['semestre1', 'semestre2'], true) || ! $debut || ! $fin || $debut > $fin) {
+            throw new \InvalidArgumentException('fenetre_absences_invalide');
+        }
+        $rows = $this->resolver->requeteCohorte([$etudiantId], $classeId, $anneeId, $periode)
+            ->without('matiere')->orderBy('id')->limit(501)->lockForUpdate()->get();
+        if ($rows->count() > 500) {
+            throw new \InvalidArgumentException('volume_heures_manuelles_excessif');
+        }
+        $vues = [];
+        foreach ($rows as $row) {
+            $cle = $row->matiere_id === null ? 'global' : 'matiere:'.$row->matiere_id;
+            if (isset($vues[$cle]) || $row->periode !== $periode) {
+                throw new \InvalidArgumentException('heures_manuelles_ambigues');
+            }
+            $vues[$cle] = true;
+            foreach (['heures_absence_justifiees', 'heures_absence_non_justifiees'] as $colonne) {
+                $v = $row->getRawOriginal($colonne);
+                if (! is_numeric($v) || ! is_finite((float) $v) || (float) $v < 0) {
+                    throw new \InvalidArgumentException('heures_manuelles_invalides');
+                }
+            }
+            // Le détail nominatif est écarté du rapport ; pas de N+1 pour
+            // le nom des matières dans le calcul des totaux.
+            $row->setRelation('matiere', null);
+        }
+        $snapshot = new ManualHoursSnapshot($rows->whereNotNull('matiere_id')->keyBy('matiere_id'), $rows->firstWhere('matiere_id', null));
+        if ($snapshot->global !== null) {
+            return $this->totaux($this->buildGlobalResult($snapshot)) + ['heures_seances' => 0.0];
+        }
+
+        $exclusions = $snapshot->matiereIdsWithManual();
+        $sessions = $this->requeteSessionsCohorte([$etudiantId], $classeId, $debut, $fin)
+            ->orderBy('id')->limit(5001)->lockForUpdate()->get();
+        if ($sessions->count() > 5000) {
+            throw new \InvalidArgumentException('volume_seances_excessif');
+        }
+        // Contrôler les coordonnées avant de retenir un appel. Une séance
+        // dont les appels portent des matières différentes reste ambiguë.
+        $coordonnees = [];
+        foreach ($sessions as $session) {
+            if ((int) $session->annee_universitaire_id !== $anneeId) {
+                throw new \InvalidArgumentException('annee_seance_divergente');
+            }
+            if ($session->seance_cours_id !== null) {
+                $id = (int) $session->seance_cours_id;
+                $matiere = (string) $session->matiere_id;
+                if (isset($coordonnees[$id]) && $coordonnees[$id] !== $matiere) {
+                    throw new \InvalidArgumentException('coordonnees_appels_divergentes');
+                }
+                $coordonnees[$id] = $matiere;
+            }
+        }
+        $sessions = $this->appelsRetenus($sessions)->filter(fn ($session) =>
+            $session->matiere_id === null || ! in_array((int) $session->matiere_id, $exclusions, true));
+        foreach ($sessions as $session) {
+            $absence = $this->isApprovedOrExcused($session) || $session->statut === 'absent';
+            if ($absence && (! $session->heure_debut || ! $session->heure_fin)) {
+                throw new \InvalidArgumentException('horaire_absence_incomplet');
+            }
+            if ($absence && $session->heure_fin <= $session->heure_debut) {
+                throw new \InvalidArgumentException('horaire_absence_invalide');
+            }
+            if ($absence && $session->call_type === 'end') {
+                throw new \InvalidArgumentException('appel_fin_non_fusionne');
+            }
+        }
+        $sommes = $this->sumSessionRows($sessions);
+
+        return $this->totaux($this->buildSessionsWithPerMatiere(
+            $etudiantId, $classeId, $debut, $fin, $snapshot, $sommes
+        )) + ['heures_seances' => $sommes[0] + $sommes[1]];
+    }
+
     /** Builder commun au calcul groupé et au diagnostic EXPLAIN. */
     public function requeteSessionsCohorte(array $ids, int $classeId, $dateDebut, $dateFin): \Illuminate\Database\Eloquent\Builder
     {
@@ -172,7 +255,7 @@ class ESBTPAbsenceService
             ->whereIn('etudiant_id', $ids)
             ->whereBetween('date', [$dateDebut, $dateFin])
             ->when($classeId > 0, fn ($q) => $q->where('classe_id', $classeId))
-            ->select(['etudiant_id', 'matiere_id', 'date', 'heure_debut', 'heure_fin', 'commentaire', 'justification_status', 'statut']);
+            ->select(['id', 'etudiant_id', 'seance_cours_id', 'call_type', 'classe_id', 'annee_universitaire_id', 'matiere_id', 'date', 'heure_debut', 'heure_fin', 'commentaire', 'justification_status', 'statut']);
     }
 
     private function totaux(array $resultat): array
@@ -271,14 +354,43 @@ class ESBTPAbsenceService
             $sessionsQuery->whereIn('classe_id', $classeIds);
         }
 
-        if (!empty($excludeMatiereIds)) {
-            $sessionsQuery->where(function ($q) use ($excludeMatiereIds) {
-                $q->whereNull('matiere_id')
-                    ->orWhereNotIn('matiere_id', $excludeMatiereIds);
-            });
+        $sessions = $this->appelsRetenus($sessionsQuery->get())->filter(fn ($ligne) =>
+            $ligne->matiere_id === null || ! in_array((int) $ligne->matiere_id, $excludeMatiereIds, true));
+
+        return $this->sumSessionRows($sessions);
+    }
+
+    /**
+     * Même règle pour le détail, les cohortes, l'annuel et le bulletin.
+     * Une fusion supplante le début, puis le plus récent ID de même rang
+     * tranche comme finalOnly(). Un appel de fin isolé reste lisible pour
+     * compatibilité mais l'audit strict refuse de le certifier.
+     * Sans identifiant de séance, ne pas fusionner des lignes historiques.
+     */
+    private function appelsRetenus(iterable $sessions): \Illuminate\Support\Collection
+    {
+        $retenus = [];
+        $priorite = static fn ($ligne): int => match ($ligne->call_type) {
+            'merged' => 3,
+            'start', null => 2,
+            default => 1,
+        };
+        foreach ($sessions as $ligne) {
+            if ($ligne->seance_cours_id === null) {
+                $retenus['ligne:'.$ligne->id] = $ligne;
+
+                continue;
+            }
+            $cle = implode(':', ['seance', $ligne->etudiant_id, $ligne->classe_id,
+                $ligne->annee_universitaire_id, $ligne->seance_cours_id]);
+            $avant = $retenus[$cle] ?? null;
+            if ($avant === null || $priorite($ligne) > $priorite($avant)
+                || ($priorite($ligne) === $priorite($avant) && (int) $ligne->id > (int) $avant->id)) {
+                $retenus[$cle] = $ligne;
+            }
         }
 
-        return $this->sumSessionRows($sessionsQuery->get());
+        return collect(array_values($retenus));
     }
 
     private function sumSessionRows(iterable $sessions): array
@@ -426,7 +538,6 @@ class ESBTPAbsenceService
 
         $sessionsQuery = ESBTPAttendance::where('etudiant_id', $etudiantId)
             ->whereNotNull('matiere_id')
-            ->whereIn('statut', ['absent', 'excuse', 'absent_excuse'])
             ->whereBetween('date', [$dateDebut, $dateFin]);
 
         // Scope par classe seulement si connue (cf. sumSessions), sinon comptage
@@ -435,11 +546,9 @@ class ESBTPAbsenceService
             $sessionsQuery->where('classe_id', $classeId);
         }
 
-        if (!empty($manualMatiereIds)) {
-            $sessionsQuery->whereNotIn('matiere_id', $manualMatiereIds);
-        }
-
-        $absences = $sessionsQuery->get();
+        $absences = $this->appelsRetenus($sessionsQuery->get())->filter(fn ($ligne) =>
+            in_array($ligne->statut, ['absent', 'excuse', 'absent_excuse'], true)
+            && ! in_array((int) $ligne->matiere_id, $manualMatiereIds, true));
 
         $parMatiere = [];
         $totalHeures = 0.0;

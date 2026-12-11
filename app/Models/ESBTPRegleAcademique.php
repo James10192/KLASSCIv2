@@ -4,10 +4,21 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use OwenIt\Auditing\Contracts\Auditable;
 
-class ESBTPRegleAcademique extends Model
+class ESBTPRegleAcademique extends Model implements Auditable
 {
-    use HasFactory;
+    use HasFactory, \OwenIt\Auditing\Auditable;
+
+    // Historique des modifications à partir de leur enregistrement réel.
+    // Ne pas reconstruire artificiellement les anciennes versions.
+    protected $auditInclude = [
+        'niveau', 'filiere', 'moyenne_passage', 'moyenne_rattrapage',
+        'max_matieres_rattrapage', 'autoriser_redoublement',
+        'max_redoublements', 'conditions_speciales', 'actif',
+    ];
+
+    protected $auditEvents = ['created', 'updated', 'deleted'];
 
     protected $table = 'esbtp_regles_academiques';
 

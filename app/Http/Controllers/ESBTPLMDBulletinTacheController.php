@@ -11,6 +11,8 @@ use App\Models\ESBTPClasse;
 use App\Services\LMDBulletinService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals;
 
 /**
  * Lance la génération LMD d'une classe en arrière-plan.
@@ -36,6 +38,10 @@ class ESBTPLMDBulletinTacheController extends Controller
             'semestre' => 'required|integer|min:1|max:10',
             'incomplete_reason' => 'nullable|string|max:1000',
             'seulement_prets' => 'sometimes|boolean',
+            'reference' => ['sometimes', 'required', 'array:reference_id,approval_id,empreinte'],
+            'reference.reference_id' => ['required_with:reference', 'integer', 'min:1'],
+            'reference.approval_id' => ['required_with:reference', 'integer', 'min:1'],
+            'reference.empreinte' => ['required_with:reference', 'string', 'regex:/^[a-f0-9]{64}$/D'],
         ]);
 
         $classe = ESBTPClasse::findOrFail($validated['classe_id']);
@@ -47,6 +53,19 @@ class ESBTPLMDBulletinTacheController extends Controller
         }
 
         $anneeId = (int) $validated['annee_universitaire_id'];
+        $reference = isset($validated['reference']) ? [
+            'reference_id' => (int) $validated['reference']['reference_id'],
+            'approval_id' => (int) $validated['reference']['approval_id'],
+            'empreinte' => $validated['reference']['empreinte'],
+        ] : null;
+        if ($reference !== null) {
+            abort_unless($request->user()->is_active && $request->user()->can('module.lmd.access'), 403);
+            abort_if($request->filled('incomplete_reason') || $request->boolean('seulement_prets'), 422,
+                'La génération groupée sous référence exige une cohorte complète, sans dérogation.');
+            DB::transaction(fn () => app(AcademicReferenceApprovals::class)->politiquePourCalcul(
+                $reference['reference_id'], $reference['approval_id'], $reference['empreinte'],
+                (int) $classe->id, $anneeId, 'semestre'.$semestre, 'acquisition_lmd'));
+        }
         $ids = $service->studentIdsForGenerationCohort((int) $classe->id, $anneeId)
             ->map(fn ($id) => (int) $id)->values()->all();
         if ($ids === []) {
@@ -56,10 +75,17 @@ class ESBTPLMDBulletinTacheController extends Controller
         // Le pré-contrôle a déjà prévenu ; on ne lance pas une tâche vouée à
         // tout refuser. Un dossier bloqué ne passe qu'avec le droit et un motif.
         $motif = trim((string) ($validated['incomplete_reason'] ?? ''));
-        $prets = array_values(array_filter($ids, fn (int $id) => $readiness
-            ->inspect('LMD', $id, (int) $classe->id, $anneeId, 'semestre'.$semestre)->ready));
+        $prets = [];
+        foreach ($readiness->inspectCohort('LMD', $ids, (int) $classe->id, $anneeId, 'semestre'.$semestre) as $id => $inspection) {
+            if ($inspection->ready) {
+                $prets[] = (int) $id;
+            }
+        }
         $bloques = count($ids) - count($prets);
         if ($bloques > 0) {
+            if ($reference !== null) {
+                return $this->refus('La cohorte doit être complète avant la génération sous référence.');
+            }
             $provisoire = $request->user()->can('bulletins.generate_incomplete') && mb_strlen($motif) >= 8;
             if ($provisoire) {
                 // Tous, avec le motif : les dossiers incomplets reçoivent un bulletin provisoire.
@@ -81,6 +107,7 @@ class ESBTPLMDBulletinTacheController extends Controller
             false,
             $motif !== '' ? $motif : null,
             'lmd',
+            $reference,
         );
 
         return response()->json(['success' => true, 'tache' => SuiviTachesBulletins::etat($tache)], 201);

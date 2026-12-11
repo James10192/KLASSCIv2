@@ -23,6 +23,12 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Bulletins : heures d’absence sans double comptage',
+            'icone' => 'fa-calendar-check',
+            'texte' => 'Le relevé fusionné d’une séance remplace l’appel de début dans les calculs d’absences. Les saisies manuelles conservent leur priorité. Les bulletins déjà enregistrés restent inchangés tant qu’ils ne sont pas régénérés.',
+            'permissions' => ['bulletins.view', 'resultats.view', 'bulletins.configure'],
+        ],
+        [
             'titre' => 'Dossiers étudiants : édition rapide et sélecteurs premium',
             'icone' => 'fa-user-pen',
             'texte' => 'Depuis la liste, retrouvez le formulaire complet sans recharger la page. Les champs s’organisent selon l’écran, le matricule reste lisible et les listes suivent la cascade BTS/LMD, avec recherche sans accents, sans doublons visuels et message si aucun résultat. Les parents sont recherchés dans tout le répertoire ; la saisie non enregistrée reste protégée, le retour au profil et les actions mobiles sont mieux disposés. L’historique se lit en cartes.',

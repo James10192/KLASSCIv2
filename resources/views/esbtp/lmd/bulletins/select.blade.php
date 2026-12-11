@@ -540,6 +540,35 @@
                         </div>
                     </div>
 
+                    {{-- Calcul sous référence : choix explicite, étudiant ou classe. --}}
+                    <div class="bs-row bs-row--1" x-cloak>
+                        <div class="bs-field">
+                            <label class="bs-target-card d-flex align-items-center gap-3 text-start p-3" :class="sousReference ? 'bs-target-card--active' : ''">
+                                <input type="checkbox" x-model="sousReference" style="position:static;opacity:1;pointer-events:auto;flex-shrink:0">
+                                <span>
+                                    <span class="bs-target-title d-block">Générer sous une référence approuvée</span>
+                                    <span class="bs-target-desc d-block">Notes et crédits vérifiés selon les règles conservées. Les mentions et rangs ne sont pas certifiés. Pour une classe, tous les dossiers doivent être prêts au lancement ; les erreurs en cours de traitement restent visibles.</span>
+                                </span>
+                            </label>
+                            <div x-show="sousReference" class="mt-2" aria-live="polite">
+                                <p class="bs-hint" x-show="!classeId || !anneeId || !semestre">Choisissez la classe, l'année et le semestre.</p>
+                                <p class="bs-hint" x-show="referencesLoading"><i class="fas fa-spinner fa-spin me-1"></i>Chargement des références…</p>
+                                <p class="bs-hint text-danger" x-show="referencesError" x-text="referencesError"></p>
+                                <button type="button" class="bs-btn bs-btn--cancel" x-show="referencesError" @click="chargerReferences()">Réessayer</button>
+                                <p class="bs-hint" x-show="classeId && anneeId && semestre && !referencesLoading && !referencesError && references.length === 0">Aucune référence approuvée disponible dans ce périmètre.</p>
+                                <div class="d-grid gap-2">
+                                    <template x-for="r in references" :key="r.reference_id">
+                                        <label class="bs-target-card d-flex align-items-center gap-3 p-2 text-start" :class="referenceChoisie?.reference_id === r.reference_id ? 'bs-target-card--active' : ''">
+                                            <input type="radio" name="bs_reference_visuelle" :checked="referenceChoisie?.reference_id === r.reference_id" @change="referenceChoisie = r" style="position:static;opacity:1;pointer-events:auto;flex-shrink:0">
+                                            <span><strong x-text="'Version '+r.version"></strong><span class="bs-hint d-block" x-text="r.capturee_le"></span></span>
+                                        </label>
+                                    </template>
+                                </div>
+                                <button type="button" class="bs-btn bs-btn--cancel mt-2" x-show="referenceSuivante !== null" :disabled="referencesLoading" @click="chargerReferences(true)">Voir les versions précédentes</button>
+                            </div>
+                        </div>
+                    </div>
+
                     {{-- Summary bar --}}
                     <div class="bs-summary">
                         <span class="bs-summary-label">Résumé</span>
@@ -587,10 +616,13 @@
                             <input type="hidden" name="classe_id" :value="classeId">
                             <input type="hidden" name="annee_universitaire_id" :value="anneeId">
                             <input type="hidden" name="semestre" :value="semestre">
+                            <input type="hidden" name="reference[reference_id]" :value="referenceChoisie?.reference_id || ''" :disabled="!sousReference">
+                            <input type="hidden" name="reference[approval_id]" :value="referenceChoisie?.approval_id || ''" :disabled="!sousReference">
+                            <input type="hidden" name="reference[empreinte]" :value="referenceChoisie?.empreinte || ''" :disabled="!sousReference">
                             <input type="hidden" name="incomplete_reason" data-lmd-reason-field>
                             <button type="button" class="bs-btn bs-btn--primary"
                                     data-lmd-preflight data-mode="classe" data-form-id="bs-generate-classe-form"
-                                    :disabled="!classeId || !anneeId || !semestre">
+                                    :disabled="!classeId || !anneeId || !semestre || (sousReference && (!referenceChoisie || referencesLoading))">
                                 <i class="fas fa-file-export"></i>Générer les bulletins
                             </button>
                         </form>
@@ -602,10 +634,13 @@
                             <input type="hidden" name="annee_universitaire_id" :value="anneeId">
                             <input type="hidden" name="semestre" :value="semestre">
                             <input type="hidden" name="etudiant_id" :value="etudiantId">
+                            <input type="hidden" name="reference[reference_id]" :value="referenceChoisie?.reference_id || ''" :disabled="!sousReference">
+                            <input type="hidden" name="reference[approval_id]" :value="referenceChoisie?.approval_id || ''" :disabled="!sousReference">
+                            <input type="hidden" name="reference[empreinte]" :value="referenceChoisie?.empreinte || ''" :disabled="!sousReference">
                             <input type="hidden" name="incomplete_reason" data-lmd-reason-field>
                             <button type="button" class="bs-btn bs-btn--primary"
                                     data-lmd-preflight data-mode="etudiant" data-form-id="bs-generate-etudiant-form"
-                                    :disabled="!classeId || !anneeId || !semestre || !etudiantId">
+                                    :disabled="!classeId || !anneeId || !semestre || !etudiantId || (sousReference && (!referenceChoisie || referencesLoading))">
                                 <i class="fas fa-user-check"></i>Générer le bulletin
                             </button>
                         </form>
@@ -631,6 +666,40 @@ function lmdBulletinSelect() {
         etudiants: [],
         semestresAutorises: [],
         loading: false,
+        sousReference: false,
+        references: [],
+        referenceChoisie: null,
+        referenceSuivante: null,
+        referencesLoading: false,
+        referencesError: '',
+        referenceSequence: 0,
+
+        async chargerReferences(suite = false) {
+            const sequence = ++this.referenceSequence;
+            if (!suite) {
+                this.references = [];
+                this.referenceChoisie = null;
+                this.referenceSuivante = null;
+            }
+            this.referencesError = '';
+            this.referencesLoading = false;
+            if (!this.sousReference || !this.classeId || !this.anneeId || !this.semestre) return;
+            const params = new URLSearchParams({references: '1', classe_id: this.classeId, annee_universitaire_id: this.anneeId, semestre: this.semestre});
+            if (suite && this.referenceSuivante !== null) params.set('avant', this.referenceSuivante);
+            this.referencesLoading = true;
+            try {
+                const response = await fetch(@js(route('esbtp.lmd.bulletins.select')) + '?' + params.toString(), {headers: {'Accept': 'application/json'}});
+                if (!response.ok) throw new Error('Catalogue indisponible.');
+                const data = await response.json();
+                if (sequence !== this.referenceSequence) return;
+                this.references = suite ? [...this.references, ...data.references] : data.references;
+                this.referenceSuivante = data.suivant;
+            } catch {
+                if (sequence === this.referenceSequence) this.referencesError = 'Impossible de charger les références. Réessayez.';
+            } finally {
+                if (sequence === this.referenceSequence) this.referencesLoading = false;
+            }
+        },
 
         onClasseChange() {
             this.etudiants = [];
@@ -703,7 +772,8 @@ function lmdBulletinSelect() {
                     classe_id: this.classeId, annee_universitaire_id: this.anneeId, periode: 'semestre' + this.semestre,
                 } }));
             };
-            ['classeId', 'anneeId', 'semestre'].forEach(champ => this.$watch(champ, suivre));
+            ['classeId', 'anneeId', 'semestre'].forEach(champ => this.$watch(champ, () => { suivre(); this.chargerReferences(); }));
+            this.$watch('sousReference', () => this.chargerReferences());
             // Et le semestre choisi dans le panneau devient celui de la génération.
             window.addEventListener('couverture:periode-change', (event) => {
                 const n = Number(String(event.detail?.periode || '').replace('semestre', ''));

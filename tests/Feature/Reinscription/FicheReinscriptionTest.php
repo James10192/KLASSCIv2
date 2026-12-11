@@ -71,6 +71,43 @@ class FicheReinscriptionTest extends TestCase
         return $this->actingAs($qui)->get(route('esbtp.reinscription.show', $this->inscription->etudiant_id));
     }
 
+    public function test_le_diagnostic_est_charge_a_la_demande_et_protege(): void
+    {
+        Permission::findOrCreate('academic_health.view', 'web');
+        Permission::findOrCreate('academic_pilotage.view_all', 'web');
+        $url = route('esbtp.reinscription.show', [
+            'etudiant' => $this->inscription->etudiant_id,
+            'diagnostic_maquette' => 1,
+            'inscription_source_id' => $this->inscription->id,
+        ]);
+        $this->actingAs($this->agent)->getJson($url)->assertForbidden();
+        $this->agent->givePermissionTo('academic_health.view');
+        $this->actingAs($this->agent)->getJson($url)->assertForbidden();
+        $this->agent->givePermissionTo('academic_pilotage.view_all');
+
+        $this->fiche($this->agent)->assertOk()
+            ->assertSee('data-maquette-url', false)
+            ->assertDontSee('Référentiel actuellement configuré pour les classes du parcours.');
+        \Illuminate\Support\Facades\DB::flushQueryLog();
+        \Illuminate\Support\Facades\DB::enableQueryLog();
+        try {
+            $reponse = $this->actingAs($this->agent)->getJson($url)->assertOk()->assertJsonStructure(['html']);
+        } finally {
+            $log = \Illuminate\Support\Facades\DB::getQueryLog();
+            \Illuminate\Support\Facades\DB::disableQueryLog();
+        }
+        foreach ($log as $query) {
+            $this->assertDoesNotMatchRegularExpression('/\b(?:esbtp_frais_subscriptions|esbtp_paiements|esbtp_reliquat_details)\b/i', $query['query'], 'La lecture académique ne doit pas recalculer les finances.');
+        }
+        $this->assertStringContainsString('no-store', $reponse->headers->get('Cache-Control'));
+        $this->assertStringNotContainsString('220 000 FCFA', $reponse->json('html'));
+        $this->actingAs($this->agent)->getJson(route('esbtp.reinscription.show', [
+            'etudiant' => $this->inscription->etudiant_id,
+            'diagnostic_maquette' => 1,
+            'inscription_source_id' => $this->inscription->id + 1,
+        ]))->assertStatus(409);
+    }
+
     public function test_un_impaye_bloque_et_dit_quoi_faire(): void
     {
         $this->fiche($this->agent)->assertOk()
@@ -209,6 +246,9 @@ class FicheReinscriptionTest extends TestCase
 
         $e = app(EligibiliteReinscription::class)->pour($this->inscription->etudiant_id, $this->agent, $suivante->id);
         $this->assertSame($enCours->id, $e['inscription']->id, 'on quitte N, pas N-1');
+        $source = app(EligibiliteReinscription::class)->dossierSource($this->inscription->etudiant_id, $suivante->id);
+        $this->assertSame($e['inscription']->id, $source['inscription']->id);
+        $this->assertSame($e['annee_cible']->id, $source['annee_cible']->id);
 
         $this->actingAs($this->admin)->get($lien)->assertOk()
             ->assertSee('<option value="'.$suivante->id.'" selected', false)

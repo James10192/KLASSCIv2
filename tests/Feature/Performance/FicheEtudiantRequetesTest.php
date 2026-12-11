@@ -363,15 +363,15 @@ class FicheEtudiantRequetesTest extends TestCase
     private function camaradeEgareDansLeTroncCommun(ESBTPEtudiant $etudiant, ESBTPClasse $troncCommun, ESBTPMatiere $matiere): void
     {
         $this->noterDans($etudiant, $this->evaluation($troncCommun, $matiere, 'semestre1'), 2);
-        ESBTPResultat::create([
+        // Le job de la note peut déjà avoir créé le résultat : la fixture
+        // représente une moyenne manuelle divergente, pas un doublon actif.
+        ESBTPResultat::updateOrCreate([
             'etudiant_id' => $etudiant->id,
             'classe_id' => $troncCommun->id,
             'matiere_id' => $matiere->id,
             'annee_universitaire_id' => $this->annee->id,
             'periode' => 'semestre1',
-            'moyenne' => 1,
-            'coefficient' => 1,
-        ]);
+        ], ['moyenne' => 1, 'coefficient' => 1]);
     }
 
     /** ECUE effacee notee, moyenne sur une ECUE, evaluation annulee, autre annee. */

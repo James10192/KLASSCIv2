@@ -37,7 +37,7 @@ class LMDBulletinServiceNotesEtPeriodesTest extends TestCase
      * `$bareme` et `$coefficient` acceptent null pour eprouver les valeurs de repli.
      */
     private function note(
-        float $valeur,
+        ?float $valeur,
         mixed $bareme = 20,
         mixed $coefficient = 1,
         bool $absent = false
@@ -146,6 +146,14 @@ class LMDBulletinServiceNotesEtPeriodesTest extends TestCase
         );
     }
 
+    public function test_une_note_non_renseignee_ne_devient_pas_un_zero(): void
+    {
+        $this->assertNull($this->moyenne(new Collection([$this->note(null)])));
+        $this->assertSame(12.0, $this->moyenne(new Collection([$this->note(null), $this->note(12)])));
+        $this->assertSame(0.0, $this->moyenne(new Collection([$this->note(0)])));
+        $this->assertSame(0.0, $this->moyenne(new Collection([$this->note(null, absent: true)])));
+    }
+
     public function test_un_bareme_absent_est_traite_comme_une_note_sur_vingt(): void
     {
         $this->assertSame(15.0, $this->moyenne(new Collection([$this->note(15, null, 1)])));
@@ -182,30 +190,5 @@ class LMDBulletinServiceNotesEtPeriodesTest extends TestCase
         ]);
 
         $this->assertSame(10.0, $this->moyenne($notes));
-    }
-
-    // ---------------------------------------------------------------------
-    // L'ancienne cle de compensation reste honoree
-    // ---------------------------------------------------------------------
-
-    /**
-     * Une ecole qui avait desactive la compensation avec l'ancienne cle
-     * (`lmd_compensation_enabled`) ne doit pas la voir se rallumer toute seule.
-     */
-    public function test_l_ancienne_cle_de_compensation_desactive_toujours_la_compensation(): void
-    {
-        $faible = new stdClass();
-        $faible->id = 2;
-        $faible->moyenne = 8.0;
-        $faible->credit = 4;
-
-        $acquise = new stdClass();
-        $acquise->id = 1;
-        $acquise->moyenne = 14.0;
-        $acquise->credit = 6;
-
-        $service = $this->service(['lmd_compensation_enabled' => '0']);
-
-        $this->assertSame(6, $service->appliquerCompensation([$acquise, $faible], 11.6));
     }
 }

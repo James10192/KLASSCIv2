@@ -40,6 +40,11 @@
                 </div>
             </div>
             <div class="pa-hero-actions">
+                @if(auth()->user()->is_active && auth()->user()->hasRole('superAdmin'))
+                    <a href="{{ route('esbtp.academic-references.index') }}" class="pa-btn pa-btn--glass">
+                        <i class="fas fa-shield-alt"></i>Référentiels et validations
+                    </a>
+                @endif
                 <a href="{{ route('esbtp.pilotage-academique.fiches') }}#sheets" class="pa-btn pa-btn--glass">
                     <i class="fas fa-clipboard-check"></i>Fiches, alertes et affectations
                 </a>

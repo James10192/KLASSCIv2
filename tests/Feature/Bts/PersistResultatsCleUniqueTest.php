@@ -68,4 +68,47 @@ class PersistResultatsCleUniqueTest extends TestCase
             ->where('matiere_id', $matiere->id)
             ->count(), 'Une seule ligne, revivee : jamais deux quintuples identiques vivants.');
     }
+
+    public function test_la_generation_officielle_refuse_un_alias_actif_sans_mutation(): void
+    {
+        $matiere = $this->matiereConfiguree();
+        $evaluation = $this->evaluationDe($matiere);
+        $etudiant = $this->etudiantInscrit();
+        \App\Models\ESBTPNote::withoutEvents(fn () => $this->noter($etudiant, $evaluation, 13));
+        $this->seedConfiguredBulletin($etudiant->id, $this->classe->id, $this->annee->id, 'semestre1', [$matiere->id]);
+        $cle = ['etudiant_id' => $etudiant->id, 'classe_id' => $this->classe->id,
+            'matiere_id' => $matiere->id, 'annee_universitaire_id' => $this->annee->id];
+        \Illuminate\Support\Facades\DB::table('esbtp_resultats')->insert($cle + ['periode' => '1', 'moyenne' => 0, 'coefficient' => 2]);
+        $avant = \Illuminate\Support\Facades\DB::table('esbtp_resultats')->where($cle)->get()->toArray();
+        try {
+            app(BulletinService::class)->genererDonneesBulletin($etudiant->id, $this->classe->id, $this->annee->id, 'semestre1');
+            self::fail('Une moyenne non canonique ne doit pas être remplacée.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            self::assertStringContainsString('non canonique', $exception->getMessage());
+        }
+        self::assertEquals($avant, \Illuminate\Support\Facades\DB::table('esbtp_resultats')->where($cle)->get()->toArray());
+    }
+
+    public function test_la_generation_prefere_la_ligne_active_et_ne_recrit_pas_les_archives(): void
+    {
+        $matiere = $this->matiereConfiguree();
+        $evaluation = $this->evaluationDe($matiere);
+        $etudiant = $this->etudiantInscrit();
+        $this->noter($etudiant, $evaluation, 13);
+        $this->seedConfiguredBulletin($etudiant->id, $this->classe->id, $this->annee->id, 'semestre1', [$matiere->id]);
+        $cle = [
+            'etudiant_id' => $etudiant->id, 'classe_id' => $this->classe->id,
+            'matiere_id' => $matiere->id, 'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre1',
+        ];
+        $service = app(BulletinService::class);
+        $service->genererDonneesBulletin($etudiant->id, $this->classe->id, $this->annee->id, 'semestre1');
+        $active = ESBTPResultat::where($cle)->firstOrFail();
+        $archiveId = \Illuminate\Support\Facades\DB::table('esbtp_resultats')->insertGetId($cle + [
+            'moyenne' => 3, 'coefficient' => 2, 'archived_at' => now(),
+        ]);
+        $service->genererDonneesBulletin($etudiant->id, $this->classe->id, $this->annee->id, 'semestre1');
+        self::assertSame($active->id, ESBTPResultat::where($cle)->firstOrFail()->id);
+        self::assertEquals(3, (float) ESBTPResultat::withoutGlobalScope('not_archived')->findOrFail($archiveId)->moyenne);
+    }
+
 }

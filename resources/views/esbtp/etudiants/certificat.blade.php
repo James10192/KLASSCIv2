@@ -34,7 +34,7 @@
 
         .container {
             width: 100%;
-            padding: 28px 30px;
+            padding: 12px 18px;
         }
 
         .document-watermark {
@@ -106,7 +106,7 @@
         /* ── Titre document ── */
         .doc-title-wrap {
             text-align: center;
-            margin: 0 0 26px;
+            margin: 0 0 14px;
         }
 
         .doc-title {
@@ -168,7 +168,8 @@
 
         /* ── Footer signature — float layout DomPDF-safe ── */
         .doc-footer {
-            margin-top: 72px;
+            margin-top: 32px;
+            page-break-inside: avoid;
             width: 100%;
             overflow: hidden;
         }
@@ -179,7 +180,7 @@
             font-style: italic;
             color: {{ $pdfMuted }};
             font-size: 11px;
-            margin-top: 64px;
+            margin-top: 36px;
         }
 
         .doc-footer-sign {
@@ -188,7 +189,7 @@
             text-align: right;
             border-top: 2px solid {{ $pdfPrimary }};
             padding-top: 20px;
-            min-height: 120px;
+            min-height: 100px;
         }
 
         .sign-title {
@@ -216,31 +217,30 @@
             border-top: 1px solid {{ $pdfBorder }};
             padding-top: 8px;
         }
+        .doc-student-card {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            border: 1px solid {{ $pdfBorder }};
+            border-left: 3px solid {{ $pdfPrimary }};
+            background: #f8fafc;
+            margin: 10px 0 16px;
+            page-break-inside: avoid;
+        }
+        .doc-student-photo { width: 100px; padding: 10px 12px; vertical-align: middle; }
+        .doc-student-photo img { max-width: 78px; max-height: 96px; width: auto; height: auto; }
+        .doc-student-info { padding: 10px 12px 10px 0; vertical-align: middle; text-align: left; }
+        .doc-student-label { font-size: 9px; font-weight: bold; color: {{ $pdfMuted }}; }
+        .doc-student-name { font-size: 15px; font-weight: bold; color: {{ $pdfPrimary }}; margin: 2px 0 4px; }
+        .doc-student-meta { font-size: 11px; line-height: 1.45; color: {{ $pdfText }}; }
     </style>
 </head>
 <body>
 <div class="container">
 
-    @php
-        $logoPath   = \App\Helpers\SettingsHelper::get('school_logo');
-        $logoBase64 = null;
-        if ($logoPath) {
-            foreach ([
-                storage_path('app/public/' . $logoPath),
-                public_path($logoPath),
-            ] as $path) {
-                if (file_exists($path)) {
-                    $ext        = pathinfo($path, PATHINFO_EXTENSION);
-                    $logoBase64 = 'data:image/' . $ext . ';base64,' . base64_encode(file_get_contents($path));
-                    break;
-                }
-            }
-        }
-    @endphp
-
-    @if($logoBase64)
+    @if(!empty($settings['show_logo']) && !empty($settings['logo_base64']))
         <div class="document-watermark">
-            <img src="{{ $logoBase64 }}" alt="">
+            <img src="{{ $settings['logo_base64'] }}" alt="">
         </div>
     @endif
 
@@ -288,16 +288,7 @@
         <div class="doc-body">
             <p>Je soussigné(e), {{ $settings['director_title'] ?? '' }} de {{ $settings['name'] ?? '' }}, certifie que :</p>
 
-            <p>L'étudiant(e) <span class="hl">{{ $etudiant->nom }} {{ $etudiant->prenoms }}</span></p>
-
-            @if($etudiant->date_naissance)
-            <p>
-                Né(e) le <span class="hl">{{ $etudiant->date_naissance->format('d/m/Y') }}</span>
-                @if($etudiant->lieu_naissance)à <span class="hl">{{ $etudiant->lieu_naissance }}</span>@endif
-            </p>
-            @endif
-
-            <p>Matricule : <span class="hl">{{ $etudiant->matricule }}</span></p>
+            @include('esbtp.documents._student-identity-pdf')
 
             <p>Est régulièrement inscrit(e) sur le registre des effectifs de l'année universitaire :</p>
 
@@ -321,8 +312,8 @@
                                 $yearText = $rawAY
                                     ? (preg_match('/(\d{4}-\d{4})/', $rawAY, $m) ? $m[1] : $rawAY)
                                     : 'Non renseigné';
-                                echo $yearText;
                             @endphp
+                            {{ $yearText }}
                             @if($inscription->is_sous_reserve)
                                 <br><small style="color: #d97706; font-weight: 600;">Sous réserve{{ $inscription->condition_reserve ? ' de son ' . $inscription->condition_reserve : '' }}</small>
                             @endif
@@ -350,7 +341,7 @@
         {{-- ── Footer signature ── --}}
         <div class="doc-footer">
             <div class="doc-footer-date">
-                <p>Fait à {{ $settings['city'] ?? 'Yamoussoukro' }}, le {{ now()->format('d/m/Y') }}</p>
+                <p>Fait@if(!empty($settings['city'])) à {{ $settings['city'] }},@endif le {{ now()->format('d/m/Y') }}</p>
             </div>
             <div class="doc-footer-sign">
                 <div class="sign-title">{{ $settings['director_title'] ?? 'Le Directeur' }}</div>

@@ -16,7 +16,14 @@ use App\Models\ESBTPLMDJuryMembre;
 use App\Models\ESBTPLMDResultatECUE;
 use App\Models\User;
 use App\Services\LMD\AgregatDeLaPeriode;
+use App\Services\LMD\ApprovedJuryEvidence;
+use App\Services\LMD\ApprovedAnnualJuryEvidence;
+use App\Services\LMD\JuryReviewToken;
+use App\Services\LMD\LmdRetainedAggregateVerifier;
+use App\Services\LMD\LmdGenerationTraceCheck;
+use App\Services\LMD\LmdGenerationSourceFreshness;
 use App\Services\LMD\LmdAcademicRuleProfile;
+use App\Services\LMD\LmdJuryDecisionPolicy;
 use App\Services\LMD\LmdDecisionProjectionService;
 use App\Services\LMDBulletinService;
 use Illuminate\Support\Collection;
@@ -62,7 +69,7 @@ class JuryDeliberationService
      *
      * @return array{decision_auto:string, mention:?string, moyenne:?float, credits_obtenus:int, credits_attendus:int, raisons:array}
      */
-    public function calculerDecisionAuto(ESBTPEtudiant $etudiant, ESBTPLMDJury $jury): array
+    public function calculerDecisionAuto(ESBTPEtudiant $etudiant, ESBTPLMDJury $jury, bool $tracer = false): array
     {
         // Un jury peut être semestriel OU annuel : `esbtp_lmd_jurys.semestre` est
         // nullable, et `scopeForJury` ne filtre par semestre que s'il est
@@ -71,7 +78,7 @@ class JuryDeliberationService
         // et la mention gravés au procès-verbal venaient d'un semestre sur deux,
         // sans qu'aucune erreur ne soit levée, sur un document ensuite scellé,
         // empreinté et conservé cinq ans.
-        return $this->proposerPour($this->resolveBulletins($etudiant, $jury));
+        return $this->proposerPour($this->resolveBulletins($etudiant, $jury), null, null, $tracer);
     }
 
     /**
@@ -81,7 +88,7 @@ class JuryDeliberationService
      *
      * @param Collection<int, ESBTPLMDBulletin> $bulletins
      */
-    public function proposerPour(Collection $bulletins): array
+    public function proposerPour(Collection $bulletins, ?Collection $ecuesPrecharges = null, ?array $seuils = null, bool $tracer = false): array
     {
         // Le bulletin de référence — le dernier semestre de la période — porte
         // l'identifiant gravé sur la décision. Les NOMBRES, eux, agrègent toute
@@ -89,8 +96,8 @@ class JuryDeliberationService
         $bulletin = $bulletins->last();
         // Passer par le profil : il lit la cle de l'ecran de reglages
         // (`lmd_validation_threshold`) puis retombe sur l'ancienne (`lmd_seuil_validation_ecue`).
-        $seuilValidation = $this->rules->validationThreshold();
-        $noteEliminatoire = $this->rules->eliminatoryGrade();
+        $seuilValidation = $seuils['validation'] ?? $this->rules->validationThreshold();
+        $noteEliminatoire = $seuils['eliminatoire'] ?? $this->rules->eliminatoryGrade();
 
         // L'arithmétique de la période vit dans `AgregatDeLaPeriode`, parce que
         // le garde d'émission du PV doit trouver EXACTEMENT le même résultat :
@@ -115,12 +122,12 @@ class JuryDeliberationService
             );
         }
 
-        [$hasEliminatoire, $raisonEliminatoire] = $this->chercherNoteEliminatoire($bulletins, $noteEliminatoire);
+        [$hasEliminatoire, $raisonEliminatoire] = $this->chercherNoteEliminatoire($bulletins, $noteEliminatoire, $ecuesPrecharges);
         if ($raisonEliminatoire !== null) {
             $raisons[] = $raisonEliminatoire;
         }
 
-        [$decision, $raisonsDeLaDecision] = $this->trancherLaDecision(
+        [$decision, $raisonsDeLaDecision] = LmdJuryDecisionPolicy::trancher(
             $moyenne,
             $creditsDisponibles,
             $creditsObtenus,
@@ -129,9 +136,13 @@ class JuryDeliberationService
             $seuilValidation,
         );
         $raisons = array_merge($raisons, $raisonsDeLaDecision);
-        $mention = $this->mentionSiAdmis($decision, $moyenne);
+        $classification = $decision === 'admis' && $moyenne !== null
+            ? AppreciationScaleService::classificationDansBareme(
+                $moyenne, $seuils['bareme'] ?? app(AppreciationScaleService::class)->scale('lmd'), ''
+            ) : null;
+        $mention = $classification === null ? null : LmdJuryDecisionPolicy::mentionCanonique($classification['slug']);
 
-        return [
+        $calcul = [
             'decision_auto' => $decision,
             'mention' => $mention,
             'moyenne' => $moyenne,
@@ -140,18 +151,28 @@ class JuryDeliberationService
             'raisons' => $raisons,
             'bulletin_id' => $bulletin?->id,
         ];
-    }
+        if ($tracer) {
+            // Trace du calcul de JURY, pas de la fabrication des bulletins.
+            // Pas de lecture additionnelle, pas de barème entier dupliqué.
+            $calcul['academic_calculation_proof'] = [
+                'schema' => 1, 'source' => 'current_jury_policy',
+                'reference_id' => null, 'approval_id' => null,
+                'validation_threshold' => $seuilValidation,
+                'eliminatory_grade' => $noteEliminatoire,
+                'eliminatory_detected' => $hasEliminatoire,
+                'mention_range' => $classification,
+                'source_bulletins' => $bulletins->map(fn ($b) => [
+                    'id' => (int) $b->id, 'classe_id' => (int) $b->classe_id,
+                    'semestre' => (int) $b->semestre,
+                    'moyenne' => $b->moyenne_generale === null ? null : (float) $b->moyenne_generale,
+                    'credits_obtenus' => $b->credits_capitalises,
+                    'credits_attendus' => $b->credits_totaux,
+                ])->values()->all(),
+                'bulletin_generation_verified' => false,
+            ];
+        }
 
-    private function canonicalMentionFromSlug(string $slug): ?string
-    {
-        return match (true) {
-            $slug === 'excellent' => 'excellent',
-            $slug === 'tres-bien' => 'tres_bien',
-            $slug === 'bien' => 'bien',
-            $slug === 'assez-bien' => 'assez_bien',
-            $slug === 'passable' => 'passable',
-            default => null,
-        };
+        return $calcul;
     }
 
     /**
@@ -181,13 +202,199 @@ class JuryDeliberationService
      */
     public function appliquerDecisionsAutoDetaillees(ESBTPLMDJury $jury): array
     {
-        $quorum = $this->verifierQuorum($jury);
-        if (! $quorum['ok']) {
-            throw new \LogicException('Quorum non atteint : '.implode(', ', $quorum['reasons']).'. Complétez la composition du jury avant de calculer les décisions.');
-        }
+        return $this->appliquerAvecPolitique($jury, null);
+    }
 
-        return DB::transaction(function () use ($jury): array {
-            $lockedJury = $this->lockMutableJury($jury->id, true);
+    /**
+     * Raccordement interne explicite pour un jury de classe semestriel.
+     * Pas de choix automatique de version ni de repli sur les réglages.
+     * L'interface de revue doit sélectionner cette même référence avant exposition HTTP.
+     */
+    public function appliquerDecisionsAvecReference(ESBTPLMDJury $jury, int $referenceId, int $approvalId, string $empreinte): array
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+
+        return $this->appliquerAvecPolitique($jury, [
+            'reference_id' => $referenceId, 'approval_id' => $approvalId, 'empreinte' => $empreinte,
+        ]);
+    }
+
+    /** Revue sans écriture, soumise aux mêmes contrôles que l'application. */
+    public function revoirDecisionsAvecReference(ESBTPLMDJury $jury, int $referenceId, int $approvalId, string $empreinte, bool $projectionComplete = false): array
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+
+        return $this->appliquerAvecPolitique($jury, [
+            'reference_id' => $referenceId, 'approval_id' => $approvalId, 'empreinte' => $empreinte,
+        ], true, null, $projectionComplete);
+    }
+
+    /** Le contrôleur doit authentifier le jeton de revue avant cet appel. */
+    public function confirmerDecisionsAvecReference(ESBTPLMDJury $jury, int $referenceId, int $approvalId, string $empreinte, string $empreinteRevue, array $votes = []): array
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+        abort_unless(preg_match('/^[a-f0-9]{64}$/D', $empreinteRevue), 422, 'Revue de décisions invalide.');
+
+        return $this->appliquerAvecPolitique($jury, [
+            'reference_id' => $referenceId, 'approval_id' => $approvalId, 'empreinte' => $empreinte,
+        ], false, $empreinteRevue, false, $votes);
+    }
+
+    /** Revue annuelle interne, sans écriture. Le jeton est distinct du calcul semestriel. */
+    public function revoirDecisionsAnnuellesAvecReferences(ESBTPLMDJury $jury, array $selections, bool $projectionComplete = false): array
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+        $revue = $this->traiterRevueAnnuelle($jury, $selections, null, $projectionComplete);
+        $revue['jeton'] = JuryReviewToken::creer($jury->id, (int) auth()->id(), [
+            'selection' => $revue['references'], 'empreinte_revue' => $revue['empreinte_revue'],
+        ], 'calcul_annuel');
+        return $revue;
+    }
+
+    /** Consommateur interne : aucun choix de références provenant d'un second formulaire. */
+    public function confirmerDecisionsAnnuellesAvecReferences(ESBTPLMDJury $jury, string $jeton, array $votes = []): array
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+        $revue = JuryReviewToken::lire($jeton, $jury->id, (int) auth()->id(), 'calcul_annuel');
+        return $this->traiterRevueAnnuelle($jury, $revue['selection'], $revue['empreinte_revue'], false, $votes);
+    }
+
+    private function traiterRevueAnnuelle(ESBTPLMDJury $jury, array $selections, ?string $empreinte = null, bool $projectionComplete = false, array $votes = []): array
+    {
+        return DB::transaction(function () use ($jury, $selections, $empreinte, $projectionComplete, $votes): array {
+            $locked = $this->lockMutableJury($jury->id, $empreinte !== null);
+            $quorum = $this->verifierQuorum($locked);
+            if (! $quorum['ok']) {
+                throw new \LogicException('Quorum non atteint : '.implode(', ', $quorum['reasons']));
+            }
+            // Même ordre jury/décisions/références que le calcul semestriel.
+            $lignes = ESBTPLMDJuryDecision::where('jury_id', $locked->id)->orderBy('id')->lockForUpdate()->get();
+            $existantes = $lignes->keyBy('etudiant_id');
+            if ($existantes->count() !== $lignes->count()) {
+                throw new \LogicException('Décisions annuelles en double : corrigez le périmètre avant la revue.');
+            }
+            $annuel = ApprovedAnnualJuryEvidence::charger($locked, $selections);
+            $students = $this->getEtudiantsForJury($locked)->sortBy('id')->values();
+            if ($students->isEmpty() || $existantes->pluck('etudiant_id')->diff($students->pluck('id'))->isNotEmpty()) {
+                throw new \LogicException('Cohorte annuelle vide ou décisions hors périmètre.');
+            }
+            $synthese = [];
+            $exemples = [];
+            $hash = hash_init('sha256');
+            $references = [];
+            foreach ($annuel['preuves'] as $semestre => $preuve) {
+                $references[] = ['semestre' => $semestre, 'reference_id' => $preuve['reference']['id'],
+                    'approval_id' => $preuve['approval_id'], 'empreinte' => $preuve['empreinte']];
+            }
+            $ecrites = 0;
+            $preservees = 0;
+            $dossiers = [];
+            $votesParId = $this->indexerNouveauxVotes($votes);
+            foreach ($existantes as $decision) {
+                $trace = $decision->academic_calculation_proof;
+                if ($decision->locked) {
+                    throw new \LogicException('Une décision verrouillée exige une rectification dédiée.');
+                }
+                if ($decision->override_par_jury && ($trace['source'] ?? null) !== ApprovedAnnualJuryEvidence::SOURCE) {
+                    throw new \LogicException('Une dérogation existante ne peut pas recevoir rétroactivement une référence annuelle approuvée.');
+                }
+                if (($trace['source'] ?? null) === ApprovedAnnualJuryEvidence::SOURCE) {
+                    if (($trace['references'] ?? null) != $references) {
+                        throw new \LogicException('Une décision annuelle tracée exige les mêmes références approuvées.');
+                    }
+                } elseif (($trace['source'] ?? null) === 'approved_jury_policy') {
+                    throw new \LogicException('Une décision semestrielle approuvée ne peut pas être réattribuée à un jury annuel.');
+                }
+            }
+            $this->ajouterRevue($hash, ['schema' => 'annual-review-v1', 'jury' => (int) $locked->id,
+                'acteur' => (int) auth()->id(), 'classe' => (int) $locked->classe_id,
+                'annee' => (int) $locked->annee_universitaire_id, 'parcours' => $locked->parcours_id,
+                'references' => $references, 'parametres' => $annuel['politique']->parametres(),
+                'cohorte' => $students->pluck('id')->map(fn ($id) => (int) $id)->all()]);
+            foreach ($existantes as $decision) {
+                $this->ajouterRevue($hash, ['existante' => $decision->getAttributes()]);
+            }
+            $generationsVerifiees = 0;
+            $parEtudiant = $students->keyBy('id');
+            $inclureDetails = $existantes->contains(fn ($d) => $d->override_par_jury);
+            foreach ($this->proposerPourCohorteAnnuelle($locked, $students->pluck('id'), $annuel, null, $inclureDetails) as $id => $calcul) {
+                $this->ajouterRevue($hash, ['etudiant' => (int) $id, 'calcul' => $calcul]);
+                $calcul = ApprovedAnnualJuryEvidence::pourPersistance($calcul, $references, $annuel['politique']);
+                $generationsVerifiees += (int) $calcul['academic_calculation_proof']['bulletin_generation_verified'];
+                $decision = $existantes->get($id);
+                $obsolete = false;
+                $finale = $calcul['decision_auto'];
+                if ($decision?->override_par_jury) {
+                    $obsolete = ! $this->preuveConcordante($decision, $calcul)
+                        || mb_strlen(trim((string) $decision->motif_override)) < 5
+                        || ! in_array($decision->vote_resultat, ESBTPLMDJuryDecision::VOTE_RESULTATS, true);
+                    if (! $obsolete) {
+                        $preservees++;
+                        $finale = $decision->decision;
+                    } elseif ($empreinte === null) {
+                        $dossiers[] = $this->dossierVoteObsolete($decision, $calcul, $parEtudiant->get($id), collect());
+                        $finale = null;
+                    } elseif (! isset($votesParId[$id])) {
+                        throw new \LogicException('Le dossier '.$id.' nécessite un nouveau vote annuel motivé.');
+                    }
+                }
+                $code = $finale ?? 'a_revoir';
+                $synthese[$code] = ($synthese[$code] ?? 0) + 1;
+                if ($empreinte === null && ($projectionComplete || count($exemples) < 25)) {
+                    $student = $parEtudiant->get($id);
+                    $ligne = ['etudiant_id' => (int) $id, 'nom' => trim($student->nom.' '.$student->prenoms),
+                        'decision' => $finale, 'decision_auto' => $calcul['decision_auto'],
+                        'override' => (bool) $decision?->override_par_jury, 'vote_obsolete' => $obsolete];
+                    $exemples[] = $ligne + ($projectionComplete ? array_intersect_key($calcul, array_flip([
+                        'moyenne', 'credits_obtenus', 'credits_attendus', 'mention',
+                    ])) : $calcul);
+                }
+                if ($decision?->override_par_jury && ! $obsolete) {
+                    continue;
+                }
+                if ($empreinte !== null) {
+                    $attributes = $this->attributsDeDecision($calcul);
+                    if ($obsolete) {
+                        $vote = $votesParId[$id];
+                        unset($votesParId[$id]);
+                        $attributes = array_replace($attributes, [
+                            'decision' => $vote['decision'], 'override_par_jury' => true,
+                            'motif_override' => trim($vote['motif']), 'vote_resultat' => $vote['vote_resultat'],
+                        ]);
+                    }
+                    if ($decision) {
+                        $decision->forceFill($attributes)->save();
+                    } else {
+                        ESBTPLMDJuryDecision::create($attributes + ['jury_id' => $locked->id,
+                            'etudiant_id' => $id, 'created_by' => auth()->id()]);
+                    }
+                }
+                $ecrites++;
+            }
+            $empreinteCalculee = hash_final($hash);
+            if ($empreinte !== null) {
+                if (! hash_equals($empreinte, $empreinteCalculee) || $votesParId !== []) {
+                    throw new \LogicException('Les données ont changé depuis la revue annuelle : recommencez la revue.');
+                }
+                return ['ecrites' => $ecrites, 'incompletes' => []];
+            }
+            return ['source' => 'annual_approved_reference_preview', 'semestres' => $annuel['semestres'],
+                'references' => $references, 'empreinte_revue' => $empreinteCalculee,
+                'effectif' => $students->count(), 'synthese' => $synthese, 'exemples' => $exemples,
+                'a_calculer' => $ecrites, 'derogations_preservees' => $preservees, 'derogations_a_revoir' => $dossiers,
+                'parametres' => $annuel['politique']->parametres(), 'generation_verified_count' => $generationsVerifiees,
+                'bulletin_generation_verified' => $generationsVerifiees === $students->count()];
+        });
+    }
+
+    private function appliquerAvecPolitique(ESBTPLMDJury $jury, ?array $selection, bool $revue = false, ?string $empreinteRevue = null, bool $projectionComplete = false, array $votes = []): array
+    {
+        return DB::transaction(function () use ($jury, $selection, $revue, $empreinteRevue, $projectionComplete, $votes): array {
+            $lockedJury = $this->lockMutableJury($jury->id, ! $revue);
+            $quorum = $this->verifierQuorum($lockedJury);
+            if (! $quorum['ok']) {
+                throw new \LogicException('Quorum non atteint : '.implode(', ', $quorum['reasons']).'. Complétez la composition du jury avant de calculer les décisions.');
+            }
             $students = $this->getEtudiantsForJury($lockedJury)->sortBy('id')->values();
             $existing = ESBTPLMDJuryDecision::query()
                 ->where('jury_id', $lockedJury->id)
@@ -195,20 +402,76 @@ class JuryDeliberationService
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('etudiant_id');
+            $preuve = null;
+            if ($selection !== null) {
+                $preuve = ApprovedJuryEvidence::politique($lockedJury, $selection);
+                if ($students->isEmpty()) {
+                    throw new \LogicException('Aucun étudiant dans le périmètre du jury.');
+                }
+            }
+            foreach ($existing as $decision) {
+                $trace = $decision->academic_calculation_proof;
+                if (($trace['source'] ?? null) === ApprovedAnnualJuryEvidence::SOURCE) {
+                    throw new \LogicException('Ce jury exige le calcul annuel avec ses références approuvées, sans repli.');
+                }
+                if (($trace['source'] ?? null) === 'approved_jury_policy') {
+                    if ($selection === null || (int) $trace['reference_id'] !== $selection['reference_id']
+                        || (int) $trace['approval_id'] !== $selection['approval_id']
+                        || ! hash_equals($trace['empreinte'], $selection['empreinte'])) {
+                        throw new \LogicException('Une décision tracée exige la même référence approuvée, sans repli.');
+                    }
+                } elseif ($selection !== null && $decision->override_par_jury) {
+                    throw new \LogicException('Une dérogation existante ne peut pas recevoir rétroactivement une référence approuvée.');
+                }
+            }
             $count = 0;
+            $generationsVerifiees = 0;
             $incompletes = [];
+            $synthese = [];
+            $exemples = [];
+            $calculerEmpreinte = $revue || $empreinteRevue !== null;
+            $hash = $calculerEmpreinte ? hash_init('sha256') : null;
+            $votesParId = $this->indexerNouveauxVotes($votes);
+            if ($votesParId !== [] && $empreinteRevue === null) {
+                throw new \LogicException('Les nouveaux votes exigent une revue approuvée.');
+            }
+            $dossiers = [];
+            $preservees = 0;
+            $matieres = collect();
+            if ($hash !== null) {
+                $preuve['inclure_ecues_revue'] = true;
+                $matieres = collect($preuve['reference']['contenu']->subjects)->keyBy('id');
+                $this->ajouterRevue($hash, [
+                    'jury' => (int) $lockedJury->id, 'acteur' => (int) auth()->id(),
+                    'classe' => (int) $lockedJury->classe_id, 'annee' => (int) $lockedJury->annee_universitaire_id,
+                    'semestre' => (int) $lockedJury->semestre, 'selection' => $selection,
+                    'cohorte' => $students->pluck('id')->map(fn ($id) => (int) $id)->all(),
+                ]);
+                foreach ($existing as $decision) {
+                    $this->ajouterRevue($hash, ['existante' => $decision->getAttributes()]);
+                }
+            }
+            if ($preuve !== null && $existing->keys()->diff($students->pluck('id'))->isNotEmpty()) {
+                throw new \LogicException('Des décisions existantes sont hors de la cohorte : vérifiez le périmètre avant application.');
+            }
 
-            foreach ($students as $student) {
+            $eligibles = $students->filter(function ($student) use ($existing, $preuve): bool {
                 $decision = $existing->get($student->id);
                 if ($decision?->locked) {
                     throw new \LogicException('Une decision verrouillee ne peut pas etre modifiee.');
                 }
-                if ($decision?->override_par_jury) {
-                    continue;
-                }
-                $calculation = $this->calculerDecisionAuto($student, $lockedJury);
+
+                // Une dérogation approuvée est elle aussi vérifiée, sans réécriture.
+                return $preuve !== null || ! $decision?->override_par_jury;
+            })->keyBy('id');
+            foreach ($this->proposerPourCohorte($lockedJury, $eligibles->keys(), true, $preuve) as $id => $calculation) {
+                $student = $eligibles->get($id);
+                $decision = $existing->get($id);
 
                 if ($raison = $this->raisonDIncompletude($calculation)) {
+                    if ($preuve !== null) {
+                        throw new \LogicException('Référence approuvée : dossier '.$id.' incomplet. '.$raison);
+                    }
                     // Une décision automatique antérieure, calculée quand les
                     // données existaient, ne doit pas survivre à leur retrait.
                     $decision?->delete();
@@ -217,6 +480,65 @@ class JuryDeliberationService
                         'nom' => trim(($student->nom ?? '').' '.($student->prenoms ?? '')),
                         'raison' => $raison,
                     ];
+                    continue;
+                }
+
+                $generationsVerifiees += (int) (($calculation['academic_calculation_proof']['bulletin_generation_verified'] ?? false) === true);
+                if ($hash !== null) {
+                    $this->ajouterRevue($hash, ['etudiant' => (int) $id, 'calcul' => $calculation]);
+                }
+                $obsolete = false;
+                if ($decision?->override_par_jury) {
+                    $obsolete = ! $this->preuveConcordante($decision, $calculation);
+                    if ($obsolete && $revue) {
+                        $dossiers[] = $this->dossierVoteObsolete($decision, $calculation, $student, $matieres);
+                        // Pas de décision finale présumée : le nouveau vote reste à saisir.
+                        $finale = null;
+                    } elseif ($obsolete) {
+                        if ($empreinteRevue === null || ! isset($votesParId[$id])) {
+                            throw new \LogicException('Le dossier '.$id.' nécessite une nouvelle revue de la dérogation humaine.');
+                        }
+                        $vote = $votesParId[$id];
+                        unset($votesParId[$id]);
+                        $decision->forceFill(array_replace($this->attributsDeDecision($calculation), [
+                            'decision' => $vote['decision'], 'override_par_jury' => true,
+                            'motif_override' => trim($vote['motif']), 'vote_resultat' => $vote['vote_resultat'],
+                        ]))->save();
+                        $count++;
+                        continue;
+                    } else {
+                        $finale = $decision->decision;
+                        $preservees++;
+                    }
+                } else {
+                    $finale = $calculation['decision_auto'];
+                }
+                if ($revue) {
+                    $code = $finale ?? 'a_revoir';
+                    $synthese[$code] = ($synthese[$code] ?? 0) + 1;
+                    if ($projectionComplete || count($exemples) < 25) {
+                        $exemples[] = [
+                            'etudiant_id' => (int) $id,
+                            'nom' => trim(($student->nom ?? '').' '.($student->prenoms ?? '')),
+                            'moyenne' => $calculation['moyenne'],
+                            'credits_obtenus' => $calculation['credits_obtenus'],
+                            'credits_attendus' => $calculation['credits_attendus'],
+                            'decision_auto' => $calculation['decision_auto'],
+                            'decision' => $finale,
+                            'mention' => $calculation['mention'],
+                            'override' => (bool) $decision?->override_par_jury,
+                            'vote_obsolete' => $obsolete,
+                        ];
+                    }
+                }
+                if ($decision?->override_par_jury) {
+                    if ($obsolete && $revue) {
+                        $count++;
+                    }
+                    continue;
+                }
+                if ($revue) {
+                    $count++;
                     continue;
                 }
 
@@ -232,8 +554,84 @@ class JuryDeliberationService
                 $count++;
             }
 
+            $empreinteCalculee = $hash === null ? null : hash_final($hash);
+            if ($empreinteRevue !== null && (! hash_equals($empreinteRevue, $empreinteCalculee) || $votesParId !== [])) {
+                // Même si des écritures ont été tentées, aucune ne doit survivre.
+                throw new \LogicException('Les données ont changé depuis la revue : vérifiez les décisions de nouveau.');
+            }
+            if ($revue) {
+                return [
+                    'selection' => $selection,
+                    'empreinte_revue' => $empreinteCalculee,
+                    'effectif' => $students->count(),
+                    'a_calculer' => $count,
+                    'derogations_preservees' => $preservees,
+                    'derogations_a_revoir' => $dossiers,
+                    'synthese' => $synthese,
+                    'exemples' => $exemples,
+                    'parametres' => $preuve['politique']->parametres(),
+                    'version' => (int) $preuve['reference']['version'],
+                    'generation_verified_count' => $generationsVerifiees,
+                    'bulletin_generation_verified' => $students->isNotEmpty() && $generationsVerifiees === $students->count(),
+                    'aggregate_verification_available' => $preuve !== null
+                        && LmdRetainedAggregateVerifier::depuisReference($preuve['reference']['contenu']) !== null,
+                ];
+            }
+
             return ['ecrites' => $count, 'incompletes' => $incompletes];
         });
+    }
+
+    /** Validation commune aux nouveaux votes avant et après émission du PV. */
+    private function indexerNouveauxVotes(array $votes): array
+    {
+        $votesParId = [];
+        foreach ($votes as $vote) {
+            $id = (int) ($vote['etudiant_id'] ?? 0);
+            if ($id <= 0 || isset($votesParId[$id])
+                || ! in_array($vote['decision'] ?? null, ESBTPLMDJuryDecision::DECISIONS, true)
+                || ! is_string($vote['motif'] ?? null) || mb_strlen(trim($vote['motif'])) < 5 || mb_strlen($vote['motif']) > 1000
+                || ! in_array($vote['vote_resultat'] ?? null, ESBTPLMDJuryDecision::VOTE_RESULTATS, true)) {
+                throw new \LogicException('Chaque nouvelle dérogation exige une décision, un motif et un résultat de vote valides.');
+            }
+            $votesParId[$id] = $vote;
+        }
+
+        return $votesParId;
+    }
+
+    private function dossierVoteObsolete(ESBTPLMDJuryDecision $decision, array $calcul, ESBTPEtudiant $student, Collection $matieres): array
+    {
+        $ecues = $calcul['ecues_revue'];
+        foreach ($ecues as &$ecue) {
+            $ecue['nom'] = $ecue['nom'] ?? $matieres->get($ecue['matiere_id'])->name ?? ('ECUE #'.$ecue['matiere_id']);
+        }
+        unset($ecue);
+
+        return [
+            'etudiant_id' => (int) $student->id,
+            'nom' => trim(($student->nom ?? '').' '.($student->prenoms ?? '')),
+            'ancienne_decision' => $decision->decision,
+            'ancien_vote' => $decision->vote_resultat,
+            'ancien_motif' => $decision->motif_override,
+            'ancienne_moyenne' => $decision->moyenne_generale,
+            'anciens_credits' => $decision->credits_obtenus,
+            'ancienne_proposition' => $decision->decision_auto,
+            'nouvelle_proposition' => $calcul['decision_auto'],
+            'nouvelle_moyenne' => $calcul['moyenne'],
+            'nouveaux_credits' => $calcul['credits_obtenus'],
+            'credits_attendus' => $calcul['credits_attendus'],
+            'ancien_minimum_ecue' => $decision->academic_calculation_proof['minimum_ecue'] ?? null,
+            'nouveau_minimum_ecue' => $calcul['academic_calculation_proof']['minimum_ecue'] ?? null,
+            'ecues_actuelles' => $ecues,
+        ];
+    }
+
+    /** Hachage progressif, sans conserver en mémoire les calculs de toute la cohorte. */
+    private function ajouterRevue(\HashContext $hash, array $element): void
+    {
+        $json = json_encode($element, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
+        hash_update($hash, strlen($json).':'.$json);
     }
 
     /** Pourquoi un dossier ne peut pas recevoir de décision automatique, ou null. */
@@ -261,16 +659,16 @@ class JuryDeliberationService
      * @param Collection<int, ESBTPLMDBulletin> $bulletins
      * @return array{0: bool, 1: ?string}
      */
-    private function chercherNoteEliminatoire(Collection $bulletins, float $noteEliminatoire): array
+    private function chercherNoteEliminatoire(Collection $bulletins, float $noteEliminatoire, ?Collection $ecuesPrecharges = null): array
     {
         if ($bulletins->isEmpty() || $noteEliminatoire <= 0) {
             return [false, null];
         }
 
         // Une classe entière arrive avec ses résultats déjà chargés : pas de lecture par étudiant.
-        $resultats = $bulletins->every(fn ($b) => $b->relationLoaded('resultatsUEs') && $b->resultatsUEs->every->relationLoaded('resultatsECUEs'))
+        $resultats = $ecuesPrecharges ?? ($bulletins->every(fn ($b) => $b->relationLoaded('resultatsUEs') && $b->resultatsUEs->every->relationLoaded('resultatsECUEs'))
             ? $bulletins->flatMap(fn ($b) => $b->resultatsUEs->flatMap->resultatsECUEs)
-            : ESBTPLMDResultatECUE::whereIn('bulletin_id', $bulletins->pluck('id'))->get();
+            : ESBTPLMDResultatECUE::whereIn('bulletin_id', $bulletins->pluck('id'))->orderBy('id')->get());
 
         foreach ($resultats as $r) {
             // La note retenue, pas celle de premiere session : un etudiant
@@ -285,72 +683,6 @@ class JuryDeliberationService
         }
 
         return [false, null];
-    }
-
-    /**
-     * La décision elle-même, et la phrase qui la motive.
-     *
-     * Extraite de `calculerDecisionAuto()` pour la ramener sous le seuil de
-     * lisibilité du projet : le mélange « rassembler les données » puis
-     * « trancher » dans une seule méthode rendait chaque branche difficile à
-     * relire, sur du code qui décide du sort académique d'un étudiant.
-     *
-     * L'ordre des branches est significatif et ne doit pas être réarrangé : la
-     * note éliminatoire est évaluée AVANT le test de la moyenne, faute de quoi
-     * un étudiant rattrapé verrait sa moyenne monter tout en restant ajourné.
-     *
-     * @return array{0: string, 1: list<string>}
-     */
-    private function trancherLaDecision(
-        ?float $moyenne,
-        bool $creditsDisponibles,
-        ?int $creditsObtenus,
-        ?int $creditsAttendus,
-        bool $hasEliminatoire,
-        float $seuilValidation,
-    ): array {
-        if ($moyenne === null) {
-            return ['defere', ['Moyenne non calculee']];
-        }
-
-        if (! $creditsDisponibles) {
-            return ['defere', ['Credits manquants sur bulletin']];
-        }
-
-        if ($hasEliminatoire) {
-            return ['ajourne', ['Note eliminatoire detectee']];
-        }
-
-        if ($moyenne >= $seuilValidation && $creditsObtenus >= $creditsAttendus) {
-            return ['admis', [sprintf(
-                'Moyenne %.2f >= %.2f, credits %d/%d',
-                $moyenne, $seuilValidation, $creditsObtenus, $creditsAttendus
-            )]];
-        }
-
-        if ($moyenne >= $seuilValidation) {
-            return ['admis_sous_condition', [sprintf(
-                'Moyenne %.2f OK mais credits %d/%d insuffisants',
-                $moyenne, $creditsObtenus, $creditsAttendus
-            )]];
-        }
-
-        return ['admission_rattrapage', [sprintf(
-            'Moyenne %.2f < %.2f, eligible 2e session',
-            $moyenne, $seuilValidation
-        )]];
-    }
-
-    /** La mention n'existe que pour un admis ; ailleurs elle n'aurait pas de sens. */
-    private function mentionSiAdmis(string $decision, ?float $moyenne): ?string
-    {
-        if ($decision !== 'admis' || $moyenne === null) {
-            return null;
-        }
-
-        $classification = app(AppreciationScaleService::class)->classificationFor($moyenne, 'lmd', '');
-
-        return $this->canonicalMentionFromSlug($classification['slug']);
     }
 
     /**
@@ -374,6 +706,7 @@ class JuryDeliberationService
             // branche du calcul puis perdue au retour : le jury lisait une
             // décision sans jamais lire ce qui l'avait produite.
             'raisons' => $calculation['raisons'] ?? [],
+            'academic_calculation_proof' => $calculation['academic_calculation_proof'],
             'override_par_jury' => false,
             'updated_by' => auth()->id(),
         ];
@@ -398,43 +731,200 @@ class JuryDeliberationService
      */
     public function rouvrirLaDeliberation(ESBTPLMDJury $jury, string $motif): int
     {
-        if (trim($motif) === '') {
+        return $this->rectificationSousVerrou($jury, $motif)['recalculees'];
+    }
+
+    /** Revue des dossiers modifiés, sans déverrouiller ni écrire les décisions. */
+    public function revoirRectificationApprouvee(ESBTPLMDJury $jury): array
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.publish') && auth()->user()?->can('lmd.jury.deliberate'), 403);
+
+        return $this->rectificationSousVerrou($jury, '', true);
+    }
+
+    /**
+     * Consommateur interne : le contrôleur doit authentifier la revue et
+     * effectuer la réouverture et l'émission du nouveau PV dans UNE transaction.
+     */
+    public function confirmerRectificationApprouvee(ESBTPLMDJury $jury, string $motif, string $empreinte, array $votes): int
+    {
+        abort_unless(auth()->user()?->can('lmd.jury.publish') && auth()->user()?->can('lmd.jury.deliberate'), 403);
+        abort_unless(DB::transactionLevel() > 0, 409, 'La rectification exige une transaction englobante.');
+        abort_unless(preg_match('/^[a-f0-9]{64}$/D', $empreinte), 422, 'Empreinte de revue invalide.');
+
+        return $this->rectificationSousVerrou($jury, $motif, false, $empreinte, $votes)['recalculees'];
+    }
+
+    private function rectificationSousVerrou(ESBTPLMDJury $jury, string $motif, bool $revue = false, ?string $empreinte = null, array $votes = []): array
+    {
+        if (! $revue && trim($motif) === '') {
             throw new \InvalidArgumentException('Le motif de réouverture est obligatoire.');
         }
 
-        return DB::transaction(function () use ($jury, $motif): int {
+        return DB::transaction(function () use ($jury, $motif, $revue, $empreinte, $votes): array {
             $lockedJury = ESBTPLMDJury::query()->lockForUpdate()->findOrFail($jury->id);
 
-            $decisions = ESBTPLMDJuryDecision::query()
+            $lignes = ESBTPLMDJuryDecision::query()
                 ->where('jury_id', $lockedJury->id)
                 ->orderBy('id')
                 ->lockForUpdate()
-                ->get()
-                ->keyBy('etudiant_id');
+                ->get();
+            $decisions = $lignes->keyBy('etudiant_id');
+            $selectionAnnuelle = ApprovedAnnualJuryEvidence::selection($lignes);
+            $annuel = null;
+            if ($selectionAnnuelle !== null) {
+                if ((! $revue && $empreinte === null) || $lockedJury->pv_genere_at === null
+                    || ! in_array($lockedJury->status, ['clos', 'publie', 'archive'], true)
+                    || $lignes->count() !== $decisions->count()
+                    || $lignes->contains(fn ($d) => ! $d->locked)) {
+                    throw new \LogicException('La rectification annuelle exige un PV scellé, une revue et des décisions verrouillées distinctes.');
+                }
+                $annuel = ApprovedAnnualJuryEvidence::charger($lockedJury, $selectionAnnuelle);
+            }
+            $selection = $selectionAnnuelle ?? ApprovedJuryEvidence::selection($decisions);
+            $preuve = $annuel !== null || $selection === null ? null : ApprovedJuryEvidence::politique($lockedJury, $selection);
+            $approuvee = $preuve !== null || $annuel !== null;
 
-            // Le déverrouillage proprement dit. Sans lui, le recalcul plus bas
-            // lèverait « Une decision verrouillee ne peut pas etre modifiee ».
-            ESBTPLMDJuryDecision::query()
-                ->where('jury_id', $lockedJury->id)
-                ->update(['locked' => false, 'locked_at' => null, 'updated_by' => auth()->id()]);
+            $hash = null;
+            $dossiers = [];
+            $votesParId = [];
+            if ($revue || $empreinte !== null) {
+                if (! $approuvee) {
+                    throw new \LogicException('Ce jury ne possède pas de référence approuvée à rectifier.');
+                }
+                $quorum = $this->verifierQuorum($lockedJury);
+                if (! $quorum['ok']) {
+                    throw new \LogicException('Quorum non atteint : '.implode(', ', $quorum['reasons']));
+                }
+                if ($preuve !== null) {
+                    $preuve['inclure_ecues_revue'] = true;
+                }
+                $hash = hash_init('sha256');
+                $this->ajouterRevue($hash, [
+                    'usage' => $annuel !== null ? 'rectification_annuelle_approuvee' : 'rectification_approuvee', 'jury' => (int) $lockedJury->id,
+                    'acteur' => (int) auth()->id(), 'selection' => $selection,
+                    'statut' => $lockedJury->status, 'pv_genere_at' => $lockedJury->pv_genere_at?->toIso8601String(),
+                ]);
+                foreach ($decisions as $decision) {
+                    $this->ajouterRevue($hash, ['existante' => $decision->getAttributes()]);
+                }
+                $votesParId = $this->indexerNouveauxVotes($votes);
+            }
+
+            // La revue ne déverrouille aucune ligne.
+            if (! $revue) {
+                ESBTPLMDJuryDecision::query()
+                    ->where('jury_id', $lockedJury->id)
+                    ->update(['locked' => false, 'locked_at' => null, 'updated_by' => auth()->id()]);
+            }
 
             $recalculees = 0;
             $preservees = 0;
-            foreach ($this->getEtudiantsForJury($lockedJury)->sortBy('id') as $student) {
+            $cohorte = $this->getEtudiantsForJury($lockedJury)->sortBy('id');
+            if ($approuvee && ($cohorte->pluck('id')->map(fn ($id) => (int) $id)->values()->all()
+                !== $decisions->keys()->map(fn ($id) => (int) $id)->sort()->values()->all())) {
+                throw new \LogicException('Rectification impossible : le périmètre des décisions approuvées a changé.');
+            }
+            $eligibles = $cohorte->filter(function ($student) use ($decisions, $approuvee, &$preservees): bool {
                 $decision = $decisions->get($student->id);
                 if ($decision === null) {
-                    // La cohorte incomplète est déjà dite par le garde d'émission ;
-                    // en créer une ici masquerait le trou.
-                    continue;
+                    return false;
                 }
                 if ($decision->override_par_jury) {
                     $preservees++;
-                    continue;
+
+                    // Vérifier aussi la preuve d'une décision humaine approuvée,
+                    // sans réécrire le vote ni les agrégats sous-jacents.
+                    return $approuvee;
                 }
 
-                $calculation = $this->calculerDecisionAuto($student, $lockedJury);
-                $decision->forceFill($this->attributsDeDecision($calculation))->save();
+                return true;
+            });
+            if ($approuvee && $eligibles->count() !== $decisions->count()) {
+                throw new \LogicException('Rectification impossible : le périmètre des décisions approuvées a changé.');
+            }
+            $calculs = $annuel !== null
+                ? $this->proposerPourCohorteAnnuelle($lockedJury, $eligibles->pluck('id')->values(), $annuel, null, $eligibles->contains(fn ($student) => $decisions->get($student->id)->override_par_jury))
+                : $this->proposerPourCohorte($lockedJury, $eligibles->pluck('id'), true, $preuve);
+            foreach ($calculs as $id => $calculation) {
+                if ($annuel !== null) {
+                    $calculation = ApprovedAnnualJuryEvidence::pourPersistance($calculation, $selection, $annuel['politique']);
+                }
+                $decision = $decisions->get($id);
+                if ($raison = $this->raisonDIncompletude($calculation)) {
+                    // Ne pas transformer un dossier incomplet en décision de
+                    // déféré ni déverrouiller partiellement un jury scellé.
+                    throw new \LogicException('Rectification impossible : dossier '.$id.' incomplet. '.$raison);
+                }
+                if ($hash !== null) {
+                    $this->ajouterRevue($hash, ['etudiant' => (int) $id, 'calcul' => $calculation]);
+                }
+                if ($decision->override_par_jury) {
+                    if (! $this->preuveConcordante($decision, $calculation)
+                        || ($annuel !== null && (mb_strlen(trim((string) $decision->motif_override)) < 5
+                            || ! in_array($decision->vote_resultat, ESBTPLMDJuryDecision::VOTE_RESULTATS, true)))) {
+                        if ($revue) {
+                            $dossiers[] = [
+                                'etudiant_id' => (int) $id,
+                                'ancienne_decision' => $decision->decision,
+                                'ancien_vote' => $decision->vote_resultat,
+                                'ancien_motif' => $decision->motif_override,
+                                'ancienne_moyenne' => $decision->moyenne_generale,
+                                'anciens_credits' => $decision->credits_obtenus,
+                                'ancienne_proposition' => $decision->decision_auto,
+                                'nouvelle_proposition' => $calculation['decision_auto'],
+                                'nouvelle_moyenne' => $calculation['moyenne'],
+                                'nouveaux_credits' => $calculation['credits_obtenus'],
+                                'credits_attendus' => $calculation['credits_attendus'],
+                                'ancien_minimum_ecue' => $decision->academic_calculation_proof['minimum_ecue'] ?? null,
+                                'nouveau_minimum_ecue' => $calculation['academic_calculation_proof']['minimum_ecue'] ?? null,
+                                'ecues_actuelles' => $calculation['ecues_revue'],
+                            ];
+                            continue;
+                        }
+                        if ($empreinte === null || ! isset($votesParId[$id])) {
+                            throw new \LogicException('Rectification impossible : le dossier '.$id.' nécessite une nouvelle revue de la dérogation humaine.');
+                        }
+                        $vote = $votesParId[$id];
+                        unset($votesParId[$id]);
+                        // Seule une nouvelle décision explicitement motivée et votée
+                        // peut remplacer la dérogation sur des sources modifiées.
+                        $decision->forceFill(array_replace($this->attributsDeDecision($calculation), [
+                            'decision' => $vote['decision'], 'override_par_jury' => true,
+                            'motif_override' => trim($vote['motif']), 'vote_resultat' => $vote['vote_resultat'],
+                        ]))->save();
+                        $preservees--;
+                        $recalculees++;
+                    }
+
+                    continue;
+                }
+                if (! $revue) {
+                    $decision->forceFill($this->attributsDeDecision($calculation))->save();
+                }
                 $recalculees++;
+            }
+
+            $calculee = $hash === null ? null : hash_final($hash);
+            if ($revue) {
+                $noms = $eligibles->keyBy('id');
+                $matieres = $annuel !== null ? collect() : collect($preuve['reference']['contenu']->subjects)->keyBy('id');
+                foreach ($dossiers as &$dossier) {
+                    $student = $noms->get($dossier['etudiant_id']);
+                    $dossier['nom'] = trim(($student->nom ?? '').' '.($student->prenoms ?? ''));
+                    foreach ($dossier['ecues_actuelles'] as &$ecue) {
+                        $ecue['nom'] = $ecue['nom'] ?? $matieres->get($ecue['matiere_id'])->name ?? ('ECUE #'.$ecue['matiere_id']);
+                    }
+                    unset($ecue);
+                }
+                unset($dossier);
+
+                return ['selection' => $selection, 'empreinte_revue' => $calculee,
+                    'effectif' => $eligibles->count(), 'recalculees' => $recalculees,
+                    'derogations_a_revoir' => $dossiers];
+            }
+            if ($empreinte !== null && (! hash_equals($empreinte, $calculee) || $votesParId !== [])) {
+                throw new \LogicException('Les données ou le périmètre des votes ont changé depuis la revue. Recommencez la revue.');
             }
 
             // En `warning` et non `info` : rouvrir une délibération scellée est
@@ -449,7 +939,7 @@ class JuryDeliberationService
                 'par' => auth()->id(),
             ]);
 
-            return $recalculees;
+            return ['recalculees' => $recalculees];
         });
     }
 
@@ -475,8 +965,61 @@ class JuryDeliberationService
             if ($decision?->locked) {
                 throw new \LogicException('Une decision verrouillee ne peut pas etre modifiee.');
             }
+            if (($decision?->academic_calculation_proof['source'] ?? null) === ApprovedAnnualJuryEvidence::SOURCE
+                || $lockedJury->decisions()->where('academic_calculation_proof->source', ApprovedAnnualJuryEvidence::SOURCE)->exists()) {
+                abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+                if (! $decision || ($decision->academic_calculation_proof['source'] ?? null) !== ApprovedAnnualJuryEvidence::SOURCE) {
+                    throw new \LogicException('Calculez d’abord la décision annuelle de cet étudiant sous les deux références approuvées.');
+                }
+                $this->indexerNouveauxVotes([['etudiant_id' => $etudiant->id, 'decision' => $nouvelleDecision,
+                    'motif' => $motif, 'vote_resultat' => $voteResultat]]);
+                if (! $this->verifierQuorum($lockedJury)['ok']) {
+                    throw new \LogicException('Quorum non atteint : le vote annuel est interdit.');
+                }
+                $decisions = $lockedJury->decisions()->orderBy('id')->lockForUpdate()->get();
+                if ($decisions->pluck('etudiant_id')->unique()->count() !== $decisions->count()) {
+                    throw new \LogicException('Décisions annuelles en double.');
+                }
+                $selection = ApprovedAnnualJuryEvidence::selection($decisions);
+                $annuel = ApprovedAnnualJuryEvidence::charger($lockedJury, $selection);
+                $calculs = iterator_to_array($this->proposerPourCohorteAnnuelle($lockedJury, collect([$etudiant->id]), $annuel));
+                $calcul = ApprovedAnnualJuryEvidence::pourPersistance($calculs[$etudiant->id], $selection, $annuel['politique']);
+                if (! $this->preuveConcordante($decision, $calcul)) {
+                    throw new \LogicException('Les données de la décision annuelle ont changé : une nouvelle revue est obligatoire avant dérogation.');
+                }
+                $decision->forceFill([
+                    'decision' => $nouvelleDecision, 'override_par_jury' => true,
+                    'motif_override' => trim($motif), 'vote_resultat' => $voteResultat,
+                    'updated_by' => auth()->id(),
+                ])->save();
+
+                return $decision;
+            }
+            $approuvee = ($decision?->academic_calculation_proof['source'] ?? null) === 'approved_jury_policy';
+            if ($approuvee || $lockedJury->decisions()->where('academic_calculation_proof->source', 'approved_jury_policy')->exists()) {
+                abort_unless(auth()->user()?->can('lmd.jury.deliberate'), 403);
+                if (! $approuvee) {
+                    throw new \LogicException('Calculez d’abord la décision de cet étudiant avec la référence approuvée du jury.');
+                }
+                $selection = ApprovedJuryEvidence::selection($lockedJury->decisions()->orderBy('id')->lockForUpdate()->get());
+                $preuve = ApprovedJuryEvidence::politique($lockedJury, $selection);
+                $calculs = iterator_to_array($this->proposerPourCohorte($lockedJury, collect([$etudiant->id]), true, $preuve));
+                $calculation = $calculs[$etudiant->id];
+                if (! $this->preuveConcordante($decision, $calculation)) {
+                    throw new \LogicException('Les données de la décision approuvée ont changé : une nouvelle revue est obligatoire avant dérogation.');
+                }
+                // Le vote porte sur la décision effectivement présentée au jury.
+                // Garder la preuve et la proposition automatique intactes.
+                $decision->forceFill([
+                    'decision' => $nouvelleDecision, 'override_par_jury' => true,
+                    'motif_override' => trim($motif), 'vote_resultat' => $voteResultat,
+                    'updated_by' => auth()->id(),
+                ])->save();
+
+                return $decision;
+            }
             if (! $decision) {
-                $calculation = $this->calculerDecisionAuto($etudiant, $lockedJury);
+                $calculation = $this->calculerDecisionAuto($etudiant, $lockedJury, true);
                 $decision = new ESBTPLMDJuryDecision([
                     'jury_id' => $lockedJury->id,
                     'etudiant_id' => $etudiant->id,
@@ -494,7 +1037,7 @@ class JuryDeliberationService
                     'created_by' => auth()->id(),
                 ]);
             } else {
-                $calculation = $this->calculerDecisionAuto($etudiant, $lockedJury);
+                $calculation = $this->calculerDecisionAuto($etudiant, $lockedJury, true);
                 $decision->bulletin_id = $this->requireBulletinId($calculation);
             }
             $decision->forceFill([
@@ -505,6 +1048,12 @@ class JuryDeliberationService
                 // aurait décrit une période sans rapport avec le `bulletin_id`
                 // rafraîchi juste au-dessus, sur un jury annuel.
                 'raisons' => $calculation['raisons'] ?? [],
+                'academic_calculation_proof' => $calculation['academic_calculation_proof'],
+                'decision_auto' => $calculation['decision_auto'],
+                'moyenne_generale' => $calculation['moyenne'],
+                'credits_obtenus' => $calculation['credits_obtenus'],
+                'credits_attendus' => $calculation['credits_attendus'],
+                'mention' => $calculation['mention'],
                 'decision' => $nouvelleDecision,
                 'override_par_jury' => true,
                 'motif_override' => trim($motif),
@@ -546,7 +1095,10 @@ class JuryDeliberationService
             $locked = ESBTPLMDJury::query()->lockForUpdate()->findOrFail($jury->id);
             $document = $this->officialDocuments->existingJuryPv($locked);
             if (! $document) throw new \LogicException('Le PV officiel est requis avant publication.');
-            $this->integrity->assertValidAndIntact($document, true, auth()->id());
+            $document = $this->integrity->assertValidAndIntact($document, true, auth()->id());
+            if (collect($document->snapshot['decisions'] ?? [])->contains(fn ($d) => in_array($d['calculation_proof']['source'] ?? null, ['approved_jury_policy', ApprovedAnnualJuryEvidence::SOURCE], true))) {
+                $this->issuanceGuard->assertApprovedPublication($locked, $document);
+            }
             $this->projection->publish($locked, auth()->id());
             $locked->forceFill(['status' => 'publie', 'publie_at' => now(), 'publie_par' => auth()->id(), 'updated_by' => auth()->id()])->save();
         });
@@ -772,6 +1324,164 @@ class JuryDeliberationService
      *
      * @return Collection<int, ESBTPLMDBulletin>
      */
+    /**
+     * Deux lectures au plus par lot de 100 étudiants (une si éliminatoire
+     * désactivé), même périmètre et déduplication que le calcul individuel.
+     * Générateur : ne conserve pas tous les bulletins/ECUE de la cohorte.
+     * Ne réalise aucune écriture ; le caller conserve ses verrous et audits.
+     */
+    public function proposerPourCohorte(ESBTPLMDJury $jury, Collection $ids, bool $tracer = false, ?array $preuve = null, ?Collection $bulletinsVerrouilles = null): \Generator
+    {
+        if ($ids->isEmpty()) {
+            return;
+        }
+        $seuils = $preuve !== null ? $preuve['politique']->parametres() : [
+            'validation' => $this->rules->validationThreshold(),
+            'eliminatoire' => $this->rules->eliminatoryGrade(),
+            'bareme' => app(AppreciationScaleService::class)->scale('lmd'),
+        ];
+        $attendues = $preuve === null ? [] : collect($preuve['reference']['contenu']->subjects)
+            ->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $verificateurAgregats = $preuve === null ? null : LmdRetainedAggregateVerifier::depuisReference($preuve['reference']['contenu']);
+        $precharges = $bulletinsVerrouilles === null ? null : collect($bulletinsVerrouilles->all())->groupBy('etudiant_id');
+        if ($precharges !== null && DB::transactionLevel() === 0) {
+            throw new \LogicException('Les bulletins préchargés exigent une transaction.');
+        }
+        foreach ($ids->map(fn ($id) => (int) $id)->unique()->values()->chunk(100) as $lot) {
+            $bulletins = $precharges !== null ? $precharges->only($lot->all()) : ESBTPLMDBulletin::query()->forJury($jury)
+                ->whereIn('etudiant_id', $lot)->orderBy('id')
+                ->when($preuve !== null, fn ($q) => $q->lockForUpdate())->get()->groupBy('etudiant_id');
+            $retenus = $bulletins->map(fn ($liste) => collect(AgregatDeLaPeriode::parSemestre($liste)));
+            $ecues = collect();
+            if (($preuve !== null || $seuils['eliminatoire'] > 0) && $retenus->isNotEmpty()) {
+                $bulletinIds = $retenus->flatMap(fn ($liste) => $liste->pluck('id'))->values();
+                $ecues = ESBTPLMDResultatECUE::whereIn('bulletin_id', $bulletinIds)->orderBy('id')
+                    ->when($preuve !== null, fn ($q) => $q->lockForUpdate())
+                    ->get($preuve === null ? ['id', 'bulletin_id', 'matiere_id', 'note_finale', 'moyenne']
+                        : ['id', 'bulletin_id', 'matiere_id', 'note_finale', 'moyenne', 'note_rattrapage', 'note_session_normale'])->groupBy('bulletin_id');
+            }
+            $sourcesActuelles = $preuve === null ? [] : LmdGenerationSourceFreshness::charger(
+                $retenus->flatMap(fn ($liste) => $liste)->values(), $attendues, $this->bulletins()
+            );
+            foreach ($lot as $id) {
+                $liste = $retenus->get($id, collect());
+                $notes = $liste->flatMap(fn ($b) => $ecues->get($b->id, collect()))->sortBy('id')->values();
+                $calcul = $this->proposerPour($liste, $notes, $seuils, $tracer || $preuve !== null);
+                if ($preuve !== null) {
+                    $calcul = $this->completerPreuveApprouvee($calcul, $liste, $notes, $preuve, $attendues, $id, $verificateurAgregats,
+                        $sourcesActuelles[$liste->first()?->id] ?? null);
+                }
+                yield $id => $calcul;
+            }
+        }
+    }
+
+    /** Rejeu annuel commun au calcul et à la garde ; les bulletins fournis sont déjà verrouillés. */
+    public function proposerPourCohorteAnnuelle(ESBTPLMDJury $jury, Collection $ids, array $annuel, ?Collection $bulletinsVerrouilles = null, bool $inclureDetails = false): \Generator
+    {
+        $parPeriode = $bulletinsVerrouilles === null ? null : collect($bulletinsVerrouilles->all())->groupBy('semestre')
+            ->map(fn ($liste) => $liste->groupBy('etudiant_id'));
+        $matieresParSemestre = [];
+        if ($inclureDetails) {
+            foreach ($annuel['preuves'] as $semestre => $preuve) {
+                $matieresParSemestre[$semestre] = collect($preuve['reference']['contenu']->subjects)->keyBy('id');
+            }
+        }
+        foreach ($ids->chunk(100) as $lot) {
+            $parSemestre = [];
+            foreach ($annuel['preuves'] as $semestre => $preuve) {
+                $sem = clone $jury;
+                $sem->semestre = $semestre;
+                $precharges = $parPeriode === null ? null : $parPeriode->get($semestre, collect())
+                    ->only($lot->all())->flatMap(fn ($liste) => $liste)->values();
+                $preuve['inclure_ecues_revue'] = $inclureDetails;
+                $parSemestre[$semestre] = iterator_to_array($this->proposerPourCohorte($sem, $lot, true, $preuve, $precharges));
+            }
+            foreach ($lot as $id) {
+                $calculs = [];
+                foreach ($annuel['semestres'] as $semestre) {
+                    $calculs[$semestre] = $parSemestre[$semestre][$id];
+                }
+                $calcul = ApprovedAnnualJuryEvidence::composer($calculs, $annuel['semestres'], $annuel['politique']);
+                if ($inclureDetails) {
+                    $calcul['ecues_revue'] = [];
+                    foreach ($calculs as $semestre => $sem) {
+                        foreach ($sem['ecues_revue'] as $ecue) {
+                            $ecue['semestre'] = $semestre;
+                            $ecue['nom'] = $matieresParSemestre[$semestre]->get($ecue['matiere_id'])->name ?? ('ECUE #'.$ecue['matiere_id']);
+                            $calcul['ecues_revue'][] = $ecue;
+                        }
+                    }
+                }
+                yield $id => $calcul;
+            }
+        }
+    }
+
+    private function completerPreuveApprouvee(array $calcul, Collection $bulletins, Collection $notes, array $preuve, array $attendues, int $etudiantId, ?LmdRetainedAggregateVerifier $verificateurAgregats, ?array $sourcesActuelles): array
+    {
+        // Une maquette approuvée n'atteste pas la génération des bulletins.
+        // Vérifier au minimum la couverture exacte et les valeurs consommées.
+        $ecues = ApprovedJuryEvidence::ecues($notes, $this->bulletins());
+        $presentes = array_column($ecues, 'matiere_id');
+        $effectives = collect(array_column($ecues, 'note'));
+        if ($bulletins->count() !== 1 || $attendues === [] || $attendues !== $presentes
+            || $effectives->contains(fn ($note) => $note === null || ! is_finite($note) || $note < 0 || $note > 20)
+            || $calcul['moyenne'] === null || ! is_finite($calcul['moyenne']) || $calcul['moyenne'] < 0 || $calcul['moyenne'] > 20
+            || $calcul['credits_attendus'] === null || $calcul['credits_attendus'] <= 0
+            || $calcul['credits_obtenus'] === null || $calcul['credits_obtenus'] < 0
+            || $calcul['credits_obtenus'] > $calcul['credits_attendus']) {
+            throw new \LogicException('Référence approuvée : dossier '.$etudiantId.' incomplet ou incohérent (bulletin, crédits ou couverture ECUE).');
+        }
+        $calcul['academic_calculation_proof'] = array_replace($calcul['academic_calculation_proof'], [
+            'source' => 'approved_jury_policy',
+            'reference_id' => $preuve['reference']['id'],
+            'approval_id' => $preuve['approval_id'],
+            'empreinte' => $preuve['empreinte'],
+            'minimum_ecue' => $effectives->min(),
+            'ecue_count' => count($attendues),
+            'ecue_digest' => ApprovedJuryEvidence::empreinte($ecues),
+        ]);
+        if ($verificateurAgregats !== null) {
+            try {
+                $calcul['academic_calculation_proof']['aggregate_verification'] = $verificateurAgregats->verifier($ecues, $bulletins->first());
+            } catch (\LogicException $e) {
+                throw new \LogicException('Référence approuvée : dossier '.$etudiantId.' — '.$e->getMessage(), 0, $e);
+            }
+        }
+        try {
+            $trace = LmdGenerationTraceCheck::verifier($bulletins->first(), $ecues, $verificateurAgregats, $sourcesActuelles, $notes);
+            if ($trace !== null) {
+                $calcul['academic_calculation_proof']['generation_trace_check'] = $trace;
+            }
+            $calcul['academic_calculation_proof']['bulletin_generation_verified'] =
+                LmdGenerationTraceCheck::referenceGenerationVerifiee($bulletins->first(), $trace,
+                    $calcul['academic_calculation_proof']['aggregate_verification'] ?? null, $preuve, count($attendues));
+        } catch (\LogicException $e) {
+            throw new \LogicException('Référence approuvée : dossier '.$etudiantId.' — '.$e->getMessage(), 0, $e);
+        }
+        if ($preuve['inclure_ecues_revue'] ?? false) {
+            $calcul['ecues_revue'] = $ecues;
+        }
+
+        return $calcul;
+    }
+
+    /** Comparaison sémantique : JSON SQL peut modifier l'ordre des clés et les types numériques. */
+    private function preuveConcordante(ESBTPLMDJuryDecision $decision, array $calcul): bool
+    {
+        return $decision->academic_calculation_proof == $calcul['academic_calculation_proof']
+            && $decision->decision_auto === $calcul['decision_auto']
+            && $decision->mention === $calcul['mention']
+            && (int) $decision->bulletin_id === (int) $calcul['bulletin_id']
+            && AgregatDeLaPeriode::moyennesConcordent(
+                $decision->moyenne_generale === null ? null : (float) $decision->moyenne_generale,
+                $calcul['moyenne']
+            )
+            && (int) $decision->credits_obtenus === $calcul['credits_obtenus']
+            && (int) $decision->credits_attendus === $calcul['credits_attendus'];
+    }
+
     private function resolveBulletins(ESBTPEtudiant $etudiant, ESBTPLMDJury $jury): Collection
     {
         $bulletins = ESBTPLMDBulletin::query()

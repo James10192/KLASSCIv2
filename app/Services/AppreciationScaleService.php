@@ -76,8 +76,13 @@ final class AppreciationScaleService
             ];
         }
 
-        $score = round((float) $score, 2);
-        $scale = $this->scale($system);
+        return self::classificationDansBareme($score, $this->scale($system), $emptyLabel);
+    }
+
+    /** Classement pur dans un barème déjà résolu ou conservé, sans réglages. */
+    public static function classificationDansBareme(float $score, array $scale, string $emptyLabel = 'N/A'): array
+    {
+        $score = round($score, 2);
         $ascending = $scale;
         usort($ascending, static fn (array $a, array $b): int => $a['min'] <=> $b['min']);
 
