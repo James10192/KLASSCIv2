@@ -58,7 +58,23 @@ class AcademicReferenceVersionsTest extends TestCase
         $debut = DB::table('esbtp_attendances')->insertGetId(array_replace($ligne, [
             'call_type' => 'start', 'justification_status' => null,
         ]));
-        self::assertSame('appels_absence_multiples', $lire($dossier)['motif']);
+        self::assertTrue($lire($dossier)['concordance']);
+        $service = app(\App\Services\ESBTP\ESBTPAbsenceService::class);
+        $dateDebut = $this->annee->start_date->toDateString();
+        $dateFin = $this->annee->end_date->toDateString();
+        $unitaire = fn () => $service->calculerDetailAbsences($etudiant->id, $this->classe->id, $dateDebut, $dateFin, $this->annee->id, 'semestre1');
+        $groupe = fn () => $service->calculerTotauxAbsencesPourCohorte([$etudiant->id], $this->classe->id, $dateDebut, $dateFin, $this->annee->id, 'semestre1')[$etudiant->id];
+        $matieres = fn () => $service->calculerAbsencesParMatiere($etudiant->id, $this->classe->id, $dateDebut, $dateFin, $this->annee->id, 'semestre1');
+        self::assertSame(1.5, $unitaire()['non_justifiees']);
+        self::assertSame(1.5, $groupe()['non_justifiees']);
+        self::assertSame(1.5, $matieres()['total_heures']);
+        // Un absent au début mais présent au relevé final ne compte plus.
+        DB::table('esbtp_attendances')->where('id', $absence)->update(['statut' => 'present', 'justification_status' => null]);
+        self::assertSame(0.0, $unitaire()['total']);
+        self::assertSame(0.0, $groupe()['total']);
+        self::assertSame(0.0, $matieres()['total_heures']);
+        self::assertTrue($lire(array_replace($dossier, ['compteurs_absences' => ['justifiees' => 0, 'non_justifiees' => 0]]))['concordance']);
+        DB::table('esbtp_attendances')->where('id', $absence)->update(['statut' => 'absent', 'justification_status' => 'pending']);
         DB::table('esbtp_attendances')->where('id', $debut)->update(['deleted_at' => now()]);
         self::assertTrue($lire($dossier)['concordance']);
 
