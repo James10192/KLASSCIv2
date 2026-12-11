@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-11 · #2023 · Bulletins LMD : choix individuel d'une référence approuvée dans le parcours existant, catalogue paginé et contrôle strict de cohorte ; recette avant annonce.
+
 - 2026-12-11 · #2023 · Jury LMD : vérification de la provenance numérique sous référence, deux semestres requis pour une année, compteur du PV explicite ; recette avant annonce.
 
 - 2026-12-11 · #2023 · Bulletins LMD : socle interne de génération numérique sous référence approuvée, sans modification des réglages courants ; raccordement et recette avant annonce.

@@ -36,6 +36,7 @@ class ESBTPLMDBulletinTacheController extends Controller
             'semestre' => 'required|integer|min:1|max:10',
             'incomplete_reason' => 'nullable|string|max:1000',
             'seulement_prets' => 'sometimes|boolean',
+            'reference' => ['prohibited'],
         ]);
 
         $classe = ESBTPClasse::findOrFail($validated['classe_id']);
