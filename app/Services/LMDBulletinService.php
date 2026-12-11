@@ -47,6 +47,7 @@ class LMDBulletinService
         private readonly LmdAcademicRuleProfile $rules,
         private readonly VocabulaireStructure $vocabulaire = new VocabulaireStructure,
         private readonly CompositionDuBulletin $composition = new CompositionDuBulletin,
+        private readonly ?bool $rattrapageConserve = null,
     ) {}
 
     /** Cache des settings LMD pour eviter des requetes repetees. */
@@ -203,6 +204,71 @@ class LMDBulletinService
         } finally {
             $this->generationTrace = null;
         }
+    }
+
+    /**
+     * Génération opt-in des agrégats sous une référence approuvée.
+     * Le moteur utilise les règles numériques conservées ; la composition
+     * opérationnelle doit encore concorder avec la maquette conservée.
+     * Aucun changement des réglages du tenant ni certification rétroactive.
+     * Les mentions, rangs, textes et présentation ne sont pas certifiés ici.
+     */
+    public function genererSousReferenceApprouvee(
+        int $etudiantId, int $classeId, int $anneeId, int $semestre,
+        int $referenceId, int $approvalId, string $empreinte
+    ): ESBTPLMDBulletin {
+        abort_unless(auth()->user()?->can('lmd.bulletins.generate'), 403);
+
+        return DB::transaction(function () use ($etudiantId, $classeId, $anneeId, $semestre, $referenceId, $approvalId, $empreinte): ESBTPLMDBulletin {
+            $preuve = app(\App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals::class)
+                ->politiquePourCalcul($referenceId, $approvalId, $empreinte, $classeId, $anneeId, 'semestre'.$semestre, 'acquisition_lmd');
+            $contenu = $preuve['reference']['contenu'];
+            $verificateur = \App\Services\LMD\LmdRetainedAggregateVerifier::depuisReference($contenu);
+            $regles = (array) $contenu->regles_observees;
+            $poids = $regles['ponderation'] ?? null;
+            if ($verificateur === null || ! array_key_exists('ponderation', $regles)
+                || ! is_bool($regles['rattrapage_replace'] ?? null)
+                || ($poids !== null && (! is_numeric($poids->cc ?? null) || ! is_numeric($poids->examen ?? null)
+                    || ! is_finite((float) $poids->cc) || ! is_finite((float) $poids->examen)
+                    || $poids->cc < 0 || $poids->examen < 0))) {
+                throw new \LogicException('Référence LMD incomplète pour la génération des agrégats.');
+            }
+
+            $acquisition = $preuve['politique']->parametres();
+            $valeurs = [
+                'lmd_validation_threshold' => $acquisition['validation'],
+                'lmd_compensation_inter_ue' => $acquisition['compensation_inter_ue'],
+                'lmd_compensation_inter_ue_minimum' => $acquisition['minimum_inter_ue'],
+                'lmd_ponderation_cc_examen' => $poids !== null,
+                'lmd_cc_weight' => $poids->cc ?? 0,
+                'lmd_exam_weight' => $poids->examen ?? 0,
+            ];
+            $profil = new LmdAcademicRuleProfile(static fn (string $key, mixed $default = null): mixed => $valeurs[$key] ?? $default);
+            // Instance isolée : aucune modification du profil ou du cache du
+            // service courant, même si la transaction échoue.
+            $moteur = new self($profil, $this->vocabulaire, $this->composition, $regles['rattrapage_replace']);
+            $bulletin = $moteur->genererBulletinLMD($etudiantId, $classeId, $anneeId, $semestre, true);
+            $resultats = ESBTPLMDResultatECUE::query()->where('bulletin_id', $bulletin->id)
+                ->orderBy('id')->lockForUpdate()->get(['id', 'bulletin_id', 'matiere_id', 'moyenne', 'note_finale', 'note_rattrapage', 'note_session_normale']);
+            $ecues = \App\Services\LMD\ApprovedJuryEvidence::ecues($resultats, $moteur);
+            $matieres = collect($contenu->subjects)->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $sources = \App\Services\LMD\LmdGenerationSourceFreshness::charger(collect([$bulletin]), $matieres, $moteur);
+            $agregats = $verificateur->verifier($ecues, $bulletin);
+            $controle = \App\Services\LMD\LmdGenerationTraceCheck::verifier($bulletin, $ecues, $verificateur, $sources[$bulletin->id] ?? null, $resultats);
+            if (! \App\Services\LMD\LmdGenerationTraceCheck::concordanceComplete($controle, count($matieres))) {
+                throw new \LogicException('Génération LMD : les sources ou paramètres ne concordent pas intégralement avec la référence.');
+            }
+            $trace = $bulletin->generation_proof;
+            $trace['reference_verified'] = true;
+            $trace['reference_generation'] = [
+                'scope' => 'effective_grades_and_credits',
+                'reference_id' => $referenceId, 'approval_id' => $approvalId, 'empreinte' => $empreinte,
+                'aggregate_verification' => $agregats,
+            ];
+            $bulletin->forceFill(['generation_proof' => $trace])->save();
+
+            return $bulletin;
+        });
     }
 
     public function studentIdsForGenerationCohort(int $classeId, int $anneeUniversitaireId): Collection
@@ -684,7 +750,7 @@ class LMDBulletinService
         // l'etudiant perdrait des points sans message ni trace.
         if ($existant && $existant->note_rattrapage !== null) {
             $attributs['note_session_normale'] = $moyenneECUE;
-            $remplacer = (bool) $this->getSetting('lmd_rattrapage_replace', false);
+            $remplacer = $this->rattrapageConserve ?? (bool) $this->getSetting('lmd_rattrapage_replace', false);
             $attributs['note_finale'] = $this->noteFinaleApresRattrapage(
                 $moyenneECUE === null ? null : (float) $moyenneECUE,
                 (float) $existant->note_rattrapage,

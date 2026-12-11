@@ -96,6 +96,25 @@ final class LmdGenerationTraceCheck
         ];
     }
 
+    /** Critère strict de génération : aucun contrôle partiel ni ancien schéma. */
+    public static function concordanceComplete(?array $controle, int $effectif): bool
+    {
+        if ($controle === null || $effectif <= 0
+            || ($controle['status'] ?? null) !== 'effective_aggregates_match'
+            || ($controle['reference_parameters']['status'] ?? null) !== 'parameters_match') {
+            return false;
+        }
+        foreach (['evaluation_replay' => 'replay_match', 'normal_source_freshness' => 'current_sources_match',
+            'retake_source_freshness' => 'current_sources_match'] as $cle => $statut) {
+            if (($controle[$cle]['status'] ?? null) !== $statut
+                || ($controle[$cle]['ecue_count'] ?? null) !== $effectif) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /** Compare la seconde session même quand la meilleure note reste inchangée. */
     private static function verifierRattrapage(array $trace, ?Collection $resultats): array
     {
