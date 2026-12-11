@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-11 · #2023 · Bulletins et résultats : le relevé fusionné remplace l’appel de début dans les heures d’absence ; les saisies manuelles restent prioritaires. Recette et comparaison avant annonce publique.
+
 - 2026-12-11 · #2023 · Bulletins LMD : génération groupée sous référence approuvée, conservation de la sélection pendant les reprises et refus des demandes incompatibles ; recette avant annonce.
 
 - 2026-12-11 · #2023 · Bulletins LMD : choix individuel d'une référence approuvée dans le parcours existant, catalogue paginé et contrôle strict de cohorte ; recette avant annonce.
