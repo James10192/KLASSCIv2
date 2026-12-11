@@ -65,3 +65,12 @@ harness suivent la même règle et le même garde Git/CI, y compris les commits
 via API qui ne déclenchent pas les hooks locaux. Le check GitHub doit être
 requis dans la protection des branches pour bloquer un merge côté serveur.
 Les anciens commits antérieurs à l'introduction du garde ne sont pas réécrits.
+
+Avant de fusionner via GitHub UI, API ou CLI, vérifier aussi le **message du
+commit de fusion**, et pas seulement les commits de la PR : si le diff contre
+le premier parent touche le runtime, inclure le trailer `Performance:` valide
+(décision et preuves du candidat). Le push sur presentation contrôle ce commit
+nouveau, absent de la CI pré-fusion. Ne pas fusionner avec le message par défaut
+si le trailer manque. Les attestations nominatives historiques ne permettent
+jamais de sauter cette étape.
+
