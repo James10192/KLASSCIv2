@@ -1589,6 +1589,7 @@ class BulletinService
                 || ($resultat->statut ?? ESBTPResultatMatiere::STATUT_NOTE) === ESBTPResultatMatiere::STATUT_DISPENSE));
 
         foreach ($aPersister->chunk(100) as $lot) {
+            $traces = [];
             // Une lecture par lot, sous le verrou du dossier. Les archives
             // restent historiques, même si elles portent la même clé.
             $existantes = ESBTPResultat::withTrashed()
@@ -1620,7 +1621,13 @@ class BulletinService
                 // La dispense retire le résultat actif. Le classement des
                 // autres étudiants reste calculé selon les règles existantes.
                 if (($resultat->statut ?? ESBTPResultatMatiere::STATUT_NOTE) === ESBTPResultatMatiere::STATUT_DISPENSE) {
-                    $actives->first()?->delete();
+                    if ($active = $actives->first()) {
+                        $avant = \App\Domain\Notes\TraceSaisieMoyenne::etat($active);
+                        if (! $active->delete()) {
+                            throw new \RuntimeException('Retrait du résultat pour dispense non enregistré.');
+                        }
+                        $traces[] = \App\Domain\Notes\TraceSaisieMoyenne::mutation($active, $avant, 'retiree', 'generation_bulletin', $userId);
+                    }
 
                     continue;
                 }
@@ -1632,6 +1639,9 @@ class BulletinService
                     ?? ($lignes->count() === 1 ? $lignes->first() : null)
                     ?? new ESBTPResultat($coordonnees + ['matiere_id' => $resultat->matiere_id]);
 
+                $nouvelle = ! $ligne->exists;
+                $restauree = $ligne->trashed();
+                $avant = $nouvelle ? null : \App\Domain\Notes\TraceSaisieMoyenne::etat($ligne);
                 $ligne->fill([
                     'moyenne' => $resultat->moyenne,
                     'coefficient' => $resultat->coefficient ?? 1,
@@ -1642,12 +1652,23 @@ class BulletinService
                 }
                 if (! $ligne->exists || $ligne->isDirty()) {
                     $ligne->updated_by = $userId;
-                    $ligne->save();
+                    if (! $ligne->save()) {
+                        throw new \RuntimeException('Résultat du bulletin non enregistré.');
+                    }
                 }
-                if ($ligne->trashed()) {
-                    $ligne->restore();
+                if ($restauree && ! $ligne->restore()) {
+                    throw new \RuntimeException('Restauration du résultat non enregistrée.');
+                }
+                // Une reprise inchangée ou une appréciation seule ne crée
+                // pas artificiellement une nouvelle provenance de moyenne.
+                if ($nouvelle || $restauree || $avant !== \App\Domain\Notes\TraceSaisieMoyenne::etat($ligne)) {
+                    $traces[] = \App\Domain\Notes\TraceSaisieMoyenne::mutation(
+                        $ligne, $avant, $nouvelle ? 'creee' : ($restauree ? 'restauree' : 'modifiee'),
+                        'generation_bulletin', $userId
+                    );
                 }
             }
+            \App\Domain\Notes\TraceSaisieMoyenne::enregistrer($traces);
         }
     }
 

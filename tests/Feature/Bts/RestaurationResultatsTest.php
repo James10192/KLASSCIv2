@@ -50,6 +50,14 @@ class RestaurationResultatsTest extends TestCase
         self::assertEquals(2, $ligne->coefficient);
         self::assertNotNull(DB::table('esbtp_resultats')->find($historique)->archived_at);
         self::assertNotNull(DB::table('esbtp_resultats')->find($supprime)->archived_at);
+        $traces = DB::table('audits')->where('event', 'bts_mutation_resultat')->get();
+        self::assertCount(1, $traces);
+        self::assertSame($id, (int) $traces->first()->auditable_id);
+        $apres = json_decode($traces->first()->new_values, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('restauration_classe', $apres['canal']);
+        self::assertSame('restauree', $apres['action']);
+        self::assertSame(0, $apres['moyenne']);
+        self::assertSame(2, $apres['coefficient']);
     }
 
     public function test_alias_et_archives_ambigues_bloquent_le_retour_sans_mutation(): void
@@ -69,6 +77,7 @@ class RestaurationResultatsTest extends TestCase
         $r = app(ClassStudentService::class)->addStudents($destination, [$eleve->id]);
         self::assertSame(0, $r['added']);
         self::assertEquals($avant, DB::table('esbtp_resultats')->orderBy('id')->get()->toArray());
+        self::assertSame(0, DB::table('audits')->where('event', 'bts_mutation_resultat')->count());
     }
 
     public function test_changement_rapide_refuse_avant_archivage_de_la_classe_quittee(): void

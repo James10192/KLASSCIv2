@@ -90,13 +90,13 @@ final class BtsRetainedResultEvidence
     }
 
     /**
-     * Dernier événement parmi les deux chemins instrumentés. Une trace
+     * Dernier événement parmi les chemins instrumentés. Une trace
      * candidate n'est jamais une preuve de provenance : autres writers,
      * purge du journal et SQL direct restent des limites.
      */
     private function diagnosticTraces(array $semestre, array $sources): array
     {
-        $rapport = ['candidates_manuelles' => 0, 'derniers_recalculs' => 0,
+        $rapport = ['candidates_manuelles' => 0, 'derniers_recalculs' => 0, 'dernieres_mutations' => 0,
             'non_concluantes' => count($sources), 'volume_excessif' => false,
             'couverture_writers_complete' => false];
         if ($sources === []) {
@@ -106,7 +106,7 @@ final class BtsRetainedResultEvidence
         $traces = DB::table('audits')
             ->where('auditable_type', \App\Models\ESBTPResultat::class)
             ->whereIn('auditable_id', $ids)
-            ->whereIn('event', ['bts_saisie_manuelle', 'bts_recalcul_resultat'])
+            ->whereIn('event', ['bts_saisie_manuelle', 'bts_recalcul_resultat', 'bts_mutation_resultat'])
             ->orderByDesc('id')->limit(2001)->lockForUpdate()
             ->get(['id', 'auditable_id', 'event', 'user_id', 'old_values', 'new_values']);
         if ($traces->count() > 2000) {
@@ -141,6 +141,12 @@ final class BtsRetainedResultEvidence
                 && ($apres['action'] ?? null) === 'recalculee' && ($apres['canal'] ?? null) === 'recalcul') {
                 $rapport['derniers_recalculs']++;
                 $rapport['non_concluantes']--;
+            } elseif ($trace->event === 'bts_mutation_resultat'
+                && in_array($apres['canal'] ?? null, ['generation_bulletin', 'restauration_classe'], true)
+                && in_array($apres['action'] ?? null, ['creee', 'modifiee', 'restauree'], true)) {
+                $rapport['dernieres_mutations']++;
+                // Une mutation concordante invalide la candidate manuelle,
+                // mais ne prouve pas l'origine de la valeur.
             } elseif ($trace->event === 'bts_saisie_manuelle' && (int) $trace->user_id > 0
                 && in_array($apres['canal'] ?? null, ['cli', 'assistant', 'web_individuel', 'web_groupe'], true)
                 && in_array($apres['action'] ?? null, ['creee', 'modifiee'], true)

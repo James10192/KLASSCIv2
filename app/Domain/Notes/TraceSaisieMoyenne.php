@@ -46,6 +46,19 @@ final class TraceSaisieMoyenne
             $auteurId, 'recalcul', null, 'bts_recalcul_resultat');
     }
 
+    /** Une écriture non manuelle supplante une ancienne trace sans attribuer de provenance calculée. */
+    public static function mutation(ESBTPResultat $resultat, ?array $avant, string $action, string $canal, ?int $auteurId): array
+    {
+        if (DB::transactionLevel() === 0
+            || ! in_array($canal, ['generation_bulletin', 'restauration_classe'], true)
+            || ! in_array($action, ['creee', 'modifiee', 'retiree', 'restauree'], true)) {
+            throw new LogicException('Contexte de mutation du résultat invalide.');
+        }
+        $apres = $action === 'retiree' ? ['moyenne' => null, 'coefficient' => (float) $resultat->coefficient] : self::etat($resultat);
+
+        return self::construire($resultat, $avant, $apres, $action, $auteurId, $canal, null, 'bts_mutation_resultat');
+    }
+
     private static function construire(ESBTPResultat $resultat, ?array $avant, array $apres, string $action,
         ?int $auteurId, string $canal, ?string $motif, string $event): array
     {

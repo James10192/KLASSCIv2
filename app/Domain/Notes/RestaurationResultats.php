@@ -25,7 +25,7 @@ final class RestaurationResultats
         $lignes = ESBTPResultat::withoutGlobalScope('not_archived')
             ->where('etudiant_id', $etudiantId)->where('classe_id', $classeId)
             ->where('annee_universitaire_id', $anneeId)
-            ->orderBy('id')->lockForUpdate()->get(['id', 'matiere_id', 'periode', 'archived_at']);
+            ->orderBy('id')->lockForUpdate()->get(['id', 'etudiant_id', 'classe_id', 'annee_universitaire_id', 'matiere_id', 'periode', 'moyenne', 'coefficient', 'archived_at']);
 
         if ($lignes->every(fn ($ligne) => $ligne->archived_at === null)) {
             return 0;
@@ -33,6 +33,7 @@ final class RestaurationResultats
 
         $groupes = $lignes->groupBy(fn ($ligne) => $ligne->matiere_id.'|'.$this->periodes->normalize($ligne->periode));
         $ids = [];
+        $parId = $lignes->keyBy('id');
         foreach ($groupes as $groupe) {
             $archives = $groupe->filter(fn ($ligne) => $ligne->archived_at !== null);
             if ($archives->isEmpty()) {
@@ -46,8 +47,19 @@ final class RestaurationResultats
 
         $restaures = 0;
         foreach (array_chunk($ids, 100) as $lot) {
-            $restaures += ESBTPResultat::withoutGlobalScope('not_archived')
+            $nombre = ESBTPResultat::withoutGlobalScope('not_archived')
                 ->whereIn('id', $lot)->whereNotNull('archived_at')->update(['archived_at' => null]);
+            if ($nombre !== count($lot)) {
+                throw new \RuntimeException('Restauration partielle des résultats : transaction annulée.');
+            }
+            $restaures += $nombre;
+            $traces = [];
+            foreach ($lot as $id) {
+                $ligne = $parId->get($id);
+                $traces[] = TraceSaisieMoyenne::mutation($ligne, TraceSaisieMoyenne::etat($ligne),
+                    'restauree', 'restauration_classe', \Illuminate\Support\Facades\Auth::id());
+            }
+            TraceSaisieMoyenne::enregistrer($traces);
         }
 
         return $restaures;
