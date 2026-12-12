@@ -7,6 +7,7 @@ use App\Domain\Notes\RetraitMoyennesSansNote;
 use App\Domain\Notes\SaisieGroupeeDeNotes;
 use App\Domain\Notes\SuppressionDEvaluation;
 use App\Domain\Notes\ChangementDeStatut;
+use App\Domain\Notes\RebasculeDeMatiere;
 use App\Models\ESBTPEvaluation;
 use App\Http\Controllers\ESBTPNoteController;
 use App\Http\Requests\Notes\StoreNoteRequest;
@@ -406,6 +407,52 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             self::assertEquals(12, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
             self::assertEquals(8, DB::table('esbtp_notes')->where('id', $autreNoteId)->value('note'));
             self::assertNull(DB::table('esbtp_notes')->where('id', $noteId)->value('deleted_at'));
+
+            // Déplacement interne : même writer que CLI/Nanan, avec le
+            // décor BTS -> BTS réservé aux tests du recalcul.
+            $sourceEval = $this->evaluationDe($matiere);
+            $destination = $this->matiereConfiguree();
+            ESBTPNote::withoutEvents(fn () => $this->noter($eleve, $sourceEval, 0));
+            $idDeplace = ESBTPNote::where('evaluation_id', $sourceEval->id)->where('etudiant_id', $eleve->id)->value('id');
+            $rebascule = app(RebasculeDeMatiere::class);
+            foreach (['REPEATABLE READ', 'READ COMMITTED'] as $isolation) {
+                DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                $b->statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                $b->beginTransaction();
+                try {
+                    $b->table('esbtp_etudiants')->where('id', $eleve->id)->lockForUpdate()->first();
+                    $this->assertTimeout(fn () => $rebascule->appliquer($sourceEval, $destination, $acteur->id));
+                    self::assertEquals($matiere->id, DB::table('esbtp_evaluations')->where('id', $sourceEval->id)->value('matiere_id'));
+                    self::assertEquals($matiere->id, DB::table('esbtp_notes')->where('id', $idDeplace)->value('matiere_id'));
+                } finally {
+                    $b->rollBack();
+                }
+            }
+            try {
+                $rebascule->appliquer($sourceEval, $destination, $acteur->id, true);
+                self::fail('Le garde de réparation doit refuser un déplacement BTS vers BTS.');
+            } catch (\DomainException $e) {
+                self::assertStringContainsString('son systeme', $e->getMessage());
+            }
+            try {
+                $rebascule->appliquer($sourceEval, $destination, $acteur->id, false, 2);
+                self::fail('La proposition au compte de notes périmé doit être refusée.');
+            } catch (\DomainException $e) {
+                self::assertStringContainsString('nombre de notes', $e->getMessage());
+            }
+            self::assertEquals($matiere->id, DB::table('esbtp_evaluations')->where('id', $sourceEval->id)->value('matiere_id'));
+            $ancien = $sourceEval->fresh();
+            $bilan = $rebascule->appliquer($sourceEval, $destination, $acteur->id, false, 1);
+            self::assertSame(1, $bilan['notes']);
+            self::assertEquals($destination->id, $sourceEval->fresh()->matiere_id);
+            self::assertEquals($destination->id, DB::table('esbtp_notes')->where('id', $idDeplace)->value('matiere_id'));
+            self::assertEquals(0, DB::table('esbtp_notes')->where('id', $idDeplace)->value('note'));
+            try {
+                $rebascule->appliquer($ancien, $destination, $acteur->id);
+                self::fail('Le modèle périmé doit être refusé.');
+            } catch (\DomainException $e) {
+                self::assertStringContainsString('a changé', $e->getMessage());
+            }
         } finally {
             while ($b->transactionLevel() > 0) {
                 $b->rollBack();

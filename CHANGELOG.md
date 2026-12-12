@@ -27,6 +27,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Rebascule CLI/Nanan : verrouillage des dossiers et de l'évaluation, garde de réparation et compte attendu sous verrou (#2033).
 - Changement de statut d'évaluation : contrôle courant, intentions de publication préservées et conflits explicites (#2033).
 - Suppression logique d'évaluation et de devoir : dossiers verrouillés avant évaluation, relecture du statut et conflit explicite (#2033).
 - Saisie groupée : normalisation du semestre à l'écriture, synchronisation des valeurs NULL et conflit HTTP 409 (#2033).

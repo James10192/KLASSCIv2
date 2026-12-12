@@ -107,7 +107,17 @@ class ChangerMatiereEvaluation extends ActionAgent
             throw new PropositionPerimee('Cette évaluation a changé depuis la proposition.');
         }
 
-        $r = $this->rebascule->appliquer($evaluation, $cible, (int) $user->id);
+        try {
+            $r = $this->rebascule->appliquer($evaluation, $cible, (int) $user->id, true, (int) $proposition->etat['notes']);
+        } catch (\DomainException $e) {
+            throw new PropositionPerimee('Cette évaluation a changé depuis la proposition.');
+        } catch (\Illuminate\Database\QueryException $e) {
+            if (in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new PropositionPerimee('Une modification du dossier est en cours. Renouvelez la proposition.');
+            }
+
+            throw $e;
+        }
         Log::warning('assistant: evaluation rebasculee', [
             'evaluation_id' => $evaluation->id, 'avant' => $r['avant'], 'apres' => ['matiere_id' => $cible->id, 'matiere' => $cible->name],
             'notes_deplacees' => $r['notes'], 'user_id' => $user->id,

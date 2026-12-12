@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-12 · #2033 · Rebascule CLI/Nanan : dossier et évaluation relus sous verrou, déplacement des notes ciblées, refus des propositions périmées. Recette avant annonce.
+
 - 2026-12-12 · #2033 · Changement de statut d'évaluation : contrôle sous verrou, publication CLI préservée et conflits explicites. Recette avant annonce.
 
 - 2026-12-12 · #2033 · Suppression d'évaluation et devoir : contrôle courant du statut et du périmètre sous verrou, conflit explicite, notes conservées. Recette avant annonce.
