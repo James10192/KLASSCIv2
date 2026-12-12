@@ -13,6 +13,7 @@ use Spatie\Permission\PermissionRegistrar;
 use App\Models\ESBTPNote;
 use App\Models\ESBTPResultat;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Bts\Concerns\MonteUneClasseBts;
 use Tests\TestCase;
@@ -106,6 +107,23 @@ class RetraitMoyennesConcurrenceTest extends TestCase
                     self::assertSame(409, $reponse->getStatusCode(), $reponse->getContent());
                     self::assertFalse($reponse->getData(true)['success']);
                     self::assertStringNotContainsString('SQLSTATE', $reponse->getContent());
+                    // Les formulaires classiques doivent attendre le même dossier,
+                    // même avec un modèle déjà chargé par le route model binding.
+                    $noteChargee = ESBTPNote::findOrFail($noteId);
+                    $formulaire = fn () => Request::create('/esbtp/notes', 'POST', [
+                        'etudiant_id' => $eleve->id, 'evaluation_id' => $evaluation->id, 'note' => 12,
+                    ]);
+                    foreach ([
+                        fn () => $controleur->store($formulaire()),
+                        fn () => $controleur->update($formulaire(), $noteChargee),
+                        fn () => $controleur->destroy($noteChargee),
+                    ] as $actionClassique) {
+                        $redirection = $actionClassique();
+                        self::assertSame(302, $redirection->getStatusCode());
+                        self::assertStringContainsString('modification du dossier est en cours', session('error') ?? '');
+                        self::assertStringNotContainsString('SQLSTATE', session('error') ?? '');
+                        self::assertNull(DB::table('esbtp_notes')->where('id', $noteId)->value('deleted_at'));
+                    }
                     self::assertSame(0, DB::transactionLevel());
                     self::assertEquals(15, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
                 } finally {
@@ -170,6 +188,24 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             self::assertTrue($reponse->getData(true)['success']);
             self::assertEquals(0, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
             self::assertSame((int) $noteId, (int) $reponse->getData(true)['note_id']);
+
+            $noteChargee = ESBTPNote::findOrFail($noteId);
+            $formulaire = fn ($valeur) => Request::create('/esbtp/notes', 'POST', [
+                'etudiant_id' => $eleve->id, 'evaluation_id' => $evaluation->id, 'note' => $valeur,
+            ]);
+            $controleur->store($formulaire(12));
+            self::assertStringContainsString('déjà une note', session('error') ?? '');
+            $controleur->update($formulaire(21), $noteChargee);
+            self::assertStringContainsString('barème', session('error') ?? '');
+            self::assertEquals(0, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            ESBTPNote::withoutEvents(fn () => $controleur->update($formulaire(13), $noteChargee));
+            self::assertEquals(13, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            ESBTPNote::withoutEvents(fn () => $controleur->destroy($noteChargee));
+            self::assertNotNull(DB::table('esbtp_notes')->where('id', $noteId)->value('deleted_at'));
+            $controleur->update($formulaire(10), $noteChargee);
+            self::assertStringContainsString('a changé ou a été supprimée', session('error') ?? '');
+            self::assertEquals(13, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            self::assertNotNull(DB::table('esbtp_notes')->where('id', $noteId)->value('deleted_at'));
         } finally {
             while ($b->transactionLevel() > 0) {
                 $b->rollBack();
