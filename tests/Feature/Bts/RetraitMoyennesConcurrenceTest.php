@@ -5,6 +5,8 @@ namespace Tests\Feature\Bts;
 use App\Domain\Notes\CorrectionDeNotes;
 use App\Domain\Notes\RetraitMoyennesSansNote;
 use App\Domain\Notes\SaisieGroupeeDeNotes;
+use App\Http\Controllers\ESBTPNoteController;
+use App\Http\Requests\Notes\StoreNoteRequest;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -72,6 +74,12 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             $retirer = fn () => DB::transaction(fn () => $service->retirer(
                 $requete, $service->verrouiller($requete), 1, 'retrait_sans_note_web'
             ));
+            $this->actingAs($acteur);
+            $controleur = app(ESBTPNoteController::class);
+            $requeteAjax = fn ($valeur) => StoreNoteRequest::create('/esbtp/notes/save-ajax', 'POST', [
+                'etudiant_id' => $eleve->id, 'evaluation_id' => $evaluation->id,
+                'note' => $valeur, 'is_absent' => false,
+            ]);
 
             foreach (['REPEATABLE READ', 'READ COMMITTED'] as $isolation) {
                 DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
@@ -93,6 +101,11 @@ class RetraitMoyennesConcurrenceTest extends TestCase
                     $rapport = $correction->appliquer($eleve->id, $lignesCorrection, true, $acteur->id)['lignes'];
                     self::assertEquals(15, $rapport[0]['avant']);
                     $this->assertTimeout(fn () => $correction->appliquer($eleve->id, $lignesCorrection, false, $acteur->id, $rapport));
+                    // Le vrai contrôleur AJAX doit refuser, sans fuite SQL.
+                    $reponse = $controleur->saveNoteAjax($requeteAjax(12));
+                    self::assertSame(409, $reponse->getStatusCode(), $reponse->getContent());
+                    self::assertFalse($reponse->getData(true)['success']);
+                    self::assertStringNotContainsString('SQLSTATE', $reponse->getContent());
                     self::assertSame(0, DB::transactionLevel());
                     self::assertEquals(15, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
                 } finally {
@@ -146,6 +159,17 @@ class RetraitMoyennesConcurrenceTest extends TestCase
                 self::assertSame($avant + 1, $traces());
                 self::assertEquals(0, DB::table('esbtp_resultats')->where('id', $resultat->id)->value('moyenne'));
             }
+            // Après libération du verrou : contrôle du barème et contrat JSON.
+            DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => null]);
+            $horsBareme = $controleur->saveNoteAjax($requeteAjax(21));
+            self::assertSame(422, $horsBareme->getStatusCode(), $horsBareme->getContent());
+            self::assertEquals(15, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            // Isoler le contrat de saisie des tâches d'observer déjà testées ailleurs.
+            $reponse = ESBTPNote::withoutEvents(fn () => $controleur->saveNoteAjax($requeteAjax(0)));
+            self::assertSame(200, $reponse->getStatusCode(), $reponse->getContent());
+            self::assertTrue($reponse->getData(true)['success']);
+            self::assertEquals(0, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            self::assertSame((int) $noteId, (int) $reponse->getData(true)['note_id']);
         } finally {
             while ($b->transactionLevel() > 0) {
                 $b->rollBack();

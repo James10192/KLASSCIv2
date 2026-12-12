@@ -27,6 +27,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Saisie unitaire des notes AJAX : verrou étudiant, contrôle du statut et du barème dans la transaction, réponse de conflit explicite (#2033).
 - Correction des notes CLI et assistant : relecture sous verrou étudiant, rejet d'une proposition périmée et annulation intégrale si le recalcul échoue (#2033).
 - Saisie groupée des notes web et assistant : verrou étudiant avant lecture/écriture et relecture courante des notes même sans snapshot client (#2033).
 - Retrait de moyennes sans note : protection des bulletins signés/publiés et régénération des bulletins modifiables dans la transaction de retrait (#2033).

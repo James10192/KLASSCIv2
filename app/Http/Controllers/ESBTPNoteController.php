@@ -661,7 +661,7 @@ class ESBTPNoteController extends Controller
 
     /**
      * Sauvegarde (création ou mise à jour) d'une note via AJAX depuis notes.index.
-     * Retourne toujours du JSON. Utilise un UPSERT pour éviter le "already exists".
+     * Retourne toujours du JSON. Sérialise les écritures par dossier étudiant.
      *
      * Validation déléguée à StoreNoteRequest :
      *   - permissions notes.create / notes.edit / notes.manage_own
@@ -671,57 +671,102 @@ class ESBTPNoteController extends Controller
     public function saveNoteAjax(StoreNoteRequest $request)
     {
         try {
-            $evaluation = ESBTPEvaluation::findOrFail($request->input('evaluation_id'));
+            try {
+                $result = DB::transaction(function () use ($request) {
+                    // Ordre commun aux autres writers : dossier, puis note.
+                    // La permission de modifier une note validée est vérifiée
+                    // sur sa version courante, et non celle lue avant le verrou.
+                    $etudiantId = (int) $request->input('etudiant_id');
+                    if (! ESBTPEtudiant::withTrashed()->whereKey($etudiantId)->lockForUpdate()->first(['id'])) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Le dossier étudiant a changé. Actualisez les notes.',
+                        ], 409);
+                    }
 
-            if (! $evaluation->is_published) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Cette évaluation n'est pas publiée. Activez-la avant de saisir les notes.",
-                ], 422);
+                    $evaluation = ESBTPEvaluation::findOrFail($request->input('evaluation_id'));
+
+                    if (! $evaluation->is_published) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => "Cette évaluation n'est pas publiée. Activez-la avant de saisir les notes.",
+                        ], 422);
+                    }
+
+                    if (! $this->canManageEvaluationNotes(Auth::user(), $evaluation)) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => "Vous n'êtes pas autorisé à saisir les notes pour cette évaluation.",
+                        ], 403);
+                    }
+
+                    if (! $this->studentBelongsToEvaluationCohort($etudiantId, $evaluation)) {
+                        $raison = app(\App\Services\Notes\NoteStudentCohortService::class)
+                            ->raisonHorsCohorte($etudiantId, $evaluation);
+
+                        return response()->json([
+                            'success' => false,
+                            'message' => $raison === 'étudiant hors de la classe'
+                                ? "Cet étudiant n'appartient pas à la cohorte de cette évaluation."
+                                : "L'inscription de cet étudiant dans la classe n'est pas encore validée : validez-la avant de saisir ses notes.",
+                        ], 422);
+                    }
+
+                    // La FormRequest a déjà contrôlé le barème ; celui-ci peut
+                    // avoir changé entre validation HTTP et ouverture de la transaction.
+                    $valeur = $request->input('note');
+                    if ($valeur !== null && $valeur !== '' && ((float) $evaluation->bareme <= 0
+                        || (float) $valeur > (float) $evaluation->bareme)) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => "Le barème de l'évaluation a changé ou la note le dépasse.",
+                        ], 422);
+                    }
+
+                    $existingNote = ESBTPNote::where('etudiant_id', $etudiantId)
+                        ->where('evaluation_id', $evaluation->id)
+                        ->lockForUpdate()->first();
+
+                    if ($existingNote && $existingNote->isSubmitted() && ! Auth::user()->can('notes.edit')) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => "Vous n'avez pas la permission de modifier les notes déjà enregistrées.",
+                        ], 403);
+                    }
+
+                    $saisie = $this->enregistrerSansDoublon($evaluation, $existingNote, [
+                        'etudiant_id' => $etudiantId,
+                        'evaluation_id' => $evaluation->id,
+                        'note' => $valeur,
+                        'is_absent' => $request->boolean('is_absent'),
+                        'commentaire' => $request->input('commentaire'),
+                    ], false);
+                    if ($saisie === null) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Une note a été saisie au même moment. Actualisez les notes avant de réessayer.',
+                        ], 409);
+                    }
+
+                    return $saisie + ['evaluation' => $evaluation];
+                });
+            } catch (\Illuminate\Database\QueryException $e) {
+                // DB::transaction a annulé la mutation ; ne pas rejouer
+                // automatiquement une saisie qui pourrait écraser une autre.
+                if (in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Une modification du dossier est en cours. Actualisez les notes avant de réessayer.',
+                    ], 409);
+                }
+
+                throw $e;
             }
 
-            if (! $this->canManageEvaluationNotes(Auth::user(), $evaluation)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Vous n'êtes pas autorisé à saisir les notes pour cette évaluation.",
-                ], 403);
+            if ($result instanceof \Illuminate\Http\JsonResponse) {
+                return $result;
             }
-
-            if (! $this->studentBelongsToEvaluationCohort((int) $request->input('etudiant_id'), $evaluation)) {
-                $raison = app(\App\Services\Notes\NoteStudentCohortService::class)
-                    ->raisonHorsCohorte((int) $request->input('etudiant_id'), $evaluation);
-
-                return response()->json([
-                    'success' => false,
-                    'message' => $raison === 'étudiant hors de la classe'
-                        ? "Cet étudiant n'appartient pas à la cohorte de cette évaluation."
-                        : "L'inscription de cet étudiant dans la classe n'est pas encore validée : validez-la avant de saisir ses notes.",
-                ], 422);
-            }
-
-            $existingNote = ESBTPNote::where('etudiant_id', $request->input('etudiant_id'))
-                ->where('evaluation_id', $request->input('evaluation_id'))
-                ->first();
-
-            if ($existingNote && $existingNote->isSubmitted() && ! Auth::user()->can('notes.edit')) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Vous n'avez pas la permission de modifier les notes déjà enregistrées.",
-                ], 403);
-            }
-
-            // Transaction explicite : la création/modification d'une note
-            // déclenche un Observer (recalcul moyennes) qui peut écrire en
-            // cascade. On garde l'atomicité pour éviter les états partiels.
-            $result = DB::transaction(function () use ($evaluation, $existingNote, $request) {
-                return $this->processNoteEntry($evaluation, $existingNote, [
-                    'etudiant_id'   => $request->input('etudiant_id'),
-                    'evaluation_id' => $request->input('evaluation_id'),
-                    'note'          => $request->input('note'),
-                    'is_absent'     => $request->boolean('is_absent'),
-                    'commentaire'   => $request->input('commentaire'),
-                ], false);
-            });
+            $evaluation = $result['evaluation'];
 
             // La notification est envoyée APRÈS commit pour éviter qu'un échec
             // d'envoi ne rollback la note enregistrée.
