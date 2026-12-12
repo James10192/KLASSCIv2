@@ -27,6 +27,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Saisie groupée : normalisation du semestre à l'écriture, synchronisation des valeurs NULL et conflit HTTP 409 (#2033).
 - Synchronisation transversale des notes finalisées : union des dossiers avant écriture et refus d'un périmètre devenu obsolète (#2033).
 - Import autoritatif CLI : plan courant sous verrou étudiant, conflits explicites et restauration atomique (#2033).
 - Imports Excel des notes : verrous étudiants dans l'ordre global du classeur, réutilisation des lectures de notes et rollback du classeur si une feuille est refusée (#2033).

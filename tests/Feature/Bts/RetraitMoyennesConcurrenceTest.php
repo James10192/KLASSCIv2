@@ -323,6 +323,10 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             }
             $r = ESBTPNote::withoutEvents(fn () => $saisie->enregistrer($entrees, $acteur, true));
             self::assertSame(1, $r['saved']);
+            // Sans événements Eloquent, le writer lui-même doit écrire
+            // le semestre canonique : seule la note transversale est réparée.
+            self::assertSame('1', DB::table('esbtp_notes')->where('id', $noteId)->value('semestre'));
+            self::assertEquals(12, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
             self::assertSame(1, $r['synchronization']['notes_synchronized']);
             self::assertSame('1', DB::table('esbtp_notes')->where('id', $autreNoteId)->value('semestre'));
             self::assertEquals(8, DB::table('esbtp_notes')->where('id', $autreNoteId)->value('note'));

@@ -130,7 +130,10 @@ class NoteSubmissionSynchronizationService
                 ->where(function ($query) use ($evaluation, $semestre) {
                     $query->where('classe_id', '!=', $evaluation->classe_id)
                         ->orWhere('matiere_id', '!=', $evaluation->matiere_id)
-                        ->orWhere('semestre', '!=', $semestre);
+                        ->orWhere('semestre', '!=', $semestre)
+                        ->orWhereNull('classe_id')
+                        ->orWhereNull('matiere_id')
+                        ->orWhereNull('semestre');
                 });
 
             // Ne jamais élargir les verrous étudiants au milieu du lot.

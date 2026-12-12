@@ -275,13 +275,13 @@ class SaisieGroupeeDeNotes
             $existingNote->evaluation_id = $entry['evaluation_id'];
             $existingNote->classe_id = $evaluation->classe_id;
             $existingNote->matiere_id = $evaluation->matiere_id;
-            $existingNote->semestre = $evaluation->periode;
+            $existingNote->semestre = (string) ESBTPNote::semestreDepuisLaPeriode((string) $evaluation->periode);
             $existingNote->annee_universitaire = $evaluation->anneeUniversitaire
                 ? $evaluation->anneeUniversitaire->name : 'N/A';
             $existingNote->type_evaluation = $evaluation->type;
             $existingNote->created_by = $auteur;
         } else {
-            $existingNote->semestre = $evaluation->periode;
+            $existingNote->semestre = (string) ESBTPNote::semestreDepuisLaPeriode((string) $evaluation->periode);
         }
 
         $existingNote->note = $isAbsent ? 0 : (float) ($entry['note'] ?? 0);
@@ -301,7 +301,9 @@ class SaisieGroupeeDeNotes
             $existingNote->submitted_by = null;
         }
 
-        $existingNote->save();
+        if (! $existingNote->save()) {
+            throw new \RuntimeException('Note non enregistrée.');
+        }
 
         return ['note' => $existingNote, 'is_new_absent' => $isAbsent && $isNew];
     }

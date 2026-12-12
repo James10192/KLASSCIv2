@@ -826,6 +826,17 @@ class ESBTPNoteController extends Controller
             // Un verrou de fiche/examen est un conflit métier (409), jamais une panne serveur.
             return $e->render($request);
         } catch (\Throwable $e) {
+            // La transaction de saisie est déjà annulée. Un conflit n'est
+            // pas une panne serveur et ne doit pas déclencher de rejeu.
+            if ($e instanceof \App\Domain\Notes\Exceptions\SaisieInterrompue
+                || ($e instanceof \Illuminate\Database\QueryException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true))) {
+                return response()->json([
+                    'success' => false,
+                    'saved' => 0,
+                    'message' => 'Une modification des notes est en cours ou leur périmètre a changé. Actualisez les notes avant de réessayer.',
+                ], 409);
+            }
+
             // Référence corrélée à la trace interne ; ne jamais exposer SQL ni stack trace au client.
             $incidentId = (string) Str::uuid();
             $evaluationId = (int) ($notes[0]['evaluation_id'] ?? 0);
