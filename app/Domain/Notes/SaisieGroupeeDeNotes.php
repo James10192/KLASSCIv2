@@ -140,8 +140,18 @@ class SaisieGroupeeDeNotes
         $avis = [];
 
         $synchronization = DB::transaction(function () use ($entrees, $user, $valider, $toutOuRien, $avantAttendu, &$saved, &$refused, &$avis) {
+            // Même ordre de verrous que les recalculs et retraits BTS : dossier
+            // étudiant avant toute lecture/écriture de note. Un lot ne prend
+            // qu'un verrou par dossier, dans un ordre stable, par tranches.
+            $etudiants = collect($entrees)->pluck('etudiant_id')->map(fn ($id) => (int) $id)
+                ->unique()->sort()->values()->all();
+            foreach (array_chunk($etudiants, 100) as $lot) {
+                ESBTPEtudiant::withTrashed()->whereIn('id', $lot)->orderBy('id')->lockForUpdate()->get(['id']);
+            }
+
             $evaluations = ESBTPEvaluation::whereIn('id', collect($entrees)->pluck('evaluation_id')->unique())->get()->keyBy('id');
-            $existantes = $this->notesExistantes($entrees, $avantAttendu !== null);
+            // Lecture courante même sans snapshot client (transaction englobante possible).
+            $existantes = $this->notesExistantes($entrees, true);
             if ($toutOuRien) {
                 foreach ($entrees as $entree) {
                     $key = $entree['etudiant_id'] . '_' . $entree['evaluation_id'];

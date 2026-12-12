@@ -3,6 +3,10 @@
 namespace Tests\Feature\Bts;
 
 use App\Domain\Notes\RetraitMoyennesSansNote;
+use App\Domain\Notes\SaisieGroupeeDeNotes;
+use App\Models\User;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 use App\Models\ESBTPNote;
 use App\Models\ESBTPResultat;
 use Illuminate\Database\QueryException;
@@ -41,6 +45,14 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             $eleve = $this->etudiantInscrit();
             $matiere = $this->matiereConfiguree();
             $evaluation = $this->evaluationDe($matiere);
+            $evaluation->update(['is_published' => true]);
+            Role::findOrCreate('superAdmin', 'web');
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+            $acteur = User::findOrFail(1);
+            $acteur->assignRole('superAdmin');
+            $saisie = app(SaisieGroupeeDeNotes::class);
+            $entrees = [['etudiant_id' => $eleve->id, 'evaluation_id' => $evaluation->id,
+                'note' => 12, 'is_absent' => false]];
             ESBTPNote::withoutEvents(fn () => $this->noter($eleve, $evaluation, 15));
             $noteId = DB::table('esbtp_notes')->where('etudiant_id', $eleve->id)
                 ->where('evaluation_id', $evaluation->id)->value('id');
@@ -63,6 +75,24 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             foreach (['REPEATABLE READ', 'READ COMMITTED'] as $isolation) {
                 DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
                 $b->statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                // Vérifier les deux véritables entrées de la saisie groupée.
+                // B ne verrouille aucune note : seul le verrou dossier doit
+                // empêcher une modification de la note EXISTANTE.
+                DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => null]);
+                $apercu = $saisie->analyser($entrees, $acteur)[0];
+                self::assertSame('modification', $apercu['statut'], $apercu['raison'] ?? '');
+                $attendus = [$eleve->id.'_'.$evaluation->id => $apercu['avant']];
+                $b->beginTransaction();
+                try {
+                    $b->table('esbtp_etudiants')->where('id', $eleve->id)->lockForUpdate()->first();
+                    $this->assertTimeout(fn () => $saisie->enregistrer($entrees, $acteur, false));
+                    $this->assertTimeout(fn () => $saisie->enregistrerToutOuRien($entrees, $acteur, false, $attendus));
+                    self::assertSame(0, DB::transactionLevel());
+                    self::assertEquals(15, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+                } finally {
+                    $b->rollBack();
+                }
+
                 // Fixture remise à zéro uniquement dans la base CI dédiée.
                 DB::table('esbtp_resultats')->where('id', $resultat->id)->update(['deleted_at' => null]);
                 DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => now()]);

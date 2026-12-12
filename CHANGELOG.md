@@ -27,6 +27,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Saisie groupée des notes web et assistant : verrou étudiant avant lecture/écriture et relecture courante des notes même sans snapshot client (#2033).
 - Retrait de moyennes sans note : protection des bulletins signés/publiés et régénération des bulletins modifiables dans la transaction de retrait (#2033).
 - Absences : ventilation par semestre de l’emploi du temps lié lorsque les séances sont rattachables ; priorité manuelle limitée au bon semestre dans le total annuel (#2033).
 - Absences des bulletins et calculs groupés : le relevé fusionné remplace l’appel initial ; pas de double comptage, priorité des saisies manuelles conservée (#2023).
