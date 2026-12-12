@@ -139,14 +139,26 @@ class SaisieGroupeeDeNotes
         $refused = [];
         $avis = [];
 
-        $synchronization = DB::transaction(function () use ($entrees, $user, $valider, $toutOuRien, $avantAttendu, &$saved, &$refused, &$avis) {
+        // Préparer l'union avant la première acquisition de verrou. Ne
+        // sonder que les évaluations publiées et autorisées.
+        $dossiersSync = [];
+        if ($valider && ($user->can('notes.create') || $user->can('notes.edit') || $user->can('notes.manage_own'))) {
+            $autorisees = ESBTPEvaluation::whereIn('id', collect($entrees)->pluck('evaluation_id')->unique())
+                ->where('is_published', true)->get()
+                ->filter(fn ($e) => $this->peutGerer($user, $e))->pluck('id')->all();
+            $dossiersSync = $this->synchronisation->dossiersASynchroniser($autorisees);
+        }
+
+        $synchronization = DB::transaction(function () use ($entrees, $user, $valider, $toutOuRien, $avantAttendu, $dossiersSync, &$saved, &$refused, &$avis) {
             // Même ordre de verrous que les recalculs et retraits BTS : dossier
             // étudiant avant toute lecture/écriture de note. Un lot ne prend
             // qu'un verrou par dossier, dans un ordre stable, par tranches.
             $etudiants = collect($entrees)->pluck('etudiant_id')->map(fn ($id) => (int) $id)
-                ->unique()->sort()->values()->all();
+                ->merge($dossiersSync)->unique()->sort()->values()->all();
+            $dossiersVerrouilles = [];
             foreach (array_chunk($etudiants, 100) as $lot) {
-                ESBTPEtudiant::withTrashed()->whereIn('id', $lot)->orderBy('id')->lockForUpdate()->get(['id']);
+                array_push($dossiersVerrouilles, ...ESBTPEtudiant::withTrashed()->whereIn('id', $lot)
+                    ->orderBy('id')->lockForUpdate()->pluck('id')->map(fn ($id) => (int) $id)->all());
             }
 
             $evaluations = ESBTPEvaluation::whereIn('id', collect($entrees)->pluck('evaluation_id')->unique())->get()->keyBy('id');
@@ -204,7 +216,7 @@ class SaisieGroupeeDeNotes
                 $saved++;
             }
 
-            return $this->synchronisation->apresValidation($user, $valider, count($refused), $motifs->evaluationsAutorisees());
+            return $this->synchronisation->apresValidation($user, $valider, count($refused), $motifs->evaluationsAutorisees(), $dossiersVerrouilles);
         });
 
         // Après le commit : un avis envoyé ne se rattrape pas si la transaction échoue.

@@ -4,6 +4,9 @@ namespace App\Services\Notes;
 
 use App\Domain\AcademicPilotage\Services\AcademicPeriodNormalizer;
 use App\Models\ESBTPEvaluation;
+use App\Models\ESBTPEtudiant;
+use Illuminate\Support\Facades\DB;
+use App\Domain\Notes\Exceptions\SaisieInterrompue;
 use App\Models\ESBTPNote;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +25,7 @@ class NoteSubmissionSynchronizationService
      * @param array<int, int> $evaluationIds
      * @return array{performed: bool, reason: string, evaluations_synchronized: int, notes_synchronized: int}
      */
-    public function apresValidation(?User $user, bool $submitFinal, int $errors, array $evaluationIds): array
+    public function apresValidation(?User $user, bool $submitFinal, int $errors, array $evaluationIds, ?array $dossiersVerrouilles = null): array
     {
         $peutSaisir = $user && ($user->can('notes.create') || $user->can('notes.edit') || $user->can('notes.manage_own'));
         if (! $submitFinal || $errors > 0 || ! $peutSaisir) {
@@ -34,7 +37,7 @@ class NoteSubmissionSynchronizationService
             ];
         }
 
-        $synchronization = $this->synchronize($evaluationIds);
+        $synchronization = $this->synchronize($evaluationIds, $dossiersVerrouilles);
         Log::info('Notes final submission synchronized', [
             'user_id' => $user->id,
             'evaluation_ids' => $evaluationIds,
@@ -49,8 +52,38 @@ class NoteSubmissionSynchronizationService
      * @param array<int, int|string> $evaluationIds
      * @return array{performed: bool, reason: string, evaluations_synchronized: int, notes_synchronized: int}
      */
-    public function synchronize(array $evaluationIds): array
+    public function dossiersASynchroniser(array $evaluationIds): array
     {
+        $ids = collect($evaluationIds)->map(fn ($id) => (int) $id)->filter()->unique()->values();
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        // Toutes les notes finalisées déjà connues, pas seulement les lignes
+        // entrantes. Les brouillons entrants sont ajoutés par le writer.
+        return ESBTPNote::query()->whereIn('evaluation_id', $ids)
+            ->where(fn ($q) => $q->whereNull('submission_status')->orWhere('submission_status', ESBTPNote::SUBMISSION_SUBMITTED))
+            ->distinct()->pluck('etudiant_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+    }
+
+    public function synchronize(array $evaluationIds, ?array $dossiersVerrouilles = null): array
+    {
+        if ($dossiersVerrouilles === null) {
+            $dossiers = $this->dossiersASynchroniser($evaluationIds);
+            return DB::transaction(function () use ($evaluationIds, $dossiers) {
+                foreach (array_chunk($dossiers, 100) as $lot) {
+                    if (ESBTPEtudiant::withTrashed()->whereIn('id', $lot)->orderBy('id')->lockForUpdate()->get(['id'])->count() !== count($lot)) {
+                        throw new SaisieInterrompue('Un dossier à synchroniser a changé.');
+                    }
+                }
+
+                return $this->synchronize($evaluationIds, $dossiers);
+            });
+        }
+        if (DB::transactionLevel() === 0) {
+            throw new \LogicException('La synchronisation exige une transaction de notes.');
+        }
+
         $ids = collect($evaluationIds)
             ->map(fn ($id) => (int) $id)
             ->filter()
@@ -86,7 +119,7 @@ class NoteSubmissionSynchronizationService
             }
             $semestre = (string) $numeroSemestre;
 
-            $updated = ESBTPNote::query()
+            $anomalies = ESBTPNote::query()
                 ->where('evaluation_id', $evaluation->id)
                 // null est le statut « validé » des données créées avant
                 // l'introduction explicite des brouillons.
@@ -98,15 +131,28 @@ class NoteSubmissionSynchronizationService
                     $query->where('classe_id', '!=', $evaluation->classe_id)
                         ->orWhere('matiere_id', '!=', $evaluation->matiere_id)
                         ->orWhere('semestre', '!=', $semestre);
-                })
-                ->update([
-                    'classe_id' => $evaluation->classe_id,
-                    'matiere_id' => $evaluation->matiere_id,
-                    'semestre' => $semestre,
-                ]);
+                });
+
+            // Ne jamais élargir les verrous étudiants au milieu du lot.
+            // Si le périmètre visible a changé, refuser au lieu de prétendre
+            // que la synchronisation est complète.
+            if ((clone $anomalies)->whereNotIn('etudiant_id', $dossiersVerrouilles)->exists()) {
+                throw new SaisieInterrompue('Les dossiers à synchroniser ont changé. Actualisez les notes.');
+            }
+
+            $notesIds = (clone $anomalies)->whereIn('etudiant_id', $dossiersVerrouilles)
+                ->orderBy('id')->lockForUpdate()->pluck('id')->all();
+            foreach (array_chunk($notesIds, 100) as $lot) {
+                $notesSynchronized += (clone $anomalies)->whereIn('id', $lot)
+                    ->whereIn('etudiant_id', $dossiersVerrouilles)
+                    ->update([
+                        'classe_id' => $evaluation->classe_id,
+                        'matiere_id' => $evaluation->matiere_id,
+                        'semestre' => $semestre,
+                    ]);
+            }
 
             $evaluationsSynchronized++;
-            $notesSynchronized += $updated;
         }
 
         return [

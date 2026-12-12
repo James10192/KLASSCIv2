@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-12 · #2033 · Validation groupée des notes : synchronisation des notes finalisées limitée aux dossiers verrouillés, sans toucher aux brouillons. Recette avant annonce.
+
 - 2026-12-12 · #2033 · Import autoritatif CLI des notes : calcul du plan sous verrou, conflit explicite et restauration atomique. Recette avant annonce.
 
 - 2026-12-12 · #2033 · Import Excel des notes : relecture sous verrou, refus des doublons modifiés et annulation de toutes les feuilles en cas de refus à l'application. Recette avant annonce.

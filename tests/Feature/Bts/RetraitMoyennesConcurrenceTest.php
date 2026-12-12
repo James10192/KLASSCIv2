@@ -8,6 +8,7 @@ use App\Domain\Notes\SaisieGroupeeDeNotes;
 use App\Http\Controllers\ESBTPNoteController;
 use App\Http\Requests\Notes\StoreNoteRequest;
 use App\Services\NotesImportService;
+use App\Services\Notes\NoteSubmissionSynchronizationService;
 use App\Http\Controllers\API\CLI\CLINotesImportController;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
@@ -295,6 +296,37 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             self::assertEquals(0, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
             $rejeu = $cli->importer($requeteCli(false, $lignesCli));
             self::assertSame(1, $rejeu->getData(true)['data']['inchangees']);
+
+            // Un étudiant hors des lignes entrantes possède une note
+            // finalisée incohérente. La saisie finale doit verrouiller
+            // son dossier AVANT de modifier la note de l'élève entrant.
+            ESBTPNote::withoutEvents(fn () => $this->noter($autre, $evaluation, 8));
+            $autreNoteId = ESBTPNote::where('etudiant_id', $autre->id)->where('evaluation_id', $evaluation->id)->value('id');
+            DB::table('esbtp_notes')->where('id', $autreNoteId)->update([
+                'semestre' => 'semestre1', 'submission_status' => ESBTPNote::SUBMISSION_SUBMITTED,
+            ]);
+            $sync = app(NoteSubmissionSynchronizationService::class);
+            foreach (['REPEATABLE READ', 'READ COMMITTED'] as $isolation) {
+                DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                $b->statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                $b->beginTransaction();
+                try {
+                    $b->table('esbtp_etudiants')->where('id', $autre->id)->lockForUpdate()->first();
+                    $this->assertTimeout(fn () => $sync->synchronize([$evaluation->id]));
+                    $this->assertTimeout(fn () => $saisie->enregistrer($entrees, $acteur, true));
+                    self::assertSame(0, DB::transactionLevel());
+                    self::assertEquals(0, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+                    self::assertSame('semestre1', DB::table('esbtp_notes')->where('id', $autreNoteId)->value('semestre'));
+                } finally {
+                    $b->rollBack();
+                }
+            }
+            $r = ESBTPNote::withoutEvents(fn () => $saisie->enregistrer($entrees, $acteur, true));
+            self::assertSame(1, $r['saved']);
+            self::assertSame(1, $r['synchronization']['notes_synchronized']);
+            self::assertSame('1', DB::table('esbtp_notes')->where('id', $autreNoteId)->value('semestre'));
+            self::assertEquals(8, DB::table('esbtp_notes')->where('id', $autreNoteId)->value('note'));
+            self::assertSame(0, $sync->synchronize([$evaluation->id])['notes_synchronized']);
         } finally {
             while ($b->transactionLevel() > 0) {
                 $b->rollBack();
