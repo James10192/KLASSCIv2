@@ -9,6 +9,9 @@ use App\Models\ESBTPMatiere;
 use App\Models\ESBTPNote;
 use App\Models\ESBTPResultat;
 use App\Models\User;
+use App\Jobs\RecomputeStudentResultatJob;
+use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -100,6 +103,37 @@ class CorrectionDeNotesCliTest extends TestCase
     public function un_jeton_en_lecture_seule_ne_peut_pas_corriger(): void
     {
         $this->assertSame(403, $this->appeler(['dry_run' => false, 'notes' => [['note_id' => $this->note->id, 'note' => 15]]], ['cli:read'])->getStatusCode());
+        $this->assertSame(0.0, (float) $this->note->fresh()->note);
+    }
+
+    /** @test */
+    public function une_proposition_devenue_obsolete_est_refusee_sous_verrou(): void
+    {
+        $service = app(CorrectionDeNotes::class);
+        $lignes = [['note_id' => $this->note->id, 'note' => 15]];
+        $attendu = $service->appliquer($this->eleve->id, $lignes, true, 1)['lignes'];
+        $this->note->update(['note' => 7]);
+
+        try {
+            $service->appliquer($this->eleve->id, $lignes, false, 1, $attendu);
+            $this->fail('La proposition périmée devait être refusée.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('changé', implode(' ', $exception->errors()['notes']));
+        }
+        $this->assertSame(7.0, (float) $this->note->fresh()->note);
+    }
+
+    /** @test */
+    public function un_recalcul_refuse_annule_la_correction(): void
+    {
+        $this->mock(Dispatcher::class, function ($mock) {
+            $mock->shouldReceive('dispatchNow')->once()
+                ->with(\Mockery::type(RecomputeStudentResultatJob::class))->andReturn(false);
+        });
+
+        $reponse = $this->appeler(['dry_run' => false, 'notes' => [['note_id' => $this->note->id, 'note' => 15]]]);
+
+        $this->assertSame(422, $reponse->getStatusCode());
         $this->assertSame(0.0, (float) $this->note->fresh()->note);
     }
 

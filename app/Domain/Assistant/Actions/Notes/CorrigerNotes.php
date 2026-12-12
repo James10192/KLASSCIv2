@@ -173,10 +173,10 @@ class CorrigerNotes extends ActionAgent
         }
         $d = $proposition->donnees;
         try {
-            if ($this->correction->appliquer((int) $d['etudiant_id'], $d['notes'], true, (int) $user->id)['lignes'] !== $proposition->etat['lignes']) {
-                throw new PropositionPerimee('Ces notes ont changé depuis la proposition.');
-            }
-            $resultat = $this->correction->appliquer((int) $d['etudiant_id'], $d['notes'], false, (int) $user->id);
+            // Vérifier l'état proposé sous le verrou de la mutation elle-même.
+            $resultat = $this->correction->appliquer(
+                (int) $d['etudiant_id'], $d['notes'], false, (int) $user->id, $proposition->etat['lignes']
+            );
         } catch (ValidationException $e) {
             throw new PropositionPerimee(collect($e->errors())->flatten()->implode(' '));
         }

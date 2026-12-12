@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-12 · #2033 · Correction des notes via CLI et assistant : annulation intégrale si le recalcul est refusé, vérification de la proposition sous verrou ; recette avant annonce.
+
 - 2026-12-12 · #2033 · Saisie groupée des notes web et assistant : protection concurrente des dossiers pendant la saisie, relecture des notes sous verrou ; recette avant annonce.
 
 - 2026-12-12 · #2033 · Retrait de moyennes sans note : protection des bulletins publiés ou signés et régénération transactionnelle des bulletins modifiables ; refus explicite si droit ou volume incompatible.

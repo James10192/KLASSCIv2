@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Bts;
 
+use App\Domain\Notes\CorrectionDeNotes;
 use App\Domain\Notes\RetraitMoyennesSansNote;
 use App\Domain\Notes\SaisieGroupeeDeNotes;
 use App\Models\User;
@@ -87,6 +88,11 @@ class RetraitMoyennesConcurrenceTest extends TestCase
                     $b->table('esbtp_etudiants')->where('id', $eleve->id)->lockForUpdate()->first();
                     $this->assertTimeout(fn () => $saisie->enregistrer($entrees, $acteur, false));
                     $this->assertTimeout(fn () => $saisie->enregistrerToutOuRien($entrees, $acteur, false, $attendus));
+                    $correction = app(CorrectionDeNotes::class);
+                    $lignesCorrection = [['note_id' => $noteId, 'note' => 11]];
+                    $rapport = $correction->appliquer($eleve->id, $lignesCorrection, true, $acteur->id)['lignes'];
+                    self::assertEquals(15, $rapport[0]['avant']);
+                    $this->assertTimeout(fn () => $correction->appliquer($eleve->id, $lignesCorrection, false, $acteur->id, $rapport));
                     self::assertSame(0, DB::transactionLevel());
                     self::assertEquals(15, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
                 } finally {
