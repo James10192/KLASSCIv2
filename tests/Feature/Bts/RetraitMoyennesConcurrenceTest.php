@@ -49,7 +49,7 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             $eleve = $this->etudiantInscrit();
             $matiere = $this->matiereConfiguree();
             $evaluation = $this->evaluationDe($matiere);
-            $evaluation->update(['is_published' => true]);
+            $evaluation->update(['is_published' => true, 'date_evaluation' => now()->subDay()]);
             Role::findOrCreate('superAdmin', 'web');
             app(PermissionRegistrar::class)->forgetCachedPermissions();
             $acteur = User::findOrFail(1);
@@ -124,6 +124,13 @@ class RetraitMoyennesConcurrenceTest extends TestCase
                         self::assertStringNotContainsString('SQLSTATE', session('error') ?? '');
                         self::assertNull(DB::table('esbtp_notes')->where('id', $noteId)->value('deleted_at'));
                     }
+                    $rapide = Request::create('/esbtp/notes/saisie-rapide', 'POST', [
+                        'evaluation_id' => $evaluation->id,
+                        'notes' => [['etudiant_id' => $eleve->id, 'valeur' => 12]],
+                    ]);
+                    $redirection = $controleur->enregistrerSaisieRapide($rapide);
+                    self::assertSame(302, $redirection->getStatusCode());
+                    self::assertStringContainsString('modification du dossier est en cours', session('error') ?? '');
                     self::assertSame(0, DB::transactionLevel());
                     self::assertEquals(15, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
                 } finally {
@@ -206,6 +213,25 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             self::assertStringContainsString('a changé ou a été supprimée', session('error') ?? '');
             self::assertEquals(13, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
             self::assertNotNull(DB::table('esbtp_notes')->where('id', $noteId)->value('deleted_at'));
+
+            // Une ligne invalide annule aussi les écritures précédentes du lot.
+            DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => null]);
+            $autre = $this->etudiantInscrit();
+            $rapide = fn ($seconde) => Request::create('/esbtp/notes/saisie-rapide', 'POST', [
+                'evaluation_id' => $evaluation->id,
+                'notes' => [
+                    ['etudiant_id' => $eleve->id, 'valeur' => 0],
+                    ['etudiant_id' => $autre->id, 'valeur' => $seconde, 'absent' => false],
+                ],
+            ]);
+            ESBTPNote::withoutEvents(fn () => $controleur->enregistrerSaisieRapide($rapide(21)));
+            self::assertStringContainsString('barème', session('error') ?? '');
+            self::assertEquals(13, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            self::assertFalse(ESBTPNote::where('etudiant_id', $autre->id)->where('evaluation_id', $evaluation->id)->exists());
+            ESBTPNote::withoutEvents(fn () => $controleur->enregistrerSaisieRapide($rapide(null)));
+            self::assertEquals(0, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            self::assertFalse(ESBTPNote::where('etudiant_id', $autre->id)->where('evaluation_id', $evaluation->id)->exists());
+            self::assertSame(ESBTPNote::SUBMISSION_SUBMITTED, ESBTPNote::findOrFail($noteId)->submission_status);
         } finally {
             while ($b->transactionLevel() > 0) {
                 $b->rollBack();

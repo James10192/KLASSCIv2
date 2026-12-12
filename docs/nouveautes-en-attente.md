@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-12 · #2033 · Saisie rapide des notes : verrous groupés, barème contrôlé, annulation intégrale du lot invalide et notifications après transaction. Recette avant annonce.
+
 - 2026-12-12 · #2033 · Formulaires classiques des notes : création, modification et suppression sous verrou étudiant, barème vérifié, conflit lisible et refus des notes supprimées entre-temps. Recette avant annonce.
 
 - 2026-12-12 · #2033 · Saisie unitaire des notes AJAX : contrôle de la note validée et du barème dans la transaction ; conflit concurrent signalé sans écrasement automatique. Recette avant annonce.
