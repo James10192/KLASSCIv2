@@ -8,6 +8,7 @@ use App\Domain\Notes\SaisieGroupeeDeNotes;
 use App\Http\Controllers\ESBTPNoteController;
 use App\Http\Requests\Notes\StoreNoteRequest;
 use App\Services\NotesImportService;
+use App\Http\Controllers\API\CLI\CLINotesImportController;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -138,6 +139,33 @@ class RetraitMoyennesConcurrenceTest extends TestCase
                     $apercuImport = $import->dryRun($parsed, $this->classe->id, $matiere->id, 'semestre1', $this->annee->id);
                     self::assertSame(1, $apercuImport['summary']['will_update'], json_encode($apercuImport['errors']));
                     $this->assertTimeout(fn () => $import->apply($parsed, $this->classe->id, $matiere->id, 'semestre1', $this->annee->id));
+                    $cli = app(CLINotesImportController::class);
+                    $requeteCli = function (bool $simuler, array $lignes) {
+                        $r = Request::create('/api/cli/notes/import', 'POST', [
+                            'annee_universitaire_id' => $this->annee->id,
+                            'motif' => 'Recette de concurrence SQL',
+                            'entries' => $lignes, 'dry_run' => $simuler,
+                            'confirmation' => 'IMPORTER_LES_NOTES',
+                        ]);
+                        $r->setUserResolver(fn () => new class extends User {
+                            public function tokenCan(string $ability): bool
+                            {
+                                return $ability === 'cli:admin';
+                            }
+                            public function getIdAttribute(): int
+                            {
+                                return 1;
+                            }
+                        });
+
+                        return $r;
+                    };
+                    $lignesCli = [['etudiant_id' => $eleve->id, 'evaluation_id' => $evaluation->id, 'note' => 12]];
+                    $simulationCli = $cli->importer($requeteCli(true, $lignesCli));
+                    self::assertSame(200, $simulationCli->getStatusCode(), $simulationCli->getContent());
+                    $conflitCli = $cli->importer($requeteCli(false, $lignesCli));
+                    self::assertSame(409, $conflitCli->getStatusCode(), $conflitCli->getContent());
+                    self::assertStringNotContainsString('SQLSTATE', $conflitCli->getContent());
                     $redirection = $controleur->enregistrerSaisieRapide($rapide);
                     self::assertSame(302, $redirection->getStatusCode());
                     self::assertStringContainsString('modification du dossier est en cours', session('error') ?? '');
@@ -249,6 +277,24 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             self::assertEquals(14, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
             $r = $import->apply($parsed, $this->classe->id, $matiere->id, 'semestre1', $this->annee->id);
             self::assertSame(['created' => 0, 'updated' => 0, 'errors' => 0], $r);
+
+            // Une note supprimée peut être restaurée sur le même identifiant,
+            // mais jamais si une autre ligne rend le lot invalide.
+            DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => now()]);
+            $lignesCli[0]['note'] = 0;
+            $invalide = $lignesCli;
+            $invalide[] = ['etudiant_id' => $autre->id, 'evaluation_id' => $evaluation->id, 'note' => 21];
+            $refus = $cli->importer($requeteCli(false, $invalide));
+            self::assertSame(422, $refus->getStatusCode(), $refus->getContent());
+            self::assertNotNull(DB::table('esbtp_notes')->where('id', $noteId)->value('deleted_at'));
+            self::assertEquals(14, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            $restauration = ESBTPNote::withoutEvents(fn () => $cli->importer($requeteCli(false, $lignesCli)));
+            self::assertSame(200, $restauration->getStatusCode(), $restauration->getContent());
+            self::assertSame(1, $restauration->getData(true)['data']['mises_a_jour']);
+            self::assertNull(DB::table('esbtp_notes')->where('id', $noteId)->value('deleted_at'));
+            self::assertEquals(0, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            $rejeu = $cli->importer($requeteCli(false, $lignesCli));
+            self::assertSame(1, $rejeu->getData(true)['data']['inchangees']);
         } finally {
             while ($b->transactionLevel() > 0) {
                 $b->rollBack();
