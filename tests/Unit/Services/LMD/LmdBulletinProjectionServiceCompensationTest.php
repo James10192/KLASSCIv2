@@ -25,6 +25,17 @@ class LmdBulletinProjectionServiceCompensationTest extends TestCase
         );
     }
 
+    public function test_projection_live_ne_garde_pas_un_apc_apres_refus_de_compensation(): void
+    {
+        $resultats = [
+            ['moyenne' => 8.0, 'credit' => 6, 'statut' => ESBTPLMDResultatUE::STATUT_APC, 'credits_capitalises' => 6],
+        ];
+        $method = new ReflectionMethod(LmdBulletinProjectionService::class, 'appliquerCompensationLive');
+        self::assertSame(0, $method->invokeArgs($this->projection(['lmd_compensation_inter_ue' => '0']), [&$resultats, 12.0]));
+        self::assertSame(ESBTPLMDResultatUE::STATUT_NAQ, $resultats[0]['statut']);
+        self::assertSame(0, $resultats[0]['credits_capitalises']);
+    }
+
     public function test_projection_live_applique_le_meme_plancher_apc_que_le_bulletin(): void
     {
         $resultats = [

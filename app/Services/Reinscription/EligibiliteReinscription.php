@@ -50,22 +50,7 @@ final class EligibiliteReinscription
      */
     public function pour(int $etudiantId, $lecteur = null, ?int $anneeCibleId = null): array
     {
-        $anneeCible = $anneeCibleId
-            ? ESBTPAnneeUniversitaire::find($anneeCibleId)
-            : ESBTPAnneeUniversitaire::where('is_current', true)->first();
-
-        // L'inscription qu'on quitte pour entrer dans l'année cible. Un élève
-        // entré cette année n'en a pas d'antérieure : sa dernière inscription
-        // est celle qu'il quittera (campagne ouverte avant la bascule), et elle
-        // ne compte pas comme « déjà inscrit ».
-        $inscription = ($anneeCible ? $this->classes->inscriptionQuitteeAvant($etudiantId, $anneeCible) : null)
-            ?? $this->classes->inscriptionQuittee($etudiantId);
-        // On ne se réinscrit jamais dans l'année qu'on quitte : un élève dont la
-        // seule inscription est sur l'année courante vise la suivante (s'il n'y
-        // en a pas encore, il n'y a pas d'année où le réinscrire).
-        if (! $anneeCibleId && $inscription && $anneeCible && (int) $inscription->annee_universitaire_id === (int) $anneeCible->id) {
-            $anneeCible = $this->anneeApres($anneeCible);
-        }
+        ['inscription' => $inscription, 'annee_cible' => $anneeCible] = $this->dossierSource($etudiantId, $anneeCibleId);
         $existante = $anneeCible && $inscription
             ? $this->inscriptionDeLAnnee($etudiantId, (int) $anneeCible->id, (int) $inscription->id)
             : null;
@@ -122,6 +107,34 @@ final class EligibiliteReinscription
             // effectuerReinscription la gère, la fiche l'offre à qui peut déroger.
             'peut_rejouer' => $etat === self::DEJA_INSCRIT && $lecteur !== null && method_exists($lecteur, 'isSuperAdmin') && $lecteur->isSuperAdmin() && $intermediaire === null,
         ];
+    }
+
+    /**
+     * Même élection que l'éligibilité complète, sans frais, paiements,
+     * arriérés ni contrôle de dérogation. Pour les lectures académiques seules.
+     *
+     * @return array{inscription: ?ESBTPInscription, annee_cible: ?ESBTPAnneeUniversitaire}
+     */
+    public function dossierSource(int $etudiantId, ?int $anneeCibleId = null): array
+    {
+        $anneeCible = $anneeCibleId
+            ? ESBTPAnneeUniversitaire::find($anneeCibleId)
+            : ESBTPAnneeUniversitaire::where('is_current', true)->first();
+
+        // L'inscription qu'on quitte pour entrer dans l'année cible. Un élève
+        // entré cette année n'en a pas d'antérieure : sa dernière inscription
+        // est celle qu'il quittera (campagne ouverte avant la bascule), et elle
+        // ne compte pas comme « déjà inscrit ».
+        $inscription = ($anneeCible ? $this->classes->inscriptionQuitteeAvant($etudiantId, $anneeCible) : null)
+            ?? $this->classes->inscriptionQuittee($etudiantId);
+        // On ne se réinscrit jamais dans l'année qu'on quitte : un élève dont la
+        // seule inscription est sur l'année courante vise la suivante (s'il n'y
+        // en a pas encore, il n'y a pas d'année où le réinscrire).
+        if (! $anneeCibleId && $inscription && $anneeCible && (int) $inscription->annee_universitaire_id === (int) $anneeCible->id) {
+            $anneeCible = $this->anneeApres($anneeCible);
+        }
+
+        return ['inscription' => $inscription, 'annee_cible' => $anneeCible];
     }
 
     private function anneeApres(ESBTPAnneeUniversitaire $annee): ?ESBTPAnneeUniversitaire

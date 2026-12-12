@@ -72,7 +72,7 @@ class CLIMoyennesController extends BaseApiController
         try {
             $resultat = $saisie->appliquer(
                 (int) $v['etudiant_id'], $classe, (int) $anneeId, $v['periode'],
-                $v['moyennes'], $simuler, $request->user()->id
+                $v['moyennes'], $simuler, $request->user()->id, canal: 'cli', motif: $v['motif']
             );
         } catch (ValidationException $e) {
             return $this->errorResponse($e->getMessage(), $e->errors(), 422);

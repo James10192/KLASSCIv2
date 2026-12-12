@@ -2,8 +2,10 @@
 
 namespace App\Jobs;
 
+use App\Domain\Notes\TraceSaisieMoyenne;
 use App\Models\ESBTPBulletin;
 use App\Models\ESBTPEvaluation;
+use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPNote;
 use App\Models\ESBTPResultat;
 use App\Services\BulletinService;
@@ -86,135 +88,179 @@ class RecomputeStudentResultatJob implements ShouldQueue
         ];
     }
 
-    public function handle(NoteCalculationService $calc): void
+    public function handle(NoteCalculationService $calc): bool
     {
+        // Le worker ignore ce retour ; le recalcul synchrone doit distinguer
+        // un refus métier d'un calcul réellement exécuté.
         try {
-            // La forme sous laquelle l'agregat est ECRIT et relu.
-            $periode = ESBTPEvaluation::periodeCanonique($this->periode);
-
-            // 1. Les notes que le calcul comptera, par la requete PARTAGEE avec le
-            //    garde du deplacement. Elles etaient chargees ici et recomptees
-            //    ailleurs par un `exists()` qui ignorait les absences : voir
-            //    `ESBTPNote::deLaCoordonnee()`.
-            $notes = ESBTPNote::deLaCoordonnee($this->etudiantId, [
-                'classe_id' => $this->classeId,
-                'matiere_id' => $this->matiereId,
-                'annee_universitaire_id' => $this->anneeUniversitaireId,
-                'periode' => $periode,
-            ])
-                ->with('evaluation:id,bareme,coefficient,periode,classe_id,matiere_id,annee_universitaire_id,status')
-                ->get();
-
-            // 2. Calculer la moyenne pondérée normalisée /20 via le service unifié
-            //    (même formule que l'UI temps réel et BulletinService — anti-divergence).
-            //    Aucune note comptable (absences seulement) : la valeur que
-            //    l'etablissement a choisie — 0 par defaut, `null` s'il les ecarte.
-            $moyenneApres = $calc->studentMatiereAverageOrNull(ESBTPNote::enChargeUtilePourLeCalcul($notes))
-                ?? $calc->moyenneSansNoteComptable();
-
-            // 3. Récupérer la moyenne actuelle (avant) pour audit
-            $resultatExistant = ESBTPResultat::query()
-                ->where('etudiant_id', $this->etudiantId)
-                ->where('classe_id', $this->classeId)
-                ->where('matiere_id', $this->matiereId)
-                ->where('annee_universitaire_id', $this->anneeUniversitaireId)
-                ->where('periode', $periode)
-                ->first();
-
-            $moyenneAvant = $resultatExistant?->moyenne !== null
-                ? (float) $resultatExistant->moyenne
-                : null;
-
-            // 4. Plus AUCUNE note sur la coordonnee : on n'ecrit rien. C'est ici
-            //    qu'arrive la suppression de la DERNIERE note, par l'observateur,
-            //    qui ne traverse pas le garde de `PerimetreDeRecalcul`. Il n'y a
-            //    plus rien a moyenner : ecrire 0/20 inventerait une note que le
-            //    bulletin imposerait par la preseance de la ligne enregistree.
-            //    La ligne reste ; sans aucune note, le pre-controle de la
-            //    generation des bulletins la liste a la suppression.
-            //
-            //    Il reste des notes, mais toutes absentes : le recalcul se fait,
-            //    et la moyenne tombe a 0 — par defaut. C'est la decision ecrite de
-            //    `PerimetreDeRecalcul::recalculerUnCouple()` : le geste de
-            //    l'enseignant fixe la moyenne. Ce garde-ci ne la contredit pas.
-            //    Un etablissement qui ecarte les absences seules le dit par
-            //    reglage : voir l'etape 4 bis.
-            if ($notes->isEmpty()) {
-                $contexte = [
-                    'etudiant_id' => $this->etudiantId,
-                    'classe_id' => $this->classeId,
-                    'matiere_id' => $this->matiereId,
-                    'periode' => $periode,
-                    'source' => $this->source,
-                ];
-
-                $resultatExistant
-                    ? Log::warning('RecomputeStudentResultatJob: plus aucune note, moyenne enregistree laissee en place', $contexte + ['moyenne_conservee' => $moyenneAvant])
-                    : Log::info('RecomputeStudentResultatJob: aucune note, aucune ligne, rien ecrit', $contexte);
-
-                return;
-            }
-
-            // 4 bis. Absences seulement, et l'etablissement les ecarte : la
-            //    matiere n'a PAS de moyenne. Une ligne restee en place l'emporterait
-            //    sur les notes (preseance de la ligne enregistree) avec une valeur
-            //    que plus rien ne justifie — un 12 d'avant l'absence, par exemple.
-            //    Elle est retiree en douceur (`SoftDeletes`, auditee par OwenIt),
-            //    jamais laissee ni remise a 0.
-            if ($moyenneApres === null) {
-                if ($resultatExistant) {
-                    DB::transaction(function () use ($resultatExistant, $periode) {
-                        $resultatExistant->delete();
-                        $this->touchBulletinIfExists($periode);
-                    });
+            return DB::transaction(function () use ($calc): bool {
+                // Le dossier existe même lorsqu'aucun résultat n'a encore
+                // été créé. Même verrou que les saisies manuelles BTS.
+                if (! ESBTPEtudiant::withTrashed()->whereKey($this->etudiantId)->lockForUpdate()->first(['id'])) {
+                    return false;
                 }
 
-                Log::warning('RecomputeStudentResultatJob: absences seulement, ecartees par reglage — aucune moyenne', [
-                    'etudiant_id' => $this->etudiantId,
+                // La forme sous laquelle l'agregat est ECRIT et relu.
+                $periode = ESBTPEvaluation::periodeCanonique($this->periode);
+
+                // 1. Les notes que le calcul comptera, par la requete PARTAGEE avec le
+                //    garde du deplacement. Elles etaient chargees ici et recomptees
+                //    ailleurs par un `exists()` qui ignorait les absences : voir
+                //    `ESBTPNote::deLaCoordonnee()`.
+                $notes = ESBTPNote::deLaCoordonnee($this->etudiantId, [
                     'classe_id' => $this->classeId,
                     'matiere_id' => $this->matiereId,
+                    'annee_universitaire_id' => $this->anneeUniversitaireId,
                     'periode' => $periode,
-                    'moyenne_retiree' => $moyenneAvant,
-                    'source' => $this->source,
-                ]);
+                ])
+                    ->with('evaluation:id,bareme,coefficient,periode,classe_id,matiere_id,annee_universitaire_id,status')
+                    ->get();
 
-                return;
-            }
+                // 2. Calculer la moyenne pondérée normalisée /20 via le service unifié
+                //    (même formule que l'UI temps réel et BulletinService — anti-divergence).
+                //    Aucune note comptable (absences seulement) : la valeur que
+                //    l'etablissement a choisie — 0 par defaut, `null` s'il les ecarte.
+                $moyenneApres = $calc->studentMatiereAverageOrNull(ESBTPNote::enChargeUtilePourLeCalcul($notes))
+                    ?? $calc->moyenneSansNoteComptable();
 
-            // 5. Persister le nouveau résultat (transactionnel)
-            DB::transaction(function () use ($calc, $moyenneApres, $moyenneAvant, $periode, $resultatExistant) {
-                ESBTPResultat::updateOrCreate(
-                    [
+                // 3. Récupérer la moyenne actuelle (avant) pour audit et refuser
+                // les doublons actifs sans choisir arbitrairement une ligne.
+                $lignes = ESBTPResultat::query()
+                    ->where('etudiant_id', $this->etudiantId)
+                    ->where('classe_id', $this->classeId)
+                    ->where('matiere_id', $this->matiereId)
+                    ->where('annee_universitaire_id', $this->anneeUniversitaireId)
+                    ->periodeMetier($periode)
+                    ->orderBy('id')
+                    ->limit(2)
+                    ->lockForUpdate()
+                    ->get();
+
+                if ($lignes->count() > 1) {
+                    Log::warning('RecomputeStudentResultatJob: doublons actifs, recalcul refuse', [
+                        'etudiant_id' => $this->etudiantId,
+                        'classe_id' => $this->classeId,
+                        'matiere_id' => $this->matiereId,
+                        'annee_universitaire_id' => $this->anneeUniversitaireId,
+                        'periode' => $periode,
+                    ]);
+
+                    return false;
+                }
+                $resultatExistant = $lignes->first();
+                if ($resultatExistant && $resultatExistant->periode !== $periode) {
+                    Log::warning('RecomputeStudentResultatJob: periode historique non canonique, recalcul refuse', [
+                        'etudiant_id' => $this->etudiantId,
+                        'classe_id' => $this->classeId,
+                        'matiere_id' => $this->matiereId,
+                        'annee_universitaire_id' => $this->anneeUniversitaireId,
+                        'periode' => $periode,
+                    ]);
+
+                    return false;
+                }
+
+                $etatAvant = $resultatExistant ? TraceSaisieMoyenne::etat($resultatExistant) : null;
+                $moyenneAvant = $resultatExistant?->moyenne !== null
+                    ? (float) $resultatExistant->moyenne
+                    : null;
+
+                // 4. Plus AUCUNE note sur la coordonnee : on n'ecrit rien. C'est ici
+                //    qu'arrive la suppression de la DERNIERE note, par l'observateur,
+                //    qui ne traverse pas le garde de `PerimetreDeRecalcul`. Il n'y a
+                //    plus rien a moyenner : ecrire 0/20 inventerait une note que le
+                //    bulletin imposerait par la preseance de la ligne enregistree.
+                //    La ligne reste ; sans aucune note, le pre-controle de la
+                //    generation des bulletins la liste a la suppression.
+                //
+                //    Il reste des notes, mais toutes absentes : le recalcul se fait,
+                //    et la moyenne tombe a 0 — par defaut. C'est la decision ecrite de
+                //    `PerimetreDeRecalcul::recalculerUnCouple()` : le geste de
+                //    l'enseignant fixe la moyenne. Ce garde-ci ne la contredit pas.
+                //    Un etablissement qui ecarte les absences seules le dit par
+                //    reglage : voir l'etape 4 bis.
+                if ($notes->isEmpty()) {
+                    $contexte = [
                         'etudiant_id' => $this->etudiantId,
                         'classe_id' => $this->classeId,
                         'matiere_id' => $this->matiereId,
                         'periode' => $periode,
-                        'annee_universitaire_id' => $this->anneeUniversitaireId,
-                    ],
-                    [
-                        'moyenne' => $moyenneApres,
-                        'coefficient' => $resultatExistant?->coefficient ?? $this->coefficientDeLaMaquette($periode),
-                        'appreciation' => $calc->getMention($moyenneApres),
-                        'updated_by' => $this->triggeredBy,
-                        'created_by' => $resultatExistant?->created_by ?? $this->triggeredBy,
-                    ]
-                );
+                        'source' => $this->source,
+                    ];
 
-                // 6. Toucher le bulletin existant pour signaler "stale → à régénérer"
+                    $resultatExistant
+                        ? Log::warning('RecomputeStudentResultatJob: plus aucune note, moyenne enregistree laissee en place', $contexte + ['moyenne_conservee' => $moyenneAvant])
+                        : Log::info('RecomputeStudentResultatJob: aucune note, aucune ligne, rien ecrit', $contexte);
+
+                    return false;
+                }
+
+                // 4 bis. Absences seulement, et l'etablissement les ecarte : la
+                //    matiere n'a PAS de moyenne. Une ligne restee en place l'emporterait
+                //    sur les notes (preseance de la ligne enregistree) avec une valeur
+                //    que plus rien ne justifie — un 12 d'avant l'absence, par exemple.
+                //    Elle est retiree en douceur (`SoftDeletes`, auditee par OwenIt),
+                //    jamais laissee ni remise a 0.
+                if ($moyenneApres === null) {
+                    if ($resultatExistant) {
+                        if (! $resultatExistant->delete()) {
+                            throw new \RuntimeException('Retrait par recalcul non enregistré.');
+                        }
+                        TraceSaisieMoyenne::enregistrer([TraceSaisieMoyenne::recalcul(
+                            $resultatExistant, $etatAvant, true, $this->triggeredBy)]);
+                        $this->touchBulletinIfExists($periode);
+                    }
+
+                    Log::warning('RecomputeStudentResultatJob: absences seulement, ecartees par reglage — aucune moyenne', [
+                        'etudiant_id' => $this->etudiantId,
+                        'classe_id' => $this->classeId,
+                        'matiere_id' => $this->matiereId,
+                        'periode' => $periode,
+                        'moyenne_retiree' => $moyenneAvant,
+                        'source' => $this->source,
+                    ]);
+
+                    return true;
+                }
+
+                // 5. Réutiliser la ligne verrouillée, sans seconde recherche.
+                $resultat = $resultatExistant ?? new ESBTPResultat([
+                    'etudiant_id' => $this->etudiantId,
+                    'classe_id' => $this->classeId,
+                    'matiere_id' => $this->matiereId,
+                    'periode' => $periode,
+                    'annee_universitaire_id' => $this->anneeUniversitaireId,
+                ]);
+                $resultat->fill([
+                    'moyenne' => $moyenneApres,
+                    'coefficient' => $resultatExistant?->coefficient ?? $this->coefficientDeLaMaquette($periode),
+                    'appreciation' => $calc->getMention($moyenneApres),
+                    'updated_by' => $this->triggeredBy,
+                    'created_by' => $resultatExistant?->created_by ?? $this->triggeredBy,
+                ]);
+                if (! $resultat->save()) {
+                    throw new \RuntimeException('Résultat du recalcul non enregistré.');
+                }
+                TraceSaisieMoyenne::enregistrer([TraceSaisieMoyenne::recalcul(
+                    $resultat, $etatAvant, false, $this->triggeredBy)]);
+
+                // 6. Signaler au bulletin existant que ses sources ont changé.
                 $this->touchBulletinIfExists($periode);
 
-                // 7. Logger dans la table d'audit dédiée
+                // 7. Conserver l'audit dédié dans la même transaction.
                 $this->writeAuditLog($moyenneAvant, $moyenneApres, $periode);
-            });
 
-            Log::info('RecomputeStudentResultatJob: recompute done', [
-                'etudiant_id' => $this->etudiantId,
-                'matiere_id' => $this->matiereId,
-                'periode' => $periode,
-                'moyenne_avant' => $moyenneAvant,
-                'moyenne_apres' => $moyenneApres,
-                'source' => $this->source,
-            ]);
+                Log::info('RecomputeStudentResultatJob: recompute done', [
+                    'etudiant_id' => $this->etudiantId,
+                    'matiere_id' => $this->matiereId,
+                    'periode' => $periode,
+                    'moyenne_avant' => $moyenneAvant,
+                    'moyenne_apres' => $moyenneApres,
+                    'source' => $this->source,
+                ]);
+
+                return true;
+            });
         } catch (\Illuminate\Validation\ValidationException $e) {
             // REFUS DELIBERE, PAS UNE PANNE — donc pas de rejeu. Le garde de
             // `ESBTPResultat` refuse d'enregistrer une moyenne sur une matiere
@@ -231,7 +277,7 @@ class RecomputeStudentResultatJob implements ShouldQueue
                 'error' => $e->getMessage(),
             ]);
 
-            return;
+            return false;
         } catch (\Throwable $e) {
             Log::error('RecomputeStudentResultatJob: failed', [
                 'etudiant_id' => $this->etudiantId,

@@ -172,6 +172,35 @@ class PropositionsTest extends TestCase
         $this->assertSame(2, ESBTPNote::where('evaluation_id', $this->evaluation->id)->count());
     }
 
+    public function test_nanan_refuse_un_retrait_si_le_coefficient_a_change(): void
+    {
+        Permission::findOrCreate('bulletins.delete', 'web');
+        $this->user->givePermissionTo('bulletins.delete');
+        $this->evaluation->classe->matieres()->syncWithoutDetaching([$this->evaluation->matiere_id]);
+        $resultat = ESBTPResultat::create([
+            'etudiant_id' => $this->etudiants[0]->id,
+            'classe_id' => $this->evaluation->classe_id,
+            'matiere_id' => $this->evaluation->matiere_id,
+            'annee_universitaire_id' => $this->evaluation->annee_universitaire_id,
+            'periode' => 'semestre1', 'moyenne' => 16, 'coefficient' => 1,
+        ]);
+        $action = app(SupprimerMoyennesSansNote::class);
+        $proposition = $action->preparer([
+            'etudiant_id' => $this->etudiants[0]->id, 'classe_id' => $this->evaluation->classe_id,
+            'annee_universitaire_id' => $this->evaluation->annee_universitaire_id,
+            'matiere_id' => $this->evaluation->matiere_id, 'periode' => 'S1',
+        ], $this->user);
+        $resultat->update(['coefficient' => 2]);
+        try {
+            $action->executer($proposition, $this->user);
+            self::fail('Proposition obsolète acceptée.');
+        } catch (\App\Domain\Assistant\Actions\PropositionPerimee $exception) {
+            self::assertStringContainsString('changé', $exception->getMessage());
+        }
+        self::assertNull($resultat->fresh()->deleted_at);
+        self::assertSame(0, \Illuminate\Support\Facades\DB::table('audits')->where('event', 'bts_mutation_resultat')->count());
+    }
+
     public function test_nanan_peut_supprimer_une_moyenne_historique_apres_retrait_de_la_maquette(): void
     {
         Permission::findOrCreate('bulletins.delete', 'web');

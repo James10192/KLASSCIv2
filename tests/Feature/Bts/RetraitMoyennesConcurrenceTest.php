@@ -1,0 +1,321 @@
+<?php
+
+namespace Tests\Feature\Bts;
+
+use App\Domain\Notes\CorrectionDeNotes;
+use App\Domain\Notes\RetraitMoyennesSansNote;
+use App\Domain\Notes\SaisieGroupeeDeNotes;
+use App\Http\Controllers\ESBTPNoteController;
+use App\Http\Requests\Notes\StoreNoteRequest;
+use App\Services\NotesImportService;
+use App\Http\Controllers\API\CLI\CLINotesImportController;
+use App\Models\User;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+use App\Models\ESBTPNote;
+use App\Models\ESBTPResultat;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Bts\Concerns\MonteUneClasseBts;
+use Tests\TestCase;
+
+/**
+ * Recette isolée sur le vrai schéma CI, sans transaction de fixture
+ * (les deux connexions doivent voir les mêmes lignes commises).
+ * À exécuter dans un processus artisan test dédié.
+ */
+class RetraitMoyennesConcurrenceTest extends TestCase
+{
+    use MonteUneClasseBts;
+
+    public function test_retrait_et_retour_de_note_sous_verrous_sur_deux_connexions(): void
+    {
+        $source = config('database.default');
+        $configuration = config('database.connections.'.$source);
+        self::assertTrue(app()->environment('testing'));
+        self::assertSame('mysql', $configuration['driver']);
+        self::assertSame('klassci_testing', $configuration['database']);
+        self::assertSame(0, DB::transactionLevel());
+
+        $this->artisan('migrate:fresh', ['--force' => true])->assertSuccessful();
+        $nomB = 'retrait_concurrence_b';
+        config(['database.connections.'.$nomB => $configuration]);
+        $b = DB::connection($nomB);
+
+        try {
+            self::assertNotSame(DB::connection()->getPdo(), $b->getPdo());
+            DB::statement('SET SESSION innodb_lock_wait_timeout = 1');
+            $b->statement('SET SESSION innodb_lock_wait_timeout = 1');
+            $this->monterLaClasse();
+            $eleve = $this->etudiantInscrit();
+            $matiere = $this->matiereConfiguree();
+            $evaluation = $this->evaluationDe($matiere);
+            $evaluation->update(['is_published' => true, 'date_evaluation' => now()->subDay()]);
+            Role::findOrCreate('superAdmin', 'web');
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+            $acteur = User::findOrFail(1);
+            $acteur->assignRole('superAdmin');
+            $saisie = app(SaisieGroupeeDeNotes::class);
+            $entrees = [['etudiant_id' => $eleve->id, 'evaluation_id' => $evaluation->id,
+                'note' => 12, 'is_absent' => false]];
+            ESBTPNote::withoutEvents(fn () => $this->noter($eleve, $evaluation, 15));
+            $noteId = DB::table('esbtp_notes')->where('etudiant_id', $eleve->id)
+                ->where('evaluation_id', $evaluation->id)->value('id');
+            self::assertNotNull($noteId);
+            DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => now()]);
+            $resultat = ESBTPResultat::create([
+                'etudiant_id' => $eleve->id, 'classe_id' => $this->classe->id,
+                'annee_universitaire_id' => $this->annee->id, 'matiere_id' => $matiere->id,
+                'periode' => 'semestre1', 'moyenne' => 0, 'coefficient' => 2,
+            ]);
+            $requete = ESBTPResultat::query()->sansNoteSurLaPeriode($this->classe->id, $this->annee->id, ['semestre1', '1'])
+                ->where('matiere_id', $matiere->id);
+            $service = app(RetraitMoyennesSansNote::class);
+            $traces = fn () => DB::table('audits')->where('auditable_type', ESBTPResultat::class)
+                ->where('auditable_id', $resultat->id)->where('event', 'bts_mutation_resultat')->count();
+            $retirer = fn () => DB::transaction(fn () => $service->retirer(
+                $requete, $service->verrouiller($requete), 1, 'retrait_sans_note_web'
+            ));
+            $this->actingAs($acteur);
+            $controleur = app(ESBTPNoteController::class);
+            $requeteAjax = fn ($valeur) => StoreNoteRequest::create('/esbtp/notes/save-ajax', 'POST', [
+                'etudiant_id' => $eleve->id, 'evaluation_id' => $evaluation->id,
+                'note' => $valeur, 'is_absent' => false,
+            ]);
+
+            foreach (['REPEATABLE READ', 'READ COMMITTED'] as $isolation) {
+                DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                $b->statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                // Vérifier les deux véritables entrées de la saisie groupée.
+                // B ne verrouille aucune note : seul le verrou dossier doit
+                // empêcher une modification de la note EXISTANTE.
+                DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => null]);
+                $apercu = $saisie->analyser($entrees, $acteur)[0];
+                self::assertSame('modification', $apercu['statut'], $apercu['raison'] ?? '');
+                $attendus = [$eleve->id.'_'.$evaluation->id => $apercu['avant']];
+                $b->beginTransaction();
+                try {
+                    $b->table('esbtp_etudiants')->where('id', $eleve->id)->lockForUpdate()->first();
+                    $this->assertTimeout(fn () => $saisie->enregistrer($entrees, $acteur, false));
+                    $this->assertTimeout(fn () => $saisie->enregistrerToutOuRien($entrees, $acteur, false, $attendus));
+                    $correction = app(CorrectionDeNotes::class);
+                    $lignesCorrection = [['note_id' => $noteId, 'note' => 11]];
+                    $rapport = $correction->appliquer($eleve->id, $lignesCorrection, true, $acteur->id)['lignes'];
+                    self::assertEquals(15, $rapport[0]['avant']);
+                    $this->assertTimeout(fn () => $correction->appliquer($eleve->id, $lignesCorrection, false, $acteur->id, $rapport));
+                    // Le vrai contrôleur AJAX doit refuser, sans fuite SQL.
+                    $reponse = $controleur->saveNoteAjax($requeteAjax(12));
+                    self::assertSame(409, $reponse->getStatusCode(), $reponse->getContent());
+                    self::assertFalse($reponse->getData(true)['success']);
+                    self::assertStringNotContainsString('SQLSTATE', $reponse->getContent());
+                    // Les formulaires classiques doivent attendre le même dossier,
+                    // même avec un modèle déjà chargé par le route model binding.
+                    $noteChargee = ESBTPNote::findOrFail($noteId);
+                    $formulaire = fn () => Request::create('/esbtp/notes', 'POST', [
+                        'etudiant_id' => $eleve->id, 'evaluation_id' => $evaluation->id, 'note' => 12,
+                    ]);
+                    foreach ([
+                        fn () => $controleur->store($formulaire()),
+                        fn () => $controleur->update($formulaire(), $noteChargee),
+                        fn () => $controleur->destroy($noteChargee),
+                    ] as $actionClassique) {
+                        $redirection = $actionClassique();
+                        self::assertSame(302, $redirection->getStatusCode());
+                        self::assertStringContainsString('modification du dossier est en cours', session('error') ?? '');
+                        self::assertStringNotContainsString('SQLSTATE', session('error') ?? '');
+                        self::assertNull(DB::table('esbtp_notes')->where('id', $noteId)->value('deleted_at'));
+                    }
+                    $rapide = Request::create('/esbtp/notes/saisie-rapide', 'POST', [
+                        'evaluation_id' => $evaluation->id,
+                        'notes' => [['etudiant_id' => $eleve->id, 'valeur' => 12]],
+                    ]);
+                    $import = app(NotesImportService::class);
+                    $parsed = ['rows' => [
+                        ['Matricule', 'Nom', 'Evaluation', 'Moyenne'],
+                        [$eleve->matricule, 'Eleve', 12],
+                    ], 'meta' => ['classe_id' => $this->classe->id, 'matiere_id' => $matiere->id,
+                        'periode' => 'semestre1', 'evaluations' => [['id' => $evaluation->id]]]];
+                    $apercuImport = $import->dryRun($parsed, $this->classe->id, $matiere->id, 'semestre1', $this->annee->id);
+                    self::assertSame(1, $apercuImport['summary']['will_update'], json_encode($apercuImport['errors']));
+                    $this->assertTimeout(fn () => $import->apply($parsed, $this->classe->id, $matiere->id, 'semestre1', $this->annee->id));
+                    $cli = app(CLINotesImportController::class);
+                    $requeteCli = function (bool $simuler, array $lignes) {
+                        $r = Request::create('/api/cli/notes/import', 'POST', [
+                            'annee_universitaire_id' => $this->annee->id,
+                            'motif' => 'Recette de concurrence SQL',
+                            'entries' => $lignes, 'dry_run' => $simuler,
+                            'confirmation' => 'IMPORTER_LES_NOTES',
+                        ]);
+                        $r->setUserResolver(fn () => new class extends User {
+                            public function tokenCan(string $ability): bool
+                            {
+                                return $ability === 'cli:admin';
+                            }
+                            public function getIdAttribute(): int
+                            {
+                                return 1;
+                            }
+                        });
+
+                        return $r;
+                    };
+                    $lignesCli = [['etudiant_id' => $eleve->id, 'evaluation_id' => $evaluation->id, 'note' => 12]];
+                    $simulationCli = $cli->importer($requeteCli(true, $lignesCli));
+                    self::assertSame(200, $simulationCli->getStatusCode(), $simulationCli->getContent());
+                    $conflitCli = $cli->importer($requeteCli(false, $lignesCli));
+                    self::assertSame(409, $conflitCli->getStatusCode(), $conflitCli->getContent());
+                    self::assertStringNotContainsString('SQLSTATE', $conflitCli->getContent());
+                    $redirection = $controleur->enregistrerSaisieRapide($rapide);
+                    self::assertSame(302, $redirection->getStatusCode());
+                    self::assertStringContainsString('modification du dossier est en cours', session('error') ?? '');
+                    self::assertSame(0, DB::transactionLevel());
+                    self::assertEquals(15, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+                } finally {
+                    $b->rollBack();
+                }
+
+                // Fixture remise à zéro uniquement dans la base CI dédiée.
+                DB::table('esbtp_resultats')->where('id', $resultat->id)->update(['deleted_at' => null]);
+                DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => now()]);
+                $avant = $traces();
+
+                // B coopère : verrou dossier puis restauration d'une note.
+                $b->beginTransaction();
+                $b->table('esbtp_etudiants')->where('id', $eleve->id)->lockForUpdate()->first();
+                $b->table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => null]);
+                $this->assertTimeout($retirer);
+                self::assertSame(0, DB::transactionLevel(), $isolation);
+                self::assertNull($resultat->fresh()->deleted_at);
+                self::assertSame($avant, $traces());
+                $b->commit();
+                self::assertSame(0, $retirer(), 'La note commise protège désormais la moyenne.');
+                self::assertNull($resultat->fresh()->deleted_at);
+                self::assertSame($avant, $traces());
+
+                // Même contention, mais annulation du retour de la note.
+                DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => now()]);
+                $b->beginTransaction();
+                $b->table('esbtp_etudiants')->where('id', $eleve->id)->lockForUpdate()->first();
+                $b->table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => null]);
+                $this->assertTimeout($retirer);
+                $b->rollBack();
+                self::assertSame($avant, $traces());
+
+                // Sens inverse : le retrait détient le dossier. Un autre
+                // writer coopérant ne peut pas franchir ce verrou.
+                DB::transaction(function () use ($service, $requete, $b, $eleve, $resultat, $avant, $traces): void {
+                    $lignes = $service->verrouiller($requete);
+                    self::assertCount(1, $lignes);
+                    $b->beginTransaction();
+                    try {
+                        $this->assertTimeout(fn () => $b->table('esbtp_etudiants')->where('id', $eleve->id)->lockForUpdate()->first());
+                    } finally {
+                        $b->rollBack();
+                    }
+                    self::assertSame(1, $service->retirer($requete, $lignes, 1, 'retrait_sans_note_web'));
+                    self::assertSame($avant + 1, $traces());
+                    self::assertNotNull(DB::table('esbtp_resultats')->where('id', $resultat->id)->value('deleted_at'));
+                });
+                self::assertSame($avant + 1, $traces());
+                self::assertSame(0, $retirer());
+                self::assertSame($avant + 1, $traces());
+                self::assertEquals(0, DB::table('esbtp_resultats')->where('id', $resultat->id)->value('moyenne'));
+            }
+            // Après libération du verrou : contrôle du barème et contrat JSON.
+            DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => null]);
+            $horsBareme = $controleur->saveNoteAjax($requeteAjax(21));
+            self::assertSame(422, $horsBareme->getStatusCode(), $horsBareme->getContent());
+            self::assertEquals(15, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            // Isoler le contrat de saisie des tâches d'observer déjà testées ailleurs.
+            $reponse = ESBTPNote::withoutEvents(fn () => $controleur->saveNoteAjax($requeteAjax(0)));
+            self::assertSame(200, $reponse->getStatusCode(), $reponse->getContent());
+            self::assertTrue($reponse->getData(true)['success']);
+            self::assertEquals(0, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            self::assertSame((int) $noteId, (int) $reponse->getData(true)['note_id']);
+
+            $noteChargee = ESBTPNote::findOrFail($noteId);
+            $formulaire = fn ($valeur) => Request::create('/esbtp/notes', 'POST', [
+                'etudiant_id' => $eleve->id, 'evaluation_id' => $evaluation->id, 'note' => $valeur,
+            ]);
+            $controleur->store($formulaire(12));
+            self::assertStringContainsString('déjà une note', session('error') ?? '');
+            $controleur->update($formulaire(21), $noteChargee);
+            self::assertStringContainsString('barème', session('error') ?? '');
+            self::assertEquals(0, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            ESBTPNote::withoutEvents(fn () => $controleur->update($formulaire(13), $noteChargee));
+            self::assertEquals(13, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            ESBTPNote::withoutEvents(fn () => $controleur->destroy($noteChargee));
+            self::assertNotNull(DB::table('esbtp_notes')->where('id', $noteId)->value('deleted_at'));
+            $controleur->update($formulaire(10), $noteChargee);
+            self::assertStringContainsString('a changé ou a été supprimée', session('error') ?? '');
+            self::assertEquals(13, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            self::assertNotNull(DB::table('esbtp_notes')->where('id', $noteId)->value('deleted_at'));
+
+            // Une ligne invalide annule aussi les écritures précédentes du lot.
+            DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => null]);
+            $autre = $this->etudiantInscrit();
+            $rapide = fn ($seconde) => Request::create('/esbtp/notes/saisie-rapide', 'POST', [
+                'evaluation_id' => $evaluation->id,
+                'notes' => [
+                    ['etudiant_id' => $eleve->id, 'valeur' => 0],
+                    ['etudiant_id' => $autre->id, 'valeur' => $seconde, 'absent' => false],
+                ],
+            ]);
+            ESBTPNote::withoutEvents(fn () => $controleur->enregistrerSaisieRapide($rapide(21)));
+            self::assertStringContainsString('barème', session('error') ?? '');
+            self::assertEquals(13, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            self::assertFalse(ESBTPNote::where('etudiant_id', $autre->id)->where('evaluation_id', $evaluation->id)->exists());
+            ESBTPNote::withoutEvents(fn () => $controleur->enregistrerSaisieRapide($rapide(null)));
+            self::assertEquals(0, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            self::assertFalse(ESBTPNote::where('etudiant_id', $autre->id)->where('evaluation_id', $evaluation->id)->exists());
+            self::assertSame(ESBTPNote::SUBMISSION_SUBMITTED, ESBTPNote::findOrFail($noteId)->submission_status);
+            $import = app(NotesImportService::class);
+            $parsed['rows'][1][2] = 14;
+            $r = ESBTPNote::withoutEvents(fn () => $import->apply($parsed, $this->classe->id, $matiere->id, 'semestre1', $this->annee->id));
+            self::assertSame(['created' => 0, 'updated' => 1, 'errors' => 0], $r);
+            self::assertEquals(14, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            $r = $import->apply($parsed, $this->classe->id, $matiere->id, 'semestre1', $this->annee->id);
+            self::assertSame(['created' => 0, 'updated' => 0, 'errors' => 0], $r);
+
+            // Une note supprimée peut être restaurée sur le même identifiant,
+            // mais jamais si une autre ligne rend le lot invalide.
+            DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => now()]);
+            $lignesCli[0]['note'] = 0;
+            $invalide = $lignesCli;
+            $invalide[] = ['etudiant_id' => $autre->id, 'evaluation_id' => $evaluation->id, 'note' => 21];
+            $refus = $cli->importer($requeteCli(false, $invalide));
+            self::assertSame(422, $refus->getStatusCode(), $refus->getContent());
+            self::assertNotNull(DB::table('esbtp_notes')->where('id', $noteId)->value('deleted_at'));
+            self::assertEquals(14, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            $restauration = ESBTPNote::withoutEvents(fn () => $cli->importer($requeteCli(false, $lignesCli)));
+            self::assertSame(200, $restauration->getStatusCode(), $restauration->getContent());
+            self::assertSame(1, $restauration->getData(true)['data']['mises_a_jour']);
+            self::assertNull(DB::table('esbtp_notes')->where('id', $noteId)->value('deleted_at'));
+            self::assertEquals(0, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            $rejeu = $cli->importer($requeteCli(false, $lignesCli));
+            self::assertSame(1, $rejeu->getData(true)['data']['inchangees']);
+        } finally {
+            while ($b->transactionLevel() > 0) {
+                $b->rollBack();
+            }
+            while (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
+            DB::purge($nomB);
+            DB::purge($source);
+            // Ne laisser ni fixtures commises ni réglages de session.
+            $this->artisan('migrate:fresh', ['--force' => true])->assertSuccessful();
+        }
+    }
+
+    private function assertTimeout(callable $action): void
+    {
+        try {
+            $action();
+            self::fail('Le writer devait attendre le verrou étudiant.');
+        } catch (QueryException $exception) {
+            self::assertSame(1205, (int) ($exception->errorInfo[1] ?? 0), $exception->getMessage());
+        }
+    }
+}

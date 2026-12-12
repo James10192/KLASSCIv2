@@ -257,6 +257,7 @@
                     </div>
                     @endcan
                     {{-- Le suivi reste disponible, mais ne prive plus les étudiants de hauteur de saisie. --}}
+                    @canany(['academic_health.view', 'academic_health.view_own'])
                     <details class="nm-followup-panel" id="nm-followup-panel">
                         <summary class="nm-followup-trigger" title="Voir les notes manquantes et les détails du suivi">
                             <i class="fas fa-chart-bar" aria-hidden="true"></i> Suivi
@@ -271,6 +272,7 @@
                             ])
                         </div>
                     </details>
+                    @endcanany
                 </div>
 
                 {{-- Table toolbar : search + stats (visible when grid is loaded) --}}

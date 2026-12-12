@@ -481,61 +481,47 @@ class ESBTPNoteController extends Controller
             'is_absent.in' => 'Le statut d\'absence n\'est pas valide',
         ]);
 
-        $evaluationAutorisee = ESBTPEvaluation::findOrFail($request->integer('evaluation_id'));
-        $this->assertTeacherDocumentScope((int) $evaluationAutorisee->classe_id, (int) $evaluationAutorisee->annee_universitaire_id, $evaluationAutorisee);
-        abort_unless($this->studentBelongsToEvaluationCohort((int) $request->etudiant_id, $evaluationAutorisee), 422, 'Cet étudiant ne fait pas partie de cette évaluation.');
-
         try {
-            // Débogage : Log du début du try
-            \Log::info('Début du traitement de la note après validation');
+            $resultat = DB::transaction(function () use ($request) {
+                $etudiantId = $request->integer('etudiant_id');
+                $this->verrouillerDossierNote($etudiantId);
+                $evaluation = ESBTPEvaluation::findOrFail($request->integer('evaluation_id'));
+                $this->assertTeacherDocumentScope((int) $evaluation->classe_id, (int) $evaluation->annee_universitaire_id, $evaluation);
+                abort_unless($this->studentBelongsToEvaluationCohort($etudiantId, $evaluation), 422, 'Cet étudiant ne fait pas partie de cette évaluation.');
 
-            // Vérifier si l'étudiant a déjà une note pour cette évaluation
-            $existingNote = ESBTPNote::where('etudiant_id', $request->etudiant_id)
-                ->where('evaluation_id', $request->evaluation_id)
-                ->first();
+                $existingNote = ESBTPNote::where('etudiant_id', $etudiantId)
+                    ->where('evaluation_id', $evaluation->id)->lockForUpdate()->first();
+                if ($existingNote) {
+                    throw new \DomainException('Cet étudiant a déjà une note pour cette évaluation.');
+                }
+                if ($evaluation->date_evaluation && $evaluation->date_evaluation->isFuture()) {
+                    throw new \DomainException("La saisie des notes est disponible uniquement après la date d'évaluation.");
+                }
+                if (! $evaluation->is_published) {
+                    throw new \DomainException("Cette évaluation n'est pas publiée. Activez-la avant de saisir les notes.");
+                }
 
-            if ($existingNote) {
-                return redirect()->back()
-                    ->with('error', 'Cet étudiant a déjà une note pour cette évaluation.')
-                    ->withInput();
-            }
+                $isAbsent = $request->has('is_absent') && in_array($request->is_absent, ['on', '1', 'true', true]);
+                $this->verifierBaremeNoteClassique($evaluation, $isAbsent, $request->note);
+                $note = new ESBTPNote;
+                $note->etudiant_id = $etudiantId;
+                $note->evaluation_id = $evaluation->id;
+                $note->classe_id = $evaluation->classe_id;
+                $note->matiere_id = $evaluation->matiere_id;
+                $note->semestre = $evaluation->periode;
+                $note->note = $isAbsent ? 0 : $request->note;
+                $note->is_absent = $isAbsent ? 1 : 0;
+                $note->commentaire = $request->commentaire;
+                $note->created_by = Auth::id();
+                $note->type_evaluation = $evaluation->type;
+                $note->annee_universitaire = $evaluation->anneeUniversitaire ? $evaluation->anneeUniversitaire->name : 'N/A';
+                if (! $note->save()) {
+                    throw new \RuntimeException('Note non enregistrée.');
+                }
 
-            // Récupérer l'évaluation pour obtenir le barème et la classe
-            $evaluation = ESBTPEvaluation::findOrFail($request->evaluation_id);
-            if ($evaluation->date_evaluation && $evaluation->date_evaluation->isFuture()) {
-                return redirect()->back()
-                    ->with('error', "La saisie des notes est disponible uniquement après la date d'évaluation.")
-                    ->withInput();
-            }
-            if (! $evaluation->is_published) {
-                return redirect()->back()
-                    ->with('error', 'Cette évaluation n\'est pas publiée. Activez-la avant de saisir les notes.')
-                    ->withInput();
-            }
-
-            // Récupérer la classe associée à l'évaluation
-            $classe_id = $evaluation->classe_id;
-
-            // Récupérer la période de l'évaluation
-            $semestre = $evaluation->periode;
-
-            // Convertir is_absent en booléen
-            $isAbsent = $request->has('is_absent') && in_array($request->is_absent, ['on', '1', 'true', true]);
-
-            // Créer la note
-            $note = new ESBTPNote;
-            $note->etudiant_id = $request->etudiant_id;
-            $note->evaluation_id = $request->evaluation_id;
-            $note->classe_id = $classe_id; // Utiliser la classe de l'évaluation
-            $note->matiere_id = $evaluation->matiere_id; // Ajouter le matiere_id de l'évaluation
-            $note->semestre = $semestre; // Utiliser la période de l'évaluation
-            $note->note = $isAbsent ? 0 : $request->note;
-            $note->is_absent = $isAbsent ? 1 : 0;
-            $note->commentaire = $request->commentaire;
-            $note->created_by = Auth::id();
-            $note->type_evaluation = $evaluation->type; // Ajouter le type d'évaluation
-            $note->annee_universitaire = $evaluation->anneeUniversitaire ? $evaluation->anneeUniversitaire->name : 'N/A'; // Ajouter l'année universitaire
-            $note->save();
+                return [$note, $evaluation];
+            });
+            [$note, $evaluation] = $resultat;
 
             // Envoyer une notification d'absence si l'étudiant est marqué absent
             if ($note->is_absent) {
@@ -557,15 +543,10 @@ class ESBTPNoteController extends Controller
 
             return redirect()->route('esbtp.notes.index')
                 ->with('success', 'Note créée avec succès.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface | \Illuminate\Auth\Access\AuthorizationException | \Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e;
         } catch (\Exception $e) {
-            // Débogage : Log de l'erreur
-            \Log::error('Erreur lors de la création de la note : '.$e->getMessage(), [
-                'trace' => config('app.debug') ? $e->getTraceAsString() : null,
-            ]);
-
-            return redirect()->back()
-                ->with('error', 'Erreur lors de la création de la note : '.$e->getMessage())
-                ->withInput();
+            return redirect()->back()->with('error', $this->messageErreurMutationNote($e))->withInput();
         }
     }
 
@@ -613,27 +594,27 @@ class ESBTPNoteController extends Controller
         ]);
 
         try {
-            // Récupérer l'évaluation associée à cette note
-            $evaluation = $note->evaluation;
+            $note = DB::transaction(function () use ($request, $note) {
+                $note = $this->relireNoteVerrouillee($note);
+                $this->authorize('update', $note);
+                $evaluation = $note->evaluation;
+                if (! $evaluation) {
+                    throw new \DomainException('Évaluation introuvable pour cette note.');
+                }
 
-            if (! $evaluation) {
-                return redirect()->back()
-                    ->with('error', 'Évaluation introuvable pour cette note.')
-                    ->withInput();
-            }
+                $isAbsent = $request->has('is_absent') && in_array($request->is_absent, ['on', '1', 'true', true]);
+                $this->verifierBaremeNoteClassique($evaluation, $isAbsent, $request->note);
+                $note->semestre = $evaluation->periode;
+                $note->note = $isAbsent ? 0 : $request->note;
+                $note->is_absent = $isAbsent ? 1 : 0;
+                $note->commentaire = $request->commentaire;
+                $note->updated_by = Auth::id();
+                if (! $note->save()) {
+                    throw new \RuntimeException('Note non enregistrée.');
+                }
 
-            // Convertir is_absent en booléen
-            $isAbsent = $request->has('is_absent') && in_array($request->is_absent, ['on', '1', 'true', true]);
-
-            // Synchroniser le semestre avec la période de l'évaluation
-            $note->semestre = $evaluation->periode;
-
-            // Mettre à jour les autres champs
-            $note->note = $isAbsent ? 0 : $request->note;
-            $note->is_absent = $isAbsent ? 1 : 0;
-            $note->commentaire = $request->commentaire;
-            $note->updated_by = Auth::id();
-            $note->save();
+                return $note;
+            });
 
             // Débogage : Log des détails de la note mise à jour
             \Log::info('Note mise à jour', [
@@ -647,21 +628,16 @@ class ESBTPNoteController extends Controller
 
             return redirect()->route('esbtp.notes.index')
                 ->with('success', 'Note mise à jour avec succès.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface | \Illuminate\Auth\Access\AuthorizationException | \Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e;
         } catch (\Exception $e) {
-            // Débogage : Log de l'erreur
-            \Log::error('Erreur lors de la mise à jour de la note : '.$e->getMessage(), [
-                'trace' => config('app.debug') ? $e->getTraceAsString() : null,
-            ]);
-
-            return redirect()->back()
-                ->with('error', 'Erreur lors de la mise à jour de la note : '.$e->getMessage())
-                ->withInput();
+            return redirect()->back()->with('error', $this->messageErreurMutationNote($e))->withInput();
         }
     }
 
     /**
      * Sauvegarde (création ou mise à jour) d'une note via AJAX depuis notes.index.
-     * Retourne toujours du JSON. Utilise un UPSERT pour éviter le "already exists".
+     * Retourne toujours du JSON. Sérialise les écritures par dossier étudiant.
      *
      * Validation déléguée à StoreNoteRequest :
      *   - permissions notes.create / notes.edit / notes.manage_own
@@ -671,57 +647,102 @@ class ESBTPNoteController extends Controller
     public function saveNoteAjax(StoreNoteRequest $request)
     {
         try {
-            $evaluation = ESBTPEvaluation::findOrFail($request->input('evaluation_id'));
+            try {
+                $result = DB::transaction(function () use ($request) {
+                    // Ordre commun aux autres writers : dossier, puis note.
+                    // La permission de modifier une note validée est vérifiée
+                    // sur sa version courante, et non celle lue avant le verrou.
+                    $etudiantId = (int) $request->input('etudiant_id');
+                    if (! ESBTPEtudiant::withTrashed()->whereKey($etudiantId)->lockForUpdate()->first(['id'])) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Le dossier étudiant a changé. Actualisez les notes.',
+                        ], 409);
+                    }
 
-            if (! $evaluation->is_published) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Cette évaluation n'est pas publiée. Activez-la avant de saisir les notes.",
-                ], 422);
+                    $evaluation = ESBTPEvaluation::findOrFail($request->input('evaluation_id'));
+
+                    if (! $evaluation->is_published) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => "Cette évaluation n'est pas publiée. Activez-la avant de saisir les notes.",
+                        ], 422);
+                    }
+
+                    if (! $this->canManageEvaluationNotes(Auth::user(), $evaluation)) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => "Vous n'êtes pas autorisé à saisir les notes pour cette évaluation.",
+                        ], 403);
+                    }
+
+                    if (! $this->studentBelongsToEvaluationCohort($etudiantId, $evaluation)) {
+                        $raison = app(\App\Services\Notes\NoteStudentCohortService::class)
+                            ->raisonHorsCohorte($etudiantId, $evaluation);
+
+                        return response()->json([
+                            'success' => false,
+                            'message' => $raison === 'étudiant hors de la classe'
+                                ? "Cet étudiant n'appartient pas à la cohorte de cette évaluation."
+                                : "L'inscription de cet étudiant dans la classe n'est pas encore validée : validez-la avant de saisir ses notes.",
+                        ], 422);
+                    }
+
+                    // La FormRequest a déjà contrôlé le barème ; celui-ci peut
+                    // avoir changé entre validation HTTP et ouverture de la transaction.
+                    $valeur = $request->input('note');
+                    if ($valeur !== null && $valeur !== '' && ((float) $evaluation->bareme <= 0
+                        || (float) $valeur > (float) $evaluation->bareme)) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => "Le barème de l'évaluation a changé ou la note le dépasse.",
+                        ], 422);
+                    }
+
+                    $existingNote = ESBTPNote::where('etudiant_id', $etudiantId)
+                        ->where('evaluation_id', $evaluation->id)
+                        ->lockForUpdate()->first();
+
+                    if ($existingNote && $existingNote->isSubmitted() && ! Auth::user()->can('notes.edit')) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => "Vous n'avez pas la permission de modifier les notes déjà enregistrées.",
+                        ], 403);
+                    }
+
+                    $saisie = $this->enregistrerSansDoublon($evaluation, $existingNote, [
+                        'etudiant_id' => $etudiantId,
+                        'evaluation_id' => $evaluation->id,
+                        'note' => $valeur,
+                        'is_absent' => $request->boolean('is_absent'),
+                        'commentaire' => $request->input('commentaire'),
+                    ], false);
+                    if ($saisie === null) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Une note a été saisie au même moment. Actualisez les notes avant de réessayer.',
+                        ], 409);
+                    }
+
+                    return $saisie + ['evaluation' => $evaluation];
+                });
+            } catch (\Illuminate\Database\QueryException $e) {
+                // DB::transaction a annulé la mutation ; ne pas rejouer
+                // automatiquement une saisie qui pourrait écraser une autre.
+                if (in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Une modification du dossier est en cours. Actualisez les notes avant de réessayer.',
+                    ], 409);
+                }
+
+                throw $e;
             }
 
-            if (! $this->canManageEvaluationNotes(Auth::user(), $evaluation)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Vous n'êtes pas autorisé à saisir les notes pour cette évaluation.",
-                ], 403);
+            if ($result instanceof \Illuminate\Http\JsonResponse) {
+                return $result;
             }
-
-            if (! $this->studentBelongsToEvaluationCohort((int) $request->input('etudiant_id'), $evaluation)) {
-                $raison = app(\App\Services\Notes\NoteStudentCohortService::class)
-                    ->raisonHorsCohorte((int) $request->input('etudiant_id'), $evaluation);
-
-                return response()->json([
-                    'success' => false,
-                    'message' => $raison === 'étudiant hors de la classe'
-                        ? "Cet étudiant n'appartient pas à la cohorte de cette évaluation."
-                        : "L'inscription de cet étudiant dans la classe n'est pas encore validée : validez-la avant de saisir ses notes.",
-                ], 422);
-            }
-
-            $existingNote = ESBTPNote::where('etudiant_id', $request->input('etudiant_id'))
-                ->where('evaluation_id', $request->input('evaluation_id'))
-                ->first();
-
-            if ($existingNote && $existingNote->isSubmitted() && ! Auth::user()->can('notes.edit')) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Vous n'avez pas la permission de modifier les notes déjà enregistrées.",
-                ], 403);
-            }
-
-            // Transaction explicite : la création/modification d'une note
-            // déclenche un Observer (recalcul moyennes) qui peut écrire en
-            // cascade. On garde l'atomicité pour éviter les états partiels.
-            $result = DB::transaction(function () use ($evaluation, $existingNote, $request) {
-                return $this->processNoteEntry($evaluation, $existingNote, [
-                    'etudiant_id'   => $request->input('etudiant_id'),
-                    'evaluation_id' => $request->input('evaluation_id'),
-                    'note'          => $request->input('note'),
-                    'is_absent'     => $request->boolean('is_absent'),
-                    'commentaire'   => $request->input('commentaire'),
-                ], false);
-            });
+            $evaluation = $result['evaluation'];
 
             // La notification est envoyée APRÈS commit pour éviter qu'un échec
             // d'envoi ne rollback la note enregistrée.
@@ -890,17 +911,78 @@ class ESBTPNoteController extends Controller
     public function destroy(ESBTPNote $note)
     {
         abort_unless(Auth::user()?->can('notes.delete'), 403);
-        $evaluation = $note->evaluation;
-        abort_unless($evaluation, 404);
-        $this->assertTeacherDocumentScope((int) $evaluation->classe_id, (int) $evaluation->annee_universitaire_id, $evaluation);
-
         try {
-            $note->delete();
+            DB::transaction(function () use ($note) {
+                $note = $this->relireNoteVerrouillee($note);
+                abort_unless(Auth::user()?->can('notes.delete'), 403);
+                $evaluation = $note->evaluation;
+                abort_unless($evaluation, 404);
+                $this->assertTeacherDocumentScope((int) $evaluation->classe_id, (int) $evaluation->annee_universitaire_id, $evaluation);
+                if (! $note->delete()) {
+                    throw new \RuntimeException('Note non supprimée.');
+                }
+            });
 
             return redirect()->route('esbtp.notes.index')->with('success', 'Note supprimée avec succès.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface | \Illuminate\Auth\Access\AuthorizationException | \Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e;
         } catch (\Exception $e) {
-            return back()->with('error', 'Erreur lors de la suppression de la note: '.$e->getMessage());
+            return back()->with('error', $this->messageErreurMutationNote($e));
         }
+    }
+
+    /** Même ordre de verrouillage que les saisies groupées et les recalculs. */
+    private function verrouillerDossierNote(int $etudiantId): void
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new \LogicException('Transaction de mutation de note obligatoire.');
+        }
+        if (! ESBTPEtudiant::withTrashed()->whereKey($etudiantId)->lockForUpdate()->first(['id'])) {
+            throw new \DomainException('Le dossier étudiant a changé. Actualisez les notes.');
+        }
+    }
+
+    private function relireNoteVerrouillee(ESBTPNote $note): ESBTPNote
+    {
+        $this->verrouillerDossierNote((int) $note->etudiant_id);
+        $courante = ESBTPNote::whereKey($note->id)->where('etudiant_id', $note->etudiant_id)
+            ->where('evaluation_id', $note->evaluation_id)->lockForUpdate()->first();
+        if (! $courante) {
+            throw new \DomainException('La note a changé ou a été supprimée. Actualisez les notes.');
+        }
+
+        return $courante;
+    }
+
+    private function verifierBaremeNoteClassique(ESBTPEvaluation $evaluation, bool $absent, mixed $valeur): void
+    {
+        if (! $absent && ((float) $evaluation->bareme <= 0 || (float) $valeur > (float) $evaluation->bareme)) {
+            throw new \DomainException("La note dépasse le barème de l'évaluation ou le barème est invalide.");
+        }
+    }
+
+    private function messageErreurMutationNote(\Exception $e): string
+    {
+        if ($e instanceof \DomainException) {
+            return $e->getMessage();
+        }
+        if ($e instanceof AcademicPilotageException) {
+            return $e->getMessage();
+        }
+        if ($e instanceof \Illuminate\Database\QueryException) {
+            $code = (int) ($e->errorInfo[1] ?? 0);
+            if (in_array($code, [1205, 1213], true)) {
+                return 'Une modification du dossier est en cours. Actualisez les notes avant de réessayer.';
+            }
+            if ($code === 1062 && str_contains($e->getMessage(), \App\Services\Notes\UniciteDesNotes::INDEX)) {
+                return 'Cet étudiant a déjà une note pour cette évaluation. Actualisez les notes.';
+            }
+        }
+
+        $incidentId = (string) Str::uuid();
+        \Log::error('Mutation classique de note refusée', ['incident_id' => $incidentId, 'exception' => $e]);
+
+        return 'Impossible de modifier la note (réf. '.$incidentId.').';
     }
 
     /**
@@ -1103,179 +1185,208 @@ class ESBTPNoteController extends Controller
             'notes.*.valeur.min' => 'La valeur doit être positive',
         ]);
 
-        $evaluation = ESBTPEvaluation::findOrFail($request->evaluation_id);
-        $user = Auth::user();
-        $this->assertTeacherDocumentScope((int) $evaluation->classe_id, (int) $evaluation->annee_universitaire_id, $evaluation);
-
-        // Voir saisieRapide() pour la justification : exempte les users avec notes.edit
-        // global (superAdmin/coordinateur) du check ownership restrictif.
-        if (! $user->can('notes.edit') && $user->can('notes.manage_own') && $user->can('identity.teach')) {
-            $isOwner = $evaluation->enseignant_id === $user->id || $evaluation->created_by === $user->id;
-            if (! $isOwner) {
-                return redirect()->back()
-                    ->with('error', "Vous n'êtes pas autorisé à modifier les notes pour cette évaluation.")
-                    ->withInput();
-            }
-        }
-
-        if ($evaluation->date_evaluation && $evaluation->date_evaluation->isFuture()) {
-            return redirect()->back()
-                ->with('error', "La saisie des notes est disponible uniquement après la date d'évaluation.")
-                ->withInput();
-        }
-
-        // Vérifier si l'utilisateur a le droit de modifier les notes existantes
-        if (! $user->can('notes.edit')) {
-            $existingNotesCount = ESBTPNote::where('evaluation_id', $evaluation->id)
-                ->where('submission_status', ESBTPNote::SUBMISSION_SUBMITTED)
-                ->count();
-
-            if ($existingNotesCount > 0) {
-                return redirect()->back()
-                    ->with('error', "Vous n'avez pas la permission de modifier les notes déjà enregistrées. Vous pouvez seulement ajouter des notes si aucune n'existe encore.")
-                    ->withInput();
-            }
-        }
-
-        $allowedStudentIds = $this->noteStudentCohortService
-            ->allowedStudentIdsForEvaluation($evaluation)
-            ->all();
-
-        // Séparer strictement AJOUTER et MODIFIER. Une note déjà présente,
-        // y compris encore brouillon, n'est pas modifiable avec notes.create
-        // seul. Précharger les lignes réduit également les N SELECT de la boucle.
         $incomingStudentIds = collect($request->input('notes', []))
             ->filter(fn ($data) => (isset($data['valeur']) && $data['valeur'] !== '') || (string) ($data['absent'] ?? '') === '1')
-            ->pluck('etudiant_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
-        $existingNotesByStudent = ESBTPNote::query()
-            ->where('evaluation_id', $evaluation->id)
-            ->whereIn('etudiant_id', $incomingStudentIds)
-            ->get()
-            ->keyBy('etudiant_id');
-
-        if ($existingNotesByStudent->isNotEmpty() && ! $user->can('notes.edit')) {
-            abort_unless($user->can('notes.manage_own')
-                && $existingNotesByStudent->every(fn ($note) => (int) $note->created_by === (int) $user->id),
-                403,
-                'La modification des notes existantes exige un droit spécifique.');
-        }
-
-        // Le droit de MODIFIER ne doit pas autoriser en silence à CRÉER une
-        // note. L'enseignant peut également saisir ses évaluations avec le
-        // droit historique notes.manage_own, mais uniquement s'il en est responsable.
-        $newStudentIds = array_diff($incomingStudentIds, $existingNotesByStudent->keys()->map(fn ($id) => (int) $id)->all());
-        if ($newStudentIds && ! $user->can('notes.create')) {
-            $managesOwnEvaluation = $user->can('notes.manage_own')
-                && ((int) $evaluation->enseignant_id === (int) $user->id
-                    || (int) $evaluation->created_by === (int) $user->id);
-            abort_unless($managesOwnEvaluation, 403, 'La création de nouvelles notes exige un droit spécifique.');
-        }
-
-        // Ce que la saisie a REELLEMENT ecrit, et ce qu'elle a saute. Les lignes
-        // laissees vides sont ignorees en silence depuis toujours : l'ecran
-        // annoncait « enregistrees avec succes » pour cinquante lignes dont une
-        // n'avait rien ecrit, et le suivi de couverture la comptait manquante.
-        // `esbtp_notes.note` etant NOT NULL, une ligne vide ne cree AUCUNE
-        // ligne — c'est la cause la plus banale d'un « toutes les notes ont
-        // pourtant ete saisies ».
-        $enregistrees = 0;
-        $ignorees = [];
-
-        DB::beginTransaction();
+            ->pluck('etudiant_id')->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
         try {
-            foreach ($request->notes as $noteData) {
-                // Vérifier si nous avons une valeur de note ou si l'étudiant est marqué comme absent
-                $hasValue = isset($noteData['valeur']) && $noteData['valeur'] !== null && $noteData['valeur'] !== '';
-                $isAbsent = isset($noteData['absent']) && $noteData['absent'] == '1';
-
-                // Ignorer les entrées sans valeur et non marquées comme absentes
-                if (! $hasValue && ! $isAbsent) {
-                    $ignorees[] = (int) ($noteData['etudiant_id'] ?? 0);
-
-                    continue;
+            $resultat = DB::transaction(function () use ($request, $incomingStudentIds) {
+                // Verrouiller tous les dossiers de la saisie dans le même
+                // ordre que le retrait et les saisies groupées.
+                foreach (array_chunk($incomingStudentIds, 100) as $lot) {
+                    $verrouilles = ESBTPEtudiant::withTrashed()->whereIn('id', $lot)
+                        ->orderBy('id')->lockForUpdate()->get(['id']);
+                    if ($verrouilles->count() !== count($lot)) {
+                        throw new \DomainException('Un dossier étudiant a changé. Actualisez les notes.');
+                    }
                 }
 
-                $etudiantId = $noteData['etudiant_id'];
-                if (! in_array((int) $etudiantId, $allowedStudentIds, true)) {
-                    throw new \InvalidArgumentException("Cet étudiant n'appartient pas à la cohorte de cette évaluation.");
+                $evaluation = ESBTPEvaluation::findOrFail($request->evaluation_id);
+                $user = Auth::user();
+                $this->assertTeacherDocumentScope((int) $evaluation->classe_id, (int) $evaluation->annee_universitaire_id, $evaluation);
+
+                // Voir saisieRapide() pour la justification : exempte les users avec notes.edit
+                // global (superAdmin/coordinateur) du check ownership restrictif.
+                if (! $user->can('notes.edit') && $user->can('notes.manage_own') && $user->can('identity.teach')) {
+                    $isOwner = $evaluation->enseignant_id === $user->id || $evaluation->created_by === $user->id;
+                    if (! $isOwner) {
+                        return redirect()->back()
+                            ->with('error', "Vous n'êtes pas autorisé à modifier les notes pour cette évaluation.")
+                            ->withInput();
+                    }
                 }
 
-                // Vérifier si l'étudiant a déjà une note pour cette évaluation
-                $note = $existingNotesByStudent->get((int) $etudiantId);
+                if ($evaluation->date_evaluation && $evaluation->date_evaluation->isFuture()) {
+                    return redirect()->back()
+                        ->with('error', "La saisie des notes est disponible uniquement après la date d'évaluation.")
+                        ->withInput();
+                }
 
-                if ($note) {
-                    // Mise à jour de la note existante
-                    $wasAbsent = $note->is_absent;
-                    $note->note = $isAbsent ? 0 : $noteData['valeur'];
-                    $note->is_absent = $isAbsent;
-                    $note->commentaire = $noteData['commentaire'] ?? null;
-                    $note->updated_by = Auth::id();
+                // Vérifier si l'utilisateur a le droit de modifier les notes existantes
+                if (! $user->can('notes.edit')) {
+                    $existingNotesCount = ESBTPNote::where('evaluation_id', $evaluation->id)
+                        ->where('submission_status', ESBTPNote::SUBMISSION_SUBMITTED)
+                        ->count();
 
-                    // S'assurer que tous les champs requis sont définis
-                    if (! $note->matiere_id) {
+                    if ($existingNotesCount > 0) {
+                        return redirect()->back()
+                            ->with('error', "Vous n'avez pas la permission de modifier les notes déjà enregistrées. Vous pouvez seulement ajouter des notes si aucune n'existe encore.")
+                            ->withInput();
+                    }
+                }
+
+                $allowedStudentIds = $this->noteStudentCohortService
+                    ->allowedStudentIdsForEvaluation($evaluation)
+                    ->all();
+
+                // Séparer strictement AJOUTER et MODIFIER. Une note déjà présente,
+                // y compris encore brouillon, n'est pas modifiable avec notes.create
+                // seul. Précharger les lignes réduit également les N SELECT de la boucle.
+                $existingNotesByStudent = ESBTPNote::query()
+                    ->where('evaluation_id', $evaluation->id)
+                    ->whereIn('etudiant_id', $incomingStudentIds)
+                    ->orderBy('id')->lockForUpdate()->get()
+                    ->keyBy('etudiant_id');
+
+                if ($existingNotesByStudent->isNotEmpty() && ! $user->can('notes.edit')) {
+                    abort_unless($user->can('notes.manage_own')
+                        && $existingNotesByStudent->every(fn ($note) => (int) $note->created_by === (int) $user->id),
+                        403,
+                        'La modification des notes existantes exige un droit spécifique.');
+                }
+
+                // Le droit de MODIFIER ne doit pas autoriser en silence à CRÉER une
+                // note. L'enseignant peut également saisir ses évaluations avec le
+                // droit historique notes.manage_own, mais uniquement s'il en est responsable.
+                $newStudentIds = array_diff($incomingStudentIds, $existingNotesByStudent->keys()->map(fn ($id) => (int) $id)->all());
+                if ($newStudentIds && ! $user->can('notes.create')) {
+                    $managesOwnEvaluation = $user->can('notes.manage_own')
+                        && ((int) $evaluation->enseignant_id === (int) $user->id
+                            || (int) $evaluation->created_by === (int) $user->id);
+                    abort_unless($managesOwnEvaluation, 403, 'La création de nouvelles notes exige un droit spécifique.');
+                }
+
+                // Ce que la saisie a REELLEMENT ecrit, et ce qu'elle a saute. Les lignes
+                // laissees vides sont ignorees en silence depuis toujours : l'ecran
+                // annoncait « enregistrees avec succes » pour cinquante lignes dont une
+                // n'avait rien ecrit, et le suivi de couverture la comptait manquante.
+                // `esbtp_notes.note` etant NOT NULL, une ligne vide ne cree AUCUNE
+                // ligne — c'est la cause la plus banale d'un « toutes les notes ont
+                // pourtant ete saisies ».
+                $enregistrees = 0;
+                $ignorees = [];
+
+                $notifications = [];
+                foreach ($request->notes as $noteData) {
+                    // Vérifier si nous avons une valeur de note ou si l'étudiant est marqué comme absent
+                    $hasValue = isset($noteData['valeur']) && $noteData['valeur'] !== null && $noteData['valeur'] !== '';
+                    $isAbsent = isset($noteData['absent']) && $noteData['absent'] == '1';
+
+                    // Ignorer les entrées sans valeur et non marquées comme absentes
+                    if (! $hasValue && ! $isAbsent) {
+                        $ignorees[] = (int) ($noteData['etudiant_id'] ?? 0);
+
+                        continue;
+                    }
+
+                    $etudiantId = $noteData['etudiant_id'];
+                    if (! in_array((int) $etudiantId, $allowedStudentIds, true)) {
+                        throw new \DomainException("Cet étudiant n'appartient pas à la cohorte de cette évaluation.");
+                    }
+
+                    $this->verifierBaremeNoteClassique($evaluation, $isAbsent, $noteData['valeur'] ?? null);
+
+                    // Vérifier si l'étudiant a déjà une note pour cette évaluation
+                    $note = $existingNotesByStudent->get((int) $etudiantId);
+
+                    if ($note) {
+                        // Mise à jour de la note existante
+                        $wasAbsent = $note->is_absent;
+                        $note->note = $isAbsent ? 0 : $noteData['valeur'];
+                        $note->is_absent = $isAbsent;
+                        $note->commentaire = $noteData['commentaire'] ?? null;
+                        $note->updated_by = Auth::id();
+
+                        // S'assurer que tous les champs requis sont définis
+                        if (! $note->matiere_id) {
+                            $note->matiere_id = $evaluation->matiere_id;
+                        }
+                        if (! $note->classe_id) {
+                            $note->classe_id = $evaluation->classe_id;
+                        }
+                        if (! $note->semestre) {
+                            $note->semestre = $evaluation->periode;
+                        }
+                        if (! $note->annee_universitaire) {
+                            $note->annee_universitaire = $evaluation->anneeUniversitaire ? $evaluation->anneeUniversitaire->name : 'N/A';
+                        }
+                        if (! $note->type_evaluation) {
+                            $note->type_evaluation = $evaluation->type;
+                        }
+                        $note->submission_status = ESBTPNote::SUBMISSION_SUBMITTED;
+                        $note->submitted_at = $note->submitted_at ?: now();
+                        $note->submitted_by = $note->submitted_by ?: Auth::id();
+
+                        if (! $note->save()) {
+                            throw new \RuntimeException('Note non enregistrée.');
+                        }
+
+                        // Envoyer une notification d'absence si l'étudiant vient d'être marqué absent
+                        if ($isAbsent && ! $wasAbsent) {
+                            $notifications[] = $note;
+                        }
+                    } else {
+                        // Création d'une nouvelle note
+                        $note = new ESBTPNote;
+                        $note->evaluation_id = $evaluation->id;
+                        $note->etudiant_id = $etudiantId;
                         $note->matiere_id = $evaluation->matiere_id;
-                    }
-                    if (! $note->classe_id) {
                         $note->classe_id = $evaluation->classe_id;
-                    }
-                    if (! $note->semestre) {
                         $note->semestre = $evaluation->periode;
-                    }
-                    if (! $note->annee_universitaire) {
                         $note->annee_universitaire = $evaluation->anneeUniversitaire ? $evaluation->anneeUniversitaire->name : 'N/A';
-                    }
-                    if (! $note->type_evaluation) {
+                        $note->note = $isAbsent ? 0 : $noteData['valeur'];
                         $note->type_evaluation = $evaluation->type;
-                    }
-                    $note->submission_status = ESBTPNote::SUBMISSION_SUBMITTED;
-                    $note->submitted_at = $note->submitted_at ?: now();
-                    $note->submitted_by = $note->submitted_by ?: Auth::id();
+                        $note->is_absent = $isAbsent;
+                        $note->commentaire = $noteData['commentaire'] ?? null;
+                        $note->created_by = Auth::id();
+                        $note->submission_status = ESBTPNote::SUBMISSION_SUBMITTED;
+                        $note->submitted_at = now();
+                        $note->submitted_by = Auth::id();
+                        if (! $note->save()) {
+                            throw new \RuntimeException('Note non enregistrée.');
+                        }
 
-                    $note->save();
-
-                    // Envoyer une notification d'absence si l'étudiant vient d'être marqué absent
-                    if ($isAbsent && ! $wasAbsent) {
-                        $this->sendAbsenceNotificationForNote($note, $evaluation);
+                        // Envoyer une notification d'absence si l'étudiant est marqué absent
+                        if ($isAbsent) {
+                            $notifications[] = $note;
+                        }
                     }
-                } else {
-                    // Création d'une nouvelle note
-                    $note = new ESBTPNote;
-                    $note->evaluation_id = $evaluation->id;
-                    $note->etudiant_id = $etudiantId;
-                    $note->matiere_id = $evaluation->matiere_id;
-                    $note->classe_id = $evaluation->classe_id;
-                    $note->semestre = $evaluation->periode;
-                    $note->annee_universitaire = $evaluation->anneeUniversitaire ? $evaluation->anneeUniversitaire->name : 'N/A';
-                    $note->note = $isAbsent ? 0 : $noteData['valeur'];
-                    $note->type_evaluation = $evaluation->type;
-                    $note->is_absent = $isAbsent;
-                    $note->commentaire = $noteData['commentaire'] ?? null;
-                    $note->created_by = Auth::id();
-                    $note->submission_status = ESBTPNote::SUBMISSION_SUBMITTED;
-                    $note->submitted_at = now();
-                    $note->submitted_by = Auth::id();
-                    $note->save();
 
-                    // Envoyer une notification d'absence si l'étudiant est marqué absent
-                    if ($isAbsent) {
-                        $this->sendAbsenceNotificationForNote($note, $evaluation);
-                    }
+                    $enregistrees++;
                 }
 
-                $enregistrees++;
-            }
-
-            DB::commit();
-
-            return redirect()->route('esbtp.evaluations.show', $evaluation)
-                ->with('success', $this->messageDeSaisieRapide($enregistrees, $ignorees));
+                return compact('evaluation', 'enregistrees', 'ignorees', 'notifications');
+            });
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface | \Illuminate\Auth\Access\AuthorizationException | \Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e;
         } catch (\Exception $e) {
-            DB::rollBack();
-
-            return redirect()->back()
-                ->with('error', 'Une erreur est survenue lors de l\'enregistrement des notes: '.$e->getMessage())
-                ->withInput();
+            return redirect()->back()->with('error', $this->messageErreurMutationNote($e))->withInput();
         }
+
+        if ($resultat instanceof \Illuminate\Http\RedirectResponse) {
+            return $resultat;
+        }
+
+        // Ne notifier que les absences réellement commises.
+        foreach ($resultat['notifications'] as $note) {
+            try {
+                $this->sendAbsenceNotificationForNote($note, $resultat['evaluation']);
+            } catch (\Throwable $e) {
+                \Log::warning('Saisie rapide : notification après commit non envoyée', ['note_id' => $note->id, 'exception' => $e]);
+            }
+        }
+
+        return redirect()->route('esbtp.evaluations.show', $resultat['evaluation'])
+            ->with('success', $this->messageDeSaisieRapide($resultat['enregistrees'], $resultat['ignorees']));
     }
 
     /** Au-dela, nommer les etudiants rend le message illisible. */

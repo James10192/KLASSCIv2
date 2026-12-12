@@ -160,7 +160,7 @@ class FicheEtudiantRequetesTest extends TestCase
         }
         $this->assertSame(3.0, $annuels[$ids[0]]['non_justifiees']); // global S1
         $this->assertSame(3.0, $annuels[$ids[1]]['non_justifiees']); // manuel matière
-        $this->assertSame(3.0, $annuels[$ids[2]]['non_justifiees']); // global S2
+        $this->assertSame(4.5, $annuels[$ids[2]]['non_justifiees']); // global S2 + séance explicitement S1
         $this->assertSame(0.0, $annuels[$ids[3]]['total']); // présence, soft delete
         foreach ($ids as $id) {
             $unitaire = $service()->calculerDetailAbsences($id, $classe->id, '2025-09-01', '2026-07-31', $this->annee->id, 'annuel');
@@ -363,15 +363,15 @@ class FicheEtudiantRequetesTest extends TestCase
     private function camaradeEgareDansLeTroncCommun(ESBTPEtudiant $etudiant, ESBTPClasse $troncCommun, ESBTPMatiere $matiere): void
     {
         $this->noterDans($etudiant, $this->evaluation($troncCommun, $matiere, 'semestre1'), 2);
-        ESBTPResultat::create([
+        // Le job de la note peut déjà avoir créé le résultat : la fixture
+        // représente une moyenne manuelle divergente, pas un doublon actif.
+        ESBTPResultat::updateOrCreate([
             'etudiant_id' => $etudiant->id,
             'classe_id' => $troncCommun->id,
             'matiere_id' => $matiere->id,
             'annee_universitaire_id' => $this->annee->id,
             'periode' => 'semestre1',
-            'moyenne' => 1,
-            'coefficient' => 1,
-        ]);
+        ], ['moyenne' => 1, 'coefficient' => 1]);
     }
 
     /** ECUE effacee notee, moyenne sur une ECUE, evaluation annulee, autre annee. */

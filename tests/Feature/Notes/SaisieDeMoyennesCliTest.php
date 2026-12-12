@@ -12,6 +12,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Bts\Concerns\AvecResultatsLegacy;
 use Illuminate\Validation\ValidationException;
 use Tests\Feature\Bts\Concerns\MonteUneClasseBts;
 use Tests\TestCase;
@@ -22,6 +24,7 @@ use Tests\TestCase;
  */
 class SaisieDeMoyennesCliTest extends TestCase
 {
+    use AvecResultatsLegacy;
     use MonteUneClasseBts;
     use RefreshDatabase;
 
@@ -85,6 +88,98 @@ class SaisieDeMoyennesCliTest extends TestCase
         $this->assertSame(2.0, (float) ESBTPResultat::where('matiere_id', $this->anglais->id)->value('coefficient'));
     }
 
+    public function test_trace_metier_cli_atomique_et_distincte_des_audits_generiques(): void
+    {
+        $traces = fn () => DB::table('audits')->where('event', 'bts_saisie_manuelle')->orderBy('id')->get();
+        $this->appeler(['moyennes' => [['matiere_id' => $this->anglais->id, 'moyenne' => 0]]]);
+        $this->assertCount(0, $traces());
+        $this->appeler(['dry_run' => false, 'moyennes' => [['matiere_id' => $this->anglais->id, 'moyenne' => 0]]]);
+        $this->appeler(['dry_run' => false, 'moyennes' => [['matiere_id' => $this->anglais->id, 'moyenne' => 0]]]);
+        $this->assertCount(1, $traces());
+        $trace = $traces()->first();
+        $avant = json_decode($trace->old_values, true, 512, JSON_THROW_ON_ERROR);
+        $apres = json_decode($trace->new_values, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(1, (int) $trace->user_id);
+        $this->assertSame(ESBTPResultat::class, $trace->auditable_type);
+        $this->assertSame((int) ESBTPResultat::where('matiere_id', $this->anglais->id)->value('id'), (int) $trace->auditable_id);
+        $this->assertNull($avant['moyenne']);
+        $this->assertSame(0, $apres['moyenne']);
+        $this->assertSame('cli', $apres['canal']);
+        $this->assertSame('creee', $apres['action']);
+        $this->assertSame((int) $this->eleve->id, $apres['etudiant_id']);
+        $this->assertSame(hash('sha256', 'Réclamation de l’élève validée par la direction des études'), $apres['motif_sha256']);
+        $this->assertArrayNotHasKey('motif', $apres);
+
+        // Un rollback englobant annule ensemble la moyenne et sa trace.
+        DB::beginTransaction();
+        try {
+            $this->appeler(['dry_run' => false, 'moyennes' => [['matiere_id' => $this->anglais->id, 'moyenne' => 13]]]);
+            $this->assertCount(2, $traces());
+            $this->assertSame(13.0, $this->moyenne($this->anglais));
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertCount(1, $traces());
+        $this->assertSame(0.0, $this->moyenne($this->anglais));
+
+        $this->appeler(['dry_run' => false, 'moyennes' => [['matiere_id' => $this->anglais->id, 'moyenne' => null]]]);
+        $this->assertCount(2, $traces());
+        $retrait = json_decode($traces()->last()->new_values, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('retiree', $retrait['action']);
+        $this->assertNull($retrait['moyenne']);
+        $this->assertNull($this->moyenne($this->anglais));
+    }
+
+    public function test_recalcul_de_meme_valeur_supplante_la_trace_manuelle_sans_certifier_la_provenance(): void
+    {
+        $this->appeler(['dry_run' => false, 'moyennes' => [['matiere_id' => $this->anglais->id, 'moyenne' => 15]]])->getData(true);
+        $resultat = ESBTPResultat::where('matiere_id', $this->anglais->id)->firstOrFail();
+        $dossier = ['etudiant_id' => $this->eleve->id, 'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id, 'periode' => 'semestre1',
+            'lignes' => [(object) ['matiere_id' => $this->anglais->id, 'statut' => 'note', 'moyenne' => 15, 'coefficient' => 2]]];
+        $lire = fn () => DB::transaction(fn () => app(\App\Services\Reinscription\BtsRetainedResultEvidence::class)->lire($dossier));
+        $initial = $lire();
+        self::assertTrue($initial['concordance']);
+        self::assertSame(1, $initial['diagnostic_traces']['candidates_manuelles']);
+        self::assertFalse($initial['provenance_verifiee']);
+
+        $job = new \App\Jobs\RecomputeStudentResultatJob($this->eleve->id, $this->classe->id,
+            $this->anglais->id, $this->annee->id, 'semestre1');
+        $recalculer = fn () => $job->handle(app(\App\Services\NoteCalculationService::class));
+        self::assertFalse($recalculer(), 'Sans notes, aucune nouvelle provenance.');
+        self::assertSame(1, $lire()['diagnostic_traces']['candidates_manuelles']);
+
+        $ancienMute = \App\Observers\ESBTPNoteObserver::$muted;
+        \App\Observers\ESBTPNoteObserver::$muted = true;
+        try {
+            $this->noter($this->eleve, $this->evaluationDe($this->anglais), 15);
+        } finally {
+            \App\Observers\ESBTPNoteObserver::$muted = $ancienMute;
+        }
+        DB::beginTransaction();
+        try {
+            self::assertTrue($recalculer());
+            self::assertSame(1, $lire()['diagnostic_traces']['derniers_recalculs']);
+            self::assertSame(0, $lire()['diagnostic_traces']['candidates_manuelles']);
+        } finally {
+            DB::rollBack();
+        }
+        self::assertSame(1, $lire()['diagnostic_traces']['candidates_manuelles']);
+        self::assertTrue($recalculer());
+        self::assertSame(15.0, (float) $resultat->fresh()->moyenne);
+        $audit = $lire();
+        self::assertSame(1, $audit['diagnostic_traces']['derniers_recalculs']);
+        self::assertSame(0, $audit['diagnostic_traces']['candidates_manuelles']);
+        self::assertFalse($audit['diagnostic_traces']['couverture_writers_complete']);
+        self::assertFalse($audit['provenance_verifiee']);
+        $trace = DB::table('audits')->where('auditable_id', $resultat->id)
+            ->where('auditable_type', ESBTPResultat::class)->where('event', 'bts_recalcul_resultat')->latest('id')->first();
+        self::assertNotNull($trace);
+        self::assertNull($trace->user_id);
+        self::assertSame(15, json_decode($trace->old_values, true, 512, JSON_THROW_ON_ERROR)['moyenne']);
+        self::assertSame(15, json_decode($trace->new_values, true, 512, JSON_THROW_ON_ERROR)['moyenne']);
+    }
+
     /** @test */
     public function sans_motif_la_demande_est_refusee(): void
     {
@@ -133,15 +228,76 @@ class SaisieDeMoyennesCliTest extends TestCase
     /** @test */
     public function deux_moyennes_vivantes_sur_la_meme_matiere_bloquent_la_saisie(): void
     {
-        // L'index unique inclut deleted_at : deux lignes vivantes peuvent coexister.
-        $this->resultat($this->anglais, 4);
-        $this->resultat($this->anglais, 6);
+        $this->avecResultatsLegacy(function (): void {
+            $base = ['etudiant_id' => $this->eleve->id, 'classe_id' => $this->classe->id,
+                'annee_universitaire_id' => $this->annee->id, 'matiere_id' => $this->anglais->id,
+                'periode' => 'semestre1', 'coefficient' => 2];
+            DB::table('esbtp_resultats')->insert($base + ['moyenne' => 4]);
+            DB::table('esbtp_resultats')->insert($base + ['moyenne' => 6]);
+            $reponse = $this->appeler(['dry_run' => false, 'moyennes' => [['matiere_id' => $this->anglais->id, 'moyenne' => 15]]]);
+            $this->assertSame(422, $reponse->getStatusCode());
+            $this->assertStringContainsString('dédoublonner', json_encode($reponse->getData(true), JSON_UNESCAPED_UNICODE));
+            $this->assertSame([4.0, 6.0], ESBTPResultat::where('matiere_id', $this->anglais->id)->orderBy('id')->pluck('moyenne')->map(fn ($m) => (float) $m)->all());
+        });
+    }
 
-        $reponse = $this->appeler(['dry_run' => false, 'moyennes' => [['matiere_id' => $this->anglais->id, 'moyenne' => 15]]]);
+    public function test_alias_actif_refuse_en_simulation_et_ecriture_sans_creer_de_doublon(): void
+    {
+        $this->resultat($this->anglais, 0);
+        DB::table('esbtp_resultats')->where('matiere_id', $this->anglais->id)->update(['periode' => '1']);
+        $avant = DB::table('esbtp_resultats')->orderBy('id')->get()->toArray();
 
-        $this->assertSame(422, $reponse->getStatusCode());
-        $this->assertStringContainsString('dédoublonner', json_encode($reponse->getData(true), JSON_UNESCAPED_UNICODE));
-        $this->assertSame([4.0, 6.0], ESBTPResultat::where('matiere_id', $this->anglais->id)->orderBy('id')->pluck('moyenne')->map(fn ($m) => (float) $m)->all());
+        foreach ([true, false] as $dryRun) {
+            $r = $this->appeler(['dry_run' => $dryRun, 'moyennes' => [
+                ['matiere_id' => $this->physique->id, 'moyenne' => 14],
+                ['matiere_id' => $this->anglais->id, 'moyenne' => 12],
+            ]]);
+            $this->assertSame(422, $r->getStatusCode());
+            $this->assertStringContainsString('non canonique', json_encode($r->getData(true), JSON_UNESCAPED_UNICODE));
+            $this->assertEquals($avant, DB::table('esbtp_resultats')->orderBy('id')->get()->toArray());
+        }
+    }
+
+    public function test_coefficient_manquant_refuse_en_simulation_et_en_ecriture_sans_mutation(): void
+    {
+        $this->resultat($this->anglais, 0);
+        $sansCoefficient = ESBTPMatiere::factory()->create(['unite_enseignement_id' => null]);
+        foreach ([true, false] as $dryRun) {
+            $r = $this->appeler(['dry_run' => $dryRun, 'moyennes' => [
+                ['matiere_id' => $this->anglais->id, 'moyenne' => 14],
+                ['matiere_id' => $sansCoefficient->id, 'moyenne' => 12],
+            ]]);
+            $this->assertSame(422, $r->getStatusCode());
+            $this->assertSame(0.0, $this->moyenne($this->anglais));
+            $this->assertNull($this->moyenne($sansCoefficient));
+        }
+    }
+
+    public function test_etat_perime_refuse_et_lecture_groupee_des_resultats(): void
+    {
+        $this->resultat($this->anglais, 0);
+        $this->resultat($this->physique, 9);
+        $service = app(\App\Domain\Notes\SaisieDeMoyennes::class);
+        $lignes = [['matiere_id' => $this->anglais->id, 'moyenne' => 15],
+            ['matiere_id' => $this->physique->id, 'moyenne' => 12]];
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $avant = $service->appliquer($this->eleve->id, $this->classe, $this->annee->id, 'semestre1', $lignes, true, 1);
+            $lectures = collect(DB::getQueryLog())->filter(fn ($q) => str_contains(strtolower($q['query']), 'select') && str_contains($q['query'], 'esbtp_resultats'));
+            $this->assertCount(1, $lectures);
+        } finally {
+            DB::disableQueryLog();
+        }
+        ESBTPResultat::where('matiere_id', $this->anglais->id)->update(['moyenne' => 8]);
+        try {
+            $service->appliquer($this->eleve->id, $this->classe, $this->annee->id, 'semestre1', $lignes, false, 1, $avant['lignes']);
+            $this->fail('État périmé accepté.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('changé', $exception->getMessage());
+        }
+        $this->assertSame(8.0, $this->moyenne($this->anglais));
+        $this->assertSame(9.0, $this->moyenne($this->physique));
     }
 
     /** @test */

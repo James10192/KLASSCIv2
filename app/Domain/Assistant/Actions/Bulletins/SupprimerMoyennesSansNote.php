@@ -103,6 +103,12 @@ class SupprimerMoyennesSansNote extends ActionAgent
             (int) $annee->id,
             $periode,
         );
+        if ($bulletinsOfficiels->contains(fn ($b) => $b->is_published || $b->signature_responsable || $b->signature_directeur || $b->signature_parent)) {
+            return $this->manque('Un bulletin est publié ou signé : correction officielle requise.');
+        }
+        if ($bulletinsOfficiels->count() > 6) {
+            return $this->manque('Plus de six bulletins à régénérer : procédez par dossier étudiant.');
+        }
         if ($bulletinsOfficiels->isNotEmpty() && ! $user->can('bulletins.edit')) {
             return $this->manque(
                 'Un bulletin officiel existe déjà pour cette moyenne. La correction doit aussi régénérer son snapshot ; '
@@ -113,6 +119,7 @@ class SupprimerMoyennesSansNote extends ActionAgent
         $etat = $lignes->map(fn (ESBTPResultat $ligne) => [
             'id' => (int) $ligne->id,
             'moyenne' => (string) $ligne->moyenne,
+            'coefficient' => (float) $ligne->coefficient,
             'updated_at' => $ligne->updated_at?->toIso8601String(),
         ])->values()->all();
 
@@ -154,46 +161,50 @@ class SupprimerMoyennesSansNote extends ActionAgent
         }
 
         $donnees = $proposition->donnees;
-        $lignes = $this->requete((int) $donnees['classe_id'], (int) $donnees['annee_universitaire_id'], (int) $donnees['matiere_id'], (string) $donnees['periode'])
-            ->when((int) ($donnees['etudiant_id'] ?? 0) > 0, fn (Builder $q) => $q->where('etudiant_id', (int) $donnees['etudiant_id']))
-            ->orderBy('id')->get();
-        $attendues = collect($proposition->etat['lignes'] ?? [])->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
-        $actuelles = $lignes->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
-        if ($actuelles !== $attendues) {
-            throw new PropositionPerimee('Les moyennes sans note ont changé depuis la proposition.');
-        }
+        $retrait = app(\App\Domain\Notes\RetraitMoyennesSansNote::class);
+        try {
+            [$actuelles, $regeneres] = DB::transaction(function () use ($donnees, $proposition, $user, $retrait): array {
+                $requete = $this->requete((int) $donnees['classe_id'], (int) $donnees['annee_universitaire_id'], (int) $donnees['matiere_id'], (string) $donnees['periode'])
+                    ->when((int) ($donnees['etudiant_id'] ?? 0) > 0, fn (Builder $q) => $q->where('etudiant_id', (int) $donnees['etudiant_id']));
+                $lignes = $retrait->verrouiller($requete);
+                $attendues = collect($proposition->etat['lignes'] ?? [])->sortBy('id')->values()->all();
+                $etat = $lignes->map(fn (ESBTPResultat $ligne) => [
+                    'id' => (int) $ligne->id,
+                    'moyenne' => (string) $ligne->moyenne,
+                    'coefficient' => (float) $ligne->coefficient,
+                    'updated_at' => $ligne->updated_at?->toIso8601String(),
+                ])->values()->all();
+                // Le JSON de proposition peut convertir 2.0 en 2 : normaliser
+                // le coefficient sans relâcher les autres comparaisons.
+                $attendues = array_map(function (array $ligne): array {
+                    if (array_key_exists('coefficient', $ligne)) {
+                        $ligne['coefficient'] = (float) $ligne['coefficient'];
+                    }
 
-        $bulletinsOfficiels = $this->bulletinsOfficiels(
-            $lignes->pluck('etudiant_id')->all(),
-            (int) $donnees['classe_id'],
-            (int) $donnees['annee_universitaire_id'],
-            (string) $donnees['periode'],
-        );
-        if ($bulletinsOfficiels->isNotEmpty() && ! $user->can('bulletins.edit')) {
-            throw new PropositionPerimee('Un bulletin officiel doit aussi être régénéré, mais vous n’avez plus le droit de le modifier.');
-        }
-
-        // La source et son snapshot officiel sont corrigés ensemble. Si une
-        // régénération échoue (configuration incomplète, par exemple), toute
-        // l'opération est annulée : aucun PDF officiel ne reste en décalage.
-        DB::transaction(function () use ($lignes, $bulletinsOfficiels): void {
-            foreach ($lignes as $ligne) {
-                if (! $ligne->delete()) {
-                    throw new PropositionPerimee('Une moyenne ne peut plus être supprimée.');
+                    return $ligne;
+                }, $attendues);
+                if ($etat !== $attendues) {
+                    throw new PropositionPerimee('Les moyennes sans note ont changé depuis la proposition.');
                 }
-            }
 
-            foreach ($bulletinsOfficiels as $bulletin) {
-                $this->consistency->regenerateOfficialBulletin(
-                    (int) $bulletin->etudiant_id,
-                    (int) $bulletin->classe_id,
-                    (int) $bulletin->annee_universitaire_id,
-                    (string) $bulletin->periode,
+                $bulletinsOfficiels = $retrait->bulletinsACorriger(
+                    $lignes, (int) $donnees['classe_id'], (int) $donnees['annee_universitaire_id'],
+                    $this->bulletins->periodeAliases((string) $donnees['periode']), $user,
                 );
-            }
-        });
 
-        $regeneres = $bulletinsOfficiels->count();
+                $retrait->retirer($requete, $lignes, (int) $user->id, 'retrait_sans_note_assistant');
+                foreach ($bulletinsOfficiels as $bulletin) {
+                    $this->consistency->recalculerBulletinOfficiel(
+                        (int) $bulletin->etudiant_id, (int) $bulletin->classe_id,
+                        (int) $bulletin->annee_universitaire_id, (string) $bulletin->periode,
+                    );
+                }
+
+                return [$lignes->pluck('id')->map(fn ($id) => (int) $id)->all(), $bulletinsOfficiels->count()];
+            });
+        } catch (\DomainException $exception) {
+            throw new PropositionPerimee($exception->getMessage());
+        }
 
         return [
             'message' => count($actuelles) . ' moyenne(s) sans note supprimée(s).'
@@ -258,13 +269,14 @@ class SupprimerMoyennesSansNote extends ActionAgent
     }
 
     /** @return \Illuminate\Support\Collection<int, ESBTPBulletin> */
-    private function bulletinsOfficiels(array $etudiantIds, int $classeId, int $anneeId, string $periode): \Illuminate\Support\Collection
+    private function bulletinsOfficiels(array $etudiantIds, int $classeId, int $anneeId, string $periode, bool $verrouiller = false): \Illuminate\Support\Collection
     {
         return ESBTPBulletin::query()
             ->whereIn('etudiant_id', array_values(array_unique(array_map('intval', $etudiantIds))))
             ->where('classe_id', $classeId)
             ->where('annee_universitaire_id', $anneeId)
             ->whereIn('periode', $this->bulletins->periodeAliases($periode))
+            ->when($verrouiller, fn ($q) => $q->orderBy('id')->lockForUpdate())
             ->get();
     }
 

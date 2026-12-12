@@ -56,7 +56,9 @@ class JuryPvSnapshotBuilder
             'grade_sheets' => $state['sheets']->map(fn ($sheet) => ['id' => $sheet->id, 'code' => $sheet->code, 'status' => $sheet->status->value, 'lock_version' => $sheet->lock_version])->sortBy('id')->values()->all(),
             'statistics' => $this->statistics($state['decisions']),
             'rules' => $this->rules(),
-            'issuance' => ['actor_id' => $actor->id, 'actor_name' => $actor->name, 'issued_at' => $issuedAt->toIso8601String(), 'template_version' => 'lmd-jury-pv-v3', 'renderer_version' => 'dompdf-v2'],
+            'rules_origin' => 'settings_at_issuance_not_calculation_proof',
+            'calculation_summary' => $this->calculationSummary($state['decisions']),
+            'issuance' => ['actor_id' => $actor->id, 'actor_name' => $actor->name, 'issued_at' => $issuedAt->toIso8601String(), 'template_version' => 'lmd-jury-pv-v4', 'renderer_version' => 'dompdf-v2'],
         ];
 
         return $this->canonicalize($snapshot);
@@ -88,7 +90,58 @@ class JuryPvSnapshotBuilder
             // `?? []` et non l'absence de clé : l'instantané est canonicalisé
             // puis empreinté en SHA-256, et une clé qui apparaît ou disparaît
             // selon les données rendrait deux PV incomparables.
-            'reasons' => $decision->raisons ?? []];
+            'reasons' => $decision->raisons ?? [],
+            'calculation_proof' => $decision->academic_calculation_proof ?? null];
+    }
+
+    /** Synthèse des seules traces persistées ; jamais un rapprochement avec les réglages actuels. */
+    private function calculationSummary($decisions): array
+    {
+        $summary = ['approved' => 0, 'current' => 0, 'untraced' => 0,
+            'aggregate_verified' => 0, 'generation_verified' => 0, 'policies' => []];
+        $policies = [];
+        foreach ($decisions as $decision) {
+            $proof = $decision->academic_calculation_proof;
+            $source = $proof['source'] ?? null;
+            if (! in_array($source, ['approved_jury_policy', 'approved_annual_jury_policy', 'current_jury_policy'], true)
+                || ! is_numeric($proof['validation_threshold'] ?? null)
+                || ! is_numeric($proof['eliminatory_grade'] ?? null)) {
+                $summary['untraced']++;
+                continue;
+            }
+            $annual = $source === 'approved_annual_jury_policy';
+            $approved = $annual || $source === 'approved_jury_policy';
+            $summary[$approved ? 'approved' : 'current']++;
+            if ($approved && (($proof['aggregate_verification']['source'] ?? null) === 'retained_effective_ecue_arithmetic'
+                || ($annual && count($proof['semester_evidence'] ?? []) === 2 && collect($proof['semester_evidence'])->every(fn ($p) => ($p['aggregate_verification']['source'] ?? null) === 'retained_effective_ecue_arithmetic')))) {
+                $summary['aggregate_verified']++;
+            }
+            if ($approved && ($proof['bulletin_generation_verified'] ?? false) === true
+                && (! $annual || (count($proof['semester_evidence'] ?? []) === 2
+                    && collect($proof['semester_evidence'])->every(fn ($p) => ($p['bulletin_generation_verified'] ?? false) === true)))) {
+                $summary['generation_verified']++;
+            }
+            $policy = [
+                'source' => $source,
+                'reference_id' => $approved ? ($proof['reference_id'] ?? null) : null,
+                'approval_id' => $approved ? ($proof['approval_id'] ?? null) : null,
+                'empreinte' => $approved ? ($proof['empreinte'] ?? null) : null,
+                'validation' => (float) $proof['validation_threshold'],
+                'eliminatoire' => (float) $proof['eliminatory_grade'],
+            ];
+            if ($annual) {
+                $policy['references'] = $proof['references'];
+            }
+            $key = json_encode($policy, JSON_THROW_ON_ERROR);
+            if (! isset($policies[$key])) {
+                $policies[$key] = $policy + ['effectif' => 0];
+            }
+            $policies[$key]['effectif']++;
+        }
+        ksort($policies, SORT_STRING);
+        $summary['policies'] = array_values($policies);
+
+        return $summary;
     }
 
     private function rules(): array

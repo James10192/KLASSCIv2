@@ -123,6 +123,27 @@ class BtsTroncCommunCliTest extends TestCase
         $this->assertSame(2, ESBTPResultat::count());
         $this->assertSame(2, ESBTPBulletin::count());
         $this->assertEquals(13.13, $response->getData(true)['data']['seeded']['annual_expected_effective']);
+        $ids = ESBTPResultat::orderBy('id')->pluck('id')->all();
+        $relance = Request::create('/', 'POST', ['semestre1_note' => 11, 'semestre2_note' => 15]);
+        $relance->setUserResolver($resolver);
+        $this->assertSame(200, $controller->seedAcademicSample($relance, $inscription->id)->getStatusCode());
+        $this->assertSame($ids, ESBTPResultat::orderBy('id')->pluck('id')->all());
+
+        \Illuminate\Support\Facades\DB::table('esbtp_resultats')->where('periode', 'semestre2')->update(['periode' => 'S-02']);
+        $avant = \Illuminate\Support\Facades\DB::table('esbtp_resultats')->orderBy('id')->get()->toArray();
+        $notes = \Illuminate\Support\Facades\DB::table('esbtp_notes')->orderBy('id')->get()->toArray();
+        $bulletins = \Illuminate\Support\Facades\DB::table('esbtp_bulletins')->orderBy('id')->get()->toArray();
+        $modifie = Request::create('/', 'POST', ['semestre1_note' => 2, 'semestre2_note' => 3]);
+        $modifie->setUserResolver($resolver);
+        try {
+            $controller->seedAcademicSample($modifie, $inscription->id);
+            self::fail('Le seed doit refuser la période historique.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            self::assertArrayHasKey('resultats', $exception->errors());
+        }
+        self::assertEquals($avant, \Illuminate\Support\Facades\DB::table('esbtp_resultats')->orderBy('id')->get()->toArray());
+        self::assertEquals($notes, \Illuminate\Support\Facades\DB::table('esbtp_notes')->orderBy('id')->get()->toArray());
+        self::assertEquals($bulletins, \Illuminate\Support\Facades\DB::table('esbtp_bulletins')->orderBy('id')->get()->toArray());
     }
 
     private function makeFixture(): array

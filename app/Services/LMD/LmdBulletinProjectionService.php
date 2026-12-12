@@ -412,8 +412,7 @@ class LmdBulletinProjectionService
 
     private function appliquerCompensationLive(array &$resultatsUEs, ?float $moyenneGenerale): int
     {
-        $threshold = $this->rules->validationThreshold();
-        $compensationMinimum = $this->rules->interUeCompensationMinimum();
+        $politique = $this->rules->politiqueAcquisitionUE();
         $creditsCapitalises = 0;
 
         foreach ($resultatsUEs as &$resultat) {
@@ -421,20 +420,10 @@ class LmdBulletinProjectionService
                 continue;
             }
 
-            if ((float) $resultat['moyenne'] >= $threshold) {
-                $resultat['statut'] = ESBTPLMDResultatUE::STATUT_AQ;
-                $resultat['credits_capitalises'] = $resultat['credit'];
-                $creditsCapitalises += $resultat['credit'];
-            } elseif (
-                $this->rules->interUeCompensationEnabled()
-                && (float) $resultat['moyenne'] >= $compensationMinimum
-                && $moyenneGenerale !== null
-                && $moyenneGenerale >= $threshold
-            ) {
-                $resultat['statut'] = ESBTPLMDResultatUE::STATUT_APC;
-                $resultat['credits_capitalises'] = $resultat['credit'];
-                $creditsCapitalises += $resultat['credit'];
-            }
+            $resultat['statut'] = $politique->statut((float) $resultat['moyenne'], $moyenneGenerale);
+            $resultat['credits_capitalises'] = $resultat['statut'] === ESBTPLMDResultatUE::STATUT_NAQ
+                ? 0 : $resultat['credit'];
+            $creditsCapitalises += $resultat['credits_capitalises'];
         }
 
         return $creditsCapitalises;

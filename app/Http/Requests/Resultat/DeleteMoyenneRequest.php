@@ -17,7 +17,7 @@ class DeleteMoyenneRequest extends FormRequest
             'etudiant_id' => 'required|exists:esbtp_etudiants,id',
             'classe_id' => 'required|exists:esbtp_classes,id',
             'matiere_id' => 'required|exists:esbtp_matieres,id',
-            'periode' => 'required',
+            'periode' => 'required|in:semestre1,semestre2,annuel,1,2',
             'annee_universitaire_id' => 'required|exists:esbtp_annee_universitaires,id',
         ];
     }

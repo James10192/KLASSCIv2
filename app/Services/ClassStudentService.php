@@ -103,7 +103,13 @@ class ClassStudentService
         DB::beginTransaction();
 
         try {
+            $etudiantIds = array_values(array_unique(array_map('intval', $etudiantIds)));
+            sort($etudiantIds, SORT_NUMERIC);
             foreach ($etudiantIds as $etudiantId) {
+                if (! ESBTPEtudiant::withTrashed()->whereKey($etudiantId)->lockForUpdate()->first(['id'])) {
+                    $errors[] = "Etudiant ID {$etudiantId}: Etudiant introuvable.";
+                    continue;
+                }
                 $inscription = ESBTPInscription::where('etudiant_id', $etudiantId)
                     ->where('annee_universitaire_id', $anneeCourante->id)
                     ->where('status', 'active')
@@ -128,6 +134,15 @@ class ClassStudentService
                     continue;
                 }
 
+                // Refuser les archives ambiguës avant toute autre mutation de ce dossier.
+                try {
+                    $restoredResultats = app(\App\Domain\Notes\RestaurationResultats::class)
+                        ->restaurer($etudiantId, (int) $classe->id, (int) $anneeCourante->id);
+                } catch (\InvalidArgumentException $e) {
+                    $errors[] = "Etudiant ID {$etudiantId}: ".$e->getMessage();
+                    continue;
+                }
+
                 // Restaurer les notes/resultats/bulletins archives si l'etudiant revient dans cette classe
                 // MEME predicat qu'a l'archivage : restaurer plus etroit
                 // perdrait definitivement les notes dont la colonne
@@ -137,12 +152,6 @@ class ClassStudentService
                     ->rattacheesALaClasse($classe->id)
                     ->whereNotNull('archived_at')
                     ->sansJumelleVivante()
-                    ->update(['archived_at' => null]);
-
-                $restoredResultats = ESBTPResultat::withoutGlobalScope('not_archived')
-                    ->where('etudiant_id', $etudiantId)
-                    ->where('classe_id', $classe->id)
-                    ->whereNotNull('archived_at')
                     ->update(['archived_at' => null]);
 
                 $restoredBulletins = ESBTPBulletin::withoutGlobalScope('not_archived')
@@ -222,7 +231,13 @@ class ClassStudentService
         DB::beginTransaction();
 
         try {
+            $etudiantIds = array_values(array_unique(array_map('intval', $etudiantIds)));
+            sort($etudiantIds, SORT_NUMERIC);
             foreach ($etudiantIds as $etudiantId) {
+                if (! ESBTPEtudiant::withTrashed()->whereKey($etudiantId)->lockForUpdate()->first(['id'])) {
+                    $errors[] = "Etudiant ID {$etudiantId}: Etudiant introuvable.";
+                    continue;
+                }
                 $inscription = ESBTPInscription::where('etudiant_id', $etudiantId)
                     ->where('annee_universitaire_id', $anneeCourante->id)
                     ->where('status', 'active')
@@ -246,9 +261,8 @@ class ClassStudentService
                     ->rattacheesALaClasse($classe->id)
                     ->update(['archived_at' => $now]);
 
-                $archivedResultats = ESBTPResultat::where('etudiant_id', $etudiantId)
-                    ->where('classe_id', $classe->id)
-                    ->update(['archived_at' => $now]);
+                $archivedResultats = app(\App\Domain\Notes\RestaurationResultats::class)
+                    ->archiver((int) $etudiantId, (int) $classe->id, (int) $anneeCourante->id, $now);
 
                 $archivedBulletins = ESBTPBulletin::where('etudiant_id', $etudiantId)
                     ->where('classe_id', $classe->id)

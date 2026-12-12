@@ -321,7 +321,7 @@ if (!window.lmdPreflightModalLoaded) {
             reasonBlock.hidden = !data.requires_incomplete_reason;
             // Classe : ceux qui sont prêts n'attendent pas ceux qui ne le sont pas.
             const prets = data.ready_count || 0;
-            seulementPrets = pendingMode === 'classe' && bloques > 0 && prets > 0;
+            seulementPrets = !new FormData(form).has('reference[reference_id]') && pendingMode === 'classe' && bloques > 0 && prets > 0;
             const lancable = (peutGenerer && bloques === 0) || seulementPrets;
             form.dataset.lpPret = lancable ? '1' : '';
             confirmBtn.hidden = !lancable;
@@ -488,7 +488,7 @@ if (!window.lmdPreflightModalLoaded) {
                     });
                     const data = await response.json();
                     const peutGenerer = response.ok && data.can_generate;
-                    const toutPret = peutGenerer && !data.requires_incomplete_reason && !(data.groupes || []).length;
+                    const toutPret = !payload.has('reference[reference_id]') && peutGenerer && !data.requires_incomplete_reason && !(data.groupes || []).length;
                     if (toutPret) {
                         pendingForm = form;
                         lancer(form, '');

@@ -135,6 +135,36 @@ class SuiviDesNotesLmdTest extends TestCase
         return collect($payload['subjects'])->keyBy('code')->all();
     }
 
+    public function test_diagnostic_reinscription_lmd_moyennes_zero_manquant_et_bulletin_fige(): void
+    {
+        $inscription = ESBTPInscription::where('etudiant_id', $this->awa->id)->firstOrFail();
+        $algebre = ESBTPMatiere::where('code', 'BMI11')->firstOrFail();
+        ESBTPNote::where('etudiant_id', $this->awa->id)->where('matiere_id', $algebre->id)->update(['note' => 0]);
+        $service = app(\App\Services\Reinscription\DiagnosticMaquetteReinscription::class);
+        $compteur = \App\Models\ESBTPLMDBulletin::count();
+
+        $diagnostic = collect($service->pour($inscription, $this->admin))->firstWhere('semestre', 1);
+        $lignes = collect($diagnostic['matieres'])->keyBy('nom');
+        $this->assertTrue($diagnostic['moyennes_disponibles']);
+        $this->assertSame(0.0, $lignes['Algèbre']['moyenne']);
+        $this->assertSame('calcul_lmd_courant', $lignes['Algèbre']['source']);
+        $this->assertSame(12.0, $lignes['Analyse']['moyenne']);
+        $this->assertNull($lignes['Droit civil']['moyenne']);
+        $this->assertSame('non_evaluee', $lignes['Droit civil']['statut']);
+        $this->assertSame($compteur, \App\Models\ESBTPLMDBulletin::count(), 'Le diagnostic ne génère aucun bulletin.');
+
+        $this->actingAs($this->admin);
+        $bulletin = app(\App\Services\LMDBulletinService::class)->genererBulletinLMD($this->awa->id, $this->classe->id, $this->annee->id, 1, true);
+        $bulletin->update(['is_published' => true]);
+        ESBTPNote::where('etudiant_id', $this->awa->id)->where('matiere_id', $algebre->id)->update(['note' => 19]);
+
+        $diagnostic = collect($service->pour($inscription, $this->admin))->firstWhere('semestre', 1);
+        $ligne = collect($diagnostic['matieres'])->firstWhere('nom', 'Algèbre');
+        $this->assertSame('bulletin_publie', $ligne['source']);
+        $this->assertSame(0.0, $ligne['moyenne']);
+        $this->assertSame($compteur + 1, \App\Models\ESBTPLMDBulletin::count());
+    }
+
     public function test_le_suivi_lit_la_maquette_du_semestre_avec_les_elements_jamais_notes(): void
     {
         $payload = app(AcademicNoteCoverageService::class)->summarize($this->annee->id, 'semestre1', null, $this->classe->id);

@@ -228,10 +228,8 @@ final class MoyennesLaissees
             // Le bouton de suppression du pre-controle est garde par
             // `bulletins.delete` (bulletins/select.blade.php).
             'retirer' => $verifier && $utilisateur->can('bulletins.delete'),
-            // `ESBTPResultatController::previewMoyennes()` exige en plus
-            // `resultats.export`.
-            'reprendre' => self::routeOuverte('esbtp.bulletins.moyennes-preview', $utilisateur)
-                && $utilisateur->can('resultats.export'),
+            // La route porte le droit métier de modification, pas celui d'export.
+            'reprendre' => self::routeOuverte('esbtp.bulletins.moyennes-preview', $utilisateur),
         ];
     }
 

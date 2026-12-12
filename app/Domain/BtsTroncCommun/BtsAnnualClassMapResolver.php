@@ -150,6 +150,24 @@ class BtsAnnualClassMapResolver
         return $this->carte($inscription, $requestedClasseId, $anneeUniversitaireId);
     }
 
+    /** Précharge les cartes des inscriptions déjà élues, sans seconde élection. */
+    public function prechargerInscriptions(Collection $inscriptions, int $annee): void
+    {
+        $lot = \Illuminate\Database\Eloquent\Collection::make($inscriptions->all());
+        $lot->loadMissing(['filiere', 'classe.filiere', 'phases.classe.filiere', 'phases.filiere',
+            'inscriptionOrigine.classe.filiere', 'inscriptionOrigine.filiere',
+            'inscriptionOrigine.inscriptionSpecialisation.classe.filiere',
+            'inscriptionSpecialisation.classe.filiere']);
+        $repli = $lot->filter(fn ($i) => $this->doitLireLesNotes($i,
+            $this->btsPhaseResolver->resolveSemesterPhase($i, 1),
+            $this->btsPhaseResolver->resolveSemesterPhase($i, 2)));
+        $votes = $this->lignesNotes($repli->pluck('etudiant_id')->unique()->all(), $annee)->groupBy('etudiant_id');
+        foreach ($lot as $i) {
+            $classe = (int) $i->classe_id;
+            $this->resolveCache['i'.$i->id.':'.$classe.':'.$annee] = $this->carte($i, $classe, $annee, $votes->get($i->etudiant_id, collect()));
+        }
+    }
+
     /** L'election d'une inscription : la classe demandee, l'active, la plus recente. */
     private function requeteInscriptions(int $requestedClasseId, int $anneeUniversitaireId): \Illuminate\Database\Eloquent\Builder
     {
