@@ -798,6 +798,8 @@ jobs:
           php artisan test tests/Feature/Console/ResultatsNormaliserPeriodesTest.php --stop-on-failure
           php artisan test tests/Feature/Notes/SaisieDeMoyennesCliTest.php --stop-on-failure
           php artisan test tests/Feature/Notes/CorrectionDeNotesCliTest.php --stop-on-failure
+          php artisan test tests/Feature/Notes/NotesExcelImportTest.php --stop-on-failure
+          php artisan test tests/Feature/Notes/FicheNotesExcelAllerRetourTest.php --stop-on-failure
           php artisan test tests/Feature/Bts/RestaurationResultatsTest.php --stop-on-failure
           php artisan test tests/Feature/Bts/AcademicReferenceVersionsTest.php --stop-on-failure
           php artisan test tests/Feature/Bts/AcademicReferenceApprovalTest.php --stop-on-failure

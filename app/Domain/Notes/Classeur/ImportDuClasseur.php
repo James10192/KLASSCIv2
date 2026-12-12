@@ -20,8 +20,13 @@ class ImportDuClasseur
 
     public function simuler(UploadedFile $fichier, int $classeId): array
     {
+        return $this->simulerFeuilles($this->feuilles($fichier, $classeId), $classeId);
+    }
+
+    private function simulerFeuilles(array $sources, int $classeId): array
+    {
         $feuilles = [];
-        foreach ($this->feuilles($fichier, $classeId) as $nom => $f) {
+        foreach ($sources as $nom => $f) {
             $diff = $this->import->dryRun($f['parsed'], $classeId, $f['matiere_id'], $f['periode'], $f['annee_id']);
             $feuilles[] = ['feuille' => $nom, 'matiere' => \App\Models\ESBTPMatiere::whereKey($f['matiere_id'])->value('name'), 'summary' => $diff['summary'], 'errors' => $diff['errors'],
                 'changes' => $diff['changes'], 'evaluations_a_creer' => $this->evaluationsACreer($diff)];
@@ -48,15 +53,22 @@ class ImportDuClasseur
 
     public function appliquer(UploadedFile $fichier, int $classeId): array
     {
-        $simulation = $this->simuler($fichier, $classeId);
+        $sources = $this->feuilles($fichier, $classeId);
+        $simulation = $this->simulerFeuilles($sources, $classeId);
         if ($simulation['total']['errors'] > 0) {
             return ['applique' => false] + $simulation;
         }
 
-        $resultats = DB::transaction(function () use ($fichier, $classeId) {
+        // Ordre global indépendant de l'ordre des onglets.
+        $dossiers = $this->import->dossiersDesFichiers(array_column($sources, 'parsed'), $classeId);
+        $resultats = DB::transaction(function () use ($sources, $classeId, $dossiers) {
+            $this->import->verrouillerDossiers($dossiers);
             $r = [];
-            foreach ($this->feuilles($fichier, $classeId) as $nom => $f) {
-                $r[$nom] = $this->import->apply($f['parsed'], $classeId, $f['matiere_id'], $f['periode'], $f['annee_id']);
+            foreach ($sources as $nom => $f) {
+                $r[$nom] = $this->import->appliquerSousVerrou($f['parsed'], $classeId, $f['matiere_id'], $f['periode'], $f['annee_id'], $dossiers);
+                if (($r[$nom]['errors'] ?? 0) > 0) {
+                    throw new \InvalidArgumentException('La feuille « '.$nom.' » a changé ou contient des erreurs. Aucune feuille importée ; relancez la prévisualisation.');
+                }
             }
 
             return $r;

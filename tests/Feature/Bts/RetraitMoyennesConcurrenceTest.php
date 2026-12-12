@@ -7,6 +7,7 @@ use App\Domain\Notes\RetraitMoyennesSansNote;
 use App\Domain\Notes\SaisieGroupeeDeNotes;
 use App\Http\Controllers\ESBTPNoteController;
 use App\Http\Requests\Notes\StoreNoteRequest;
+use App\Services\NotesImportService;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -128,6 +129,15 @@ class RetraitMoyennesConcurrenceTest extends TestCase
                         'evaluation_id' => $evaluation->id,
                         'notes' => [['etudiant_id' => $eleve->id, 'valeur' => 12]],
                     ]);
+                    $import = app(NotesImportService::class);
+                    $parsed = ['rows' => [
+                        ['Matricule', 'Nom', 'Evaluation', 'Moyenne'],
+                        [$eleve->matricule, 'Eleve', 12],
+                    ], 'meta' => ['classe_id' => $this->classe->id, 'matiere_id' => $matiere->id,
+                        'periode' => 'semestre1', 'evaluations' => [['id' => $evaluation->id]]]];
+                    $apercuImport = $import->dryRun($parsed, $this->classe->id, $matiere->id, 'semestre1', $this->annee->id);
+                    self::assertSame(1, $apercuImport['summary']['will_update'], json_encode($apercuImport['errors']));
+                    $this->assertTimeout(fn () => $import->apply($parsed, $this->classe->id, $matiere->id, 'semestre1', $this->annee->id));
                     $redirection = $controleur->enregistrerSaisieRapide($rapide);
                     self::assertSame(302, $redirection->getStatusCode());
                     self::assertStringContainsString('modification du dossier est en cours', session('error') ?? '');
@@ -232,6 +242,13 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             self::assertEquals(0, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
             self::assertFalse(ESBTPNote::where('etudiant_id', $autre->id)->where('evaluation_id', $evaluation->id)->exists());
             self::assertSame(ESBTPNote::SUBMISSION_SUBMITTED, ESBTPNote::findOrFail($noteId)->submission_status);
+            $import = app(NotesImportService::class);
+            $parsed['rows'][1][2] = 14;
+            $r = ESBTPNote::withoutEvents(fn () => $import->apply($parsed, $this->classe->id, $matiere->id, 'semestre1', $this->annee->id));
+            self::assertSame(['created' => 0, 'updated' => 1, 'errors' => 0], $r);
+            self::assertEquals(14, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            $r = $import->apply($parsed, $this->classe->id, $matiere->id, 'semestre1', $this->annee->id);
+            self::assertSame(['created' => 0, 'updated' => 0, 'errors' => 0], $r);
         } finally {
             while ($b->transactionLevel() > 0) {
                 $b->rollBack();
