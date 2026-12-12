@@ -18,7 +18,7 @@ use Tests\TestCase;
  */
 class SuppressionMoyennesSansNoteTest extends TestCase
 {
-    use MonteUneClasseBts, RefreshDatabase;
+    use MonteUneClasseBts, RefreshDatabase, Concerns\SeedsConfiguredBulletin;
 
     protected function setUp(): void
     {
@@ -29,6 +29,7 @@ class SuppressionMoyennesSansNoteTest extends TestCase
         Permission::findOrCreate('admin.access', 'web');
         Permission::findOrCreate('bulletins.delete', 'web');
         Permission::findOrCreate('bulletins.generate', 'web');
+        Permission::findOrCreate('bulletins.edit', 'web');
 
         // Sans un superAdmin en base, EnsureInstalled considere l application
         // non installee et redirige TOUT vers /install.
@@ -59,7 +60,7 @@ class SuppressionMoyennesSansNoteTest extends TestCase
             'matiere_id' => $matiereId,
         ]);
 
-        if (! in_array($reponse->status(), [200, 403], true)) {
+        if (! in_array($reponse->status(), [200, 403, 409], true)) {
             fwrite(STDERR, 'STATUT '.$reponse->status().' : '.substr((string) $reponse->getContent(), 0, 300).PHP_EOL);
         }
 
@@ -141,6 +142,51 @@ class SuppressionMoyennesSansNoteTest extends TestCase
         self::assertNotNull($resultat->fresh());
         self::assertNull($resultat->fresh()->deleted_at);
         self::assertSame(0, \Illuminate\Support\Facades\DB::table('audits')->where('event', 'bts_mutation_resultat')->count());
+    }
+
+    public function test_bulletin_publie_ou_signe_et_permission_manquante_bloquent_le_retrait(): void
+    {
+        $matiere = $this->matiereConfiguree();
+        $eleve = $this->etudiantInscrit();
+        $resultat = $this->moyenneSansNote($eleve->id, $matiere->id);
+        $bulletin = $this->seedConfiguredBulletin($eleve->id, $this->classe->id, $this->annee->id, 'semestre1', [$matiere->id]);
+        $acteur = User::factory()->create(['must_change_password' => false, 'password_changed_at' => now()]);
+        $acteur->givePermissionTo(['admin.access', 'bulletins.delete']);
+        $this->demander($acteur, $matiere->id)->assertStatus(409);
+        $acteur->givePermissionTo('bulletins.edit');
+        $bulletin->update(['is_published' => true]);
+        $this->demander($acteur, $matiere->id)->assertStatus(409);
+        $bulletin->update(['is_published' => false, 'signature_directeur' => true]);
+        $this->demander($acteur, $matiere->id)->assertStatus(409);
+        self::assertNull($resultat->fresh()->deleted_at);
+        self::assertTrue((bool) $bulletin->fresh()->signature_directeur);
+        self::assertSame(0, \Illuminate\Support\Facades\DB::table('audits')->where('event', 'bts_mutation_resultat')->count());
+    }
+
+    public function test_bulletin_modifiable_regenere_dans_la_transaction_ou_tout_est_annule(): void
+    {
+        $matiere = $this->matiereConfiguree();
+        $eleve = $this->etudiantInscrit();
+        $resultat = $this->moyenneSansNote($eleve->id, $matiere->id);
+        $this->seedConfiguredBulletin($eleve->id, $this->classe->id, $this->annee->id, 'semestre1', [$matiere->id]);
+        $acteur = User::factory()->create(['must_change_password' => false, 'password_changed_at' => now()]);
+        $acteur->givePermissionTo(['admin.access', 'bulletins.delete', 'bulletins.edit']);
+        $consistency = \Mockery::mock(\App\Services\ESBTP\BulletinConsistencyService::class);
+        $this->app->instance(\App\Services\ESBTP\BulletinConsistencyService::class, $consistency);
+        $consistency->shouldReceive('recalculerBulletinOfficiel')->once()->ordered()
+            ->with((int) $eleve->id, (int) $this->classe->id, (int) $this->annee->id, 'semestre1')
+            ->andThrow(new \DomainException('Échec de régénération simulé.'));
+        $this->demander($acteur, $matiere->id)->assertStatus(409);
+        self::assertNull($resultat->fresh()->deleted_at);
+        self::assertSame(0, \Illuminate\Support\Facades\DB::table('audits')->where('event', 'bts_mutation_resultat')->count());
+        $consistency->shouldReceive('recalculerBulletinOfficiel')->once()->ordered()
+            ->with((int) $eleve->id, (int) $this->classe->id, (int) $this->annee->id, 'semestre1')
+            ->andReturnUsing(function () use ($resultat): void {
+                self::assertGreaterThan(0, \Illuminate\Support\Facades\DB::transactionLevel());
+                $this->assertSoftDeleted('esbtp_resultats', ['id' => $resultat->id]);
+            });
+        $this->demander($acteur, $matiere->id)->assertOk()->assertJsonPath('supprimees', 1)->assertJsonPath('bulletins_regeneres', 1);
+        self::assertSame(1, \Illuminate\Support\Facades\DB::table('audits')->where('event', 'bts_mutation_resultat')->count());
     }
 
     public function test_une_note_revenue_rend_la_ligne_intouchable(): void

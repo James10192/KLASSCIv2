@@ -103,6 +103,12 @@ class SupprimerMoyennesSansNote extends ActionAgent
             (int) $annee->id,
             $periode,
         );
+        if ($bulletinsOfficiels->contains(fn ($b) => $b->is_published || $b->signature_responsable || $b->signature_directeur || $b->signature_parent)) {
+            return $this->manque('Un bulletin est publié ou signé : correction officielle requise.');
+        }
+        if ($bulletinsOfficiels->count() > 6) {
+            return $this->manque('Plus de six bulletins à régénérer : procédez par dossier étudiant.');
+        }
         if ($bulletinsOfficiels->isNotEmpty() && ! $user->can('bulletins.edit')) {
             return $this->manque(
                 'Un bulletin officiel existe déjà pour cette moyenne. La correction doit aussi régénérer son snapshot ; '
@@ -181,17 +187,14 @@ class SupprimerMoyennesSansNote extends ActionAgent
                     throw new PropositionPerimee('Les moyennes sans note ont changé depuis la proposition.');
                 }
 
-                $bulletinsOfficiels = $this->bulletinsOfficiels(
-                    $lignes->pluck('etudiant_id')->all(), (int) $donnees['classe_id'],
-                    (int) $donnees['annee_universitaire_id'], (string) $donnees['periode'], true,
+                $bulletinsOfficiels = $retrait->bulletinsACorriger(
+                    $lignes, (int) $donnees['classe_id'], (int) $donnees['annee_universitaire_id'],
+                    $this->bulletins->periodeAliases((string) $donnees['periode']), $user,
                 );
-                if ($bulletinsOfficiels->isNotEmpty() && ! $user->can('bulletins.edit')) {
-                    throw new PropositionPerimee('Un bulletin officiel doit aussi être régénéré, mais vous n’avez plus le droit de le modifier.');
-                }
 
                 $retrait->retirer($requete, $lignes, (int) $user->id, 'retrait_sans_note_assistant');
                 foreach ($bulletinsOfficiels as $bulletin) {
-                    $this->consistency->regenerateOfficialBulletin(
+                    $this->consistency->recalculerBulletinOfficiel(
                         (int) $bulletin->etudiant_id, (int) $bulletin->classe_id,
                         (int) $bulletin->annee_universitaire_id, (string) $bulletin->periode,
                     );

@@ -525,6 +525,10 @@ jobs:
         run: php artisan test tests/Feature/Notes/SaisieDeMoyennesCliTest.php --stop-on-failure
       - name: Restauration académique et retour de classe
         run: php artisan test tests/Feature/Bts/RestaurationResultatsTest.php --stop-on-failure
+      - name: Retraits sans note et propositions Nanan
+        run: |
+          php artisan test tests/Feature/Bts/SuppressionMoyennesSansNoteTest.php --stop-on-failure
+          php artisan test tests/Feature/Assistant/PropositionsTest.php --filter='test_nanan_refuse_un_retrait|test_nanan_peut_supprimer_une_moyenne_historique|test_nanan_borne_le_nettoyage' --stop-on-failure
       - name: Diagnostic des doublons de résultats
         run: |
           php artisan test tests/Feature/Console/ResultatsUniciteAuditTest.php --stop-on-failure

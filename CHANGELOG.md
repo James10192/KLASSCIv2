@@ -27,6 +27,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Retrait de moyennes sans note : protection des bulletins signés/publiés et régénération des bulletins modifiables dans la transaction de retrait (#2033).
 - Absences : ventilation par semestre de l’emploi du temps lié lorsque les séances sont rattachables ; priorité manuelle limitée au bon semestre dans le total annuel (#2033).
 - Absences des bulletins et calculs groupés : le relevé fusionné remplace l’appel initial ; pas de double comptage, priorité des saisies manuelles conservée (#2023).
 - Bulletins LMD : génération sous référence approuvée par tâche groupée, contrôles à chaque tranche et progression transactionnelle.

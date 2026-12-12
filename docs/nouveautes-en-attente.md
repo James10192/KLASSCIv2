@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-12 · #2033 · Retrait de moyennes sans note : protection des bulletins publiés ou signés et régénération transactionnelle des bulletins modifiables ; refus explicite si droit ou volume incompatible.
+
 - 2026-12-11 · #2033 · Absences : les séances rattachées à un emploi du temps semestriel sont comptées dans le bon semestre ; le total annuel respecte chaque saisie manuelle. Recette avant annonce.
 
 - 2026-12-11 · #2023 · Bulletins et résultats : le relevé fusionné remplace l’appel de début dans les heures d’absence ; les saisies manuelles restent prioritaires. Recette et comparaison avant annonce publique.

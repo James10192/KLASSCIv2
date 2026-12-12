@@ -1327,22 +1327,32 @@ class ESBTPBulletinController extends Controller
             'annee_universitaire_id' => 'required|integer|exists:esbtp_annee_universitaires,id',
             'periode' => 'required|string',
             'matiere_id' => 'required|integer|exists:esbtp_matieres,id',
+            'etudiant_id' => 'nullable|integer|exists:esbtp_etudiants,id',
         ]);
 
-        $periodes = $this->bulletinService->periodeAliases(
-            $this->bulletinService->normalizePeriode($valide['periode'])
-        );
+        $periode = $this->bulletinService->normalizePeriode($valide['periode']);
+        abort_unless(in_array($periode, ['semestre1', 'semestre2'], true), 422, 'Semestre invalide.');
+        $periodes = $this->bulletinService->periodeAliases($periode);
 
         $requete = ESBTPResultat::query()
             ->sansNoteSurLaPeriode((int) $valide['classe_id'], (int) $valide['annee_universitaire_id'], $periodes)
-            ->where('matiere_id', $valide['matiere_id']);
+            ->where('matiere_id', $valide['matiere_id'])
+            ->when(! empty($valide['etudiant_id']), fn ($q) => $q->where('etudiant_id', $valide['etudiant_id']));
         $retrait = app(\App\Domain\Notes\RetraitMoyennesSansNote::class);
         try {
-            [$supprimees, $etudiants] = DB::transaction(function () use ($requete, $retrait): array {
+            [$supprimees, $etudiants, $regeneres] = DB::transaction(function () use ($requete, $retrait, $valide, $periodes, $request): array {
                 $lignes = $retrait->verrouiller($requete);
+                $bulletins = $retrait->bulletinsACorriger($lignes, (int) $valide['classe_id'],
+                    (int) $valide['annee_universitaire_id'], $periodes, $request->user());
+                $supprimees = $retrait->retirer($requete, $lignes, (int) Auth::id(), 'retrait_sans_note_web');
+                foreach ($bulletins as $bulletin) {
+                    $this->bulletinConsistencyService->recalculerBulletinOfficiel(
+                        (int) $bulletin->etudiant_id, (int) $bulletin->classe_id,
+                        (int) $bulletin->annee_universitaire_id, (string) $bulletin->periode
+                    );
+                }
 
-                return [$retrait->retirer($requete, $lignes, (int) Auth::id(), 'retrait_sans_note_web'),
-                    $lignes->pluck('etudiant_id')->all()];
+                return [$supprimees, $lignes->pluck('etudiant_id')->all(), $bulletins->count()];
             });
         } catch (\DomainException $exception) {
             return response()->json(['success' => false, 'message' => $exception->getMessage()], 409);
@@ -1361,8 +1371,9 @@ class ESBTPBulletinController extends Controller
         return response()->json([
             'success' => true,
             'supprimees' => $supprimees,
+            'bulletins_regeneres' => $regeneres,
             'message' => $supprimees > 0
-                ? "$supprimees moyenne(s) supprimée(s)."
+                ? "$supprimees moyenne(s) supprimée(s).".($regeneres > 0 ? " $regeneres bulletin(s) régénéré(s)." : '')
                 : 'Aucune moyenne à supprimer : elles ont retrouvé une note.',
         ]);
     }

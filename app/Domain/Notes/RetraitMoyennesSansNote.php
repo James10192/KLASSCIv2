@@ -45,6 +45,41 @@ final class RetraitMoyennesSansNote
         return $lignes;
     }
 
+    /**
+     * À appeler sous les verrous étudiants et résultats, avant le retrait.
+     * Ne jamais réécrire un bulletin signé ou publié via un nettoyage.
+     */
+    public function bulletinsACorriger(Collection $lignes, int $classeId, int $anneeId, array $periodes, \App\Models\User $acteur): Collection
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('Transaction de retrait obligatoire.');
+        }
+        if ($lignes->isEmpty()) {
+            return collect();
+        }
+        $bulletins = \App\Models\ESBTPBulletin::query()
+            ->whereIn('etudiant_id', $lignes->pluck('etudiant_id')->unique()->values()->all())
+            ->where('classe_id', $classeId)->where('annee_universitaire_id', $anneeId)
+            ->whereIn('periode', $periodes)->orderBy('id')->lockForUpdate()
+            ->limit(7)->get(['id', 'etudiant_id', 'classe_id', 'annee_universitaire_id', 'periode',
+                'is_published', 'signature_responsable', 'signature_directeur', 'signature_parent']);
+        if ($bulletins->contains(fn ($b) => $b->is_published || $b->signature_responsable
+            || $b->signature_directeur || $b->signature_parent)) {
+            throw new DomainException('Un bulletin est publié ou signé : correction officielle requise. Aucun retrait effectué.');
+        }
+        if ($bulletins->isNotEmpty() && ! $acteur->can('bulletins.edit')) {
+            throw new DomainException('La régénération des bulletins existants nécessite le droit de modifier les bulletins.');
+        }
+        if ($bulletins->count() > 6) {
+            throw new DomainException('Plus de six bulletins à régénérer : utilisez le retrait individuel ou une correction par dossier. Aucun retrait effectué.');
+        }
+        if ($bulletins->pluck('etudiant_id')->unique()->count() !== $bulletins->count()) {
+            throw new DomainException('Plusieurs bulletins existent pour le même semestre : consolidation requise.');
+        }
+
+        return $bulletins;
+    }
+
     public function retirer(Builder $requete, Collection $lignes, int $auteur, string $canal): int
     {
         if (DB::transactionLevel() === 0 || $auteur <= 0
