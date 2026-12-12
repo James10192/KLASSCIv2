@@ -983,14 +983,17 @@ class ESBTPEvaluationController extends Controller
                 ->with('success', 'Évaluation supprimée avec succès.')
                 ->with('warning', $suite['avertissement']);
         } catch (\Exception $e) {
-            if ($request->wantsJson()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Erreur lors de la suppression: '.$e->getMessage(),
-                ], 500);
+            $conflit = $e instanceof \DomainException
+                || ($e instanceof \Illuminate\Database\QueryException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true));
+            $message = $e instanceof \DomainException ? $e->getMessage()
+                : ($conflit ? 'Une modification du dossier est en cours. Actualisez avant de supprimer.' : 'Une erreur est survenue lors de la suppression.');
+            if (! $conflit) {
+                Log::error('Suppression evaluation en echec', ['evaluation_id' => $evaluation->id, 'exception' => $e]);
             }
 
-            return back()->with('error', 'Erreur lors de la suppression: '.$e->getMessage());
+            return $request->wantsJson()
+                ? response()->json(['success' => false, 'message' => $message], $conflit ? 409 : 500)
+                : back()->with('error', $message);
         }
     }
 

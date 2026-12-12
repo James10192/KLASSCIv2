@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-12 · #2033 · Suppression d'évaluation et devoir : contrôle courant du statut et du périmètre sous verrou, conflit explicite, notes conservées. Recette avant annonce.
+
 - 2026-12-12 · #2033 · Saisie groupée : semestre normalisé dès l'écriture, correction des semestres historiques NULL et réponse de conflit sans erreur serveur. Recette avant annonce.
 
 - 2026-12-12 · #2033 · Validation groupée des notes : synchronisation des notes finalisées limitée aux dossiers verrouillés, sans toucher aux brouillons. Recette avant annonce.

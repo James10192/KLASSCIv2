@@ -5,6 +5,8 @@ namespace Tests\Feature\Bts;
 use App\Domain\Notes\CorrectionDeNotes;
 use App\Domain\Notes\RetraitMoyennesSansNote;
 use App\Domain\Notes\SaisieGroupeeDeNotes;
+use App\Domain\Notes\SuppressionDEvaluation;
+use App\Models\ESBTPEvaluation;
 use App\Http\Controllers\ESBTPNoteController;
 use App\Http\Requests\Notes\StoreNoteRequest;
 use App\Services\NotesImportService;
@@ -331,6 +333,48 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             self::assertSame('1', DB::table('esbtp_notes')->where('id', $autreNoteId)->value('semestre'));
             self::assertEquals(8, DB::table('esbtp_notes')->where('id', $autreNoteId)->value('note'));
             self::assertSame(0, $sync->synchronize([$evaluation->id])['notes_synchronized']);
+
+            // La suppression doit attendre les dossiers des notes, y compris
+            // hors saisie ; la saisie attend à son tour le verrou évaluation.
+            $evaluation->update(['status' => ESBTPEvaluation::STATUS_CANCELLED, 'is_published' => false]);
+            $evaluation->refresh();
+            foreach (['REPEATABLE READ', 'READ COMMITTED'] as $isolation) {
+                DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                $b->statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                $b->beginTransaction();
+                try {
+                    $b->table('esbtp_etudiants')->where('id', $autre->id)->lockForUpdate()->first();
+                    $this->assertTimeout(fn () => SuppressionDEvaluation::supprimer($evaluation, $acteur));
+                    self::assertNull(DB::table('esbtp_evaluations')->where('id', $evaluation->id)->value('deleted_at'));
+                } finally {
+                    $b->rollBack();
+                }
+
+                $b->beginTransaction();
+                try {
+                    $b->table('esbtp_evaluations')->where('id', $evaluation->id)->lockForUpdate()->first();
+                    $this->assertTimeout(fn () => $saisie->enregistrer($entrees, $acteur, false));
+                    self::assertEquals(12, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+                } finally {
+                    $b->rollBack();
+                }
+            }
+
+            // Modèle de route obsolète : le statut réel doit prévaloir.
+            DB::table('esbtp_evaluations')->where('id', $evaluation->id)->update(['status' => ESBTPEvaluation::STATUS_COMPLETED]);
+            try {
+                SuppressionDEvaluation::supprimer($evaluation, $acteur);
+                self::fail('Une évaluation terminée ne doit pas être supprimée.');
+            } catch (\DomainException $e) {
+                self::assertStringContainsString('état actuel', $e->getMessage());
+            }
+            self::assertNull(DB::table('esbtp_evaluations')->where('id', $evaluation->id)->value('deleted_at'));
+            DB::table('esbtp_evaluations')->where('id', $evaluation->id)->update(['status' => ESBTPEvaluation::STATUS_CANCELLED]);
+            SuppressionDEvaluation::supprimer($evaluation->refresh(), $acteur);
+            self::assertNotNull(DB::table('esbtp_evaluations')->where('id', $evaluation->id)->value('deleted_at'));
+            self::assertEquals(12, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            self::assertEquals(8, DB::table('esbtp_notes')->where('id', $autreNoteId)->value('note'));
+            self::assertNull(DB::table('esbtp_notes')->where('id', $noteId)->value('deleted_at'));
         } finally {
             while ($b->transactionLevel() > 0) {
                 $b->rollBack();

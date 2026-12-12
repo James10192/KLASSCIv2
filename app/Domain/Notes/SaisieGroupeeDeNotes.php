@@ -161,7 +161,10 @@ class SaisieGroupeeDeNotes
                     ->orderBy('id')->lockForUpdate()->pluck('id')->map(fn ($id) => (int) $id)->all());
             }
 
-            $evaluations = ESBTPEvaluation::whereIn('id', collect($entrees)->pluck('evaluation_id')->unique())->get()->keyBy('id');
+            // Lecture courante partagée après les dossiers : une suppression
+            // détient le verrou exclusif de la même évaluation.
+            $evaluations = ESBTPEvaluation::whereIn('id', collect($entrees)->pluck('evaluation_id')->unique())
+                ->orderBy('id')->sharedLock()->get()->keyBy('id');
             // Lecture courante même sans snapshot client (transaction englobante possible).
             $existantes = $this->notesExistantes($entrees, true);
             if ($toutOuRien) {
