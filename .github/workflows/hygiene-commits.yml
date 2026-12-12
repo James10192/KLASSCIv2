@@ -788,6 +788,7 @@ jobs:
         run: |
           php artisan test tests/Feature/Bts/ResultatsContrainteActiveTest.php --stop-on-failure
           php artisan test tests/Feature/Bts/ResultatsConcurrenceSqlTest.php --stop-on-failure
+          php artisan test tests/Feature/Bts/RetraitMoyennesConcurrenceTest.php --stop-on-failure
           php artisan test tests/Feature/Bts/ResultatsIndexPeriodePrototypeTest.php --stop-on-failure
           php artisan test tests/Feature/Bts/RecomputeResultatsUniciteTest.php --stop-on-failure
           php artisan test tests/Feature/Notes/NotesRecomputeCommandTest.php --stop-on-failure

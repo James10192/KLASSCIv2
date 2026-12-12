@@ -1,0 +1,136 @@
+<?php
+
+namespace Tests\Feature\Bts;
+
+use App\Domain\Notes\RetraitMoyennesSansNote;
+use App\Models\ESBTPNote;
+use App\Models\ESBTPResultat;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Bts\Concerns\MonteUneClasseBts;
+use Tests\TestCase;
+
+/**
+ * Recette isolée sur le vrai schéma CI, sans transaction de fixture
+ * (les deux connexions doivent voir les mêmes lignes commises).
+ * À exécuter dans un processus artisan test dédié.
+ */
+class RetraitMoyennesConcurrenceTest extends TestCase
+{
+    use MonteUneClasseBts;
+
+    public function test_retrait_et_retour_de_note_sous_verrous_sur_deux_connexions(): void
+    {
+        $source = config('database.default');
+        $configuration = config('database.connections.'.$source);
+        self::assertTrue(app()->environment('testing'));
+        self::assertSame('mysql', $configuration['driver']);
+        self::assertSame('klassci_testing', $configuration['database']);
+        self::assertSame(0, DB::transactionLevel());
+
+        $this->artisan('migrate:fresh', ['--force' => true])->assertSuccessful();
+        $nomB = 'retrait_concurrence_b';
+        config(['database.connections.'.$nomB => $configuration]);
+        $b = DB::connection($nomB);
+
+        try {
+            self::assertNotSame(DB::connection()->getPdo(), $b->getPdo());
+            DB::statement('SET SESSION innodb_lock_wait_timeout = 1');
+            $b->statement('SET SESSION innodb_lock_wait_timeout = 1');
+            $this->monterLaClasse();
+            $eleve = $this->etudiantInscrit();
+            $matiere = $this->matiereConfiguree();
+            $evaluation = $this->evaluationDe($matiere);
+            ESBTPNote::withoutEvents(fn () => $this->noter($eleve, $evaluation, 15));
+            $noteId = DB::table('esbtp_notes')->where('etudiant_id', $eleve->id)
+                ->where('evaluation_id', $evaluation->id)->value('id');
+            self::assertNotNull($noteId);
+            DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => now()]);
+            $resultat = ESBTPResultat::create([
+                'etudiant_id' => $eleve->id, 'classe_id' => $this->classe->id,
+                'annee_universitaire_id' => $this->annee->id, 'matiere_id' => $matiere->id,
+                'periode' => 'semestre1', 'moyenne' => 0, 'coefficient' => 2,
+            ]);
+            $requete = ESBTPResultat::query()->sansNoteSurLaPeriode($this->classe->id, $this->annee->id, ['semestre1', '1'])
+                ->where('matiere_id', $matiere->id);
+            $service = app(RetraitMoyennesSansNote::class);
+            $traces = fn () => DB::table('audits')->where('auditable_type', ESBTPResultat::class)
+                ->where('auditable_id', $resultat->id)->where('event', 'bts_mutation_resultat')->count();
+            $retirer = fn () => DB::transaction(fn () => $service->retirer(
+                $requete, $service->verrouiller($requete), 1, 'retrait_sans_note_web'
+            ));
+
+            foreach (['REPEATABLE READ', 'READ COMMITTED'] as $isolation) {
+                DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                $b->statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                // Fixture remise à zéro uniquement dans la base CI dédiée.
+                DB::table('esbtp_resultats')->where('id', $resultat->id)->update(['deleted_at' => null]);
+                DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => now()]);
+                $avant = $traces();
+
+                // B coopère : verrou dossier puis restauration d'une note.
+                $b->beginTransaction();
+                $b->table('esbtp_etudiants')->where('id', $eleve->id)->lockForUpdate()->first();
+                $b->table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => null]);
+                $this->assertTimeout($retirer);
+                self::assertSame(0, DB::transactionLevel(), $isolation);
+                self::assertNull($resultat->fresh()->deleted_at);
+                self::assertSame($avant, $traces());
+                $b->commit();
+                self::assertSame(0, $retirer(), 'La note commise protège désormais la moyenne.');
+                self::assertNull($resultat->fresh()->deleted_at);
+                self::assertSame($avant, $traces());
+
+                // Même contention, mais annulation du retour de la note.
+                DB::table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => now()]);
+                $b->beginTransaction();
+                $b->table('esbtp_etudiants')->where('id', $eleve->id)->lockForUpdate()->first();
+                $b->table('esbtp_notes')->where('id', $noteId)->update(['deleted_at' => null]);
+                $this->assertTimeout($retirer);
+                $b->rollBack();
+                self::assertSame($avant, $traces());
+
+                // Sens inverse : le retrait détient le dossier. Un autre
+                // writer coopérant ne peut pas franchir ce verrou.
+                DB::transaction(function () use ($service, $requete, $b, $eleve, $resultat, $avant, $traces): void {
+                    $lignes = $service->verrouiller($requete);
+                    self::assertCount(1, $lignes);
+                    $b->beginTransaction();
+                    try {
+                        $this->assertTimeout(fn () => $b->table('esbtp_etudiants')->where('id', $eleve->id)->lockForUpdate()->first());
+                    } finally {
+                        $b->rollBack();
+                    }
+                    self::assertSame(1, $service->retirer($requete, $lignes, 1, 'retrait_sans_note_web'));
+                    self::assertSame($avant + 1, $traces());
+                    self::assertNotNull(DB::table('esbtp_resultats')->where('id', $resultat->id)->value('deleted_at'));
+                });
+                self::assertSame($avant + 1, $traces());
+                self::assertSame(0, $retirer());
+                self::assertSame($avant + 1, $traces());
+                self::assertEquals(0, DB::table('esbtp_resultats')->where('id', $resultat->id)->value('moyenne'));
+            }
+        } finally {
+            while ($b->transactionLevel() > 0) {
+                $b->rollBack();
+            }
+            while (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
+            DB::purge($nomB);
+            DB::purge($source);
+            // Ne laisser ni fixtures commises ni réglages de session.
+            $this->artisan('migrate:fresh', ['--force' => true])->assertSuccessful();
+        }
+    }
+
+    private function assertTimeout(callable $action): void
+    {
+        try {
+            $action();
+            self::fail('Le writer devait attendre le verrou étudiant.');
+        } catch (QueryException $exception) {
+            self::assertSame(1205, (int) ($exception->errorInfo[1] ?? 0), $exception->getMessage());
+        }
+    }
+}
