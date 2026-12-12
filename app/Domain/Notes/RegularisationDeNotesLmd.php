@@ -145,7 +145,7 @@ final class RegularisationDeNotesLmd
             // au même statut, sinon ses notes n'y comptaient qu'au gré d'un passage
             // sur la liste des évaluations.
             if ($evaluation->status === ESBTPEvaluation::STATUS_DRAFT) {
-                ChangementDeStatut::poser($evaluation, ESBTPEvaluation::STATUS_COMPLETED, User::find($userId));
+                ChangementDeStatut::terminerBrouillonLmd($evaluation, User::find($userId));
             }
             $note = ESBTPNote::updateOrCreate(
                 ['evaluation_id' => $evaluation->id, 'etudiant_id' => (int) $e['etudiant_id']],

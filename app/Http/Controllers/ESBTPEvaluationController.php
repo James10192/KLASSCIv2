@@ -248,13 +248,13 @@ class ESBTPEvaluationController extends Controller
             );
         }
 
-        return $this->evaluationActionResponse(
-            $request,
-            $evaluation,
-            'Évaluation annulée avec succès.',
-            'cancel',
-            suite: ChangementDeStatut::annuler($evaluation, Auth::user())
-        );
+        try {
+            $suite = ChangementDeStatut::annuler($evaluation, Auth::user());
+        } catch (\Exception $e) {
+            return $this->erreurChangementStatut($request, $evaluation, $e);
+        }
+
+        return $this->evaluationActionResponse($request, $evaluation, 'Évaluation annulée avec succès.', 'cancel', suite: $suite);
     }
 
     /**
@@ -262,13 +262,27 @@ class ESBTPEvaluationController extends Controller
      */
     public function restore(Request $request, ESBTPEvaluation $evaluation)
     {
-        return $this->evaluationActionResponse(
-            $request,
-            $evaluation,
-            'Évaluation réactivée avec succès.',
-            'restore',
-            suite: ChangementDeStatut::reactiver($evaluation, $request->boolean('publish', true), Auth::user())
-        );
+        try {
+            $suite = ChangementDeStatut::reactiver($evaluation, $request->boolean('publish', true), Auth::user());
+        } catch (\Exception $e) {
+            return $this->erreurChangementStatut($request, $evaluation, $e);
+        }
+
+        return $this->evaluationActionResponse($request, $evaluation, 'Évaluation réactivée avec succès.', 'restore', suite: $suite);
+    }
+
+    private function erreurChangementStatut(Request $request, ESBTPEvaluation $evaluation, \Exception $e)
+    {
+        $conflit = $e instanceof \DomainException
+            || ($e instanceof \Illuminate\Database\QueryException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true));
+        $message = $conflit ? 'L’évaluation ou un dossier a changé. Actualisez avant de réessayer.' : 'Erreur lors de la mise à jour du statut.';
+        if (! $conflit) {
+            Log::error('Changement de statut evaluation en echec', ['evaluation_id' => $evaluation->id, 'exception' => $e]);
+        }
+
+        return $request->wantsJson()
+            ? response()->json(['success' => false, 'message' => $message], $conflit ? 409 : 500)
+            : back()->with('error', $message);
     }
 
     /**
@@ -1182,21 +1196,10 @@ class ESBTPEvaluationController extends Controller
             }
 
             return redirect()->back()->with('success', $message)->with('warning', $suite['avertissement']);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Exception $e) {
-            \Log::error('Erreur lors de la mise à jour du statut', [
-                'evaluation_id' => $evaluation->id,
-                'error' => $e->getMessage(),
-            ]);
-
-            if ($request->wantsJson()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Erreur lors de la mise à jour du statut',
-                    'error' => $e->getMessage(),
-                ], 500);
-            }
-
-            return redirect()->back()->with('error', 'Erreur lors de la mise à jour du statut');
+            return $this->erreurChangementStatut($request, $evaluation, $e);
         }
     }
 

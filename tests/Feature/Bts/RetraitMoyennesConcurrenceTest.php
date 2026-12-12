@@ -6,6 +6,7 @@ use App\Domain\Notes\CorrectionDeNotes;
 use App\Domain\Notes\RetraitMoyennesSansNote;
 use App\Domain\Notes\SaisieGroupeeDeNotes;
 use App\Domain\Notes\SuppressionDEvaluation;
+use App\Domain\Notes\ChangementDeStatut;
 use App\Models\ESBTPEvaluation;
 use App\Http\Controllers\ESBTPNoteController;
 use App\Http\Requests\Notes\StoreNoteRequest;
@@ -336,6 +337,36 @@ class RetraitMoyennesConcurrenceTest extends TestCase
 
             // La suppression doit attendre les dossiers des notes, y compris
             // hors saisie ; la saisie attend à son tour le verrou évaluation.
+            // Transition non annulante : préserver les intentions du CLI,
+            // sans déclencher de recalcul BTS sur le changement de brouillon.
+            $evaluation->update(['status' => ESBTPEvaluation::STATUS_DRAFT, 'is_published' => false, 'notes_published' => false]);
+            $evaluation->refresh();
+            foreach (['REPEATABLE READ', 'READ COMMITTED'] as $isolation) {
+                DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                $b->statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                $b->beginTransaction();
+                try {
+                    $b->table('esbtp_etudiants')->where('id', $autre->id)->lockForUpdate()->first();
+                    $this->assertTimeout(fn () => ChangementDeStatut::poser($evaluation, ESBTPEvaluation::STATUS_COMPLETED, $acteur));
+                    self::assertSame(ESBTPEvaluation::STATUS_DRAFT, DB::table('esbtp_evaluations')->where('id', $evaluation->id)->value('status'));
+                } finally {
+                    $b->rollBack();
+                }
+            }
+            $ancien = ESBTPEvaluation::findOrFail($evaluation->id);
+            $evaluation->is_published = true;
+            $evaluation->notes_published = true;
+            ChangementDeStatut::poser($evaluation, ESBTPEvaluation::STATUS_COMPLETED, $acteur);
+            self::assertSame(ESBTPEvaluation::STATUS_COMPLETED, $evaluation->status);
+            self::assertTrue((bool) $evaluation->fresh()->is_published);
+            self::assertTrue((bool) $evaluation->fresh()->notes_published);
+            try {
+                ChangementDeStatut::annuler($ancien, $acteur);
+                self::fail('Le modèle de statut devenu obsolète doit être refusé.');
+            } catch (\DomainException $e) {
+                self::assertStringContainsString('a changé', $e->getMessage());
+            }
+            self::assertSame(ESBTPEvaluation::STATUS_COMPLETED, $evaluation->fresh()->status);
             $evaluation->update(['status' => ESBTPEvaluation::STATUS_CANCELLED, 'is_published' => false]);
             $evaluation->refresh();
             foreach (['REPEATABLE READ', 'READ COMMITTED'] as $isolation) {
