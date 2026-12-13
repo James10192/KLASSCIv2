@@ -377,3 +377,7 @@ SHA `6eafe30` : MariaDB 150877616890, concurrence 1/218 et correction CLI 8/18 P
 ### Alignement du devoir depuis la séance
 
 04fbec3 vert (Laravel 49051181892). Le formulaire complet, la modification rapide et la séance utilisent ModificationEvaluation. Contrôler un changement de matière avec et sans evaluations.edit_locked, une note ajoutée après ouverture et une édition concurrente. Vérifier le rollback de la séance et de l’évaluation, la note zéro et les deux moyennes après succès. Lecture distincte des dossiers, verrouillage par lots de 100 puis évaluation et notes courantes, propagation par IDs. Coût mémoire linéaire en notes, sans requête individuelle. Recalcul après commit toujours distinct. LWS non mesuré.
+
+### Régularisation LMD par CLI et Nanan
+
+Écriture sous transaction dès la lecture du dossier puis de la classe, épreuve verrouillée avant réemploi. Simulation sans verrou exclusif. Matières chargées en une requête au lieu de N. Les contrôles des deux titres restent par ligne. Rejouer RegularisationNotesLmdTest sur les deux moteurs puis deux sessions réelles sur la même ECUE, examen et régularisation simultanés. Vérifier une seule note active, le zéro, la contention sur une même classe et les délais LWS. Les autres chemins d’écriture et un éventuel instantané antérieur dans une transaction englobante restent à contrôler.

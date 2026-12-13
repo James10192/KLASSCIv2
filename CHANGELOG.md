@@ -27,6 +27,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Régularisation LMD : les saisies simultanées sur un même dossier ou une même classe sont vérifiées à tour de rôle avant écriture. (#2033)
 - Emploi du temps : contrôle des notes et des droits au moment du changement de matière d’un devoir. Une modification concurrente de l’évaluation interrompt la mise à jour. (#2033)
 - Édition d'évaluation : relecture des valeurs persistées sous verrou et correction des tests de déplacement/pondération (#2033).
 - Modification web complète et rapide d'évaluation : contrôle courant du barème et propagation atomique des coordonnées (#2033).

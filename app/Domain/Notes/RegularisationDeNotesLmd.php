@@ -51,7 +51,25 @@ final class RegularisationDeNotesLmd
      */
     public function appliquer(array $e, bool $simulation, int $userId, string $canal = 'CLI'): array
     {
-        $classe = ESBTPClasse::findOrFail((int) $e['classe_id']);
+        if ($simulation) {
+            return $this->traiter($e, true, $userId, $canal);
+        }
+
+        // Avant toute lecture cohérente, sérialiser les écritures sur le dossier,
+        // puis les créations d'une même épreuve pour plusieurs élèves de la classe.
+        return DB::transaction(function () use ($e, $userId, $canal): array {
+            if (! \App\Models\ESBTPEtudiant::query()->lockForUpdate()->find((int) $e['etudiant_id'], ['id'])) {
+                $this->refuser('etudiant_id', 'Dossier étudiant indisponible.');
+            }
+
+            return $this->traiter($e, false, $userId, $canal);
+        });
+    }
+
+    private function traiter(array $e, bool $simulation, int $userId, string $canal): array
+    {
+        $classe = ESBTPClasse::query()->when(! $simulation, fn ($q) => $q->lockForUpdate())
+            ->findOrFail((int) $e['classe_id']);
         if (! CoherenceSystemeAcademique::classeEstLmd($classe->systeme_academique)) {
             $this->refuser('classe_id', 'Cette régularisation est réservée aux classes LMD.');
         }
@@ -80,6 +98,9 @@ final class RegularisationDeNotesLmd
         if (! in_array($semestre, $classe->getSemestresLMD(), true)) {
             $this->refuser('periode', "S{$semestre} n'est pas un semestre de {$classe->name} (" . implode(' ou ', array_map(fn ($s) => "S{$s}", $classe->getSemestresLMD())) . ').');
         }
+        if (! $simulation) {
+            unset($this->maquettes[$classe->id . ':' . $semestre]);
+        }
         $maquette = $this->ecuesDeLaMaquette($classe, $semestre);
         $nature = $e['nature'] ?? self::NATURE_REGULARISATION;
         if (! is_string($nature) || ! in_array($nature, self::NATURES, true)) {
@@ -87,8 +108,9 @@ final class RegularisationDeNotesLmd
         }
         $type = $nature === self::NATURE_EXAMEN ? ESBTPEvaluation::TYPE_EXAMEN : 'controle';
 
-        $lignes = collect($e['notes'])->map(function (array $l) use ($classe, $semestre, $maquette, $annee, $periode, $e, $nature): array {
-            $matiere = ESBTPMatiere::findOrFail((int) $l['matiere_id']);
+        $matieres = ESBTPMatiere::query()->whereIn('id', array_column($e['notes'], 'matiere_id'))->get()->keyBy('id');
+        $lignes = collect($e['notes'])->map(function (array $l) use ($classe, $semestre, $maquette, $annee, $periode, $e, $nature, $matieres): array {
+            $matiere = $matieres->get((int) $l['matiere_id']) ?? $this->refuser('notes', 'Matière introuvable.');
             if (! CoherenceSystemeAcademique::estCoherente($classe->systeme_academique, $matiere->unite_enseignement_id)) {
                 $this->refuser('notes', "La matière {$matiere->name} n'est pas une ECUE LMD de cette classe.");
             }
@@ -131,8 +153,8 @@ final class RegularisationDeNotesLmd
             return ['annee' => (string) $annee->name, 'lignes' => $rapport()];
         }
 
-        $ecrites = DB::transaction(fn () => $lignes->values()->map(function (array $l) use ($classe, $annee, $periode, $e, $userId, $canal, $type): array {
-            $evaluation = ESBTPEvaluation::firstOrCreate(
+        $ecrites = $lignes->values()->map(function (array $l) use ($classe, $annee, $periode, $e, $userId, $canal, $type): array {
+            $evaluation = ESBTPEvaluation::query()->lockForUpdate()->firstOrCreate(
                 ['titre' => $l['titre'], 'classe_id' => $classe->id, 'matiere_id' => $l['matiere']->id,
                     'annee_universitaire_id' => $annee->id, 'periode' => $periode],
                 ['description' => $e['motif'], 'type' => $type, 'date_evaluation' => $e['date_regularisation'].' 08:00:00',
@@ -155,7 +177,7 @@ final class RegularisationDeNotesLmd
             );
 
             return ['evaluation_id' => (int) $evaluation->id, 'note_id' => (int) $note->id];
-        })->all());
+        })->all();
 
         return ['annee' => (string) $annee->name, 'lignes' => $rapport($ecrites)];
     }
