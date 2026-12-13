@@ -839,6 +839,9 @@ class ESBTPEvaluationController extends Controller
                     'coefficient' => $oldCoefficient,
                 ];
                 $deplacee = RecalculApresDeplacement::recopierSurLesNotes($evaluation, $avant, $notes->pluck('id')->all());
+                // Relire les arrondis SQL avant de libérer le verrou, sans
+                // attribuer au geste les coordonnées d'une édition ultérieure.
+                $evaluation->refresh();
 
                 return [$evaluation, $avant, $deplacee];
             });
@@ -846,7 +849,6 @@ class ESBTPEvaluationController extends Controller
                 return $resultat;
             }
             [$evaluation, $avant, $deplacee] = $resultat;
-            $evaluation->refresh();
             $recalcul = $deplacee
                 ? RecalculApresDeplacement::pour($evaluation, $avant + ['annee_universitaire_id' => $evaluation->annee_universitaire_id], Auth::id())
                 : RecalculApresDeplacement::apresChangementDePonderation($evaluation, $avant, Auth::id());
@@ -884,11 +886,6 @@ class ESBTPEvaluationController extends Controller
         }
     }
 
-    /**
-     * Refuse seulement un barème qui BAISSE sous une note saisie. Une
-     * évaluation déjà dans cet état (le code d'avant le permettait) doit rester
-     * modifiable — titre, date, période — sans qu'on touche à son barème.
-     */
     /**
      * Écriture web complète ou rapide : même ordre de verrous que la saisie.
      * La lecture courante des notes fournit aussi le plancher du barème.
@@ -937,6 +934,11 @@ class ESBTPEvaluationController extends Controller
             || ($e instanceof \Illuminate\Database\QueryException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true));
     }
 
+    /**
+     * Refuse seulement un barème qui BAISSE sous une note saisie. Une
+     * évaluation déjà dans cet état (le code d'avant le permettait) doit rester
+     * modifiable — titre, date, période — sans qu'on touche à son barème.
+     */
     private function baremeDescendSousUneNote(ESBTPEvaluation $evaluation, float $nouveau, ?float $baremeMinimal): bool
     {
         return $baremeMinimal !== null
@@ -992,19 +994,17 @@ class ESBTPEvaluationController extends Controller
                     throw new \RuntimeException('Évaluation non enregistrée.');
                 }
 
+                $evaluation->refresh();
+
                 return [$evaluation, $avant];
             });
-            $evaluation->refresh();
 
             // Sans ce recalcul, la moyenne enregistree d'avant garde la main
             // sur l'ancien bareme ou l'ancien coefficient.
             $recalcul = RecalculApresDeplacement::apresChangementDePonderation($evaluation, $avant, Auth::id());
 
-            // Relu : le coefficient n'a qu'une decimale en base (1,25 devient
-            // 1,3). La grille recalcule avec ce qu'on lui renvoie ; lui renvoyer
-            // la saisie brute la ferait diverger de la moyenne enregistree.
-            $evaluation->refresh();
-
+            // Les valeurs ont été relues sous verrou : le coefficient
+            // renvoyé correspond à l'enregistrement de cette édition.
             return response()->json([
                 'success' => true,
                 'evaluation' => [

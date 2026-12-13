@@ -27,6 +27,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Préparation technique de l’édition rapide sans iframe : formulaires partagés et réponses AJAX, sans changement des règles métier (#2007).
 
 ### Fiabilité académique et documents de scolarité (9 décembre)
+- Édition d'évaluation : relecture des valeurs persistées sous verrou et correction des tests de déplacement/pondération (#2033).
 - Modification web complète et rapide d'évaluation : contrôle courant du barème et propagation atomique des coordonnées (#2033).
 - Déplacement des périodes en lot : écriture commune CLI/Nanan et réparation automatique, verrous ordonnés et refus des lots obsolètes (#2033).
 - Rebascule CLI/Nanan : verrouillage des dossiers et de l'évaluation, garde de réparation et compte attendu sous verrou (#2033).
