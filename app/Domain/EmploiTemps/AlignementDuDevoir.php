@@ -61,34 +61,44 @@ final class AlignementDuDevoir
             return null;
         }
 
-        [$debut, $fin] = $this->horaires($seance, $evaluation);
+        return \App\Domain\Notes\ModificationEvaluation::sousVerrou($evaluation, function (ESBTPEvaluation $evaluation, $notes) use ($seance, $seanceAvant) {
+            // Une note peut arriver entre le contrôle du formulaire et la prise des verrous.
+            if ($seance->matiere_id != ($seanceAvant['matiere_id'] ?? null)
+                && $notes->isNotEmpty() && ! Auth::user()?->can('evaluations.edit_locked')) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'matiere_id' => 'Ce devoir comporte des notes. Le changement de matière nécessite une autorisation.',
+                ]);
+            }
 
-        $evaluation->fill([
-            'titre' => $seance->homework_description ?: 'Devoir - '.($seance->matiere->name ?? 'Matière'),
-            'description' => $seance->homework_description,
-            'type' => 'devoir',
-            'date_evaluation' => $debut,
-            'coefficient' => $evaluation->coefficient ?? 1.0,
-            'bareme' => $evaluation->bareme ?? 20.0,
-            'duree_minutes' => max(1, $fin->diffInMinutes($debut)),
-            'enseignant_id' => null,
-            'updated_by' => Auth::id(),
-        ]);
-        if ($seance->matiere_id != ($seanceAvant['matiere_id'] ?? null)) {
-            $evaluation->matiere_id = $seance->matiere_id;
-        }
+            [$debut, $fin] = $this->horaires($seance, $evaluation);
 
-        $avant = [
-            'classe_id' => (int) $evaluation->getOriginal('classe_id'),
-            'matiere_id' => (int) $evaluation->getOriginal('matiere_id'),
-            'periode' => (string) $evaluation->getOriginal('periode'),
-            'annee_universitaire_id' => $evaluation->getOriginal('annee_universitaire_id'),
-        ];
+            $evaluation->fill([
+                'titre' => $seance->homework_description ?: 'Devoir - '.($seance->matiere->name ?? 'Matière'),
+                'description' => $seance->homework_description,
+                'type' => 'devoir',
+                'date_evaluation' => $debut,
+                'coefficient' => $evaluation->coefficient ?? 1.0,
+                'bareme' => $evaluation->bareme ?? 20.0,
+                'duree_minutes' => max(1, $fin->diffInMinutes($debut)),
+                'enseignant_id' => null,
+                'updated_by' => Auth::id(),
+            ]);
+            if ($seance->matiere_id != ($seanceAvant['matiere_id'] ?? null)) {
+                $evaluation->matiere_id = $seance->matiere_id;
+            }
 
-        $evaluation->save();
-        RecalculApresDeplacement::recopierSurLesNotes($evaluation, $avant);
+            $avant = [
+                'classe_id' => (int) $evaluation->getOriginal('classe_id'),
+                'matiere_id' => (int) $evaluation->getOriginal('matiere_id'),
+                'periode' => (string) $evaluation->getOriginal('periode'),
+                'annee_universitaire_id' => $evaluation->getOriginal('annee_universitaire_id'),
+            ];
 
-        return ['evaluation' => $evaluation, 'avant' => $avant];
+            $evaluation->save();
+            RecalculApresDeplacement::recopierSurLesNotes($evaluation, $avant, $notes->pluck('id')->all());
+
+            return ['evaluation' => $evaluation, 'avant' => $avant];
+        });
     }
 
     /**

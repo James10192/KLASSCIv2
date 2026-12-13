@@ -14,6 +14,7 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-13 · #2033 · Emploi du temps : contrôle des notes et des droits au moment du changement de matière d’un devoir. Une modification concurrente de l’évaluation interrompt la mise à jour. Recette avant annonce.
 - 2026-12-13 · #2033 · Édition d'évaluation : relecture des valeurs enregistrées sous verrou, recette des déplacements et pondérations renforcée. Recette avant annonce.
 
 - 2026-12-13 · #2033 · Modification web complète et rapide d'évaluation : barème relu sous verrou, propagation atomique des coordonnées, conflit explicite. Recette avant annonce.
