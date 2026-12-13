@@ -756,86 +756,100 @@ class ESBTPEvaluationController extends Controller
         }
 
         try {
-            $hasNotes = $evaluation->notes()->count() > 0;
-            $isChangingScope = $evaluation->classe_id != $request->classe_id || $evaluation->matiere_id != $request->matiere_id;
-            $canBypassLock = auth()->user()->can('evaluations.edit_locked');
+            $resultat = $this->modifierEvaluationSousVerrou($evaluation, function (ESBTPEvaluation $evaluation, $notes) use ($request) {
+                $hasNotes = $notes->isNotEmpty();
+                $isChangingScope = $evaluation->classe_id != $request->classe_id || $evaluation->matiere_id != $request->matiere_id;
+                $canBypassLock = auth()->user()->can('evaluations.edit_locked');
 
-            // Si l'évaluation a déjà des notes et que l'utilisateur essaie de changer la classe ou la matière
-            // sans la permission evaluations.edit_locked, bloquer.
-            if ($hasNotes && $isChangingScope && ! $canBypassLock) {
-                return redirect()->back()
-                    ->with('error', 'Impossible de modifier la classe ou la matière car des notes sont déjà associées. Demandez la permission evaluations.edit_locked pour bypasser cette protection.')
-                    ->withInput();
-            }
-
-            $baremeMinimal = $evaluation->baremeMinimal();
-            if ($this->baremeDescendSousUneNote($evaluation, (float) $request->bareme, $baremeMinimal)) {
-                return redirect()->back()
-                    ->with('error', $this->messageBaremeSousUneNote($baremeMinimal))
-                    ->withInput();
-            }
-
-            $startAt = Carbon::createFromFormat('Y-m-d H:i', $request->date_evaluation.' '.$request->heure_debut);
-            $endAt = Carbon::createFromFormat('Y-m-d H:i', $request->date_evaluation.' '.$request->heure_fin);
-            if ($endAt->lessThanOrEqualTo($startAt)) {
-                // Des heures inversées donnaient 22 h d'épreuve (1 320 min) en
-                // passant au lendemain. Une évaluation ne dure pas une nuit : on refuse.
-                return redirect()->back()
-                    ->with('error', 'L’heure de fin doit suivre l’heure de début.')
-                    ->withInput();
-            }
-
-            $evaluation->titre = $request->titre;
-            $evaluation->description = $request->description;
-            $evaluation->type = $request->type;
-            $evaluation->date_evaluation = $startAt;
-            $anneeUniversitaireId = (int) $evaluation->annee_universitaire_id;
-
-            // Récupérer le coefficient depuis le formulaire (priorité haute)
-            $coefficient = $request->input('coefficient');
-            if (empty($coefficient) || $coefficient <= 0) {
-                // Si pas de coefficient dans le formulaire, essayer de récupérer depuis la matière
-                $coefficient = $this->getCoefficientForCombination($request->classe_id, $request->matiere_id, $anneeUniversitaireId);
-                if ($coefficient === null) {
-                    // Fallback: utiliser 1 comme valeur par défaut au lieu de bloquer
-                    $coefficient = 1;
+                // Si l'évaluation a déjà des notes et que l'utilisateur essaie de changer la classe ou la matière
+                // sans la permission evaluations.edit_locked, bloquer.
+                if ($hasNotes && $isChangingScope && ! $canBypassLock) {
+                    return redirect()->back()
+                        ->with('error', 'Impossible de modifier la classe ou la matière car des notes sont déjà associées. Demandez la permission evaluations.edit_locked pour bypasser cette protection.')
+                        ->withInput();
                 }
-            }
-            $evaluation->coefficient = (float) $coefficient;
-            $evaluation->bareme = $request->bareme;
-            $evaluation->duree_minutes = ReglesCreationEvaluation::dureeMinutes($startAt, $endAt, $request->input('duree_minutes'));
 
-            // Capture des anciennes valeurs pour détecter changements (avant assignation)
-            $oldClasseId = $evaluation->getOriginal('classe_id');
-            $oldMatiereId = $evaluation->getOriginal('matiere_id');
-            $oldPeriode = $evaluation->getOriginal('periode');
-            $oldBareme = $evaluation->getOriginal('bareme');
-            $oldCoefficient = $evaluation->getOriginal('coefficient');
+                $baremeMinimal = $this->baremeMinimalDesNotes($notes);
+                if ($this->baremeDescendSousUneNote($evaluation, (float) $request->bareme, $baremeMinimal)) {
+                    return redirect()->back()
+                        ->with('error', $this->messageBaremeSousUneNote($baremeMinimal))
+                        ->withInput();
+                }
 
-            // Met à jour classe/matière si pas de notes OU si user a la permission de bypass
-            if (! $hasNotes || $canBypassLock) {
-                $evaluation->classe_id = $request->classe_id;
-                $evaluation->matiere_id = $request->matiere_id;
-            }
-            // Periode (semestre1/semestre2) — toujours modifiable
-            if ($request->filled('periode')) {
-                $evaluation->periode = $request->periode;
-            }
+                $startAt = Carbon::createFromFormat('Y-m-d H:i', $request->date_evaluation.' '.$request->heure_debut);
+                $endAt = Carbon::createFromFormat('Y-m-d H:i', $request->date_evaluation.' '.$request->heure_fin);
+                if ($endAt->lessThanOrEqualTo($startAt)) {
+                    // Des heures inversées donnaient 22 h d'épreuve (1 320 min) en
+                    // passant au lendemain. Une évaluation ne dure pas une nuit : on refuse.
+                    return redirect()->back()
+                        ->with('error', 'L’heure de fin doit suivre l’heure de début.')
+                        ->withInput();
+                }
 
-            $evaluation->updated_by = Auth::id();
-            if ($evaluation->status !== ESBTPEvaluation::STATUS_CANCELLED) {
-                $evaluation->status = ReglesCreationEvaluation::statut((bool) $evaluation->is_published, $evaluation);
-            }
-            $evaluation->save();
+                $evaluation->titre = $request->titre;
+                $evaluation->description = $request->description;
+                $evaluation->type = $request->type;
+                $evaluation->date_evaluation = $startAt;
+                $anneeUniversitaireId = (int) $evaluation->annee_universitaire_id;
 
-            $avant = [
-                'classe_id' => (int) $oldClasseId,
-                'matiere_id' => (int) $oldMatiereId,
-                'periode' => (string) $oldPeriode,
-                'bareme' => $oldBareme,
-                'coefficient' => $oldCoefficient,
-            ];
-            $recalcul = RecalculApresDeplacement::apresEnregistrement($evaluation, $avant, Auth::id());
+                // Récupérer le coefficient depuis le formulaire (priorité haute)
+                $coefficient = $request->input('coefficient');
+                if (empty($coefficient) || $coefficient <= 0) {
+                    // Si pas de coefficient dans le formulaire, essayer de récupérer depuis la matière
+                    $coefficient = $this->getCoefficientForCombination($request->classe_id, $request->matiere_id, $anneeUniversitaireId);
+                    if ($coefficient === null) {
+                        // Fallback: utiliser 1 comme valeur par défaut au lieu de bloquer
+                        $coefficient = 1;
+                    }
+                }
+                $evaluation->coefficient = (float) $coefficient;
+                $evaluation->bareme = $request->bareme;
+                $evaluation->duree_minutes = ReglesCreationEvaluation::dureeMinutes($startAt, $endAt, $request->input('duree_minutes'));
+
+                // Capture des anciennes valeurs pour détecter changements (avant assignation)
+                $oldClasseId = $evaluation->getOriginal('classe_id');
+                $oldMatiereId = $evaluation->getOriginal('matiere_id');
+                $oldPeriode = $evaluation->getOriginal('periode');
+                $oldBareme = $evaluation->getOriginal('bareme');
+                $oldCoefficient = $evaluation->getOriginal('coefficient');
+
+                // Met à jour classe/matière si pas de notes OU si user a la permission de bypass
+                if (! $hasNotes || $canBypassLock) {
+                    $evaluation->classe_id = $request->classe_id;
+                    $evaluation->matiere_id = $request->matiere_id;
+                }
+                // Periode (semestre1/semestre2) — toujours modifiable
+                if ($request->filled('periode')) {
+                    $evaluation->periode = $request->periode;
+                }
+
+                $evaluation->updated_by = Auth::id();
+                if ($evaluation->status !== ESBTPEvaluation::STATUS_CANCELLED) {
+                    $evaluation->status = ReglesCreationEvaluation::statut((bool) $evaluation->is_published, $evaluation);
+                }
+                if (! $evaluation->save()) {
+                    throw new \RuntimeException('Évaluation non enregistrée.');
+                }
+
+                $avant = [
+                    'classe_id' => (int) $oldClasseId,
+                    'matiere_id' => (int) $oldMatiereId,
+                    'periode' => (string) $oldPeriode,
+                    'bareme' => $oldBareme,
+                    'coefficient' => $oldCoefficient,
+                ];
+                $deplacee = RecalculApresDeplacement::recopierSurLesNotes($evaluation, $avant, $notes->pluck('id')->all());
+
+                return [$evaluation, $avant, $deplacee];
+            });
+            if (! is_array($resultat)) {
+                return $resultat;
+            }
+            [$evaluation, $avant, $deplacee] = $resultat;
+            $evaluation->refresh();
+            $recalcul = $deplacee
+                ? RecalculApresDeplacement::pour($evaluation, $avant + ['annee_universitaire_id' => $evaluation->annee_universitaire_id], Auth::id())
+                : RecalculApresDeplacement::apresChangementDePonderation($evaluation, $avant, Auth::id());
 
             // Garde-fou non bloquant TC/Spécialité (basé sur la classe cible).
             $tcWarning = $this->troncCommunSpecialiteWarning(
@@ -855,10 +869,18 @@ class ESBTPEvaluationController extends Controller
             }
 
             return $redirect;
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Exception $e) {
-            return redirect()->back()
-                ->with('error', 'Une erreur est survenue lors de la mise à jour de l\'évaluation: '.$e->getMessage())
-                ->withInput();
+            $conflit = $this->estConflitModificationEvaluation($e);
+            $message = $conflit ? 'L’évaluation ou un dossier a changé. Actualisez avant de réessayer.' : 'Une erreur est survenue lors de la mise à jour de l’évaluation.';
+            if (! $conflit) {
+                Log::error('Modification evaluation en echec', ['evaluation_id' => $evaluation->id, 'exception' => $e]);
+            }
+
+            return $request->wantsJson()
+                ? response()->json(['success' => false, 'message' => $message], $conflit ? 409 : 500)
+                : back()->with('error', $message)->withInput();
         }
     }
 
@@ -867,6 +889,54 @@ class ESBTPEvaluationController extends Controller
      * évaluation déjà dans cet état (le code d'avant le permettait) doit rester
      * modifiable — titre, date, période — sans qu'on touche à son barème.
      */
+    /**
+     * Écriture web complète ou rapide : même ordre de verrous que la saisie.
+     * La lecture courante des notes fournit aussi le plancher du barème.
+     */
+    private function modifierEvaluationSousVerrou(ESBTPEvaluation $evaluation, \Closure $modifier)
+    {
+        $dossiers = ESBTPNote::where('evaluation_id', $evaluation->id)->distinct()->pluck('etudiant_id')
+            ->map(fn ($id) => (int) $id)->sort()->values()->all();
+
+        return DB::transaction(function () use ($evaluation, $modifier, $dossiers) {
+            foreach (array_chunk($dossiers, 100) as $lot) {
+                if (ESBTPEtudiant::withTrashed()->whereIn('id', $lot)->orderBy('id')->lockForUpdate()->get(['id'])->count() !== count($lot)) {
+                    throw new \DomainException('Un dossier étudiant a changé.');
+                }
+            }
+            $courante = ESBTPEvaluation::query()->lockForUpdate()->find($evaluation->getKey());
+            if (! $courante) {
+                throw new \DomainException('Cette évaluation n’est plus disponible.');
+            }
+            foreach (['classe_id', 'matiere_id', 'annee_universitaire_id', 'periode', 'status', 'is_published', 'notes_published', 'bareme', 'coefficient', 'titre', 'description', 'type', 'date_evaluation', 'duree_minutes'] as $champ) {
+                if ((string) $courante->getRawOriginal($champ) !== (string) $evaluation->getRawOriginal($champ)) {
+                    throw new \DomainException('L’évaluation a changé.');
+                }
+            }
+            $query = ESBTPNote::where('evaluation_id', $courante->id);
+            if ((clone $query)->whereNotIn('etudiant_id', $dossiers)->lockForUpdate()->first(['id'])) {
+                throw new \DomainException('Les dossiers de l’évaluation ont changé.');
+            }
+            $notes = $query->whereIn('etudiant_id', $dossiers)->orderBy('id')
+                ->lockForUpdate()->get(['id', 'note', 'is_absent']);
+
+            return $modifier($courante, $notes);
+        });
+    }
+
+    private function baremeMinimalDesNotes(\Illuminate\Support\Collection $notes): ?float
+    {
+        $max = $notes->filter(fn ($note) => $note->is_absent !== null && ! $note->is_absent)->max('note');
+
+        return $max === null ? null : (float) $max;
+    }
+
+    private function estConflitModificationEvaluation(\Throwable $e): bool
+    {
+        return $e instanceof \DomainException
+            || ($e instanceof \Illuminate\Database\QueryException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true));
+    }
+
     private function baremeDescendSousUneNote(ESBTPEvaluation $evaluation, float $nouveau, ?float $baremeMinimal): bool
     {
         return $baremeMinimal !== null
@@ -904,22 +974,27 @@ class ESBTPEvaluationController extends Controller
             'coefficient.max' => 'Le coefficient ne peut pas dépasser '.ESBTPEvaluation::COEFFICIENT_MAX.'.',
         ]);
 
-        // Avant le `try` : son rattrapage large ferait de ce refus une erreur 500.
-        $baremeMinimal = $evaluation->baremeMinimal();
-        if ($this->baremeDescendSousUneNote($evaluation, (float) $validated['bareme'], $baremeMinimal)) {
-            throw ValidationException::withMessages(['bareme' => $this->messageBaremeSousUneNote($baremeMinimal)]);
-        }
-
         try {
-            $avant = ['bareme' => $evaluation->bareme, 'coefficient' => $evaluation->coefficient];
+            [$evaluation, $avant] = $this->modifierEvaluationSousVerrou($evaluation, function (ESBTPEvaluation $evaluation, $notes) use ($validated) {
+                $baremeMinimal = $this->baremeMinimalDesNotes($notes);
+                if ($this->baremeDescendSousUneNote($evaluation, (float) $validated['bareme'], $baremeMinimal)) {
+                    throw ValidationException::withMessages(['bareme' => $this->messageBaremeSousUneNote($baremeMinimal)]);
+                }
+                $avant = ['bareme' => $evaluation->bareme, 'coefficient' => $evaluation->coefficient];
 
-            $evaluation->fill([
-                'titre' => trim($validated['titre']),
-                'bareme' => (float) $validated['bareme'],
-                'coefficient' => (float) $validated['coefficient'],
-                'updated_by' => Auth::id(),
-            ]);
-            $evaluation->save();
+                $evaluation->fill([
+                    'titre' => trim($validated['titre']),
+                    'bareme' => (float) $validated['bareme'],
+                    'coefficient' => (float) $validated['coefficient'],
+                    'updated_by' => Auth::id(),
+                ]);
+                if (! $evaluation->save()) {
+                    throw new \RuntimeException('Évaluation non enregistrée.');
+                }
+
+                return [$evaluation, $avant];
+            });
+            $evaluation->refresh();
 
             // Sans ce recalcul, la moyenne enregistree d'avant garde la main
             // sur l'ancien bareme ou l'ancien coefficient.
@@ -944,7 +1019,12 @@ class ESBTPEvaluationController extends Controller
                     ? 'Évaluation mise à jour, mais des moyennes n\'ont pas pu être recalculées. Relancez le recalcul de la classe.'
                     : 'Évaluation mise à jour.',
             ]);
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
+            if ($this->estConflitModificationEvaluation($e)) {
+                return response()->json(['success' => false, 'message' => 'L’évaluation ou un dossier a changé. Actualisez avant de réessayer.'], 409);
+            }
             \Log::error('quickUpdate evaluation failed', [
                 'evaluation_id' => $evaluation->id,
                 'user_id' => Auth::id(),

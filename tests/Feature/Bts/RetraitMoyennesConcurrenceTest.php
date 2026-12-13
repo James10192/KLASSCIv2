@@ -9,6 +9,7 @@ use App\Domain\Notes\SuppressionDEvaluation;
 use App\Domain\Notes\ChangementDeStatut;
 use App\Domain\Notes\RebasculeDeMatiere;
 use App\Domain\Notes\DeplacementDePeriode;
+use App\Http\Controllers\ESBTPEvaluationController;
 use App\Models\ESBTPEvaluation;
 use App\Http\Controllers\ESBTPNoteController;
 use App\Http\Requests\Notes\StoreNoteRequest;
@@ -488,6 +489,48 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             self::assertSame('semestre2', $secondeEval->fresh()->periode);
             self::assertSame('2', DB::table('esbtp_notes')->where('id', $idDeplace)->value('semestre'));
             self::assertEquals(0, DB::table('esbtp_notes')->where('id', $idDeplace)->value('note'));
+
+            $editeur = app(ESBTPEvaluationController::class);
+            $rapideEvaluation = fn ($bareme) => Request::create('/', 'PATCH', [
+                'titre' => 'Titre corrigé', 'bareme' => $bareme, 'coefficient' => 1,
+            ], [], [], ['HTTP_ACCEPT' => 'application/json']);
+            $edition = fn () => Request::create('/', 'PUT', [
+                'titre' => 'Évaluation déplacée', 'type' => 'devoir', 'date_evaluation' => now()->toDateString(),
+                'heure_debut' => '08:00', 'heure_fin' => '10:00', 'classe_id' => $this->classe->id,
+                'matiere_id' => $matiere->id, 'bareme' => 20, 'coefficient' => 1, 'periode' => 'semestre1',
+            ], [], [], ['HTTP_ACCEPT' => 'application/json']);
+            foreach (['REPEATABLE READ', 'READ COMMITTED'] as $isolation) {
+                DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                $b->statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                $b->beginTransaction();
+                try {
+                    $b->table('esbtp_etudiants')->where('id', $autre->id)->lockForUpdate()->first();
+                    $reponse = $editeur->quickUpdate($rapideEvaluation(20), $secondeEval->fresh());
+                    self::assertSame(409, $reponse->getStatusCode(), $reponse->getContent());
+                    $reponse = $editeur->update($edition(), $secondeEval->fresh());
+                    self::assertSame(409, $reponse->getStatusCode(), $reponse->getContent());
+                    self::assertSame('semestre2', $secondeEval->fresh()->periode);
+                    self::assertEquals($destination->id, $secondeEval->fresh()->matiere_id);
+                } finally {
+                    $b->rollBack();
+                }
+            }
+            try {
+                $editeur->quickUpdate($rapideEvaluation(7), $secondeEval->fresh());
+                self::fail('Le barème ne peut pas descendre sous 8.');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                self::assertArrayHasKey('bareme', $e->errors());
+            }
+            self::assertEquals(20, $secondeEval->fresh()->bareme);
+            $ancien = $secondeEval->fresh();
+            self::assertSame(200, $editeur->quickUpdate($rapideEvaluation(10), $secondeEval->fresh())->getStatusCode());
+            self::assertEquals(10, $secondeEval->fresh()->bareme);
+            self::assertSame(409, $editeur->quickUpdate($rapideEvaluation(20), $ancien)->getStatusCode());
+            $editeur->update($edition(), $secondeEval->fresh());
+            self::assertSame('semestre1', $secondeEval->fresh()->periode);
+            self::assertEquals($matiere->id, $secondeEval->fresh()->matiere_id);
+            self::assertSame('1', DB::table('esbtp_notes')->where('evaluation_id', $secondeEval->id)->value('semestre'));
+            self::assertEquals(8, DB::table('esbtp_notes')->where('evaluation_id', $secondeEval->id)->value('note'));
         } finally {
             while ($b->transactionLevel() > 0) {
                 $b->rollBack();
