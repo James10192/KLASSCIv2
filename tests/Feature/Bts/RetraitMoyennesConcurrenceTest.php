@@ -8,6 +8,7 @@ use App\Domain\Notes\SaisieGroupeeDeNotes;
 use App\Domain\Notes\SuppressionDEvaluation;
 use App\Domain\Notes\ChangementDeStatut;
 use App\Domain\Notes\RebasculeDeMatiere;
+use App\Domain\Notes\DeplacementDePeriode;
 use App\Models\ESBTPEvaluation;
 use App\Http\Controllers\ESBTPNoteController;
 use App\Http\Requests\Notes\StoreNoteRequest;
@@ -453,6 +454,40 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             } catch (\DomainException $e) {
                 self::assertStringContainsString('a changé', $e->getMessage());
             }
+
+            $secondeEval = $this->evaluationDe($destination);
+            ESBTPNote::withoutEvents(fn () => $this->noter($autre, $secondeEval, 8));
+            $deplacement = app(DeplacementDePeriode::class);
+            [$lot] = $deplacement->apercu([$sourceEval->id, $secondeEval->id], 'semestre2');
+            foreach (['REPEATABLE READ', 'READ COMMITTED'] as $isolation) {
+                DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                $b->statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$isolation);
+                $b->beginTransaction();
+                try {
+                    $b->table('esbtp_etudiants')->where('id', $autre->id)->lockForUpdate()->first();
+                    $this->assertTimeout(fn () => $deplacement->appliquer($lot, 'semestre2', $acteur->id));
+                    self::assertSame('semestre1', $sourceEval->fresh()->periode);
+                    self::assertSame('semestre1', $secondeEval->fresh()->periode);
+                } finally {
+                    $b->rollBack();
+                }
+            }
+            $perime = $lot;
+            $perime[1]['nb_notes']++;
+            try {
+                $deplacement->appliquer($perime, 'semestre2', $acteur->id);
+                self::fail('Un lot partiellement obsolète doit être refusé intégralement.');
+            } catch (\DomainException $e) {
+                self::assertStringContainsString('ont changé', $e->getMessage());
+            }
+            self::assertSame('semestre1', $sourceEval->fresh()->periode);
+            self::assertSame('semestre1', $secondeEval->fresh()->periode);
+            $r = $deplacement->appliquer($lot, 'semestre2', $acteur->id);
+            self::assertCount(2, $r['traitees']);
+            self::assertSame('semestre2', $sourceEval->fresh()->periode);
+            self::assertSame('semestre2', $secondeEval->fresh()->periode);
+            self::assertSame('2', DB::table('esbtp_notes')->where('id', $idDeplace)->value('semestre'));
+            self::assertEquals(0, DB::table('esbtp_notes')->where('id', $idDeplace)->value('note'));
         } finally {
             while ($b->transactionLevel() > 0) {
                 $b->rollBack();

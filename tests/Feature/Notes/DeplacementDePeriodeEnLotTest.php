@@ -6,6 +6,7 @@ use App\Domain\Notes\RecalculApresDeplacement;
 use App\Http\Controllers\API\CLI\CLIEvaluationDeplacementController;
 use App\Models\ESBTPClasse;
 use App\Models\ESBTPEvaluation;
+use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPMatiere;
 use App\Models\ESBTPNote;
 use App\Models\ESBTPResultat;
@@ -13,7 +14,6 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Tests\Feature\Bts\Concerns\MonteUneClasseBts;
 use Tests\TestCase;
 
@@ -272,9 +272,8 @@ class DeplacementDePeriodeEnLotTest extends TestCase
      * de production voit.
      *
      * Une note par eleve, pas N notes du meme : la base garantit depuis
-     * septembre 2026 une seule note vivante par (eleve, evaluation). Les eleves
-     * au-dela du premier sont des identifiants sans fiche, d'ou les cles
-     * etrangeres suspendues le temps de l'insertion.
+     * septembre 2026 une seule note vivante par (eleve, evaluation).
+     * Créer de vrais dossiers pour que le writer puisse les verrouiller.
      */
     private function posterDesNotesEnMasse(ESBTPEvaluation $evaluation, int $etudiantId, int $combien, ?int $classeId = null): void
     {
@@ -292,11 +291,18 @@ class DeplacementDePeriodeEnLotTest extends TestCase
             ];
         }
 
-        Schema::disableForeignKeyConstraints();
+        $dossiers = [];
+        foreach (array_slice($lignes, 1) as $ligne) {
+            $dossiers[] = ESBTPEtudiant::factory()->raw([
+                'id' => $ligne['etudiant_id'], 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        foreach (array_chunk($dossiers, 100) as $paquet) {
+            ESBTPEtudiant::insert($paquet);
+        }
         foreach (array_chunk($lignes, 200) as $paquet) {
             ESBTPNote::insert($paquet);
         }
-        Schema::enableForeignKeyConstraints();
     }
 
     /**
