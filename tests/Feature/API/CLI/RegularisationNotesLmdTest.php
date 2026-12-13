@@ -12,6 +12,7 @@ use App\Models\ESBTPInscription;
 use App\Models\ESBTPLMDParcours;
 use App\Models\ESBTPNiveauEtude;
 use App\Models\ESBTPNote;
+use App\Models\ESBTPPlanificationAcademique;
 use App\Models\User;
 use App\Services\LMD\LMDImportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -211,9 +212,31 @@ class RegularisationNotesLmdTest extends TestCase
         $this->poster('ANUM', true, ['nature' => 'examen'])
             ->assertOk()
             ->assertJsonPath('data.evaluations_et_notes.0.evaluation', 'Examen SEMESTRE2 — Analyse numerique TIR');
+        // L'examen exige un professeur planifié, même si la simulation de note réussit.
+        $this->poster('ANUM', false, ['nature' => 'examen'])->assertStatus(422);
+        $this->assertSame(0, \App\Models\ESBTPEvaluation::count());
+        $role = \Spatie\Permission\Models\Role::findOrCreate('enseignant', 'web');
+        $enseignant = User::factory()->create();
+        $enseignant->assignRole($role);
+        ESBTPPlanificationAcademique::updateOrCreate([
+            'annee_universitaire_id' => $this->annee->id,
+            'filiere_id' => $this->classe->filiere_id,
+            'niveau_etude_id' => $this->classe->niveau_etude_id,
+            'matiere_id' => DB::table('esbtp_matieres')->where('code', 'ANUM')->value('id'),
+            'semestre' => 2,
+        ], [
+            'volume_horaire_total' => 30,
+            'coefficient' => 1,
+            'credits_ects' => 4,
+            'enseignant_principal_id' => $enseignant->id,
+            'statut' => ESBTPPlanificationAcademique::STATUT_PLANIFIE,
+            'is_active' => true,
+            'created_by' => auth()->id(),
+        ]);
         $this->poster('ANUM', false, ['nature' => 'examen'])->assertOk();
 
         $evaluation = \App\Models\ESBTPEvaluation::firstOrFail();
+        $this->assertSame($enseignant->id, (int) $evaluation->enseignant_id);
         $this->assertSame('examen', $evaluation->type);
         $this->assertSame(\App\Models\ESBTPEvaluation::STATUS_COMPLETED, $evaluation->status);
         $this->assertSame('examen', ESBTPNote::where('etudiant_id', $this->eleve->id)->value('type_evaluation'));

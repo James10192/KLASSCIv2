@@ -381,3 +381,5 @@ SHA `6eafe30` : MariaDB 150877616890, concurrence 1/218 et correction CLI 8/18 P
 ### Régularisation LMD par CLI et Nanan
 
 Écriture sous transaction dès la lecture du dossier puis de la classe, épreuve verrouillée avant réemploi. Simulation sans verrou exclusif. Matières chargées en une requête au lieu de N. Les contrôles des deux titres restent par ligne. Rejouer RegularisationNotesLmdTest sur les deux moteurs puis deux sessions réelles sur la même ECUE, examen et régularisation simultanés. Vérifier une seule note active, le zéro, la contention sur une même classe et les délais LWS. Les autres chemins d’écriture et un éventuel instantané antérieur dans une transaction englobante restent à contrôler.
+
+Recette 5fe5606, MariaDB 150890374532 : refus 422 de l’examen sans enseignant prévu. Vérifier le refus sans écriture puis l’affectation effective du professeur planifié S2, en conservant les assertions de non-double comptage et d’annulation.
