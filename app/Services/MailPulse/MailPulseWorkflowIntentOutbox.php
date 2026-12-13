@@ -114,34 +114,67 @@ final class MailPulseWorkflowIntentOutbox
             return false;
         }
 
-        $now = now();
-        $affected = DB::table(self::TABLE)
-            ->where('id', $id)
-            ->where(function ($query) use ($now): void {
-                $query->where(function ($q) use ($now): void {
-                    $q->whereIn('status', ['queued', 'retry'])
-                        ->where('next_attempt_at', '<=', $now);
-                })->orWhere(function ($q) use ($now): void {
-                    $q->where('status', 'processing')
-                        ->where('lease_until', '<=', $now);
-                });
-            })
-            ->update([
-                'status' => 'processing',
-                'attempts' => DB::raw('attempts + 1'),
-                'lease_until' => now()->addSeconds(self::LEASE_SECONDS),
-                'updated_at' => now(),
-            ]);
+        // Capture the claim's attempt while its UPDATE still owns the row
+        // lock. No network call or workflow execution inside this transaction.
+        $row = DB::transaction(function () use ($id) {
+            $now = now();
+            $affected = DB::table(self::TABLE)
+                ->where('id', $id)
+                ->where('attempts', '<', self::MAX_ATTEMPTS)
+                ->where(function ($query) use ($now): void {
+                    $query->where(function ($q) use ($now): void {
+                        $q->whereIn('status', ['queued', 'retry'])
+                            ->where('next_attempt_at', '<=', $now);
+                    })->orWhere(function ($q) use ($now): void {
+                        $q->where('status', 'processing')
+                            ->where('lease_until', '<=', $now);
+                    });
+                })
+                ->update([
+                    'status' => 'processing',
+                    'attempts' => DB::raw('attempts + 1'),
+                    'lease_until' => $now->copy()->addSeconds(self::LEASE_SECONDS),
+                    'updated_at' => $now,
+                ]);
 
-        if ($affected !== 1) {
+            if ($affected !== 1) {
+                // Repeated crashes must not allow unlimited execution. An
+                // exhausted expired claim is failed at the intent level only:
+                // this is not evidence that a provider rejected the message.
+                DB::table(self::TABLE)->where('id', $id)
+                    ->where('attempts', '>=', self::MAX_ATTEMPTS)
+                    ->where(function ($query) use ($now): void {
+                        $query->where(function ($q) use ($now): void {
+                            $q->whereIn('status', ['queued', 'retry'])
+                                ->where('next_attempt_at', '<=', $now);
+                        })->orWhere(function ($q) use ($now): void {
+                            $q->where('status', 'processing')->where('lease_until', '<=', $now);
+                        });
+                    })->update([
+                        'status' => 'failed',
+                        'lease_until' => null,
+                        'next_attempt_at' => null,
+                        'last_error' => 'IntentAttemptsExhausted',
+                        'updated_at' => $now,
+                    ]);
+
+                return null;
+            }
+
+            return DB::table(self::TABLE)->where('id', $id)->first();
+        });
+
+        if (! $row) {
             return false;
         }
 
+        $attempts = (int) $row->attempts;
+        // Fence every terminal/retry write with the generation we acquired.
+        // A late worker must never overwrite another worker's claim.
+        $claim = fn () => DB::table(self::TABLE)->where('id', $id)
+            ->where('status', 'processing')->where('attempts', $attempts);
+
         try {
-            $row = DB::table(self::TABLE)->where('id', $id)->first();
-            if (! $row) {
-                return false;
-            }
             $data = json_decode(Crypt::decryptString($row->payload_ciphertext), true, 512, JSON_THROW_ON_ERROR);
             if (! is_array($data) || ! is_string($data['event'] ?? null)
                 || ! is_array($data['payload'] ?? null)
@@ -152,7 +185,7 @@ final class MailPulseWorkflowIntentOutbox
             $runner->run(MailPulseWorkflowIntent::restore($data['event'], $data['payload']));
             // Mark that this intent was handed to its channel-level outboxes;
             // this is NOT a delivered/sent status.
-            DB::table(self::TABLE)->where('id', $id)->where('status', 'processing')->update([
+            $affected = $claim()->update([
                 'status' => 'processed',
                 'processed_at' => now(),
                 'lease_until' => null,
@@ -160,18 +193,20 @@ final class MailPulseWorkflowIntentOutbox
                 'updated_at' => now(),
             ]);
 
-            return true;
+            return $affected === 1;
         } catch (Throwable $e) {
-            $attempts = (int) (DB::table(self::TABLE)->where('id', $id)->value('attempts') ?? self::MAX_ATTEMPTS);
             $terminal = $attempts >= self::MAX_ATTEMPTS;
             $delay = min(3600, 60 * (2 ** max(0, $attempts - 1)));
-            DB::table(self::TABLE)->where('id', $id)->where('status', 'processing')->update([
+            $affected = $claim()->update([
                 'status' => $terminal ? 'failed' : 'retry',
                 'lease_until' => null,
                 'next_attempt_at' => $terminal ? null : now()->addSeconds($delay),
                 'last_error' => $e::class, // never persist exception messages with family PII
                 'updated_at' => now(),
             ]);
+            if ($affected !== 1) {
+                return false; // superseded by another claim; do not report its state as ours
+            }
             Log::error('MailPulse durable workflow intent failed', [
                 'intent_id' => $id,
                 'event' => $row->event ?? null,
