@@ -24,6 +24,7 @@ class DocumentPermissionsRoutesTest extends TestCase
             'esbtp.classes.liste-complete' => 'classes.liste_complete.view',
             'esbtp.classes.liste-complete.pdf' => 'classes.liste_complete.export',
             'esbtp.classes.liste-complete.excel' => 'classes.liste_complete.export',
+            'esbtp.classes.export.listes-completes' => 'classes.liste_complete.export',
             'esbtp.classes.export.excel' => 'classes.export',
             'esbtp.classes.export.csv' => 'classes.export',
             'esbtp.classes.export.pdf' => 'classes.export',
