@@ -315,7 +315,7 @@ class ESBTPFraisConfiguration extends Model
 
         $annual = $buildQuery()->where('annee_universitaire_id', $anneeId)->get()->keyBy('frais_category_id');
 
-        return $global->merge($annual)->values();
+        return $global->replace($annual)->values();
     }
 
     public static function queryForScope(array $scope)
