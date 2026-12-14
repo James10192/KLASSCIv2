@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -123,17 +124,29 @@ return new class extends Migration
             throw new \RuntimeException('Périodes actives en conflit : exécuter resultats:audit-unicite --periodes par année avant migration. Aucune donnée modifiée.');
         }
 
-        // Un seul ALTER, sans réécriture de moyenne ni suppression.
-        // Les périodes inconnues restent protégées par l'index exact.
-        DB::statement('ALTER TABLE esbtp_resultats
-            ADD COLUMN periode_metier_active VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin
-                GENERATED ALWAYS AS (CASE WHEN deleted_at IS NULL AND archived_at IS NULL THEN ('.self::PERIODE.') ELSE NULL END) VIRTUAL,
+        $prefix = Schema::hasColumn('esbtp_resultats', 'periode_metier_active')
+            ? '' : $this->definitionColonne().', ';
+        DB::statement('ALTER TABLE esbtp_resultats '.$prefix.'
             ADD UNIQUE INDEX esbtp_resultats_unique_periode (etudiant_id, classe_id, matiere_id, annee_universitaire_id, periode_metier_active)');
     }
 
     /**
      * Reverse the migrations.
      */
+    /** Préparation explicite hors migrateur. La migration reste en attente. */
+    public function preparerLecture(): void
+    {
+        if (! Schema::hasColumn('esbtp_resultats', 'periode_metier_active')) {
+            DB::statement('ALTER TABLE esbtp_resultats '.$this->definitionColonne());
+        }
+    }
+
+    private function definitionColonne(): string
+    {
+        return 'ADD COLUMN periode_metier_active VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin
+                GENERATED ALWAYS AS (CASE WHEN deleted_at IS NULL AND archived_at IS NULL THEN ('.self::PERIODE.') ELSE NULL END) VIRTUAL';
+    }
+
     public function down(): void
     {
         DB::statement('ALTER TABLE esbtp_resultats
