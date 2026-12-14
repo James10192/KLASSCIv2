@@ -521,6 +521,8 @@ jobs:
           php artisan test tests/Feature/Bts/AcademicReferenceVersionsTest.php --stop-on-failure
           php artisan test tests/Feature/Bts/AcademicReferenceApprovalTest.php --stop-on-failure
           php artisan test tests/Feature/LMD/AcademicReferenceLmdTest.php --stop-on-failure
+      - name: Import Excel après ajout d'un étudiant
+        run: php artisan test tests/Feature/Notes/NotesExcelExportTest.php --filter=test_import_apres_nouvelle_inscription --stop-on-failure
       - name: Saisie distante BTS et contrôle de proposition
         run: php artisan test tests/Feature/Notes/SaisieDeMoyennesCliTest.php --stop-on-failure
       - name: Restauration académique et retour de classe

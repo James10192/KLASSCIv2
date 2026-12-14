@@ -258,4 +258,34 @@ class NotesExcelExportTest extends TestCase
         $this->assertSame('landscape', $meta['orientation']);
         $this->assertCount(2, array_filter($meta['evaluations'], fn ($e) => $e['nouvelle']));
     }
+
+    public function test_import_apres_nouvelle_inscription_laisse_le_nouvel_etudiant_sans_note(): void
+    {
+        $this->authUser();
+        $ctx = $this->buildContext();
+        $classe = $ctx['classe']->id;
+        $annee = $ctx['annee']->id;
+        $args = [$classe, $ctx['matiere']->id, 'semestre1', $annee];
+        $initial = $this->makeStudent($classe, $annee, 'STU002');
+        $export = new NotesClasseMatiereExport(...$args);
+        $xlsx = Excel::raw($export, \Maatwebsite\Excel\Excel::XLSX);
+
+        $nouveau = $this->makeStudent($classe, $annee, 'STU001');
+        $service = app(\App\Services\NotesImportService::class);
+        $parsed = $service->parseFile(UploadedFile::fake()->createWithContent('notes.xlsx', $xlsx));
+        $ligne = array_search($initial->matricule, array_map(fn ($row) => $row[0] ?? null, $parsed['rows']), true);
+        $this->assertNotFalse($ligne);
+        $parsed['rows'][$ligne][2] = 15;
+
+        $preview = $service->dryRun($parsed, ...$args);
+        $this->assertSame([], $preview['errors']);
+        $this->assertSame(1, $preview['summary']['will_create']);
+        $this->assertSame(['created' => 1, 'updated' => 0, 'errors' => 0], $service->apply($parsed, ...$args));
+        $this->assertFalse(ESBTPNote::where('etudiant_id', $nouveau->id)->exists());
+
+        $rows = collect((new NotesClasseMatiereExport(...$args))->array())->keyBy(0);
+        $this->assertCount(2, $rows);
+        $this->assertSame(15.0, $rows[$initial->matricule][2]);
+        $this->assertSame([null, null, null, null, null], array_slice($rows[$nouveau->matricule], 2));
+    }
 }
