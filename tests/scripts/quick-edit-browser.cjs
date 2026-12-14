@@ -109,7 +109,7 @@ async function main(){
     const bounds=await page.$eval(modal+' .modal-content',e=>e.getBoundingClientRect().toJSON());
     assert(bounds.left>=-1&&bounds.right<=width+1,'Nouveautés hors écran à '+width);
     await page.screenshot({path:path.join(output,width+'-nouveautes.png')});
-    if(await page.$eval(modal+' section',items=>items.length>1)){
+    if(await page.$$eval(modal+' section',items=>items.length>1)){
      await page.click(modal+' button[x-show="i < n - 1"]');
      await page.waitForFunction(()=>document.querySelectorAll('#whatsNewModal section')[1].offsetWidth>0);
      await page.screenshot({path:path.join(output,width+'-nouveautes-suite.png')});
