@@ -437,7 +437,19 @@ class RegenerationMontantsFraisTest extends TestCase
 
         $resultat = $this->service()->executer(true, null, [$this->inscription->id], false);
 
+        // La seconde lecture constate que la caisse a déjà traité l'unique ligne.
+        $this->assertFalse($resultat['applique']);
+        $this->assertSame(0, $resultat['total_ajouter']);
+
+        // Un autre frais manquant doit toujours pouvoir être traité dans ce dossier.
+        $autre = ESBTPFraisCategory::factory()->create([
+            'name' => 'Assurance', 'default_amount' => 5000, 'is_mandatory' => true, 'is_active' => true,
+        ]);
+        $resultat = $this->service()->executer(true, null, [$this->inscription->id], false);
         $this->assertTrue($resultat['applique']);
+        $this->assertSame(1, $resultat['total_ajouter']);
+        $this->assertSame(1, ESBTPFraisSubscription::where('inscription_id', $this->inscription->id)
+            ->where('frais_category_id', $autre->id)->count());
         $this->assertSame(
             1,
             ESBTPFraisSubscription::where('inscription_id', $this->inscription->id)
