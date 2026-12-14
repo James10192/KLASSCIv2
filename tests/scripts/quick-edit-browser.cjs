@@ -29,6 +29,9 @@ const css = ['/vendor/bootstrap.css','/vendor/select2.css','/vendor/fontawesome.
 const pickerMarkup=()=>read('premium-template.html')+'<style>'+read('au-select.css')+'</style><script>'+read('au-select.js')+'</script><script src="/js/modal-premium-select.js"></script>';
 const server = http.createServer((req,res)=>{
  const url = new URL(req.url,origin);
+ if (url.pathname === '/nouveautes') {
+   return html(res,'<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+css.map(p=>'<link rel="stylesheet" href="'+p+'">').join('')+'<style>[x-cloak]{display:none!important}</style></head><body>'+rewrite(read('nouveautes.html'))+'<script src="/vendor/bootstrap.js"></script><script defer src="/vendor/alpine.js"></script></body></html>');
+ }
  if (url.pathname === '/') {
    const payload = {...meta.student, edit_url:origin+studentPath};
    return html(res,'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="test">'+css.map(p=>'<link rel="stylesheet" href="'+p+'">').join('')+'</head><body><main class="p-3"><button type="button" class="btn btn-primary btn-open-edit-modal" data-student=\''+escape(JSON.stringify(payload))+'\'>Modifier le dossier de test</button></main>'+rewrite(read('modal.html'))+pickerMarkup()+'<script src="/vendor/jquery.js"></script><script src="/vendor/bootstrap.js"></script><script src="/vendor/select2.js"></script><script defer src="/vendor/alpine.js"></script><script src="/js/quick-edit-student.js"></script></body></html>');
@@ -67,6 +70,13 @@ const server = http.createServer((req,res)=>{
  }
  const relative=url.pathname.replace(/^\/+/,'');
  const isVendor=relative.startsWith('vendor/') && !relative.slice(7).includes('/');
+ if (/^images\/nouveautes\/[a-zA-Z0-9_/-]+\.(png|webp|jpe?g)$/.test(relative)) {
+   const asset=path.resolve('public',relative);
+   if(fs.existsSync(asset)) {
+     res.writeHead(200,{'Content-Type':'image/'+path.extname(asset).slice(1).replace(/^jpg$/,'jpeg')});
+     return fs.createReadStream(asset).pipe(res);
+   }
+ }
  const root=isVendor?dir:path.resolve('public');
  const file=path.resolve(root,relative);
  if (file.startsWith(path.resolve(root)+path.sep) && /\.(css|js|woff2)$/.test(file) && fs.existsSync(file)) {
@@ -88,6 +98,24 @@ async function main(){
     await page.setRequestInterception(true);
     page.on('request',r=>{if(r.url().startsWith(origin+'/')||r.url().startsWith('data:'))r.continue();else r.abort();});
     page.on('pageerror',e=>errors.push(e.stack||String(e)));
+    await page.goto(origin+'/nouveautes',{waitUntil:'networkidle0'});
+    await page.evaluate(()=>new Promise(resolve=>{
+     const dialog=document.getElementById('whatsNewModal');
+     dialog.addEventListener('shown.bs.modal',()=>resolve(true),{once:true});
+     bootstrap.Modal.getOrCreateInstance(dialog).show();
+    }));
+    const modal='#whatsNewModal';
+    await page.waitForSelector(modal+' section',{visible:true});
+    const bounds=await page.$eval(modal+' .modal-content',e=>e.getBoundingClientRect().toJSON());
+    assert(bounds.left>=-1&&bounds.right<=width+1,'Nouveautés hors écran à '+width);
+    await page.screenshot({path:path.join(output,width+'-nouveautes.png')});
+    if(await page.$eval(modal+' section',items=>items.length>1)){
+     await page.click(modal+' button[x-show="i < n - 1"]');
+     await page.waitForFunction(()=>document.querySelectorAll('#whatsNewModal section')[1].offsetWidth>0);
+     await page.screenshot({path:path.join(output,width+'-nouveautes-suite.png')});
+    }
+    await page.click('#whatsNewCloseBtn');
+    await page.waitForSelector(modal,{hidden:true});
     await page.goto(origin+'/',{waitUntil:'networkidle0'});
     const before=historyRequests;
     await page.evaluate(()=>{window.__quickEditShown=false;document.getElementById('etudiantEditModal').addEventListener('shown.bs.modal',()=>window.__quickEditShown=true,{once:true});});
