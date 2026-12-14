@@ -32,7 +32,7 @@
     .nvx-fleche--gauche { left: -4px; }
     .nvx-fleche--droite { right: -4px; }
     .nvx-puces::-webkit-scrollbar { display: none; }
-    .nvx-puce { flex-shrink: 0; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.08); color: rgba(255,255,255,.85); border-radius: 999px; padding: .32rem .75rem; font-size: .76rem; font-weight: 600; white-space: nowrap; transition: background .2s ease, color .2s ease; }
+    .nvx-puce { flex-shrink: 0; max-width: calc(100% - 2 * 56px); overflow: hidden; text-overflow: ellipsis; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.08); color: rgba(255,255,255,.85); border-radius: 999px; padding: .32rem .75rem; font-size: .76rem; font-weight: 600; white-space: nowrap; transition: background .2s ease, color .2s ease; }
     .nvx-puce:hover { background: rgba(255,255,255,.16); }
     .nvx-puce--active { background: #fff; color: #0453cb; border-color: #fff; }
 
