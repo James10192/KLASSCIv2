@@ -42,4 +42,4 @@ $name = $session->getName();
 $prefix = CookieValuePrefix::create($name, app('encrypter')->getKey());
 $value = urlencode(app('encrypter')->encrypt($prefix.$session->getId(), false));
 file_put_contents(getenv('SESSION_COOKIES'), json_encode([compact('name', 'value') + ['domain' => '127.0.0.1', 'path' => '/']], JSON_THROW_ON_ERROR));
-file_put_contents(getenv('GITHUB_ENV'), 'STUDENT_URL='.route('esbtp.etudiants.show', $eleve->id).PHP_EOL, FILE_APPEND);
+file_put_contents(getenv('GITHUB_ENV'), 'STUDENT_URL='.config('app.url').route('esbtp.etudiants.show', $eleve->id, false).PHP_EOL, FILE_APPEND);

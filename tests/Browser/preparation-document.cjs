@@ -21,6 +21,7 @@ const fs = require('node:fs');
             });
             await page.setViewport({width, height: 860});
             const response = await page.goto(STUDENT_URL, {waitUntil:'networkidle2'});
+            console.log('Fiche', PHASE, width, response.status(), new URL(page.url()).pathname);
             assert.equal(response.status(), 200, 'Échec du rendu de la fiche');
             assert.equal(new URL(page.url()).pathname, new URL(STUDENT_URL).pathname, 'Fiche redirigée');
             await page.screenshot({path:PHASE+'-fiche-'+width+'.png'});

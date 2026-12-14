@@ -136,6 +136,7 @@ jobs:
       - name: Préparer le dossier fictif sur la base isolée
         env:
           APP_URL: http://127.0.0.1:8000
+          SESSION_SECURE_COOKIE: "false"
           SESSION_DRIVER: file
           SESSION_COOKIES: ${{ runner.temp }}/doc-session.json
         run: |
@@ -144,6 +145,7 @@ jobs:
       - name: Vérifier les pages Blade réelles avant et après
         env:
           APP_URL: http://127.0.0.1:8000
+          SESSION_SECURE_COOKIE: "false"
           SESSION_DRIVER: file
           SESSION_COOKIES: ${{ runner.temp }}/doc-session.json
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -152,7 +154,7 @@ jobs:
           export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
           git fetch --depth=1 origin "$BASE"
           mkdir -p "$RUNNER_TEMP/doc-captures"
-          php artisan serve --host=127.0.0.1 --port=8000 >"$RUNNER_TEMP/doc-server.log" 2>&1 &
+          APP_ENV=local php artisan serve --host=127.0.0.1 --port=8000 >"$RUNNER_TEMP/doc-server.log" 2>&1 &
           server=$!
           trap 'kill "$server" || true; rm -f "$SESSION_COOKIES"' EXIT
           curl --retry 8 --retry-connrefused --silent "$APP_URL" >/dev/null
