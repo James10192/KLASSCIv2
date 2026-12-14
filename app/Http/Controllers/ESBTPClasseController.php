@@ -1784,10 +1784,10 @@ class ESBTPClasseController extends Controller
             "logo" => Setting::get("school_logo", ""),
         ];
 
-        return view(
-            "esbtp.classes.liste-appel",
+        return PDF::loadView(
+            "esbtp.classes.liste-appel-pdf",
             compact("classe", "etudiants", "anneeCourante", "etablissement"),
-        );
+        )->stream(\App\Support\NomDeFichier::sur('liste-appel-'.Str::slug($classe->name).'.pdf'));
     }
 
     /**
@@ -1900,10 +1900,10 @@ class ESBTPClasseController extends Controller
             "logo" => Setting::get("school_logo", ""),
         ];
 
-        return view(
-            "esbtp.classes.liste-complete",
+        return PDF::loadView(
+            "esbtp.classes.liste-complete-pdf",
             compact("classe", "etudiants", "anneeCourante", "etablissement"),
-        );
+        )->stream(\App\Support\NomDeFichier::sur('liste-complete-'.Str::slug($classe->name).'.pdf'));
     }
 
     /**
