@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Notes et inscriptions (14 décembre)
+- Notes : quatre colonnes de saisie par défaut, même sans évaluation. Inscriptions terminées : correction et régénération individuelle sous permission, sans réouverture.
+
 ### Comptabilité (14 décembre)
 - Les inscriptions sans montant dû ne gonflent plus le nombre d’étudiants à jour dans le suivi par catégorie.
 - Suivi par catégorie et fiche inscription : seuls les montants souscrits actifs sont attendus. Un frais obligatoire applicable sans souscription est signalé sur la fiche.

@@ -135,7 +135,7 @@ class NotesImportService
             return [
                 'summary' => $summary,
                 'changes' => [],
-                'errors' => [['row' => 1, 'col' => '-', 'reason' => 'Aucune évaluation reconnue. Réexportez le modèle Excel.']],
+                'errors' => [['row' => 1, 'col' => '-', 'reason' => 'Aucune évaluation reconnue. Réexportez le modèle Excel. Saisissez les notes dans les colonnes Évaluation, pas dans Moyenne /20.']],
                 'evaluations' => [],
             ];
         }

@@ -197,6 +197,29 @@ class RegenerationMontantsFraisTest extends TestCase
         $this->assertNull($this->ligneDe($resultat['lignes_ajustement'], $categorie->id));
     }
 
+    public function test_la_regeneration_terminee_est_individuelle_et_exige_un_droit_supplementaire(): void
+    {
+        [, $souscription] = $this->fraisSouscrit(15000, 10000);
+        $this->inscription->update(['status' => 'terminée']);
+        $choix = ['inscription_ids' => [$this->inscription->id]];
+        $preview = route('esbtp.inscriptions.frais-manquants.preview');
+        $apply = route('esbtp.inscriptions.frais-manquants.apply');
+        $this->postJson($preview, $choix)->assertForbidden();
+        $this->postJson($apply, $choix)->assertForbidden();
+        $this->assertSame(10000.0, (float) $souscription->fresh()->amount);
+        $this->user->givePermissionTo(Permission::findOrCreate('inscriptions.edit_completed', 'web'));
+        $this->postJson($preview, $choix)->assertOk()->assertJsonPath('total_ajuster', 1);
+        $this->postJson($apply, $choix)->assertOk();
+        $this->assertSame(15000.0, (float) $souscription->fresh()->amount);
+        $this->assertSame('terminée', $this->inscription->fresh()->status);
+    }
+
+    public function test_superadmin_peut_corriger_une_inscription_terminee_sans_attribution(): void
+    {
+        $this->user->assignRole('superAdmin');
+        $this->assertTrue(ESBTPInscription::peutCorrigerTerminee($this->user));
+    }
+
     public function test_la_route_de_regeneration_rend_les_ecarts_de_montant(): void
     {
         [$categorie] = $this->fraisSouscrit(15000, 10000);

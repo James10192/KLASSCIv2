@@ -4,6 +4,7 @@ namespace App\Http\Controllers\ESBTP;
 
 use App\Http\Controllers\Controller;
 use App\Models\ESBTPAnneeUniversitaire;
+use App\Models\ESBTPInscription;
 use App\Services\Inscriptions\SelectionDInscriptions;
 use App\Services\Frais\SouscriptionsObligatoiresManquantes;
 use Illuminate\Http\JsonResponse;
@@ -39,11 +40,23 @@ class CompleterFraisManquantsController extends Controller
         $this->middleware('permission:inscriptions.edit');
     }
 
+    private function selectionTerminee(Request $request, ?array $ids): bool
+    {
+        if (! $ids || ! ESBTPInscription::whereIn('id', $ids)->where('status', 'terminée')->exists()) {
+            return false;
+        }
+        abort_unless(ESBTPInscription::peutCorrigerTerminee($request->user()), 403);
+        abort_unless(count($ids) === 1, 422, 'Traitez chaque inscription terminée depuis sa fiche.');
+
+        return true;
+    }
+
     public function preview(Request $request, SouscriptionsObligatoiresManquantes $rattrapage): JsonResponse
     {
         [$ids, $anneeId, $portee] = $this->portee($request);
+        $terminee = $this->selectionTerminee($request, $ids);
         $this->laisserLeTempsDeBalayer($anneeId, $portee);
-        $resultat = $rattrapage->executer(false, $anneeId, $ids, true, $portee);
+        $resultat = $rattrapage->executer(false, $anneeId, $ids, true, $portee, null, $terminee);
 
         return response()->json($this->charge($resultat));
     }
@@ -51,8 +64,9 @@ class CompleterFraisManquantsController extends Controller
     public function apply(Request $request, SouscriptionsObligatoiresManquantes $rattrapage): JsonResponse|RedirectResponse
     {
         [$ids, $anneeId, $portee] = $this->portee($request);
+        $terminee = $this->selectionTerminee($request, $ids);
         $this->laisserLeTempsDeBalayer($anneeId, $portee);
-        $resultat = $rattrapage->executer(true, $anneeId, $ids, true, $portee, $this->lignesRetenues($request));
+        $resultat = $rattrapage->executer(true, $anneeId, $ids, true, $portee, $this->lignesRetenues($request), $terminee);
 
         $message = $this->message($resultat);
 

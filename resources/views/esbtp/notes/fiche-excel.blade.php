@@ -101,7 +101,7 @@
                 </div>
                 <div class="fne-field">
                     <label for="fne-colonnes">Colonnes de notes (minimum)</label>
-                    <x-au-select id="fne-colonnes" class="fne-full" :options="$_colonnes" value="1" :placeholder-is-first-option="false" icon="fa-table-columns" x-model="colonnes" />
+                    <x-au-select id="fne-colonnes" class="fne-full" :options="$_colonnes" :value="\App\Domain\Notes\FormatFeuilleViergeA4::COLONNES_PAR_DEFAUT" :placeholder-is-first-option="false" icon="fa-table-columns" x-model="colonnes" />
                 </div>
             </div>
             <p class="fne-note" x-show="Number(colonnes) > limites[orientation]" x-cloak x-text="'Le format A4 ' + (orientation === 'portrait' ? 'portrait' : 'paysage') + ' tient ' + limites[orientation] + ' colonnes au plus : la fiche en aura ' + limites[orientation] + '.'"></p>
@@ -170,7 +170,7 @@ if (typeof window.ficheNotesExcel !== 'function') {
             periode: @json($_premier),
             matiere: '',
             orientation: 'portrait',
-            colonnes: '1',
+            colonnes: String(@json(\App\Domain\Notes\FormatFeuilleViergeA4::COLONNES_PAR_DEFAUT)),
             limites: @json($limites),
             resultat: null,
             fichier: null,
@@ -191,7 +191,7 @@ if (typeof window.ficheNotesExcel !== 'function') {
                     + '&periode=' + encodeURIComponent(this.periode)
                     + (this.matiere ? '&matiere_id=' + encodeURIComponent(this.matiere) : '')
                     + '&orientation=' + encodeURIComponent(this.orientation)
-                    + '&colonnes=' + Math.min(Number(this.colonnes) || 1, this.limites[this.orientation]);
+                    + '&colonnes=' + Math.min(Number(this.colonnes) || this.limites.portrait, this.limites[this.orientation]);
             },
             feuillesUtiles() {
                 return (this.resultat?.feuilles || []).filter(f => f.errors.length || f.summary.will_create || f.summary.will_update);

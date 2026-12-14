@@ -11,7 +11,7 @@ class FormatFeuilleViergeA4Test extends TestCase
 {
     public function test_formats_par_defaut_et_paysage_sept_colonnes(): void
     {
-        $this->assertSame(['portrait', 1], FormatFeuilleViergeA4::depuisRequete(Request::create('/notes/pdf', 'GET')));
+        $this->assertSame(['portrait', 4], FormatFeuilleViergeA4::depuisRequete(Request::create('/notes/pdf', 'GET')));
         $this->assertSame(['portrait', 4], FormatFeuilleViergeA4::depuisRequete(Request::create('/notes/pdf', 'GET', ['orientation' => 'portrait', 'colonnes' => '4'])));
         $this->assertSame(['landscape', 7], FormatFeuilleViergeA4::depuisRequete(Request::create('/notes/pdf', 'GET', ['orientation' => 'landscape', 'colonnes' => '7'])));
         $this->assertSame(['landscape', 8], FormatFeuilleViergeA4::depuisRequete(Request::create('/notes/pdf', 'GET', ['orientation' => 'landscape', 'colonnes' => '8'])));

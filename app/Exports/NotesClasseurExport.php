@@ -12,7 +12,7 @@ use Maatwebsite\Excel\Concerns\WithMultipleSheets;
  */
 class NotesClasseurExport implements WithMultipleSheets
 {
-    public function __construct(private int $classeId, private Collection $matieres, private string $periode, private ?int $anneeId, private int $colonnes = 1, private string $orientation = 'portrait') {}
+    public function __construct(private int $classeId, private Collection $matieres, private string $periode, private ?int $anneeId, private int $colonnes = \App\Domain\Notes\FormatFeuilleViergeA4::COLONNES_PAR_DEFAUT, private string $orientation = 'portrait') {}
 
     public function sheets(): array
     {

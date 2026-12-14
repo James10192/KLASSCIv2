@@ -212,6 +212,12 @@ class ESBTPInscription extends Model implements Auditable
     public const STATUTS_ANNULES = ['cancelled', 'annulée', 'annulee'];
 
     /** Statuts qui comptent dans le dû d'une inscription (aging des impayés, situation des classes). */
+    public static function peutCorrigerTerminee(?\App\Models\User $acteur): bool
+    {
+        return $acteur !== null && ($acteur->hasRole('superAdmin')
+            || ($acteur->can('inscriptions.edit') && $acteur->can('inscriptions.edit_completed')));
+    }
+
     public const STATUTS_ACTIFS_COMPTABLES = ['active', 'en_attente', 'validée'];
 
     public const STATUT_ETABLISSEMENT_NOUVEAU = 'nouveau';
