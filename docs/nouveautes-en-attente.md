@@ -193,3 +193,5 @@ Solde documentaire du 11 décembre 2026 : les 19 lignes #2012/#2010/#2004/#2009 
 - 2026-12-14 · L’attestation vérifie l’inscription choisie à chaque étape. La régularisation sur justificatif et l’accord d’impression sont distincts. Recette avant annonce.
 
 - 2026-12-14 · Sans année configurée, seule une période ouverte unique couvrant la date du jour est proposée. Les années futures ne sont plus retenues par défaut. Recette avant annonce.
+
+- 2026-12-14 · La fiche et les pages dédiées permettent de choisir l’année et la classe, de vérifier les restrictions et d’ouvrir le véritable PDF sans perdre la sélection. Recette avant annonce.

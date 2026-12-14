@@ -1,0 +1,49 @@
+// Sur un dossier de test anonymisé avec les deux droits et deux inscriptions.
+// STUDENT_URL, CHROME_BIN, SESSION_COOKIES (fichier JSON hors dépôt), PHASE=avant|apres
+const puppeteer = require('puppeteer-core');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+
+(async () => {
+    const {STUDENT_URL, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
+    assert(['avant','apres'].includes(PHASE));
+    const browser = await puppeteer.launch({executablePath: CHROME_BIN});
+    try {
+        await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES, 'utf8')));
+        for (const width of [390, 768, 1024, 1440]) {
+            const page = await browser.newPage();
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            page.on('response', r => {
+                if (!/student-document-preparation\.(css|js)\?v=/.test(r.url())) return;
+                if (!r.ok() || !/css|javascript/.test(r.headers()['content-type'])) errors.push(r.status());
+            });
+            await page.setViewport({width, height: 860});
+            await page.goto(STUDENT_URL, {waitUntil:'networkidle2'});
+            const root = '#preparationDocumentModal';
+            await page.$eval('[data-preparation-document="attestation"]', a => a.click());
+            await page.waitForSelector(root+' [data-preparation-content] > *', {visible:true});
+            await page.screenshot({path:PHASE+'-attestation-'+width+'.png'});
+            if (PHASE === 'apres') {
+                assert(await page.evaluate(() => [...document.styleSheets].some(s => s.href?.includes('student-document-preparation.css?v='))));
+                const id = await page.$eval('.kd-card[aria-current="false"]', a => a.dataset.context);
+                await page.click('[data-context="'+id+'"]');
+                await page.waitForSelector('[data-context="'+id+'"][aria-current="true"]');
+                assert(await page.$eval('.kd-panel', el => el.scrollWidth <= el.clientWidth));
+                await page.click('[data-context="certificat"]');
+                await page.waitForSelector('article.kd-card');
+                await page.screenshot({path:PHASE+'-certificat-'+width+'.png'});
+                await page.click('[data-context="attestation"]');
+                await page.waitForSelector('[data-context="'+id+'"][aria-current="true"]');
+                const url = await page.$eval('[data-preparation-lien]', a => a.href);
+                await page.keyboard.press('Escape');
+                await page.waitForSelector(root, {hidden:true});
+                await page.goto(url, {waitUntil:'networkidle2'});
+                await page.waitForSelector('[data-context="'+id+'"][aria-current="true"]');
+                await page.screenshot({path:PHASE+'-page-'+width+'.png', fullPage:true});
+                assert.deepEqual(errors, []);
+            }
+            await page.close();
+        }
+    } finally { await browser.close(); }
+})().catch(e => {console.error(e); process.exitCode = 1;});

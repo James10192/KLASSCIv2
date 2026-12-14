@@ -30,6 +30,17 @@
     @if($attestation && !empty($hasFutureSousReserve))
         <p>Une préinscription future sous réserve figure au dossier.</p>
     @endif
+    @if($attestation && $inscriptions->count() > 1)
+        <div class="kd-picker">
+            <label for="kd-inscription">Année et classe à attester</label>
+            <select id="kd-inscription" data-kd-inscription class="form-select">
+                <option value="">Choisir une inscription</option>
+                @foreach($inscriptions as $ligne)
+                    <option value="{{ $ligne->id }}" @selected($documentId === $ligne->id)>{{ $ligne->anneeUniversitaire?->display_name ?? 'Année inconnue' }} · {{ $ligne->classe?->name ?? 'Classe inconnue' }} · {{ $ligne->status }}</option>
+                @endforeach
+            </select>
+        </div>
+    @endif
     <div class="kd-grid">
         @foreach($inscriptions as $ligne)
             @if($attestation)
