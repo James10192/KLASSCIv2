@@ -141,7 +141,7 @@ class ClasseEtudiantsExport implements FromCollection, WithHeadings, WithMapping
      */
     public function title(): string
     {
-        return 'Liste ' . \Str::limit($this->classe->name, 20);
+        return mb_substr(str_replace(['\\', '/', '?', '*', '[', ']', ':', "'"], ' ', $this->classe->name), 0, 20).' '.$this->classe->id;
     }
 
     public function registerEvents(): array
