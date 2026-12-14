@@ -3,6 +3,10 @@
 namespace Tests\Feature\Classes;
 
 use App\Exports\ClassesExport;
+use App\Exports\ClasseEtudiantsExport;
+use App\Models\ESBTPAnneeUniversitaire;
+use App\Models\ESBTPEtudiant;
+use Carbon\Carbon;
 use App\Helpers\InstallationHelper;
 use App\Models\ESBTPClasse;
 use App\Models\User;
@@ -95,6 +99,7 @@ class PermissionsDocumentsClasseTest extends TestCase
     {
         $user = User::factory()->create();
         $user->givePermissionTo('classes.liste_complete.export');
+        ESBTPAnneeUniversitaire::query()->update(['is_current' => false]);
 
         // Sans année courante, le contrôleur doit franchir l'ACL puis refuser
         // proprement le périmètre métier (422), pas la permission (403).
