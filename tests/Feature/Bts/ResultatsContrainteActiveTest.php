@@ -77,6 +77,40 @@ class ResultatsContrainteActiveTest extends TestCase
         }, false);
     }
 
+    public function test_projection_sans_perte_puis_rattrapage_apres_resolution(): void
+    {
+        // ALTER TABLE peut valider implicitement la transaction de RefreshDatabase.
+        $initiale = DB::getDefaultConnection();
+        config(['database.connections.report_test' => config('database.connections.'.$initiale)]);
+        DB::setDefaultConnection('report_test');
+        try {
+            $this->avecResultatsLegacy(function (): void {
+                $cle = ['etudiant_id' => 1, 'classe_id' => 1, 'matiere_id' => 1,
+                    'annee_universitaire_id' => 1, 'periode' => 'S-01'];
+                DB::table('esbtp_resultats')->insert($cle + ['moyenne' => 0]);
+                $id = DB::table('esbtp_resultats')->insertGetId($cle + ['moyenne' => 15]);
+                $migration = require database_path('migrations/2026_12_10_013406_enforce_unique_normalized_active_esbtp_resultats.php');
+                $migration->preparerLecture();
+                $migration->preparerLecture();
+                $notes = DB::table('esbtp_resultats')->where('periode_metier_active', 'semestre1');
+                self::assertEquals([0, 15], $notes->orderBy('id')->pluck('moyenne')->all());
+                try {
+                    $migration->up();
+                    self::fail('Conflit non détecté');
+                } catch (\RuntimeException $e) {
+                    self::assertStringContainsString('Périodes actives en conflit', $e->getMessage());
+                }
+                DB::table('esbtp_resultats')->where('id', $id)->update(['archived_at' => now()]);
+                $migration->up();
+                self::assertSame(2, DB::table('esbtp_resultats')->count());
+                $this->assertDoublonRefuse(fn () => DB::table('esbtp_resultats')->insert($cle));
+            }, false);
+        } finally {
+            DB::setDefaultConnection($initiale);
+            DB::purge('report_test');
+        }
+    }
+
     private function assertDoublonRefuse(callable $action): void
     {
         try {
