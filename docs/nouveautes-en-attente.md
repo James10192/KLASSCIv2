@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-14 · #2035 · Attestation de fréquentation : correction du rendu PDF des mentions de réserve et du lieu de délivrance. Recette avant annonce.
+- 2026-12-14 · Attestation de fréquentation : « A été régulièrement inscrit(e) » après la fin de l’année concernée, « Est » jusqu’au dernier jour inclus. Recette avant annonce.
 - 2026-12-13 · #2033 · Régularisation LMD : les saisies simultanées sur un même dossier ou une même classe sont vérifiées à tour de rôle avant écriture. Recette avant annonce.
 - 2026-12-13 · #2033 · Emploi du temps : contrôle des notes et des droits au moment du changement de matière d’un devoir. Une modification concurrente de l’évaluation interrompt la mise à jour. Recette avant annonce.
 - 2026-12-13 · #2033 · Édition d'évaluation : relecture des valeurs enregistrées sous verrou, recette des déplacements et pondérations renforcée. Recette avant annonce.
