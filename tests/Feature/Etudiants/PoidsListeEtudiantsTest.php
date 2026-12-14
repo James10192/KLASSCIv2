@@ -321,6 +321,17 @@ class PoidsListeEtudiantsTest extends TestCase
         if (!is_dir($dir)) {
             mkdir($dir, 0700, true);
         }
+        $lecteur = User::factory()->create();
+        $lecteur->assignRole('superAdmin');
+        $utilisateur = auth()->user();
+        try {
+            $this->actingAs($lecteur);
+            $nouveautes = view('layouts.partials.nouveautes', ['cleVersion' => 'recette'])->render();
+            self::assertStringContainsString('id="whatsNewModal"', $nouveautes);
+            file_put_contents($dir . '/nouveautes.html', $nouveautes);
+        } finally {
+            $this->actingAs($utilisateur);
+        }
         file_put_contents($dir . '/modal.html', $dom->saveHTML($modal));
         foreach (['exportModal', 'bulkReinscriptionModal'] as $id) {
             $node = $dom->getElementById($id);
