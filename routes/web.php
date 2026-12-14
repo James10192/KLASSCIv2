@@ -3016,6 +3016,8 @@ Route::middleware(['auth', 'paywall'])->group(function () {
         ->middleware(['permission:classes.liste_complete.export', 'throttle:10,1'])->name('esbtp.classes.liste-complete.pdf');
     Route::get('/esbtp/classes/{classe}/liste-complete/excel', [ESBTPClasseController::class, 'listeCompleteExcel'])
         ->middleware(['permission:classes.liste_complete.export', 'throttle:10,1'])->name('esbtp.classes.liste-complete.excel');
+    Route::get('/esbtp/classes-export/listes-completes', [ESBTPClasseController::class, 'exportListesCompletes'])
+        ->middleware(['permission:classes.liste_complete.export', 'throttle:10,1'])->name('esbtp.classes.export.listes-completes');
     Route::get('/esbtp/classes-export/excel', [ESBTPClasseController::class, 'exportExcel'])
         ->middleware(['permission:classes.export', 'throttle:10,1'])->name('esbtp.classes.export.excel');
     Route::get('/esbtp/classes-export/csv', [ESBTPClasseController::class, 'exportCsv'])
