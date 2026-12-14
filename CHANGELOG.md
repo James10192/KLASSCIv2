@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Notes et inscriptions (14 décembre)
+- Le statut reste verrouillé pendant la correction des inscriptions terminées.
 - Notes : quatre colonnes de saisie par défaut, même sans évaluation. Inscriptions terminées : correction et régénération individuelle sous permission, sans réouverture.
 
 ### Comptabilité (14 décembre)

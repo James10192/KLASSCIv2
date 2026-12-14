@@ -128,12 +128,16 @@
                     <div class="col-md-4">
                         <div class="form-group">
                             <label for="status">Statut <span class="text-danger">*</span></label>
-                            <select class="form-control @error('status') is-invalid @enderror" id="status" name="status" required>
+                            <select class="form-control @error('status') is-invalid @enderror" id="status" name="status" required @disabled($inscription->status === 'terminée')>
                                 <option value="en_attente" {{ old('status', $inscription->status) == 'en_attente' ? 'selected' : '' }}>En attente</option>
                                 <option value="active" {{ old('status', $inscription->status) == 'active' ? 'selected' : '' }}>Active</option>
                                 <option value="annulée" {{ old('status', $inscription->status) == 'annulée' ? 'selected' : '' }}>Annulée</option>
                                 <option value="terminée" {{ old('status', $inscription->status) == 'terminée' ? 'selected' : '' }}>Terminée</option>
                             </select>
+                            @if($inscription->status === 'terminée')
+                                <input type="hidden" name="status" value="{{ $inscription->status }}">
+                                <small>La correction conserve le statut terminé.</small>
+                            @endif
                             @error('status')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
