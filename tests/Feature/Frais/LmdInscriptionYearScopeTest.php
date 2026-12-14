@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\ApplicableFraisResolver;
 use App\Services\Frais\SouscriptionsObligatoiresManquantes;
 use App\Services\FraisScopeResolver;
+use Spatie\Permission\Models\Permission;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
@@ -48,18 +49,23 @@ class LmdInscriptionYearScopeTest extends TestCase
         [$inscription, $configuration] = $this->makeLmdInscriptionWithAnnualFee();
         $inscription->status = 'terminée';
         $inscription->save();
-        $this->actingAs(User::findOrFail($inscription->created_by));
+        $user = User::findOrFail($inscription->created_by);
+        $user->givePermissionTo(
+            Permission::findOrCreate('inscriptions.edit', 'web'),
+            Permission::findOrCreate('inscriptions.edit_completed', 'web'),
+        );
+        $this->actingAs($user);
 
         $service = app(SouscriptionsObligatoiresManquantes::class);
-        $ordinaryPreview = $service->executer(false, null, [$inscription->id], false);
+        $ordinaryPreview = $service->executer(false, null, [$inscription->id], true, null, null, false);
         $this->assertSame(0, $ordinaryPreview['total_ajouter']);
 
-        $preview = $service->executer(false, null, [$inscription->id], true);
+        $preview = $service->executer(false, null, [$inscription->id], true, null, null, true);
 
         $this->assertSame(1, $preview['total_ajouter']);
         $this->assertSame(350000.0, (float) $preview['lignes'][0]['montant']);
 
-        $service->executer(true, null, [$inscription->id], true);
+        $service->executer(true, null, [$inscription->id], true, null, null, true);
 
         $subscription = ESBTPFraisSubscription::query()
             ->where('inscription_id', $inscription->id)
