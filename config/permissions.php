@@ -548,7 +548,7 @@ return [
             'icon' => 'fa-list',
         ],
         'classes.liste_complete.export' => [
-            'label' => 'Exporter la liste complète d’une classe (PDF/Excel)',
+            'label' => 'Exporter les listes complètes de classe (PDF/Excel, individuel et groupé)',
             'group' => 'Académique',
             'icon' => 'fa-file-export',
         ],

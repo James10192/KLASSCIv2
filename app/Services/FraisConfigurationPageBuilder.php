@@ -307,14 +307,14 @@ class FraisConfigurationPageBuilder
         $annual = $anneeId ? collect($configurations['annual'][$scopeKey] ?? []) : collect();
 
         if ($mode === 'annual') {
-            return $annual->isNotEmpty() ? $global->merge($annual) : $global;
+            return $annual->isNotEmpty() ? $global->replace($annual) : $global;
         }
 
         if ($mode === 'global' || ! $anneeId) {
             return $global;
         }
 
-        return $global->merge($annual);
+        return $global->replace($annual);
     }
 
     private function countConfiguredMandatory(Collection $configurations): int
@@ -353,10 +353,12 @@ class FraisConfigurationPageBuilder
 
     private function scopeKey(?string $systeme, ?int $filiereId, ?int $parcoursId, ?int $niveauId): string
     {
+        $systeme = strtoupper((string) ($systeme ?: FraisScopeResolver::SYSTEME_BTS));
+
         return implode('|', [
-            strtoupper((string) ($systeme ?: FraisScopeResolver::SYSTEME_BTS)),
-            $filiereId ?? 'null',
-            $parcoursId ?? 'null',
+            $systeme,
+            ($systeme === FraisScopeResolver::SYSTEME_LMD ? null : $filiereId) ?? 'null',
+            ($systeme === FraisScopeResolver::SYSTEME_LMD ? $parcoursId : null) ?? 'null',
             $niveauId ?? 'null',
         ]);
     }

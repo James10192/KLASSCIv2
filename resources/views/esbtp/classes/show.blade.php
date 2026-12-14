@@ -677,13 +677,13 @@
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end">
                                 @can('classes.liste_appel.view')
-                                    <li><a class="dropdown-item" href="{{ route('esbtp.classes.liste-appel', $classe->id) }}" target="_blank" rel="noopener"><i class="fas fa-clipboard-list me-2"></i>Voir la liste d'appel</a></li>
+                                    <li><a class="dropdown-item" href="{{ route('esbtp.classes.liste-appel.preview-pdf', $classe->id) }}" target="_blank" rel="noopener"><i class="fas fa-clipboard-list me-2"></i>Voir la liste d'appel</a></li>
                                 @endcan
                                 @can('classes.liste_appel.export')
                                     <li><a class="dropdown-item" href="{{ route('esbtp.classes.liste-appel.pdf', $classe->id) }}"><i class="fas fa-file-pdf me-2"></i>PDF liste d'appel</a></li>
                                 @endcan
                                 @can('classes.liste_complete.view')
-                                    <li><a class="dropdown-item" href="{{ route('esbtp.classes.liste-complete', $classe->id) }}" target="_blank" rel="noopener"><i class="fas fa-users me-2"></i>Voir la liste complète</a></li>
+                                    <li><a class="dropdown-item" href="{{ route('esbtp.classes.liste-complete.preview-pdf', $classe->id) }}" target="_blank" rel="noopener"><i class="fas fa-users me-2"></i>Voir la liste complète</a></li>
                                 @endcan
                                 @can('classes.liste_complete.export')
                                     <li><a class="dropdown-item" href="{{ route('esbtp.classes.liste-complete.pdf', $classe->id) }}"><i class="fas fa-file-pdf me-2"></i>PDF liste complète</a></li>
@@ -1021,7 +1021,7 @@
                                     @if(auth()->user()->can('classes.liste_appel.view') || auth()->user()->can('classes.liste_appel.export'))
                                         <li><h6 class="dropdown-header" style="font-size:.72rem;text-transform:uppercase;color:var(--cs-muted);">Liste d'appel</h6></li>
                                         @can('classes.liste_appel.view')
-                                            <li><a class="dropdown-item" href="{{ route('esbtp.classes.liste-appel', ['classe' => $classe->id]) }}" target="_blank"><i class="fas fa-eye me-2"></i>Aperçu</a></li>
+                                            <li><a class="dropdown-item" href="{{ route('esbtp.classes.liste-appel.preview-pdf', ['classe' => $classe->id]) }}" target="_blank"><i class="fas fa-eye me-2"></i>Aperçu</a></li>
                                         @endcan
                                         @can('classes.liste_appel.export')
                                             <li><a class="dropdown-item" href="{{ route('esbtp.classes.liste-appel.pdf', ['classe' => $classe->id]) }}"><i class="fas fa-file-pdf me-2"></i>PDF</a></li>
@@ -1030,7 +1030,7 @@
                                     @if(auth()->user()->can('classes.liste_complete.view') || auth()->user()->can('classes.liste_complete.export'))
                                         <li><h6 class="dropdown-header" style="font-size:.72rem;text-transform:uppercase;color:var(--cs-muted);">Liste complète</h6></li>
                                         @can('classes.liste_complete.view')
-                                            <li><a class="dropdown-item" href="{{ route('esbtp.classes.liste-complete', ['classe' => $classe->id]) }}" target="_blank"><i class="fas fa-eye me-2"></i>Aperçu</a></li>
+                                            <li><a class="dropdown-item" href="{{ route('esbtp.classes.liste-complete.preview-pdf', ['classe' => $classe->id]) }}" target="_blank"><i class="fas fa-eye me-2"></i>Aperçu</a></li>
                                         @endcan
                                         @can('classes.liste_complete.export')
                                             <li><a class="dropdown-item" href="{{ route('esbtp.classes.liste-complete.pdf', ['classe' => $classe->id]) }}"><i class="fas fa-file-pdf me-2"></i>PDF</a></li>

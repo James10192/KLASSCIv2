@@ -6,16 +6,19 @@ use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithTitle;
-use Maatwebsite\Excel\Concerns\WithStyles;
+use App\Domain\Exports\GabaritExcelEtablissement;
+use Maatwebsite\Excel\Concerns\WithEvents;
+use Maatwebsite\Excel\Events\AfterSheet;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class ClasseEtudiantsExport implements FromCollection, WithHeadings, WithMapping, WithTitle, WithStyles, ShouldAutoSize
+class ClasseEtudiantsExport implements FromCollection, WithHeadings, WithMapping, WithTitle, WithEvents, ShouldAutoSize
 {
     protected $classe;
     protected $etudiants;
     protected $anneeCourante;
     protected $etablissement;
+    private int $index = 0;
 
     public function __construct($classe, $etudiants, $anneeCourante, $etablissement = null)
     {
@@ -96,13 +99,12 @@ class ClasseEtudiantsExport implements FromCollection, WithHeadings, WithMapping
      */
     public function map($etudiant): array
     {
-        static $index = 0;
-        $index++;
+        $this->index++;
 
         $parent = $this->resolveParent($etudiant);
 
         $row = [
-            $index,
+            $this->index,
             $etudiant->matricule ?? 'N/A',
             $etudiant->nom ?? '',
             $etudiant->prenoms ?? '',
@@ -139,33 +141,27 @@ class ClasseEtudiantsExport implements FromCollection, WithHeadings, WithMapping
      */
     public function title(): string
     {
-        return 'Liste ' . \Str::limit($this->classe->name, 20);
+        return mb_substr(str_replace(['\\', '/', '?', '*', '[', ']', ':', "'"], ' ', $this->classe->name), 0, 20).' '.$this->classe->id;
     }
 
-    /**
-     * Styles pour la feuille Excel
-     */
-    public function styles(Worksheet $sheet)
+    public function registerEvents(): array
     {
         return [
-            // Style pour l'en-tête
-            1 => [
-                'font' => [
-                    'bold' => true,
-                    'size' => 12
-                ],
-                'fill' => [
-                    'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
-                    'startColor' => [
-                        'argb' => 'FFE2E3E5',
-                    ],
-                ],
-                'borders' => [
-                    'allBorders' => [
-                        'borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN,
-                    ],
-                ],
-            ],
+            AfterSheet::class => function (AfterSheet $event) {
+                $sheet = $event->sheet->getDelegate();
+                $lastColumn = Coordinate::stringFromColumnIndex(count($this->headings()));
+                $gabarit = new GabaritExcelEtablissement();
+                $heading = $gabarit->poserBandeau($sheet, 1, $lastColumn,
+                    'Liste complète des étudiants',
+                    $this->classe->name.' · '.($this->anneeCourante?->name ?? 'Année courante'));
+                $gabarit->styleEntete($sheet, "A{$heading}:{$lastColumn}{$heading}");
+                $sheet->getRowDimension($heading)->setRowHeight(32);
+                $sheet->freezePane('C'.($heading + 1));
+                $sheet->setAutoFilter("A{$heading}:{$lastColumn}".$sheet->getHighestDataRow());
+                // Le logo partagé occupe la colonne A : réserver sa largeur minimale.
+                $sheet->getColumnDimension('A')->setAutoSize(false)->setWidth(16);
+                $gabarit->miseEnPage($sheet, 'landscape', $heading);
+            },
         ];
     }
 }

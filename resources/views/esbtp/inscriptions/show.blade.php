@@ -2263,6 +2263,8 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                                 <td>
                                                     @if(!empty($item['satisfied_in_kind']))
                                                         <span class="status-badge-success">Déposé</span>
+                                                    @elseif(($item['status'] ?? null) === 'missing' || empty($item['is_configured']))
+                                                        <span class="text-muted">Non calculé</span>
                                                     @elseif($item['solde'] > 0)
                                                         <strong class="text-danger">{{ number_format($item['solde'], 0, ',', ' ') }} FCFA</strong>
                                                     @elseif($item['solde'] < 0)

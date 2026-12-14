@@ -12,6 +12,15 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Correctifs et frais LMD (14 décembre)
+- Configuration des frais LMD : harmonisation du compteur avec les tarifs globaux historiques et les surcharges annuelles.
+- Fiche inscription : une catégorie obligatoire sans souscription affiche un solde « Non calculé » et un statut « À vérifier », jamais « Soldé ».
+- Listes de classe : aperçus PDF natifs explicites pour la liste d’appel et la liste complète, avec les droits de consultation existants.
+
+### Exports de classes (14 décembre)
+- Export des listes complètes filtrées dans un classeur Excel, une feuille par classe, avec les droits existants.
+- Les listes complètes Excel reprennent le logo, les coordonnées et les couleurs de l’établissement, avec largeur automatique des colonnes.
+
 ### Notes et inscriptions (14 décembre)
 - Le statut reste verrouillé pendant la correction des inscriptions terminées.
 - Notes : quatre colonnes de saisie par défaut, même sans évaluation. Inscriptions terminées : correction et régénération individuelle sous permission, sans réouverture.

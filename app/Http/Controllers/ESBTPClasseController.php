@@ -1784,10 +1784,10 @@ class ESBTPClasseController extends Controller
             "logo" => Setting::get("school_logo", ""),
         ];
 
-        return view(
-            "esbtp.classes.liste-appel",
+        return PDF::loadView(
+            "esbtp.classes.liste-appel-pdf",
             compact("classe", "etudiants", "anneeCourante", "etablissement"),
-        );
+        )->stream(\App\Support\NomDeFichier::sur('liste-appel-'.Str::slug($classe->name).'.pdf'));
     }
 
     /**
@@ -1900,10 +1900,10 @@ class ESBTPClasseController extends Controller
             "logo" => Setting::get("school_logo", ""),
         ];
 
-        return view(
-            "esbtp.classes.liste-complete",
+        return PDF::loadView(
+            "esbtp.classes.liste-complete-pdf",
             compact("classe", "etudiants", "anneeCourante", "etablissement"),
-        );
+        )->stream(\App\Support\NomDeFichier::sur('liste-complete-'.Str::slug($classe->name).'.pdf'));
     }
 
     /**
@@ -2033,6 +2033,35 @@ class ESBTPClasseController extends Controller
             ),
             \App\Support\NomDeFichier::sur($filename),
         );
+    }
+
+    public function exportListesCompletes(Request $request)
+    {
+        abort_unless($request->user()?->can('classes.liste_complete.export'), 403);
+        $annee = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        abort_unless($annee, 422, 'Aucune année universitaire courante.');
+        $classes = $this->getAllFilteredClasses($request);
+        abort_if($classes->isEmpty(), 422, 'Aucune classe ne correspond aux filtres.');
+        abort_if($classes->count() > 100 || $classes->sum('effectif_export') > 5000, 422,
+            'Export trop volumineux : affinez les filtres (100 classes et 5 000 étudiants maximum).');
+
+        $inscriptions = ESBTPInscription::query()
+            ->whereIn('classe_id', $classes->modelKeys())
+            ->where('annee_universitaire_id', $annee->id)
+            ->where('status', 'active')
+            ->where('workflow_step', 'etudiant_cree')
+            ->with(['etudiant.parents', 'etudiant.user', 'etudiant.accessibilityProfile'])
+            ->limit(5001)->get();
+        abort_if($inscriptions->count() > 5000, 422, 'Export trop volumineux.');
+        $groupes = $inscriptions->groupBy('classe_id');
+        $sheets = $classes->map(function ($classe) use ($groupes, $annee) {
+            $etudiants = collect($groupes->get($classe->id, []))->pluck('etudiant')
+                ->filter()->sortBy(['nom', 'prenoms'])->values();
+            return new \App\Exports\ClasseEtudiantsExport($classe, $etudiants, $annee);
+        })->all();
+
+        return Excel::download(new \App\Exports\ListesCompletesClasseurExport($sheets),
+            'listes-completes-'.now()->format('Y-m-d').'.xlsx');
     }
 
     /**
