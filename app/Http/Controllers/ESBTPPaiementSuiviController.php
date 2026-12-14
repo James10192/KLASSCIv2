@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
-use App\Services\FeeCalculationService;
+use App\Services\Frais\SoldesParSouscription;
 use App\Services\PaymentStatsService;
 use App\Services\FuzzyNameMatcher;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -84,25 +84,7 @@ class ESBTPPaiementSuiviController extends Controller
         // OPTIMISATION: Pré-charger toutes les données nécessaires en une seule fois
         $inscriptionIds = $inscriptions->pluck('id')->toArray();
 
-        // Pré-charger toutes les configurations de frais
-        $configurations = collect();
-        if (!empty($inscriptions)) {
-            $configurations = \App\Models\ESBTPFraisConfiguration::where('is_active', true)
-                ->whereIn('frais_category_id', $categories->pluck('id'))
-                ->get()
-                ->groupBy(function($config) {
-                    return $config->frais_category_id . '_' . $config->filiere_id . '_' . $config->niveau_id;
-                });
-        }
-
-        // Pré-charger toutes les souscriptions
-        $subscriptions = collect();
-        if (!empty($inscriptionIds)) {
-            $subscriptions = \App\Models\ESBTPFraisSubscription::where('is_active', true)
-                ->whereIn('inscription_id', $inscriptionIds)
-                ->get()
-                ->groupBy('inscription_id');
-        }
+        $subscriptions = SoldesParSouscription::montantsActifs($inscriptionIds);
 
         // Pré-charger tous les paiements validés
         // Allocation-aware : un versement reparti compte pour chacun des frais
@@ -114,17 +96,17 @@ class ESBTPPaiementSuiviController extends Controller
         if ($categoryId) {
             $category = \App\Models\ESBTPFraisCategory::find($categoryId);
             if ($category) {
-                $detailsCategorie = $this->analyserCategorieDetailleOptimisee($category, $inscriptions, $configurations, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
+                $detailsCategorie = $this->analyserCategorieDetailleOptimisee($category, $inscriptions, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
             }
         }
 
         // Statistiques globales par catégorie - version optimisée
-        $statistiquesCategories = $this->calculerStatistiquesCategoriesOptimisees($inscriptions, $categories, $configurations, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
+        $statistiquesCategories = $this->calculerStatistiquesCategoriesOptimisees($inscriptions, $categories, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
 
         // Vue d'ensemble des étudiants par statut de paiement - version optimisée
         // Si un filtre par catégorie est appliqué, les KPIs doivent refléter seulement cette catégorie
         $categoriesForKPI = $categoryId ? $categories->where('id', $categoryId) : $categories;
-        $vueEnsemble = $this->calculerVueEnsembleOptimisee($inscriptions, $categoriesForKPI, $configurations, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
+        $vueEnsemble = $this->calculerVueEnsembleOptimisee($inscriptions, $categoriesForKPI, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
 
         return view('esbtp.paiements.suivi-categories', compact(
             'inscriptions',
@@ -192,25 +174,7 @@ class ESBTPPaiementSuiviController extends Controller
         // OPTIMISATION: Pré-charger toutes les données nécessaires en une seule fois
         $inscriptionIds = $inscriptions->pluck('id')->toArray();
 
-        // Pré-charger toutes les configurations de frais
-        $configurations = collect();
-        if (!empty($inscriptions)) {
-            $configurations = \App\Models\ESBTPFraisConfiguration::where('is_active', true)
-                ->whereIn('frais_category_id', $categories->pluck('id'))
-                ->get()
-                ->groupBy(function($config) {
-                    return $config->frais_category_id . '_' . $config->filiere_id . '_' . $config->niveau_id;
-                });
-        }
-
-        // Pré-charger toutes les souscriptions
-        $subscriptions = collect();
-        if (!empty($inscriptionIds)) {
-            $subscriptions = \App\Models\ESBTPFraisSubscription::where('is_active', true)
-                ->whereIn('inscription_id', $inscriptionIds)
-                ->get()
-                ->groupBy('inscription_id');
-        }
+        $subscriptions = SoldesParSouscription::montantsActifs($inscriptionIds);
 
         // Pré-charger tous les paiements validés
         // Allocation-aware : un versement reparti compte pour chacun des frais
@@ -222,17 +186,17 @@ class ESBTPPaiementSuiviController extends Controller
         if ($categoryId) {
             $category = $categories->firstWhere('id', $categoryId);
             if ($category) {
-                $detailsCategorie = $this->analyserCategorieDetailleOptimisee($category, $inscriptions, $configurations, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
+                $detailsCategorie = $this->analyserCategorieDetailleOptimisee($category, $inscriptions, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
             }
         }
 
         // Statistiques globales par catégorie - version optimisée
-        $statistiquesCategories = $this->calculerStatistiquesCategoriesOptimisees($inscriptions, $categories, $configurations, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
+        $statistiquesCategories = $this->calculerStatistiquesCategoriesOptimisees($inscriptions, $categories, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
 
         // Vue d'ensemble des étudiants par statut de paiement - version optimisée
         // Si un filtre par catégorie est appliqué, les KPIs doivent refléter seulement cette catégorie
         $categoriesForKPI = $categoryId ? $categories->where('id', $categoryId) : $categories;
-        $vueEnsemble = $this->calculerVueEnsembleOptimisee($inscriptions, $categoriesForKPI, $configurations, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
+        $vueEnsemble = $this->calculerVueEnsembleOptimisee($inscriptions, $categoriesForKPI, $subscriptions, $paiements, $payeParFrais, $prisesEnCharge);
 
         // Retourner JSON avec les partiels rendus
         return response()->json([
@@ -250,68 +214,9 @@ class ESBTPPaiementSuiviController extends Controller
 
 
     /**
-     * Calculer les statistiques par catégorie
-     */
-    private function calculerStatistiquesCategories($inscriptions)
-    {
-        $categories = \App\Models\ESBTPFraisCategory::where('is_active', true)->get();
-        $statistiques = [];
-
-        foreach ($categories as $category) {
-            $stats = [
-                'category' => $category,
-                'total_etudiants' => $inscriptions->count(),
-                'etudiants_concernes' => 0, // Nouveaux: étudiants concernés par ce frais
-                'etudiants_a_jour' => 0,
-                'etudiants_en_retard' => 0,
-                'etudiants_non_payes' => 0,
-                'montant_total_attendu' => 0,
-                'montant_total_recu' => 0,
-                'taux_recouvrement' => 0,
-                'prises_en_charge' => [],
-            ];
-
-            foreach ($inscriptions as $inscription) {
-                $montantAttendu = \App\Services\FeeCalculationService::getMontantAttendu($category, $inscription);
-                $estConcerne = $montantAttendu > 0;
-
-                if ($estConcerne) {
-                    $stats['etudiants_concernes']++;
-                    $stats['montant_total_attendu'] += $montantAttendu;
-
-                    // Paiements de l'étudiant pour cette catégorie
-                    $montantPaye = ESBTPPaiement::netPaidForInscription((int) $inscription->id, (int) $category->id);
-
-                    $stats['montant_total_recu'] += $montantPaye;
-
-                    // Catégorisation
-                    if ($montantPaye >= $montantAttendu) {
-                        $stats['etudiants_a_jour']++;
-                    } elseif ($montantPaye > 0) {
-                        $stats['etudiants_en_retard']++;
-                    } else {
-                        $stats['etudiants_non_payes']++;
-                    }
-                }
-            }
-
-            // Calcul du taux de recouvrement basé sur les montants attendus réels
-            $stats['taux_recouvrement'] = $stats['montant_total_attendu'] > 0 
-                ? round(($stats['montant_total_recu'] / $stats['montant_total_attendu']) * 100, 1) 
-                : 0;
-
-            $statistiques[] = $stats;
-        }
-
-        return collect($statistiques);
-    }
-
-    // getMontantAttendu() and buildConfigKey() extracted to FeeCalculationService
-
-    /**
      * Version optimisée : utilise les données pré-chargées au lieu de requêtes N+1
      */
-    private function calculerStatistiquesCategoriesOptimisees($inscriptions, $categories, $configurations, $subscriptions, $paiements, array $payeParFrais = [], array $prisesEnCharge = [])
+    private function calculerStatistiquesCategoriesOptimisees($inscriptions, $categories, $subscriptions, $paiements, array $payeParFrais = [], array $prisesEnCharge = [])
     {
         $statistiques = [];
 
@@ -330,7 +235,7 @@ class ESBTPPaiementSuiviController extends Controller
             ];
 
             foreach ($inscriptions as $inscription) {
-                $montantAttendu = FeeCalculationService::getMontantAttendu($category, $inscription, $configurations, $subscriptions);
+                $montantAttendu = ($subscriptions[$inscription->id][$category->id] ?? 0.0);
 
                 if ($montantAttendu > 0) {
                     $stats['etudiants_concernes']++;
@@ -367,7 +272,7 @@ class ESBTPPaiementSuiviController extends Controller
     /**
      * Vue d'ensemble optimisée : KPIs globaux depuis données pré-chargées
      */
-    private function calculerVueEnsembleOptimisee($inscriptions, $categories, $configurations, $subscriptions, $paiements, array $payeParFrais = [], array $prisesEnCharge = [])
+    private function calculerVueEnsembleOptimisee($inscriptions, $categories, $subscriptions, $paiements, array $payeParFrais = [], array $prisesEnCharge = [])
     {
         $enRegle = 0;
         $enRetard = 0;
@@ -381,7 +286,7 @@ class ESBTPPaiementSuiviController extends Controller
             $totalPaye = 0;
 
             foreach ($categories as $category) {
-                $montantAttendu = FeeCalculationService::getMontantAttendu($category, $inscription, $configurations, $subscriptions);
+                $montantAttendu = ($subscriptions[$inscription->id][$category->id] ?? 0.0);
 
                 if ($montantAttendu > 0) {
                     $totalDu += $montantAttendu;
@@ -418,7 +323,7 @@ class ESBTPPaiementSuiviController extends Controller
     /**
      * Analyse détaillée d'une catégorie optimisée : listes d'étudiants par statut
      */
-    private function analyserCategorieDetailleOptimisee($category, $inscriptions, $configurations, $subscriptions, $paiements, array $payeParFrais = [], array $prisesEnCharge = [])
+    private function analyserCategorieDetailleOptimisee($category, $inscriptions, $subscriptions, $paiements, array $payeParFrais = [], array $prisesEnCharge = [])
     {
         $aJour = collect();
         $enRetard = collect();
@@ -428,7 +333,7 @@ class ESBTPPaiementSuiviController extends Controller
         $totalPrisesEnCharge = [];
 
         foreach ($inscriptions as $inscription) {
-            $montantAttendu = FeeCalculationService::getMontantAttendu($category, $inscription, $configurations, $subscriptions);
+            $montantAttendu = ($subscriptions[$inscription->id][$category->id] ?? 0.0);
 
             if ($montantAttendu <= 0) continue;
 

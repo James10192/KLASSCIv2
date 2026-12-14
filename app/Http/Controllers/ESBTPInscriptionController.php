@@ -808,8 +808,6 @@ class ESBTPInscriptionController extends Controller
         // Un seul appel remplace une requete par categorie.
         $payeParCategorie = \App\Models\ESBTPPaiement::netPaidByCategory($inscription->id);
 
-        // Récupérer le statut d'affectation de l'inscription
-        $affectationStatus = $inscription->affectation_status ?? ESBTPInscription::DEFAULT_AFFECTATION_STATUS;
 
         // Traiter les frais obligatoires (utiliser les souscriptions individuelles)
         foreach ($mandatoryCategories as $category) {
@@ -821,25 +819,10 @@ class ESBTPInscriptionController extends Controller
                 continue;
             }
 
-            // Le tarif historique n'est utile qu'en l'absence de souscription.
-            $rule = $subscription ? null : $category->getApplicableRule(
-                $inscription->filiere_id,
-                $inscription->niveau_id,
-                $inscription->annee_universitaire_id,
-            );
-
+            // Un tarif applicable signale une souscription à vérifier, jamais une dette.
             $totalPaye = (float) ($payeParCategorie[$category->id] ?? 0);
-
-            if ($subscription) {
-                $montantAttendu = $subscription->chargedAmount();
-                $isConfigured = true;
-            } elseif ($rule) {
-                $montantAttendu = $rule->getMontantByStatus($affectationStatus);
-                $isConfigured = true;
-            } else {
-                $montantAttendu = $category->default_amount;
-                $isConfigured = false;
-            }
+            $montantAttendu = $subscription?->chargedAmount() ?? 0.0;
+            $isConfigured = $subscription !== null;
             $isSubscribed = $subscription !== null;
             $satisfiedInKind = (bool) $subscription?->satisfied_in_kind;
             $solde = $montantAttendu - $totalPaye;
@@ -857,13 +840,13 @@ class ESBTPInscriptionController extends Controller
                 "can_mark_in_kind" => $inKind->canMarkCategory($inscription, $category, $subscription),
                 "can_unmark_in_kind" => $subscription && $inKind->canUnmarkDeposited($subscription),
                 "paiement_bloquant" => $category->accepts_in_kind ? $inKind->paiementBloquant((int) $inscription->id, (int) $category->id) : null,
-                "status" => $satisfiedInKind
+                "status" => ! $isSubscribed ? "missing" : ($satisfiedInKind
                     ? "deposited"
                     : ($solde <= 0
                         ? "paid"
                         : ($totalPaye > 0
                             ? "partial"
-                            : "unpaid")),
+                            : "unpaid"))),
             ];
         }
 

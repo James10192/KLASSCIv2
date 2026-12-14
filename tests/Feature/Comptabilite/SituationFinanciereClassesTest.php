@@ -138,10 +138,24 @@ class SituationFinanciereClassesTest extends TestCase
                 'created_by' => $user->id,
             ]);
         }
+        $sans = ESBTPInscription::factory()->create([
+            'classe_id' => $classe->id, 'annee_universitaire_id' => $this->annee->id,
+            'filiere_id' => $classe->filiere_id, 'niveau_id' => $classe->niveau_etude_id,
+            'status' => 'active',
+        ]);
+        \App\Models\ESBTPFraisSubscription::factory()->create([
+            'inscription_id' => $sans->id, 'frais_category_id' => $categorie->id,
+            'amount' => 525000, 'is_active' => false, 'created_by' => $user->id,
+        ]);
+        $index = \App\Services\Frais\SoldesParSouscription::montantsActifs([$sans->id, $inscription->id]);
+        $this->assertArrayNotHasKey($sans->id, $index);
+        $this->assertSame(0.0, $index[$inscription->id][$categorie->id]);
         $service = app(SituationClassesService::class);
         $filtres = ['annee' => $this->annee->id, 'classe' => $classe->id, 'categorie' => $categorie->id];
         $this->assertEquals(1435000, $service->build($filtres)['totaux']['attendu']);
         $sub->update(['amount' => 10000]);
+        $index = \App\Services\Frais\SoldesParSouscription::montantsActifs([$inscription->id]);
+        $this->assertEquals(10000, $index[$inscription->id][$categorie->id]);
         $this->assertEquals(1445000, $service->build($filtres)['totaux']['attendu']);
         $detail = $service->build($filtres, true, false);
         $this->assertEquals(1445000, collect($detail['classes']->first()['etudiants'])->sum('attendu'));

@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Comptabilité (14 décembre)
+- Suivi par catégorie et fiche inscription : seuls les montants souscrits actifs sont attendus. Un frais obligatoire applicable sans souscription est signalé sur la fiche.
 - Suivi par classe : montant attendu limité aux souscriptions actives des étudiants, avec actualisation des totaux, du détail et des exports.
 
 ### Scolarité (14 décembre)
