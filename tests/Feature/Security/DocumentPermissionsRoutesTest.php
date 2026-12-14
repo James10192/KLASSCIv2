@@ -19,6 +19,8 @@ class DocumentPermissionsRoutesTest extends TestCase
             'esbtp.classes.show' => 'classes.view',
             'esbtp.classes.etudiants' => 'classes.students.view|bulletins.generate|lmd.bulletins.generate',
             'esbtp.classes.student-table-html' => 'classes.students.view',
+            'esbtp.classes.liste-appel.preview-pdf' => 'classes.liste_appel.view',
+            'esbtp.classes.liste-complete.preview-pdf' => 'classes.liste_complete.view',
             'esbtp.classes.liste-appel' => 'classes.liste_appel.view',
             'esbtp.classes.liste-appel.pdf' => 'classes.liste_appel.export',
             'esbtp.classes.liste-complete' => 'classes.liste_complete.view',
