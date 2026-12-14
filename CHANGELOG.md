@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Exports de classes (14 décembre)
+- Export des listes complètes filtrées dans un classeur Excel, une feuille par classe, avec les droits existants.
 - Les listes complètes Excel reprennent le logo, les coordonnées et les couleurs de l’établissement, avec largeur automatique des colonnes.
 
 ### Notes et inscriptions (14 décembre)
