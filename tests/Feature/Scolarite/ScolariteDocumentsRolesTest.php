@@ -217,6 +217,28 @@ class ScolariteDocumentsRolesTest extends TestCase
         $this->assertSame(1, $filtre['bloques_approbation']);
     }
 
+    public function test_regularisation_individuelle_ne_vaut_pas_approbation(): void
+    {
+        foreach (['inscriptions.edit', 'inscriptions.edit_completed'] as $permission) {
+            $this->responsable->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+        }
+        $dossier = $this->inscription;
+        $dossier->anneeUniversitaire->update(['end_date' => today()->subDay(), 'is_current' => false]);
+        $dossier->update(['status' => 'terminée', 'workflow_step' => 'documents_complets',
+            'date_validation' => null, 'reinscription_validated_at' => null]);
+        $url = route('esbtp.etudiants.attestation.regulariser', ['etudiant' => $this->etudiantId, 'inscription' => $dossier->id]);
+        $preuve = ['justification' => 'Registre de scolarité signé et contrôlé sur pièce.'];
+        $this->actingAs($this->service)->postJson($url, $preuve)->assertForbidden();
+        $this->actingAs($this->responsable->fresh())->postJson($url, [])->assertUnprocessable();
+        $this->postJson($url, $preuve)->assertOk();
+        $this->postJson($url, $preuve)->assertUnprocessable();
+        $this->assertSame('terminée', $dossier->fresh()->status);
+        $this->assertSame('documents_complets', $dossier->fresh()->workflow_step);
+        $this->assertSame(1, $dossier->workflowHistory()->where('action', 'regularisation_attestation')->count());
+        $this->assertSame(PrintDecision::APPROVAL, app(DocumentPrintGuard::class)
+            ->decide($this->service, 'attestation', $this->etudiantId, $dossier->id)->reason);
+    }
+
     public function test_la_page_du_certificat_n_offre_l_impression_qu_une_fois_l_accord(): void
     {
         // Cette page reste ouverte sans accord — c'est d'elle qu'on le demande —

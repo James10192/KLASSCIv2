@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 30
     env:
       APP_ENV: testing
+      BCRYPT_ROUNDS: 4
       DB_CONNECTION: mysql
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
@@ -65,12 +66,17 @@ jobs:
           cp .env.example .env
           php artisan key:generate --force --no-interaction
           php artisan migrate --force --no-interaction
-      - name: Vérifier les deux parcours et la portée des accords
-        run: |
-          php artisan test tests/Feature/Academique/AnneeDeTravailTest.php
-          php artisan test tests/Unit/Academique/ResolveurInscriptionsTest.php
-          php artisan test tests/Feature/Documents/RegularisationAttestationTest.php
-          php artisan test tests/Feature/Documents/ContexteAttestationTest.php
-          php artisan test tests/Feature/Scolarite/ScolariteDocumentsRolesTest.php
-          php artisan test tests/Feature/Documents/CertificatMoyenneAnnuelleHistoriqueTest.php
-          php artisan test tests/Unit/Services/DocumentPrintGuardTest.php
+      - name: AnneeDeTravailTest
+        run: php artisan test tests/Feature/Academique/AnneeDeTravailTest.php --stop-on-failure
+      - name: ResolveurInscriptionsTest
+        run: php artisan test tests/Unit/Academique/ResolveurInscriptionsTest.php --stop-on-failure
+      - name: RegularisationAttestationTest
+        run: php artisan test tests/Feature/Documents/RegularisationAttestationTest.php --stop-on-failure
+      - name: ContexteAttestationTest
+        run: php artisan test tests/Feature/Documents/ContexteAttestationTest.php --stop-on-failure
+      - name: ScolariteDocumentsRolesTest
+        run: php artisan test tests/Feature/Scolarite/ScolariteDocumentsRolesTest.php --stop-on-failure
+      - name: CertificatMoyenneAnnuelleHistoriqueTest
+        run: php artisan test tests/Feature/Documents/CertificatMoyenneAnnuelleHistoriqueTest.php --stop-on-failure
+      - name: DocumentPrintGuardTest
+        run: php artisan test tests/Unit/Services/DocumentPrintGuardTest.php --stop-on-failure

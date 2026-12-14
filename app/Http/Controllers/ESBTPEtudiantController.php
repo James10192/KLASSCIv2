@@ -31,7 +31,7 @@ use App\Services\ClasseManagementService;
 use App\Services\FuzzyNameMatcher;
 use App\Services\DocumentPrintGuard;
 use App\Services\Documents\ContexteAttestation;
-use App\Domain\Academique\ResolveurInscriptions;
+use App\Services\Documents\ParcoursCertificat;
 use App\Services\Documents\MoyennesAnnuellesDuCertificat;
 use App\Services\Frais\SoldesParSouscription;
 
@@ -1536,7 +1536,7 @@ class ESBTPEtudiantController extends Controller
         ])->findOrFail($id);
 
         // Réutiliser les inscriptions et relations déjà chargées.
-        $inscriptions = (new ResolveurInscriptions($etudiant->inscriptions))->vivantes();
+        ['inscriptions' => $inscriptions, 'alertesCertificat' => $alertesCertificat] = app(ParcoursCertificat::class)->preparer($etudiant->inscriptions);
 
         if ($inscriptions->isEmpty()) {
             return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
@@ -1545,7 +1545,7 @@ class ESBTPEtudiantController extends Controller
         // Calculer la moyenne générale pondérée (S1/S2) pour chaque inscription
         $inscriptions = $this->attachMoyenneCalculee($inscriptions, $etudiant->id);
 
-        $donnees = ['etudiant' => $etudiant, 'inscriptions' => $inscriptions, 'integre' => $integre];
+        $donnees = compact('etudiant', 'inscriptions', 'integre', 'alertesCertificat');
 
         return $integre
             ? response()->json(['html' => view('esbtp.etudiants.partials.preparation-certificat', $donnees)->render()])->header('Cache-Control', 'private, no-store')
@@ -1604,22 +1604,24 @@ class ESBTPEtudiantController extends Controller
     {
         app(DocumentPrintGuard::class)->assertPrintable(auth()->user(), 'certificat', (int) $id);
 
+        // Récupérer l'étudiant avec toutes ses inscriptions
+        $etudiant = ESBTPEtudiant::with([
+            'inscriptions.anneeUniversitaire',
+            'inscriptions.classe',
+            'inscriptions.filiere',
+            'inscriptions.niveauEtude',
+        ])->findOrFail($id);
+
+        // Réutiliser les inscriptions et relations déjà chargées.
+        ['inscriptions' => $inscriptions, 'alertesCertificat' => $alertesCertificat] = app(ParcoursCertificat::class)->preparer($etudiant->inscriptions);
+
+        if ($inscriptions->isEmpty()) {
+            return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
+        }
+
+        abort_if($alertesCertificat !== [], 422, 'Parcours à vérifier avant émission du certificat.');
+
         try {
-            // Récupérer l'étudiant avec toutes ses inscriptions
-            $etudiant = ESBTPEtudiant::with([
-                'inscriptions.anneeUniversitaire',
-                'inscriptions.classe',
-                'inscriptions.filiere',
-                'inscriptions.niveauEtude',
-            ])->findOrFail($id);
-
-            // Réutiliser les inscriptions et relations déjà chargées.
-            $inscriptions = (new ResolveurInscriptions($etudiant->inscriptions))->vivantes();
-
-            if ($inscriptions->isEmpty()) {
-                return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
-            }
-
             // Calculer la moyenne générale pondérée (S1/S2) pour chaque inscription
             $inscriptions = $this->attachMoyenneCalculee($inscriptions, $etudiant->id);
 

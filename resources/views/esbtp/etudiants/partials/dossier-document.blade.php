@@ -46,6 +46,9 @@
                 <b class="{{ !empty($motifs[$ligne->id]) ? 'kd-warn' : '' }}">{{ $motifs[$ligne->id] ?? 'Inscription éligible' }}</b>
                 </a>
             @else
+                @if(isset($alertesCertificat[$ligne->id]))
+                    <b class="kd-warn">{{ $alertesCertificat[$ligne->id] }}</b>
+                @endif
                 <b>Moyenne annuelle · {{ $ligne->moyenne_generale_calculee !== null ? number_format($ligne->moyenne_generale_calculee, 2, ',', ' ').' / 20' : '—' }}</b>
                 </article>
             @endif
@@ -74,7 +77,9 @@
         @else
             <strong>Certificat · {{ $inscriptions->count() }} inscription(s)</strong>
         @endif
-        @if($attestation && (!$inscription || !empty($alerteWorkflow) || !empty($motifs[$documentId])))
+        @if(!$attestation && !empty($alertesCertificat))
+            <div class="kd-warn" role="alert">Vérifiez les périodes signalées avant émission du certificat.</div>
+        @elseif($attestation && (!$inscription || !empty($alerteWorkflow) || !empty($motifs[$documentId])))
             <div class="kd-warn" role="alert">{{ !$inscription ? 'Sélectionnez une inscription ou vérifiez les conflits du dossier.' : ($motifs[$documentId] ?? 'Validation du dossier requise avant émission.') }}</div>
         @else
             @php
