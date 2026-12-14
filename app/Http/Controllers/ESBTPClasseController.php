@@ -2057,10 +2057,10 @@ class ESBTPClasseController extends Controller
         $sheets = $classes->map(function ($classe) use ($groupes, $annee) {
             $etudiants = collect($groupes->get($classe->id, []))->pluck('etudiant')
                 ->filter()->sortBy(['nom', 'prenoms'])->values();
-            return new \\App\\Exports\\ClasseEtudiantsExport($classe, $etudiants, $annee);
+            return new \App\Exports\ClasseEtudiantsExport($classe, $etudiants, $annee);
         })->all();
 
-        return Excel::download(new \\App\\Exports\\ListesCompletesClasseurExport($sheets),
+        return Excel::download(new \App\Exports\ListesCompletesClasseurExport($sheets),
             'listes-completes-'.now()->format('Y-m-d').'.xlsx');
     }
 
