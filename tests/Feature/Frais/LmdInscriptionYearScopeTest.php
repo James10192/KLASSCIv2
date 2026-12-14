@@ -46,9 +46,14 @@ class LmdInscriptionYearScopeTest extends TestCase
     public function test_regeneration_creates_the_lmd_subscription_from_the_inscription_year_barème(): void
     {
         [$inscription, $configuration] = $this->makeLmdInscriptionWithAnnualFee();
+        $inscription->status = 'terminée';
+        $inscription->save();
         $this->actingAs(User::findOrFail($inscription->created_by));
 
         $service = app(SouscriptionsObligatoiresManquantes::class);
+        $ordinaryPreview = $service->executer(false, null, [$inscription->id], false);
+        $this->assertSame(0, $ordinaryPreview['total_ajouter']);
+
         $preview = $service->executer(false, null, [$inscription->id], true);
 
         $this->assertSame(1, $preview['total_ajouter']);
