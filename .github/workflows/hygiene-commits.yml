@@ -472,6 +472,9 @@ jobs:
       - name: "Correction individuelle et régénération des frais historiques"
         run: php vendor/bin/phpunit tests/Feature/Frais/RegenerationMontantsFraisTest.php --no-coverage
 
+      - name: "Frais LMD — scope annuel, compteur et régénération"
+        run: php vendor/bin/phpunit tests/Feature/Frais/LmdInscriptionYearScopeTest.php --no-coverage
+
       - name: "Évaluations - activations idempotentes et permissions AJAX"
         run: php vendor/bin/phpunit tests/Feature/Evaluations/EvaluationPublicationActionsTest.php --no-coverage
 
