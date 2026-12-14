@@ -101,7 +101,7 @@ class LmdInscriptionYearScopeTest extends TestCase
         $this->assertTrue($annual->is($effective->firstWhere('frais_category_id', $annual->frais_category_id)));
         $this->assertTrue($globalSecond->is($effective->firstWhere('frais_category_id', $secondCategory->id)));
 
-        $builder = app(\\App\\Services\\FraisConfigurationPageBuilder::class);
+        $builder = app(\App\Services\FraisConfigurationPageBuilder::class);
         $expectedByMode = [
             'global' => [
                 $global->frais_category_id => $global,
