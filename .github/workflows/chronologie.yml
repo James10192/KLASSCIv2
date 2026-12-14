@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 30
     env:
       APP_ENV: testing
+      BCRYPT_ROUNDS: 4
       DB_CONNECTION: mysql
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
@@ -65,21 +66,74 @@ jobs:
           cp .env.example .env
           php artisan key:generate --force --no-interaction
           php artisan migrate --force --no-interaction
-      - name: Vérifier les deux parcours et la portée des accords
+      - name: AnneeDeTravailTest
+        run: php artisan test tests/Feature/Academique/AnneeDeTravailTest.php --stop-on-failure
+      - name: ResolveurInscriptionsTest
+        run: php artisan test tests/Unit/Academique/ResolveurInscriptionsTest.php --stop-on-failure
+      - name: ParcoursMobileTest
+        run: php artisan test tests/Unit/Academique/ParcoursMobileTest.php --stop-on-failure
+      - name: RegularisationAttestationTest
+        run: php artisan test tests/Feature/Documents/RegularisationAttestationTest.php --stop-on-failure
+      - name: ContexteAttestationTest
+        run: php artisan test tests/Feature/Documents/ContexteAttestationTest.php --stop-on-failure
+      - name: ScolariteDocumentsRolesTest
+        run: php artisan test tests/Feature/Scolarite/ScolariteDocumentsRolesTest.php --stop-on-failure
+      - name: CertificatMoyenneAnnuelleHistoriqueTest
+        run: php artisan test tests/Feature/Documents/CertificatMoyenneAnnuelleHistoriqueTest.php --stop-on-failure
+      - name: DocumentPrintGuardTest
+        run: php artisan test tests/Unit/Services/DocumentPrintGuardTest.php --stop-on-failure
+  navigateur:
+    name: Fiche étudiante et documents Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP_ENV: testing
+      BCRYPT_ROUNDS: 4
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: klassci_testing
+      DB_USERNAME: root
+      DB_PASSWORD: ''
+      DATABASE_URL: ''
+      DB_SOCKET: ''
+      CACHE_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: klassci_testing
+          MARIADB_DATABASE: klassci_testing
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 || mariadb-admin ping -h 127.0.0.1"
+          --health-interval=10s --health-timeout=5s --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, pdo_sqlite, dom, filter, gd, json, tokenizer
+          tools: composer
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Préparer uniquement la base éphémère du runner
         run: |
-          php artisan test tests/Feature/Academique/AnneeDeTravailTest.php
-          php artisan test tests/Unit/Academique/ResolveurInscriptionsTest.php
-          php artisan test tests/Feature/Documents/RegularisationAttestationTest.php
-          php artisan test tests/Feature/Documents/ContexteAttestationTest.php
-          php artisan test tests/Feature/Scolarite/ScolariteDocumentsRolesTest.php
-          php artisan test tests/Feature/Documents/CertificatMoyenneAnnuelleHistoriqueTest.php
-          php artisan test tests/Unit/Services/DocumentPrintGuardTest.php
+          test "$DB_HOST" = 127.0.0.1
+          test "$DB_DATABASE" = klassci_testing
+          test "$APP_ENV" = testing
+          cp .env.example .env
+          php artisan key:generate --force --no-interaction
+          php artisan migrate --force --no-interaction
       - uses: actions/setup-node@v4
-        if: matrix.db == 'mariadb:10.11'
         with:
           node-version: '22'
       - name: Préparer le dossier fictif sur la base isolée
-        if: matrix.db == 'mariadb:10.11'
         env:
           APP_URL: http://127.0.0.1:8000
           SESSION_DRIVER: file
@@ -88,7 +142,6 @@ jobs:
           umask 077
           php tests/Browser/dossier-document.php
       - name: Vérifier les pages Blade réelles avant et après
-        if: matrix.db == 'mariadb:10.11'
         env:
           APP_URL: http://127.0.0.1:8000
           SESSION_DRIVER: file
@@ -103,15 +156,19 @@ jobs:
           server=$!
           trap 'kill "$server" || true; rm -f "$SESSION_COOKIES"' EXIT
           curl --retry 8 --retry-connrefused --silent "$APP_URL" >/dev/null
+          failed=0
           for phase in apres avant; do
             if [ "$phase" = avant ]; then
               git restore --source="$BASE" -- app routes resources/views public/js public/css
               php artisan view:clear
             fi
-            PHASE="$phase" node tests/Browser/preparation-document.cjs
+            PHASE="$phase" node tests/Browser/preparation-document.cjs || failed=1
           done
+          git restore --source=HEAD -- app routes resources/views public/js public/css
+          php artisan view:clear
+          exit "$failed"
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.db == 'mariadb:10.11'
+        if: always()
         with:
           name: documents-chromium
           path: ${{ runner.temp }}/doc-captures/*.png

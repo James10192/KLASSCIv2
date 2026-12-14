@@ -44,6 +44,12 @@ class ContexteAttestationTest extends TestCase
         $this->assertSame($recent->id, $page['inscription']->id);
         $this->assertSame(EligibiliteAttestation::PREUVE_MANQUANTE, $page['motifs'][$recent->id]);
         $this->assertTrue($page['regularisable']);
+        $certificat = app(\App\Services\Documents\ParcoursCertificat::class);
+        $parcours = $certificat->preparer($page['inscriptions']);
+        $this->assertSame([$ancien->id, $recent->id], $parcours['inscriptions']->pluck('id')->all());
+        $this->assertArrayHasKey($recent->id, $parcours['alertesCertificat']);
+        $page['inscription']->setRelation('regularisationDocumentaire', new \stdClass());
+        $this->assertArrayHasKey($recent->id, $certificat->preparer($page['inscriptions'])['alertesCertificat']);
         $choix = fn ($i) => Request::create('/', 'GET', ['inscription_id' => $i->id]);
         $this->assertSame($ancien->id, $service->resoudre($choix($ancien), $id, true)['inscription']->id);
         try {
@@ -53,6 +59,8 @@ class ContexteAttestationTest extends TestCase
             $this->assertSame(422, $e->getStatusCode());
         }
         $recent->update(['date_validation' => today(), 'validated_by' => \App\Models\User::factory()->create()->id]);
-        $this->assertSame($recent->id, $service->resoudre($choix($recent), $id, true)['inscription']->id);
+        $pdf = $service->resoudre($choix($recent), $id, true);
+        $this->assertSame($recent->id, $pdf['inscription']->id);
+        $this->assertSame([], $certificat->preparer($pdf['inscriptions'])['alertesCertificat']);
     }
 }

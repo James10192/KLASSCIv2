@@ -3125,7 +3125,7 @@
     ])
 
     @php
-        $toutesInscs = $etudiant->inscriptions->sortByDesc(fn($i) => optional($i->anneeUniversitaire)->start_date ?? $i->created_at);
+        $toutesInscs = (new \App\Domain\Academique\ResolveurInscriptions($etudiant->inscriptions))->parcours()->reverse()->values();
     @endphp
     @php
         $reductionSubscriptions = auth()->user()->can('frais.souscriptions.ajuster')

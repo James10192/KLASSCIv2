@@ -25,14 +25,17 @@ document.addEventListener('DOMContentLoaded', () => {
         contenu.replaceChildren();
         afficher('Chargement de la préparation…');
         const adresse = new URL(url, window.location.href);
-        adresse.searchParams.set('integre', '1');
+        const fragment = Boolean(modal) || root.dataset.fragment === '1';
+        if (fragment) adresse.searchParams.set('integre', '1');
         try {
-            const r = await fetch(adresse, {signal: pending.signal, credentials: 'same-origin', cache: 'no-store', headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}});
+            const r = await fetch(adresse, {signal: pending.signal, credentials: 'same-origin', cache: 'no-store', headers: {'Accept': fragment ? 'application/json' : 'text/html', 'X-Requested-With': 'XMLHttpRequest'}});
             if (!r.ok || r.redirected) throw new Error('Préparation indisponible ou accès refusé.');
-            const data = await r.json();
-            if (typeof data.html !== 'string') throw new Error('Réponse invalide.');
+            const html = fragment ? (await r.json()).html
+                : new DOMParser().parseFromString(await r.text(), 'text/html')
+                    .querySelector('[data-document-page] [data-preparation-content]')?.innerHTML;
+            if (typeof html !== 'string') throw new Error('Réponse invalide.');
             if (id !== generation) return;
-            contenu.innerHTML = data.html;
+            contenu.innerHTML = html;
             const selected = contenu.querySelector('[data-selection]')?.dataset.selection;
             if (selected) {
                 last = selected;

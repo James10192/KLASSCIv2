@@ -5,6 +5,7 @@ namespace App\Http\Controllers\ESBTP;
 use App\Http\Controllers\Controller;
 use App\Domain\AcademicPilotage\Services\GradeSheetNoteMutationGuard;
 use App\Models\ESBTPBulletin;
+use App\Domain\Academique\ResolveurInscriptions;
 use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPEvaluation;
 use App\Services\Notes\EvaluationsDeLaFiche;
@@ -29,7 +30,8 @@ final class FicheNotesController extends Controller
 
         $inscriptions = $etudiant->inscriptions()
             ->with(['classe', 'anneeUniversitaire'])
-            ->orderByDesc('annee_universitaire_id')->orderByDesc('id')->get();
+            ->get();
+        $inscriptions = (new ResolveurInscriptions($inscriptions))->parcours()->reverse()->values();
 
         return $this->render($etudiant, $inscriptions, true);
     }
