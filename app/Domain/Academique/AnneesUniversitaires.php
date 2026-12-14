@@ -77,9 +77,43 @@ class AnneesUniversitaires
     /** L'identifiant de l'année en cours, lu tel quel (pas de cache). */
     public function idCourante(): ?int
     {
-        $id = ESBTPAnneeUniversitaire::where('is_current', true)->value('id');
+        $ids = ESBTPAnneeUniversitaire::current()->limit(2)->pluck('id');
 
-        return $id === null ? null : (int) $id;
+        return $ids->count() === 1 ? (int) $ids->first() : null;
+    }
+
+    /**
+     * Une seule lecture. Le drapeau administratif prime même après les cours.
+     * Deux lignes suffisent pour détecter un conflit au rang prioritaire.
+     * L'absence de résultat impose un choix explicite au consommateur.
+     */
+    public function anneeDeTravail(\DateTimeInterface $instant): ?ESBTPAnneeUniversitaire
+    {
+        $jour = $instant->format('Y-m-d');
+        $candidates = ESBTPAnneeUniversitaire::query()
+            ->where(function ($query) use ($jour) {
+                $query->where('is_current', true)
+                    ->orWhere(function ($ouverte) use ($jour) {
+                        $ouverte->where('is_active', true)
+                            ->whereNotNull('start_date')
+                            ->where('start_date', '<=', $jour)
+                            ->where('end_date', '>=', $jour);
+                    });
+            })
+            ->orderByDesc('is_current')
+            ->limit(2)
+            ->get();
+
+        return $this->choisirAnneeDeTravail($candidates);
+    }
+
+    /** @param \Illuminate\Support\Collection<int, ESBTPAnneeUniversitaire> $candidates */
+    private function choisirAnneeDeTravail(\Illuminate\Support\Collection $candidates): ?ESBTPAnneeUniversitaire
+    {
+        $configurees = $candidates->filter(fn ($annee) => $annee->is_current);
+        $choix = $configurees->isEmpty() ? $candidates : $configurees;
+
+        return $choix->count() === 1 ? $choix->first() : null;
     }
 
     /** Ce que la bascule touche : à montrer avant de la faire. */
