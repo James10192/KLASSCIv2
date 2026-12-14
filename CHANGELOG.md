@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Fiche inscription : un frais obligatoire sans souscription ne peut plus être présenté comme soldé.
+
 ### Correctifs (14 décembre)
 - Configuration des frais LMD : harmonisation du compteur avec les tarifs globaux historiques et les surcharges annuelles.
 
