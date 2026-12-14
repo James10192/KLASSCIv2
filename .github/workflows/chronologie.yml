@@ -157,7 +157,7 @@ jobs:
           APP_ENV=local php artisan serve --host=127.0.0.1 --port=8000 >"$RUNNER_TEMP/doc-server.log" 2>&1 &
           server=$!
           trap 'kill "$server" || true; rm -f "$SESSION_COOKIES"' EXIT
-          curl --retry 8 --retry-connrefused --silent "$APP_URL" >/dev/null
+          curl --max-time 5 --retry 5 --retry-connrefused --silent "$APP_URL/js/student-document-preparation.js" >/dev/null
           failed=0
           for phase in apres avant; do
             if [ "$phase" = avant ]; then
@@ -168,6 +168,9 @@ jobs:
           done
           git restore --source=HEAD -- app routes resources/views public/js public/css
           php artisan view:clear
+          if [ "$failed" = 1 ]; then
+            grep -hE 'ERROR:' storage/logs/laravel*.log | cut -c1-170 | tail -5 || true
+          fi
           exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()

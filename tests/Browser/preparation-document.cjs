@@ -14,6 +14,9 @@ const fs = require('node:fs');
         for (const width of [390, 768, 1024, 1440]) {
             const page = await browser.newPage();
             const errors = [];
+            page.on('response', r => {
+                if (r.request().isNavigationRequest() || r.url().includes('integre=1')) console.log('HTTP', r.status(), new URL(r.url()).pathname);
+            });
             page.on('pageerror', e => errors.push(e.message));
             page.on('response', r => {
                 if (!/student-document-preparation\.(css|js)\?v=/.test(r.url())) return;

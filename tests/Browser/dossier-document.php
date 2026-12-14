@@ -16,9 +16,11 @@ if (PHP_SAPI !== 'cli' || ! app()->environment('testing') || getenv('GITHUB_ACTI
     || config('session.driver') !== 'file' || config('app.url') !== 'http://127.0.0.1:8000') {
     throw new RuntimeException('Uniquement sur le runner de recette isolé.');
 }
-Role::findOrCreate('superAdmin', 'web');
+User::factory()->create()->assignRole(Role::findOrCreate('superAdmin', 'web'));
 $agent = User::factory()->create();
-foreach (['students.view', 'documents.view', 'documents.print'] as $droit) {
+$role = Role::findOrCreate('serviceScolarite', 'web');
+$agent->assignRole($role);
+foreach (['identity.registrar_clerk', 'students.view', 'documents.view', 'documents.print'] as $droit) {
     $agent->givePermissionTo(Permission::findOrCreate($droit, 'web'));
 }
 $eleve = App\Models\ESBTPEtudiant::factory()->create();
