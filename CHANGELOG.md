@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Correctifs (14 décembre)
+- Configuration des frais LMD : harmonisation du compteur avec les tarifs globaux historiques et les surcharges annuelles.
+
 ### Notes et inscriptions (14 décembre)
 - Le statut reste verrouillé pendant la correction des inscriptions terminées.
 - Notes : quatre colonnes de saisie par défaut, même sans évaluation. Inscriptions terminées : correction et régénération individuelle sous permission, sans réouverture.
