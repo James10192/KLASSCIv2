@@ -66,6 +66,33 @@ class LmdInscriptionYearScopeTest extends TestCase
         $this->assertTrue($configuration->is($subscription->fresh()->frais_configuration));
     }
 
+    public function test_legacy_lmd_global_and_annual_override_count_as_one_category(): void
+    {
+        [$inscription, $annual, $year] = $this->makeLmdInscriptionWithAnnualFee();
+        $global = $annual->replicate();
+        $global->annee_universitaire_id = null;
+        $global->filiere_id = $inscription->filiere_id;
+        $global->amount = 150000;
+        $global->amount_affecte = 150000;
+        $global->save();
+
+        $scope = app(FraisScopeResolver::class)->resolveForInscription($inscription);
+        $effective = ESBTPFraisConfiguration::getConfigurationsForScope($scope, $year->id);
+        $this->assertCount(1, $effective);
+        $this->assertTrue($annual->is($effective->first()));
+
+        $builder = app(\App\Services\FraisConfigurationPageBuilder::class);
+        foreach (['global' => $global, 'annual' => $annual] as $mode => $expected) {
+            $card = $builder->build($mode, $year->id)['lmdClasses']->first(
+                fn ($card) => (int) $card->scope['parcours_id'] === (int) $annual->parcours_id
+                    && (int) $card->scope['niveau_id'] === (int) $annual->niveau_id
+            );
+            $this->assertNotNull($card);
+            $this->assertSame(1, $card->obligatoires_configures);
+            $this->assertTrue($expected->is($card->configurations->first()));
+        }
+    }
+
     /**
      * @return array{0: ESBTPInscription, 1: ESBTPFraisConfiguration, 2: ESBTPAnneeUniversitaire}
      */
