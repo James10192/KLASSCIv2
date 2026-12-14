@@ -8,6 +8,7 @@ const fs = require('node:fs');
     const {STUDENT_URL, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
     assert(['avant','apres'].includes(PHASE));
     const browser = await puppeteer.launch({executablePath: CHROME_BIN});
+    if (process.env.RUNNER_TEMP) process.chdir(process.env.RUNNER_TEMP + '/doc-captures');
     try {
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES, 'utf8')));
         for (const width of [390, 768, 1024, 1440]) {
@@ -23,6 +24,7 @@ const fs = require('node:fs');
             const root = '#preparationDocumentModal';
             await page.$eval('[data-preparation-document="attestation"]', a => a.click());
             await page.waitForSelector(root+' [data-preparation-content] > *', {visible:true});
+            await page.waitForSelector(root+' [data-preparation-content] a, '+root+' [data-preparation-content] .kd-panel', {visible:true});
             await page.screenshot({path:PHASE+'-attestation-'+width+'.png'});
             if (PHASE === 'apres') {
                 assert(await page.evaluate(() => [...document.styleSheets].some(s => s.href?.includes('student-document-preparation.css?v='))));
