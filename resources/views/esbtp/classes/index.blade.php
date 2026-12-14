@@ -1744,7 +1744,6 @@ document.addEventListener('DOMContentLoaded', function () {
 // Export (déclaré globalement pour onclick inline)
 // =============================================
 function exportClasses(format) {
-    const urlParams = new URLSearchParams(window.location.search);
     const urls = {
         'listes-completes': '{{ route("esbtp.classes.export.listes-completes") }}',
         excel: '{{ route("esbtp.classes.export.excel") }}',
@@ -1757,9 +1756,17 @@ function exportClasses(format) {
         return;
     }
 
+    // Les filtres de la liste sont appliqués en AJAX sans modifier l'URL.
+    // Lire le formulaire vivant pour exporter exactement le périmètre affiché.
+    const form = document.getElementById('filtersForm');
+    const formData = form ? new FormData(form) : null;
+    const urlParams = new URLSearchParams(window.location.search);
     const exportParams = new URLSearchParams();
     ['filiere_id', 'niveau_id', 'statut', 'capacite', 'search'].forEach(key => {
-        if (urlParams.has(key)) exportParams.set(key, urlParams.get(key));
+        const value = formData ? formData.get(key) : urlParams.get(key);
+        if (value !== null && String(value).trim() !== '') {
+            exportParams.set(key, String(value).trim());
+        }
     });
 
     const finalUrl = exportParams.toString() ? `${exportUrl}?${exportParams.toString()}` : exportUrl;
