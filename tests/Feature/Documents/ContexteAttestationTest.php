@@ -19,7 +19,7 @@ class ContexteAttestationTest extends TestCase
     public function test_le_dernier_dossier_reste_visible_sans_certification_automatique(): void
     {
         $annee = fn ($offset) => Annee::factory()->create([
-            'start_date' => today()->subYears($offset),
+            'name' => 'Historique '.$offset, 'start_date' => today()->subYears($offset),
             'end_date' => today()->subYears($offset)->addMonths(9),
             'is_current' => false,
         ]);
@@ -40,7 +40,7 @@ class ContexteAttestationTest extends TestCase
         $nombre = count(DB::getQueryLog());
         DB::disableQueryLog();
         fwrite(STDOUT, "Contexte attestation, deux inscriptions : $nombre requêtes\n");
-        $this->assertLessThanOrEqual(8, $nombre);
+        $this->assertLessThanOrEqual(7, $nombre);
         $this->assertSame($recent->id, $page['inscription']->id);
         $this->assertSame(EligibiliteAttestation::PREUVE_MANQUANTE, $page['motifs'][$recent->id]);
         $this->assertTrue($page['regularisable']);

@@ -15,7 +15,8 @@ final class ContexteAttestation
     public function resoudre(Request $request, int $id, bool $impression = false): array
     {
         $choix = $request->validate(['inscription_id' => [$impression ? 'required' : 'sometimes', 'integer', 'min:1']]);
-        $etudiant = ESBTPEtudiant::with(['inscriptions.anneeUniversitaire', 'inscriptions.classe',
+        $etudiant = ESBTPEtudiant::with(['inscriptions.anneeUniversitaire', 'inscriptions.classe' => fn ($query) =>
+                $query->without(['filiere', 'niveau', 'annee'])->select(['id', 'name']),
             'inscriptions.filiere', 'inscriptions.niveauEtude'])->findOrFail($id);
         $parcours = new ResolveurInscriptions($etudiant->inscriptions);
         $inscriptions = $parcours->parcours()->reverse()->values();
