@@ -58,10 +58,12 @@ class ScolariteDocumentsRolesTest extends TestCase
         $this->responsable = $this->utilisateurAvecLeRole('responsableScolarite');
         $this->service = $this->utilisateurAvecLeRole('serviceScolarite');
 
-        $annee = ESBTPAnneeUniversitaire::factory()->create(['is_current' => true]);
+        $annee = ESBTPAnneeUniversitaire::factory()->create(['is_current' => true, 'start_date' => today()->subMonths(8), 'end_date' => today()->addMonths(2)]);
         $this->inscription = ESBTPInscription::factory()->create([
             'annee_universitaire_id' => $annee->id,
             'status' => 'active',
+            'workflow_step' => 'etudiant_cree',
+            'is_sous_reserve' => false,
             'created_by' => $this->responsable->id,
             'date_inscription' => now()->subMonths(6),
         ]);
@@ -105,7 +107,7 @@ class ScolariteDocumentsRolesTest extends TestCase
         $guard = app(DocumentPrintGuard::class);
 
         foreach (['certificat', 'attestation', 'bulletin'] as $type) {
-            $decision = $guard->decide($this->service, $type, $this->etudiantId);
+            $decision = $guard->decide($this->service, $type, $this->etudiantId, $type === 'attestation' ? $this->inscription->id : null);
 
             $this->assertFalse($decision->allowed, "{$type} ne doit pas sortir sans accord");
             $this->assertSame(PrintDecision::APPROVAL, $decision->reason, "{$type} : c'est l'accord qui manque, pas le droit");
@@ -121,7 +123,7 @@ class ScolariteDocumentsRolesTest extends TestCase
             $this->accorder($type);
 
             $this->assertTrue(
-                $guard->decide($this->service, $type, $this->etudiantId)->allowed,
+                $guard->decide($this->service, $type, $this->etudiantId, $type === 'attestation' ? $this->inscription->id : null)->allowed,
                 "{$type} doit sortir une fois l'accord donne"
             );
         }
@@ -163,12 +165,12 @@ class ScolariteDocumentsRolesTest extends TestCase
 
     public function test_la_responsable_approuve_la_demande_du_guichet(): void
     {
-        $approval = ESBTPDocumentApproval::create([
-            'document_type' => 'attestation',
-            'etudiant_id' => $this->etudiantId,
-            'status' => ESBTPDocumentApproval::STATUS_PENDING,
-            'requested_by' => $this->service->id,
-        ]);
+        $demande = ['document_type' => 'attestation', 'etudiant_id' => $this->etudiantId];
+        $url = route('esbtp.documents.approvals.store');
+        $this->actingAs($this->service)->postJson($url, $demande)->assertUnprocessable();
+        $this->postJson($url, $demande + ['document_id' => $this->inscription->id])->assertOk();
+        $approval = ESBTPDocumentApproval::where($demande)->where('document_id', $this->inscription->id)
+            ->where('status', ESBTPDocumentApproval::STATUS_PENDING)->sole();
 
         $this->actingAs($this->responsable)
             ->post(route('esbtp.documents.approvals.approve', $approval))
@@ -176,8 +178,43 @@ class ScolariteDocumentsRolesTest extends TestCase
 
         $this->assertSame(ESBTPDocumentApproval::STATUS_APPROVED, $approval->fresh()->status);
         $this->assertTrue(
-            app(DocumentPrintGuard::class)->decide($this->service, 'attestation', $this->etudiantId)->allowed
+            app(DocumentPrintGuard::class)->decide($this->service, 'attestation', $this->etudiantId, $this->inscription->id)->allowed
         );
+        $this->postJson(route('esbtp.documents.approvals.approve', $approval))->assertStatus(409);
+        $params = ['etudiant' => $this->etudiantId, 'inscription_id' => $this->inscription->id];
+        $prefix = 'esbtp.etudiants.attestation-frequentation';
+        $this->actingAs($this->service)->get(route($prefix.'.preview', $params))->assertOk()
+            ->assertSee(route($prefix.'.preview-pdf', $params))
+            ->assertSee(route($prefix, $params));
+        $autre = ESBTPInscription::factory()->create(['created_by' => $this->responsable->id]);
+        $params['inscription_id'] = $autre->id;
+        foreach (['.preview', '.preview-pdf', ''] as $suffix) {
+            $this->getJson(route($prefix.$suffix, $params))->assertNotFound();
+        }
+        $this->postJson($url, $demande + ['document_id' => $autre->id])->assertNotFound();
+    }
+
+    public function test_approbations_anciennes_sans_portee_refusees_en_lot_et_en_individuel(): void
+    {
+        $guard = app(DocumentPrintGuard::class);
+        $id = $this->inscription->id;
+        foreach ([null, $id] as $ancienneCible) {
+            ESBTPDocumentApproval::create([
+                'document_type' => 'attestation', 'etudiant_id' => $this->etudiantId,
+                'document_id' => $ancienneCible, 'status' => ESBTPDocumentApproval::STATUS_APPROVED,
+                'approved_at' => now(), 'approved_by' => $this->responsable->id,
+            ]);
+        }
+        $this->assertNull($guard->latestApproved('attestation', $this->etudiantId, $id));
+        $docs = array_map(fn ($n) => (object) ['id' => $n, 'etudiant_id' => $this->etudiantId], [$id, $id + 1]);
+        $this->assertSame([], $guard->filtrerExport($this->service, 'attestation', $docs)['allowed_ids']);
+        $this->accorder('attestation');
+        $this->assertNull($guard->latestApproved('attestation', $this->etudiantId));
+        $this->assertNull($guard->latestApproved('attestation', $this->etudiantId + 1, $id));
+        $this->assertNotNull($guard->latestApproved('attestation', $this->etudiantId, $id));
+        $filtre = $guard->filtrerExport($this->service, 'attestation', $docs);
+        $this->assertSame([$id], $filtre['allowed_ids']);
+        $this->assertSame(1, $filtre['bloques_approbation']);
     }
 
     public function test_la_page_du_certificat_n_offre_l_impression_qu_une_fois_l_accord(): void
@@ -189,13 +226,13 @@ class ScolariteDocumentsRolesTest extends TestCase
         $avant = $this->get(route('esbtp.etudiants.certificat.preview', $this->etudiantId));
         $avant->assertOk();
         $avant->assertSee("Demander l'approbation", false);
-        $avant->assertDontSee('Générer PDF', false);
+        $avant->assertDontSee('Aperçu PDF / Imprimer', false);
 
         $this->accorder('certificat');
 
         $apres = $this->get(route('esbtp.etudiants.certificat.preview', $this->etudiantId));
         $apres->assertOk();
-        $apres->assertSee('Générer PDF', false);
+        $apres->assertSee('Aperçu PDF / Imprimer', false);
         $apres->assertDontSee("Demander l'approbation", false);
     }
 
@@ -210,18 +247,18 @@ class ScolariteDocumentsRolesTest extends TestCase
         $lecteur->givePermissionTo('students.view');
         $r = $this->actingAs($lecteur->fresh())->getJson($url)->assertOk()->assertJsonStructure(['html']);
         $this->assertStringContainsString('no-store', $r->headers->get('Cache-Control'));
-        $this->assertStringContainsString('Inscriptions du dossier', $r->json('html'));
-        $this->assertStringNotContainsString('Générer PDF', $r->json('html'));
+        $this->assertStringContainsString('Parcours universitaire', $r->json('html'));
+        $this->assertStringNotContainsString('Aperçu PDF / Imprimer', $r->json('html'));
         $this->actingAs($lecteur)->getJson(route('esbtp.etudiants.attestation-frequentation.preview', ['etudiant' => $this->etudiantId, 'integre' => 1]))->assertForbidden();
 
         $this->service->givePermissionTo('students.view');
         $avant = $this->actingAs($this->service)->getJson($url)->assertOk();
         $this->assertStringContainsString("Demander l'approbation", $avant->json('html'));
-        $this->assertStringNotContainsString('Générer PDF', $avant->json('html'));
+        $this->assertStringNotContainsString('Aperçu PDF / Imprimer', $avant->json('html'));
         $this->postJson(route('esbtp.documents.approvals.store'), ['document_type' => 'certificat', 'etudiant_id' => $this->etudiantId])->assertOk()->assertJsonStructure(['message']);
         $this->accorder('certificat');
         $apres = $this->getJson($url)->assertOk();
-        $this->assertStringContainsString('Générer PDF', $apres->json('html'));
+        $this->assertStringContainsString('Aperçu PDF / Imprimer', $apres->json('html'));
     }
 
     public function test_le_pdf_du_certificat_reste_ferme_sans_accord(): void
@@ -265,7 +302,7 @@ class ScolariteDocumentsRolesTest extends TestCase
         }
         $lecteur->givePermissionTo('documents.view');
         $this->actingAs($lecteur)->get(route('esbtp.etudiants.certificat.preview', $this->etudiantId))
-            ->assertOk()->assertDontSee('Générer PDF', false);
+            ->assertOk()->assertDontSee('Aperçu PDF / Imprimer', false);
         $this->actingAs($lecteur)->getJson(route('esbtp.etudiants.certificat.preview-pdf', $this->etudiantId))
             ->assertForbidden();
 
@@ -282,7 +319,7 @@ class ScolariteDocumentsRolesTest extends TestCase
         $agent = User::factory()->create();
         $agent->givePermissionTo('certificates.view');
         $this->actingAs($agent)->get(route('esbtp.etudiants.certificat.preview', $this->etudiantId))
-            ->assertOk()->assertDontSee('Générer PDF', false);
+            ->assertOk()->assertDontSee('Aperçu PDF / Imprimer', false);
         $this->getJson(route('esbtp.etudiants.certificat.preview-pdf', $this->etudiantId))->assertForbidden();
         $this->getJson(route('esbtp.etudiants.attestation-frequentation.preview', $this->etudiantId))->assertForbidden();
         $this->postJson(route('esbtp.documents.approvals.store'), [
@@ -296,14 +333,14 @@ class ScolariteDocumentsRolesTest extends TestCase
         $this->accorder('attestation');
         $guard = app(DocumentPrintGuard::class);
         $this->assertTrue($guard->decide($agent, 'certificat', $this->etudiantId)->allowed);
-        $this->assertSame(PrintDecision::PERMISSION, $guard->decide($agent, 'attestation', $this->etudiantId)->reason);
+        $this->assertSame(PrintDecision::PERMISSION, $guard->decide($agent, 'attestation', $this->etudiantId, $this->inscription->id)->reason);
         $this->getJson(route('esbtp.etudiants.attestation-frequentation.preview-pdf', $this->etudiantId))->assertForbidden();
 
         $autre = User::factory()->create();
         $autre->givePermissionTo('attestations.print');
         $this->actingAs($autre)->get(route('esbtp.etudiants.attestation-frequentation.preview', $this->etudiantId))->assertOk();
         $this->getJson(route('esbtp.etudiants.certificat.preview', $this->etudiantId))->assertForbidden();
-        $this->assertTrue($guard->decide($autre, 'attestation', $this->etudiantId)->allowed);
+        $this->assertTrue($guard->decide($autre, 'attestation', $this->etudiantId, $this->inscription->id)->allowed);
     }
 
     public function test_consulter_les_etudiants_ne_donne_aucun_droit_sur_les_documents(): void
@@ -329,13 +366,14 @@ class ScolariteDocumentsRolesTest extends TestCase
         $this->actingAs($this->service)
             ->get(route('esbtp.etudiants.attestation-frequentation.preview', $this->etudiantId))
             ->assertOk()
-            ->assertSee('Aucune inscription active et finalisée')
-            ->assertDontSee('Générer PDF', false);
+            ->assertSee('Validation de l’inscription incomplète.')
+            ->assertDontSee('Aperçu PDF / Imprimer', false);
 
         foreach (['esbtp.etudiants.attestation-frequentation', 'esbtp.etudiants.attestation-frequentation.preview-pdf'] as $route) {
-            $this->actingAs($this->service)->get(route($route, $this->etudiantId))
-                ->assertRedirect()
-                ->assertSessionHas('error', 'Une inscription active et finalisée est nécessaire pour délivrer une attestation de fréquentation.');
+            $this->actingAs($this->service)->getJson(route($route, $this->etudiantId))
+                ->assertUnprocessable()->assertJsonValidationErrors('inscription_id');
+            $this->getJson(route($route, ['etudiant' => $this->etudiantId, 'inscription_id' => $this->inscription->id]))
+                ->assertUnprocessable()->assertJsonPath('message', 'Validation de l’inscription incomplète.');
         }
     }
 
@@ -385,6 +423,8 @@ class ScolariteDocumentsRolesTest extends TestCase
     {
         ESBTPDocumentApproval::create([
             'document_type' => $type,
+            'document_id' => $type === 'attestation' ? $this->inscription->id : null,
+            'notes' => $type === 'attestation' ? DocumentPrintGuard::PORTEE_INSCRIPTION : null,
             'etudiant_id' => $this->etudiantId,
             'status' => ESBTPDocumentApproval::STATUS_APPROVED,
             'requested_by' => $this->service->id,

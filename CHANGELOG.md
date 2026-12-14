@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Documents de scolarité (14 décembre)
+
+- L’attestation vérifie l’inscription choisie à chaque étape. La régularisation sur justificatif et l’accord d’impression sont distincts.
+
 ### Année de travail (14 décembre)
 
 - Sans année configurée, seule une période ouverte unique couvrant la date du jour est proposée. Les années futures ne sont plus retenues par défaut.

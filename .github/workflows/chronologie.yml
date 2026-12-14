@@ -1,0 +1,73 @@
+name: Chronologie académique
+on:
+  pull_request:
+    branches: [presentation]
+    paths:
+      - 'app/Domain/Academique/**'
+      - 'app/Services/Documents/**'
+      - 'app/Services/DocumentPrintGuard.php'
+      - 'app/Http/Controllers/*Attestation*'
+      - 'app/Http/Controllers/ESBTPEtudiantController.php'
+      - 'resources/views/esbtp/etudiants/**'
+      - 'public/**/student-document-preparation.*'
+      - '.github/workflows/chronologie.yml'
+permissions:
+  contents: read
+jobs:
+  chronologie:
+    name: Chronologie et documents (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: ['mariadb:10.11', 'mysql:8.0']
+    timeout-minutes: 30
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: klassci_testing
+      DB_USERNAME: root
+      DB_PASSWORD: ''
+      DATABASE_URL: ''
+      DB_SOCKET: ''
+      CACHE_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    services:
+      mariadb:
+        image: ${{ matrix.db }}
+        env:
+          MYSQL_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+          MYSQL_DATABASE: klassci_testing
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 || mariadb-admin ping -h 127.0.0.1"
+          --health-interval=10s --health-timeout=5s --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, pdo_sqlite, dom, filter, gd, json, tokenizer
+          tools: composer
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Préparer uniquement la base éphémère du runner
+        run: |
+          test "$DB_HOST" = 127.0.0.1
+          test "$DB_DATABASE" = klassci_testing
+          test "$APP_ENV" = testing
+          cp .env.example .env
+          php artisan key:generate --force --no-interaction
+          php artisan migrate --force --no-interaction
+      - name: Vérifier les deux parcours et la portée des accords
+        run: |
+          php artisan test tests/Feature/Academique/AnneeDeTravailTest.php
+          php artisan test tests/Unit/Academique/ResolveurInscriptionsTest.php
+          php artisan test tests/Feature/Documents/RegularisationAttestationTest.php
+          php artisan test tests/Feature/Documents/ContexteAttestationTest.php
+          php artisan test tests/Feature/Scolarite/ScolariteDocumentsRolesTest.php
+          php artisan test tests/Feature/Documents/CertificatMoyenneAnnuelleHistoriqueTest.php
+          php artisan test tests/Unit/Services/DocumentPrintGuardTest.php
