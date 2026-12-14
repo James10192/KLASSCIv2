@@ -8,13 +8,12 @@ use App\Models\ESBTPPaiement;
 use App\Services\Frais\MontantsParFrais;
 use App\Services\RelanceCalculationService;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Cache;
 
 /**
  * Lecture seule, par inscription et par année. La classe n'appartient pas à
  * l'année : ce sont les inscriptions qui portent cette information.
  *
- * Réutilise l'échéancier canonique (montants obligatoires/configurés,
+ * Réutilise l'échéancier canonique (dates des tranches,
  * options effectivement souscrites, exonérations et paiements ventilés).
  * Ne déplace pas les reliquats d'une année à une autre.
  */
@@ -32,21 +31,12 @@ final class SituationClassesService
     {
     }
 
-    /** Durée du cache des agrégats : changer de page ne recalcule pas tout l'établissement. */
-    private const CACHE_SECONDES = 90;
-
     /** @param array<string, mixed> $filters */
     public function build(array $filters, bool $avecEtudiants = false, bool $pagination = true): array
     {
-        $cle = $filters;
-        // La page et le tri s'appliquent après le calcul : ils ne changent pas la clé du cache.
-        unset($cle['page'], $cle['tri']);
-        ksort($cle);
-        // Le détail par étudiant n'est demandé que pour une classe : pas de cache.
-        $calcul = $avecEtudiants
-            ? $this->calculer($filters, true)
-            : Cache::remember('suivi_classes:v2:'.sha1(json_encode($cle)), self::CACHE_SECONDES,
-                fn () => $this->calculer($filters, false));
+        // Le détail et les exports relisent la dette du même lot. Une souscription
+        // modifiée ne doit pas laisser un total de classe périmé pendant 90 s.
+        $calcul = $this->calculer($filters, $avecEtudiants);
 
         $liste = self::trier($calcul['liste'], (string) ($filters['tri'] ?? self::TRI_DEFAUT));
         $page = max(1, (int) ($filters['page'] ?? 1));

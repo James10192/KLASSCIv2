@@ -52,7 +52,7 @@
 
     <p class="sfc-note">
         <i class="fas fa-circle-info" aria-hidden="true"></i>
-        <span>« Réglé » compte les versements imputés aux frais, avoirs déduits. Le reste vient des échéanciers.
+        <span>« Réglé » compte les versements imputés aux frais, avoirs déduits. Le montant attendu correspond aux souscriptions actives de chaque inscription. Les tranches déterminent la part échue.
             <span x-show="categorieFiltre" x-cloak>Avec une catégorie de frais choisie, la caisse n’est pas répartie par catégorie : sa colonne disparaît.</span>
             <span x-show="!categorieFiltre">L’écart entre caisse et imputations est détaillé dans l’export Excel.</span>
         </span>

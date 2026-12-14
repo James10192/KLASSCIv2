@@ -1765,7 +1765,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                 <div style="margin-top:14px;">
                                     <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;">
                                         <span style="font-size:0.75rem;font-weight:700;color:#0453cb;">{{ $progressPct }}% payé</span>
-                                        <span style="font-size:0.72rem;font-weight:600;color:#94a3b8;">{{ $obligatoiresConfigures }}/{{ $obligatoiresTotal }} frais obligatoires configurés{{ !empty($nbFournituresDeposees) ? ' · '.$nbFournituresDeposees.' fourniture(s) déposée(s), hors dû' : '' }}</span>
+                                        <span style="font-size:0.72rem;font-weight:600;color:#94a3b8;">{{ $obligatoiresConfigures }}/{{ $obligatoiresTotal }} frais obligatoires souscrits{{ !empty($nbFournituresDeposees) ? ' · '.$nbFournituresDeposees.' fourniture(s) déposée(s), hors dû' : '' }}</span>
                                     </div>
                                     <div class="is-progress-wrap" style="margin-bottom:0;height:10px;border-radius:8px;">
                                         <div class="is-progress-bar" style="width:{{ $progressPct }}%;border-radius:8px;{{ $soldeGlobal <= 0 ? 'background:linear-gradient(90deg,#10b981,#059669);' : '' }}"></div>
@@ -2229,7 +2229,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                                     @if($item['is_configured'])
                                                         <strong>{{ number_format($item['montant_attendu'], 0, ',', ' ') }} FCFA</strong>
                                                     @else
-                                                        <span class="badge bg-warning">Non configuré</span>
+                                                        <span class="badge bg-warning">Souscription manquante</span>
                                                         <br><small class="text-muted">Défaut: {{ number_format($item['category']->default_amount, 0, ',', ' ') }} FCFA</small>
                                                     @endif
                                                 </td>
@@ -2285,6 +2285,9 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                                 </td>
                                                 <td>
                                                     @switch($item['status'])
+                                                    @case('missing')
+                                                        <span class="badge bg-warning text-dark">À vérifier</span>
+                                                        @break
                                                         @case('deposited')
                                                             <span class="status-badge-success">Déposé</span>
                                                             @break
@@ -2482,7 +2485,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                                         {{ number_format($item['category']->default_amount, 0, ',', ' ') }} FCFA
                                                     </div>
                                                     <div class="financial-stat-extra text-warning">
-                                                        <i class="fas fa-exclamation-triangle"></i> Non configuré (défaut)
+                                                        <i class="fas fa-exclamation-triangle"></i> Souscription manquante
                                                     </div>
                                                 @endif
                                             </div>
@@ -2550,6 +2553,9 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                                 </div>
                                                 <div class="financial-stat-value">
                                                     @switch($item['status'])
+                                                    @case('missing')
+                                                        <span class="badge bg-warning text-dark">À vérifier</span>
+                                                        @break
                                                         @case('paid')
                                                             <span class="badge bg-success" style="font-size: 14px;">
                                                                 <i class="fas fa-check me-1"></i>Payé

@@ -8,6 +8,22 @@ use App\Models\ESBTPPaiement;
 
 class SoldesParSouscription
 {
+    /** @return array<int, array<int, float>> Montants par inscription puis catégorie, sans repli catalogue. */
+    public static function montantsActifs(iterable $ids): array
+    {
+        $montants = [];
+        $lignes = ESBTPFraisSubscription::query()->whereIn('inscription_id', collect($ids)->all())
+            ->where('is_active', true)
+            ->get(['inscription_id', 'frais_category_id', 'amount', 'satisfied_in_kind']);
+        foreach ($lignes as $ligne) {
+            $id = (int) $ligne->inscription_id;
+            $cat = (int) $ligne->frais_category_id;
+            $montants[$id][$cat] = ($montants[$id][$cat] ?? 0.0) + max(0.0, $ligne->chargedAmount());
+        }
+
+        return $montants;
+    }
+
     /**
      * @return array{
      *     academic: array{total: float, paid: float, remaining: float, percentage: float, categories: array},
