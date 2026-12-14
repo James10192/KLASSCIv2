@@ -160,6 +160,15 @@ class SituationFinanciereClassesTest extends TestCase
         $detail = $service->build($filtres, true, false);
         $this->assertEquals(1445000, collect($detail['classes']->first()['etudiants'])->sum('attendu'));
         $this->assertEquals(1445000, $service->build($filtres, false, false)['totaux']['attendu']);
+
+        $vue = app(\App\Http\Controllers\ESBTPPaiementSuiviController::class)
+            ->suiviCategories(\Illuminate\Http\Request::create('/', 'GET', [
+                'annee_id' => $this->annee->id, 'category_id' => $categorie->id,
+            ]))->getData();
+        $this->assertEquals(1445000, $vue['vueEnsemble']['montant_total_attendu']);
+        $this->assertEquals(1445000, $vue['detailsCategorie']['montant_total_attendu']);
+        $this->assertSame(0, $vue['vueEnsemble']['etudiants_en_regle']);
+        $this->assertCount(3, $vue['detailsCategorie']['etudiants_non_payes']);
     }
 
     public function test_les_tranches_fixes_ne_gonflent_pas_les_souscriptions_individuelles(): void

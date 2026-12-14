@@ -298,7 +298,11 @@ class ESBTPPaiementSuiviController extends Controller
             $montantTotalAttendu += $totalDu;
             $montantTotalRecu += $totalPaye;
 
-            if ($totalDu <= 0 || $totalPaye >= $totalDu) {
+            // Sans dette monétaire, aucune échéance à classer comme réglée.
+            if ($totalDu <= 0) {
+                continue;
+            }
+            if ($totalPaye >= $totalDu) {
                 $enRegle++;
             } elseif ($totalPaye > 0) {
                 $enRetard++;
