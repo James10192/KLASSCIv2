@@ -211,6 +211,12 @@ class ESBTPInscription extends Model implements Auditable
     /** Les graphies d'une inscription annulée que le dépôt connaît. */
     public const STATUTS_ANNULES = ['cancelled', 'annulée', 'annulee'];
 
+    public static function peutCorrigerTerminee(?\App\Models\User $acteur): bool
+    {
+        return $acteur !== null && ($acteur->hasRole('superAdmin')
+            || ($acteur->can('inscriptions.edit') && $acteur->can('inscriptions.edit_completed')));
+    }
+
     /** Statuts qui comptent dans le dû d'une inscription (aging des impayés, situation des classes). */
     public const STATUTS_ACTIFS_COMPTABLES = ['active', 'en_attente', 'validée'];
 

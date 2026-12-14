@@ -81,13 +81,19 @@ class SouscriptionsObligatoiresManquantes
         ?array $inscriptionIds = null,
         bool $ajusterMontants = false,
         ?Builder $portee = null,
-        ?array $clesRetenues = null
+        ?array $clesRetenues = null,
+        bool $terminee = false
     ): array {
         $this->baremeParScope = [];
         $retenues = $clesRetenues === null ? null : array_flip($clesRetenues);
 
+        if ($terminee && ($portee !== null || $anneeId !== null || count($inscriptionIds ?? []) !== 1
+            || ! ESBTPInscription::peutCorrigerTerminee(auth()->user()))) {
+            abort(403);
+        }
+
         $requete = ($portee ? clone $portee : ESBTPInscription::query())
-            ->whereIn('status', ['active', 'en_attente'])
+            ->whereIn('status', $terminee ? ['terminée'] : ['active', 'en_attente'])
             ->when($anneeId, fn ($q) => $q->where('annee_universitaire_id', $anneeId))
             ->when($inscriptionIds, fn ($q) => $q->whereIn('id', $inscriptionIds))
             ->with(['etudiant', 'classe']);

@@ -147,6 +147,18 @@ class NotesExcelExportTest extends TestCase
         ]))->assertForbidden();
     }
 
+    public function test_export_sans_evaluation_garde_quatre_colonnes_ou_le_choix_explicite(): void
+    {
+        $this->authUser();
+        $ctx = $this->buildContext();
+        $this->makeStudent($ctx['classe']->id, $ctx['annee']->id);
+        $args = [$ctx['classe']->id, $ctx['matiere']->id, 'semestre2', $ctx['annee']->id];
+        $export = new NotesClasseMatiereExport(...$args);
+        $this->assertSame(4, $export->evaluationsCount());
+        $this->assertCount(7, $export->headings());
+        $this->assertSame(1, (new NotesClasseMatiereExport(...array_merge($args, [false, 1])))->evaluationsCount());
+    }
+
     public function test_it_includes_correct_headers_with_bareme(): void
     {
         $this->authUser();
@@ -160,6 +172,7 @@ class NotesExcelExportTest extends TestCase
             $ctx['annee']->id
         );
 
+        $this->assertSame(4, $export->evaluationsCount());
         $headings = $export->headings();
         $this->assertSame('Matricule', $headings[0]);
         $this->assertSame('Nom & Prénoms', $headings[1]);

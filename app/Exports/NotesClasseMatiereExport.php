@@ -72,7 +72,7 @@ class NotesClasseMatiereExport implements
     /** Orientation d'impression : 'portrait' ou 'landscape' (FormatFeuilleViergeA4). */
     private string $orientation;
 
-    public function __construct(int $classeId, int $matiereId, string $periode, ?int $anneeUniversitaireId = null, bool $colonneExamenSiVide = false, int $colonnes = 1, string $orientation = 'portrait')
+    public function __construct(int $classeId, int $matiereId, string $periode, ?int $anneeUniversitaireId = null, bool $colonneExamenSiVide = false, int $colonnes = \App\Domain\Notes\FormatFeuilleViergeA4::COLONNES_PAR_DEFAUT, string $orientation = 'portrait')
     {
         $this->colonnes = max(1, $colonnes);
         $this->orientation = $orientation === 'landscape' ? 'landscape' : 'portrait';
@@ -145,12 +145,12 @@ class NotesClasseMatiereExport implements
      */
     private function completerColonnes(): void
     {
-        $cible = $this->evaluations->isEmpty() && ! $this->colonneExamenSiVide && $this->colonnes === 1 ? 0 : $this->colonnes;
+        $cible = $this->colonnes;
         $pris = $this->evaluations->map(fn ($e) => Str::lower(trim((string) $e->titre)))->all();
         $rang = $this->evaluations->count();
         while ($this->evaluations->count() < $cible) {
             $rang++;
-            $titre = $this->evaluations->isEmpty() ? 'Examen' : 'Évaluation '.$rang;
+            $titre = $this->evaluations->isEmpty() && $this->colonneExamenSiVide ? 'Examen' : 'Évaluation '.$rang;
             while (in_array(Str::lower($titre), $pris, true)) {
                 $titre = 'Évaluation '.(++$rang);
             }

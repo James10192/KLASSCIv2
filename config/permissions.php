@@ -363,6 +363,12 @@ return [
             'group' => 'Inscriptions',
             'icon' => 'fa-box',
         ],
+        'inscriptions.edit_completed' => [
+            'label' => 'Corriger une inscription terminée et régénérer ses frais',
+            'description' => 'En complément du droit de modification, autorise une correction individuelle sans réouverture et la régénération sur la fiche uniquement.',
+            'group' => 'Inscriptions',
+            'icon' => 'fa-unlock-alt',
+        ],
         'inscriptions.edit_validated' => [
             'label' => 'Modifier une inscription déjà validée (filière, niveau, classe)',
             'description' => 'Sans ce droit, une inscription active garde sa filière, son niveau et sa classe. Couvre aussi la correction d\'une erreur de saisie en Tronc Commun, motif obligatoire.',

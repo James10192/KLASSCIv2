@@ -1068,7 +1068,7 @@ class ESBTPInscriptionController extends Controller
     public function edit(Request $request, ESBTPInscription $inscription)
     {
         // Vérifier si l'inscription peut être modifiée
-        if ($inscription->status === "terminée") {
+        if ($inscription->status === "terminée" && ! ESBTPInscription::peutCorrigerTerminee($request->user())) {
             return redirect()
                 ->route("esbtp.inscriptions.show", $inscription->id)
                 ->with(
@@ -1157,7 +1157,7 @@ class ESBTPInscriptionController extends Controller
             return redirect()->back()->withErrors($errors)->withInput();
         };
         // Vérifier si l'inscription peut être modifiée
-        if ($inscription->status === "terminée") {
+        if ($inscription->status === "terminée" && ! ESBTPInscription::peutCorrigerTerminee($request->user())) {
             if ($quickEdit) {
                 return response()->json(['success' => false, 'message' => 'Les inscriptions terminées ne peuvent pas être modifiées.'], 409);
             }
@@ -1172,6 +1172,13 @@ class ESBTPInscriptionController extends Controller
         // En mode LMD : le form n'envoie PAS filiere_id (le fieldset BTS est disabled).
         // Dériver filiere_id depuis classe.filiere_id AVANT validation pour que le
         // exists:esbtp_filieres,id passe (cf rule classe-lmd-filiere-as-mention).
+        if ($inscription->status === 'terminée') {
+            if ($request->has('status') && $request->input('status') !== 'terminée') {
+                return $validationResponse(['status' => 'La correction ne permet pas de rouvrir une inscription terminée.']);
+            }
+            $request->merge(['status' => 'terminée']);
+        }
+
         if (!$request->filled('filiere_id') && $request->filled('classe_id')) {
             $classeChoisie = ESBTPClasse::find($request->input('classe_id'));
             if ($classeChoisie) {
@@ -1236,6 +1243,12 @@ class ESBTPInscriptionController extends Controller
 
         try {
             DB::beginTransaction();
+            $courante = ESBTPInscription::query()->lockForUpdate()->findOrFail($inscription->id);
+            if ($courante->status !== $inscription->status) {
+                DB::rollBack();
+                return $validationResponse(['status' => 'Le statut a changé. Rechargez la fiche.']);
+            }
+            $inscription = $courante;
 
             $data = $request->only([
                 'filiere_id', 'niveau_id', 'classe_id', 'date_inscription',

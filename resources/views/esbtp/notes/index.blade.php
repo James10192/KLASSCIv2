@@ -368,7 +368,7 @@
                         <div class="nm-blank-config-field nm-blank-config-field--columns">
                             <label for="nmBlankColumns">Notes</label>
                             <x-au-select id="nmBlankColumns" name="colonnes" label="Nombre de colonnes de notes"
-                                :value="1" :placeholder-is-first-option="false" icon="fa-table-columns"
+                                :value="\App\Domain\Notes\FormatFeuilleViergeA4::COLONNES_PAR_DEFAUT" :placeholder-is-first-option="false" icon="fa-table-columns"
                                 :options="collect(range(1, \App\Domain\Notes\FormatFeuilleViergeA4::LIMITES['landscape']))->mapWithKeys(fn ($n) => [$n => $n.' colonne'.($n > 1 ? 's' : '')])->toArray()" />
                         </div>
                     </div>
@@ -1141,7 +1141,7 @@ function nmBlankCurrentOptions() {
         ? 'landscape' : 'portrait';
     const select = document.getElementById('nmBlankColumns');
     const max = Number(nmBlankPdfLimits[orientation]);
-    const previous = Math.max(1, Number(select?.value) || 1);
+    const previous = Math.max(1, Number(select?.value) || nmBlankPdfLimits.portrait);
     const chosen = Math.min(previous, max);
     if (select) {
         // Le composant premium observe les options du select natif caché.

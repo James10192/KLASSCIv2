@@ -1221,12 +1221,12 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                             </a>
                         @endif
                     @endcan
-                    @can('inscriptions.edit')
+                    @if(auth()->user()->can('inscriptions.edit') && ($inscription->status !== 'terminée' || \App\Models\ESBTPInscription::peutCorrigerTerminee(auth()->user())))
                         <a href="{{ route('esbtp.inscriptions.edit', $inscription) }}" class="is-hero-btn">
                             <i class="fas fa-edit"></i>
                             <span class="d-none d-sm-inline">Modifier</span>
                         </a>
-                    @endcan
+                    @endif
                     @can('inscriptions.fiche.print')
                         {{-- Double exemplaire (etudiant + administration) a faire signer.
                              Ouvert dans un onglet : l'impression se declenche depuis le
@@ -1858,7 +1858,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                             <div class="is-section-header">
                                 <div class="is-section-icon"><i class="fas fa-chart-line"></i></div>
                                 <div class="is-section-title">Situation Financière Détaillée</div>
-                                @can('inscriptions.edit')
+                                @if(auth()->user()->can('inscriptions.edit') && ($inscription->status !== 'terminée' || \App\Models\ESBTPInscription::peutCorrigerTerminee(auth()->user())))
                                 <form method="POST" class="ms-auto">
                                     @csrf
                                     <input type="hidden" name="inscription_ids[]" value="{{ $inscription->id }}">
@@ -1869,7 +1869,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                         <i class="fas fa-rotate"></i> Régénérer les frais
                                     </button>
                                 </form>
-                                @endcan
+                                @endif
                             </div>
 
                             <style>

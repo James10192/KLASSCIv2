@@ -12,6 +12,8 @@ use Illuminate\Validation\ValidationException;
  */
 final class FormatFeuilleViergeA4
 {
+    public const COLONNES_PAR_DEFAUT = self::LIMITES['portrait'];
+
     public const LIMITES = [
         'portrait' => 4,
         'landscape' => 8,
@@ -28,7 +30,7 @@ final class FormatFeuilleViergeA4
         ]);
 
         $orientation = $data['orientation'] ?? 'portrait';
-        $colonnes = (int) ($data['colonnes'] ?? 1);
+        $colonnes = (int) ($data['colonnes'] ?? self::COLONNES_PAR_DEFAUT);
         if ($colonnes > self::LIMITES[$orientation]) {
             throw ValidationException::withMessages([
                 'colonnes' => sprintf(
