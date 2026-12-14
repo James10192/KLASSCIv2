@@ -1766,7 +1766,12 @@ class ESBTPClasseController extends Controller
             })
             ->get()
             ->map(function ($inscription) {
-                return $inscription->etudiant;
+                $etudiant = $inscription->etudiant;
+                if ($etudiant) {
+                    $etudiant->setAttribute('date_inscription_export', $inscription->created_at);
+                }
+
+                return $etudiant;
             })
             ->filter()
             // Trier alpha et réindexer pour obtenir 1, 2, 3... dans la vue
@@ -2055,7 +2060,15 @@ class ESBTPClasseController extends Controller
         abort_if($inscriptions->count() > 5000, 422, 'Export trop volumineux.');
         $groupes = $inscriptions->groupBy('classe_id');
         $sheets = $classes->map(function ($classe) use ($groupes, $annee) {
-            $etudiants = collect($groupes->get($classe->id, []))->pluck('etudiant')
+            $etudiants = collect($groupes->get($classe->id, []))
+                ->map(function ($inscription) {
+                    $etudiant = $inscription->etudiant;
+                    if ($etudiant) {
+                        $etudiant->setAttribute('date_inscription_export', $inscription->created_at);
+                    }
+
+                    return $etudiant;
+                })
                 ->filter()->sortBy(['nom', 'prenoms'])->values();
             return new \App\Exports\ClasseEtudiantsExport($classe, $etudiants, $annee);
         })->all();

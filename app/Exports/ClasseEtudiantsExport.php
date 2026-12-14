@@ -102,6 +102,7 @@ class ClasseEtudiantsExport implements FromCollection, WithHeadings, WithMapping
         $this->index++;
 
         $parent = $this->resolveParent($etudiant);
+        $dateInscription = $etudiant->getAttribute('date_inscription_export') ?? $etudiant->created_at;
 
         $row = [
             $this->index,
@@ -120,7 +121,7 @@ class ClasseEtudiantsExport implements FromCollection, WithHeadings, WithMapping
             $parent ? ($parent->email ?? 'N/A') : 'N/A',
             $parent ? ($parent->profession ?? 'N/A') : 'N/A',
             'Actif', // Statut inscription (la requête ne remonte que les inscriptions actives)
-            $etudiant->created_at ? $etudiant->created_at->format('d/m/Y') : 'N/A',
+            $dateInscription ? \\Carbon\\Carbon::parse($dateInscription)->format('d/m/Y') : 'N/A',
             $this->classe->name,
             $this->classe->filiere ? $this->classe->filiere->name : 'N/A',
             $this->classe->niveau ? $this->classe->niveau->name : 'N/A',
