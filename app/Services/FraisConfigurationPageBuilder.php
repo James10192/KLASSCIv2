@@ -303,8 +303,13 @@ class FraisConfigurationPageBuilder
 
     private function resolveConfigurationsForMode(array $configurations, string $scopeKey, string $mode, ?int $anneeId): Collection
     {
-        $global = collect($configurations['global'][$scopeKey] ?? []);
-        $annual = $anneeId ? collect($configurations['annual'][$scopeKey] ?? []) : collect();
+        // Les collections issues du groupBy(scopeKey) conservent leurs index
+        // d'origine. Les re-keyer par catégorie avant replace évite qu'un
+        // override annuel de la première ligne écrase une autre catégorie.
+        $global = collect($configurations['global'][$scopeKey] ?? [])->keyBy('frais_category_id');
+        $annual = $anneeId
+            ? collect($configurations['annual'][$scopeKey] ?? [])->keyBy('frais_category_id')
+            : collect();
 
         if ($mode === 'annual') {
             return $annual->isNotEmpty() ? $global->replace($annual) : $global;

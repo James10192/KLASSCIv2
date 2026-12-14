@@ -69,6 +69,7 @@ class LmdInscriptionYearScopeTest extends TestCase
     public function test_legacy_lmd_global_and_annual_override_count_as_one_category(): void
     {
         [$inscription, $annual, $year] = $this->makeLmdInscriptionWithAnnualFee();
+
         $global = $annual->replicate();
         $global->annee_universitaire_id = null;
         $global->filiere_id = $inscription->filiere_id;
@@ -76,20 +77,56 @@ class LmdInscriptionYearScopeTest extends TestCase
         $global->amount_affecte = 150000;
         $global->save();
 
+        $secondCategory = ESBTPFraisCategory::create([
+            'name' => 'Frais de dossier LMD',
+            'code' => 'DOSSIER-LMD-OBLIGATOIRE',
+            'is_mandatory' => true,
+            'is_active' => true,
+            'category_type' => 'academic',
+            'sort_order' => 2,
+            'default_amount' => 0,
+            'payment_deadline_days' => 30,
+        ]);
+        $globalSecond = $global->replicate();
+        $globalSecond->frais_category_id = $secondCategory->id;
+        $globalSecond->amount = 75000;
+        $globalSecond->amount_affecte = 75000;
+        $globalSecond->amount_reaffecte = 75000;
+        $globalSecond->amount_non_affecte = 75000;
+        $globalSecond->save();
+
         $scope = app(FraisScopeResolver::class)->resolveForInscription($inscription);
         $effective = ESBTPFraisConfiguration::getConfigurationsForScope($scope, $year->id);
-        $this->assertCount(1, $effective);
-        $this->assertTrue($annual->is($effective->first()));
+        $this->assertCount(2, $effective);
+        $this->assertTrue($annual->is($effective->firstWhere('frais_category_id', $annual->frais_category_id)));
+        $this->assertTrue($globalSecond->is($effective->firstWhere('frais_category_id', $secondCategory->id)));
 
-        $builder = app(\App\Services\FraisConfigurationPageBuilder::class);
-        foreach (['global' => $global, 'annual' => $annual] as $mode => $expected) {
+        $builder = app(\\App\\Services\\FraisConfigurationPageBuilder::class);
+        $expectedByMode = [
+            'global' => [
+                $global->frais_category_id => $global,
+                $secondCategory->id => $globalSecond,
+            ],
+            'annual' => [
+                $annual->frais_category_id => $annual,
+                $secondCategory->id => $globalSecond,
+            ],
+        ];
+
+        foreach ($expectedByMode as $mode => $expectedConfigurations) {
             $card = $builder->build($mode, $year->id)['lmdClasses']->first(
                 fn ($card) => (int) $card->scope['parcours_id'] === (int) $annual->parcours_id
                     && (int) $card->scope['niveau_id'] === (int) $annual->niveau_id
             );
+
             $this->assertNotNull($card);
-            $this->assertSame(1, $card->obligatoires_configures);
-            $this->assertTrue($expected->is($card->configurations->first()));
+            $this->assertSame(2, $card->obligatoires_configures);
+            $actual = $card->configurations->keyBy('frais_category_id');
+            $this->assertCount(2, $actual);
+
+            foreach ($expectedConfigurations as $categoryId => $expected) {
+                $this->assertTrue($expected->is($actual->get($categoryId)));
+            }
         }
     }
 
