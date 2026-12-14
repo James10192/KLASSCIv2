@@ -119,6 +119,64 @@ class SituationFinanciereClassesTest extends TestCase
         $this->get(route('esbtp.comptabilite.suivi-classes.excel'))->assertForbidden();
     }
 
+    public function test_souscriptions_reelles_par_classe_detail_et_export_apres_changement(): void
+    {
+        $classe = ESBTPClasse::factory()->create();
+        $categorie = \App\Models\ESBTPFraisCategory::factory()->create([
+            'default_amount' => 525000, 'is_active' => true, 'is_mandatory' => true,
+        ]);
+        $user = User::factory()->create();
+        foreach ([1400000, 35000, 0] as $montant) {
+            $inscription = ESBTPInscription::factory()->create([
+                'classe_id' => $classe->id, 'annee_universitaire_id' => $this->annee->id,
+                'filiere_id' => $classe->filiere_id, 'niveau_id' => $classe->niveau_etude_id,
+                'status' => 'active',
+            ]);
+            $sub = \App\Models\ESBTPFraisSubscription::factory()->create([
+                'inscription_id' => $inscription->id, 'frais_category_id' => $categorie->id,
+                'amount' => $montant, 'is_active' => true, 'satisfied_in_kind' => false,
+                'created_by' => $user->id,
+            ]);
+        }
+        $service = app(SituationClassesService::class);
+        $filtres = ['annee' => $this->annee->id, 'classe' => $classe->id, 'categorie' => $categorie->id];
+        $this->assertEquals(1435000, $service->build($filtres)['totaux']['attendu']);
+        $sub->update(['amount' => 10000]);
+        $this->assertEquals(1445000, $service->build($filtres)['totaux']['attendu']);
+        $detail = $service->build($filtres, true, false);
+        $this->assertEquals(1445000, collect($detail['classes']->first()['etudiants'])->sum('attendu'));
+        $this->assertEquals(1445000, $service->build($filtres, false, false)['totaux']['attendu']);
+    }
+
+    public function test_les_tranches_fixes_ne_gonflent_pas_les_souscriptions_individuelles(): void
+    {
+        $inscription = new ESBTPInscription();
+        $inscription->setRelation('paiements', collect());
+        $state = [
+            'items' => [
+                ['item_key' => 'd', 'category_id' => 20, 'source_type' => 'configuration', 'amount' => 525000],
+                ['item_key' => 'a', 'category_id' => 17, 'source_type' => 'subscription_override', 'amount' => 35000],
+                ['item_key' => 'b', 'category_id' => 18, 'source_type' => 'subscription', 'amount' => 0],
+                ['item_key' => 'c', 'category_id' => 19, 'source_type' => 'subscription', 'amount' => 12000],
+            ],
+            'due_lines' => [
+                ['item_key' => 'd', 'category_id' => 20, 'amount' => 525000, 'due_date' => '2000-01-01'],
+                ['item_key' => 'a', 'category_id' => 17, 'amount' => 25000, 'due_date' => '2099-01-01'],
+                ['item_key' => 'a', 'category_id' => 17, 'amount' => 75000, 'due_date' => '2000-01-01'],
+                ['item_key' => 'b', 'category_id' => 18, 'amount' => 20000, 'due_date' => '2000-01-01'],
+                ['item_key' => 'c', 'category_id' => 19, 'amount' => 12000, 'due_date' => '2099-01-01'],
+            ],
+        ];
+        $calcul = new SituationClasseMontants();
+        $total = $calcul->calculer($state, $inscription, 0, [17 => 10000], 10000);
+        $this->assertEquals(47000, $total['attendu']);
+        $this->assertEquals(10000, $total['regle']);
+        $this->assertEquals(37000, $total['restant']);
+        $this->assertEquals(25000, $total['echu']);
+        $this->assertEquals(35000, $calcul->calculer($state, $inscription, 17, [], 0)['attendu']);
+        $this->assertEquals(0, $calcul->calculer($state, $inscription, 18, [], 0)['attendu']);
+    }
+
     public function test_annee_inscription_et_ventilation_canonique_sans_n_plus_un(): void
     {
         $classe = ESBTPClasse::factory()->create();

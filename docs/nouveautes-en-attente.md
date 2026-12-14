@@ -14,6 +14,7 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-14 · Suivi par classe : montant attendu limité aux souscriptions actives des étudiants, avec actualisation des totaux, du détail et des exports. Recette avant annonce.
 - 2026-12-14 · #2035 · Attestation de fréquentation : correction du rendu PDF des mentions de réserve et du lieu de délivrance. Recette avant annonce.
 - 2026-12-14 · Attestation de fréquentation : « A été régulièrement inscrit(e) » après la fin de l’année concernée, « Est » jusqu’au dernier jour inclus. Recette avant annonce.
 - 2026-12-13 · #2033 · Régularisation LMD : les saisies simultanées sur un même dossier ou une même classe sont vérifiées à tour de rôle avant écriture. Recette avant annonce.

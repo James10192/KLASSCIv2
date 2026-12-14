@@ -10,7 +10,7 @@ use Carbon\Carbon;
 final class SituationClasseMontants
 {
     /**
-     * Les lignes d'échéancier font foi pour la dette ; leurs « paid_amount »
+     * Les montants individuels fixent la dette. Les tranches donnent les dates et leurs « paid_amount »
      * ne font PAS foi pour le montant net, car le moteur historique de tranches
      * peut y appliquer positivement des avoirs et des paiements de reliquat.
      * La ventilation par frais est donc relue depuis MontantsParFrais, puis
@@ -33,6 +33,25 @@ final class SituationClasseMontants
         usort($lignes, fn (array $a, array $b) =>
             (string) ($a['due_date'] ?? '') <=> (string) ($b['due_date'] ?? '')
         );
+
+        // Une règle à montants fixes peut dépasser le prix individuel dès
+        // la première tranche. Plafonner avant toute imputation, par poste.
+        $budgets = [];
+        foreach ($state['items'] ?? [] as $poste) {
+            $budgets[$poste['item_key']] = in_array($poste['source_type'], ['subscription', 'subscription_override'], true)
+                ? max(0, (int) round($poste['amount'] * 100))
+                : 0;
+        }
+        foreach ($lignes as &$ligne) {
+            $cle = $ligne['item_key'] ?? null;
+            if ($cle === null || ! isset($budgets[$cle])) {
+                continue;
+            }
+            $centimes = min($budgets[$cle], max(0, (int) round($ligne['amount'] * 100)));
+            $ligne['amount'] = $centimes / 100;
+            $budgets[$cle] -= $centimes;
+        }
+        unset($ligne);
 
         $pools = [];
         foreach ($payeParFrais as $fraisId => $net) {

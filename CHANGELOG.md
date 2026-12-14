@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Comptabilité (14 décembre)
+- Suivi par classe : montant attendu limité aux souscriptions actives des étudiants, avec actualisation des totaux, du détail et des exports.
+
 ### Scolarité (14 décembre)
 - Attestation de fréquentation : correction du rendu PDF des mentions de réserve et du lieu de délivrance.
 - Attestation de fréquentation : « A été régulièrement inscrit(e) » après la fin de l’année concernée, « Est » jusqu’au dernier jour inclus.
