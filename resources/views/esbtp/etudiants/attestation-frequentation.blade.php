@@ -316,7 +316,7 @@
                 {{ $inscription->anneeUniversitaire?->estTerminee() ? 'A été' : 'Est' }} régulièrement inscrit(e) au titre de l'année universitaire
                 <span class="hl">{{ $anneeFormatted }}</span>
                 @if($inscription->is_sous_reserve)
-                sous réserve@if($inscription->condition_reserve) de son <span class="hl">{{ $inscription->condition_reserve }}</span>@endif
+                sous réserve @if($inscription->condition_reserve) de son <span class="hl">{{ $inscription->condition_reserve }}</span>@endif
                 @endif
             </p>
 
@@ -344,7 +344,7 @@
         {{-- ── Footer signature ── --}}
         <div class="doc-footer">
             <div class="doc-footer-date">
-                <p>Fait@if(!empty($settings['city'])) à {{ $settings['city'] }},@endif le {{ now()->format('d/m/Y') }}</p>
+                <p>Fait{{ !empty($settings['city']) ? ' à '.$settings['city'].',' : '' }} le {{ now()->format('d/m/Y') }}</p>
             </div>
             <div class="doc-footer-sign">
                 <div class="sign-title">{{ $settings['director_title'] ?? '' }}</div>
