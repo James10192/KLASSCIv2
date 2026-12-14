@@ -1346,6 +1346,12 @@
                 </div>
                 @endcan
 
+                @can('classes.liste_complete.export')
+                <button type="button" class="ci-btn--ghost" onclick="exportClasses('listes-completes')">
+                    <i class="fas fa-file-excel"></i> Listes complètes par classe
+                </button>
+                @endcan
+
                 {{-- Bouton submit caché pour maintenir compatibilité form AJAX --}}
                 <button type="submit" style="display:none;" aria-hidden="true">Filtrer</button>
             </div>
@@ -1740,6 +1746,7 @@ document.addEventListener('DOMContentLoaded', function () {
 function exportClasses(format) {
     const urlParams = new URLSearchParams(window.location.search);
     const urls = {
+        'listes-completes': '{{ route("esbtp.classes.export.listes-completes") }}',
         excel: '{{ route("esbtp.classes.export.excel") }}',
         csv: '{{ route("esbtp.classes.export.csv") }}',
         pdf: '{{ route("esbtp.classes.export.pdf") }}'

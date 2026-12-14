@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-14 · #2046 · Export Excel des listes complètes par classe, avec identité de l’établissement et filtres existants. Recette et captures avant annonce.
+
 - 2026-12-14 · #2037 · Le statut reste verrouillé pendant la correction des inscriptions terminées. Recette avant annonce.
 - 2026-12-14 · Notes : quatre colonnes de saisie par défaut, même sans évaluation. Inscriptions terminées : correction et régénération individuelle sous permission, sans réouverture. Recette avant annonce.
 - 2026-12-14 · #2036 · Les inscriptions sans montant dû ne gonflent plus le nombre d’étudiants à jour dans le suivi par catégorie. Recette avant annonce.
