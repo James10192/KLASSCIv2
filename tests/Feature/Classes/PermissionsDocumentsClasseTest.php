@@ -43,11 +43,14 @@ class PermissionsDocumentsClasseTest extends TestCase
         $user->givePermissionTo('classes.view');
 
         foreach ([
+            'esbtp.classes.liste-appel.preview-pdf',
+            'esbtp.classes.liste-complete.preview-pdf',
             'esbtp.classes.liste-appel',
             'esbtp.classes.liste-appel.pdf',
             'esbtp.classes.liste-complete',
             'esbtp.classes.liste-complete.pdf',
             'esbtp.classes.liste-complete.excel',
+            'esbtp.classes.export.listes-completes',
             'esbtp.classes.student-table-html',
         ] as $route) {
             $this->actingAs($user)->get(route($route, $classe))->assertForbidden();
@@ -86,6 +89,40 @@ class PermissionsDocumentsClasseTest extends TestCase
                 ->get(route('esbtp.classes.export.'.$format))
                 ->assertForbidden();
         }
+    }
+
+    public function test_export_groupe_est_autorise_par_son_droit_dedie_sans_classes_view(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('classes.liste_complete.export');
+
+        // Sans année courante, le contrôleur doit franchir l'ACL puis refuser
+        // proprement le périmètre métier (422), pas la permission (403).
+        $this->actingAs($user)
+            ->get(route('esbtp.classes.export.listes-completes'))
+            ->assertStatus(422);
+    }
+
+    public function test_la_date_inscription_excel_utilise_la_date_de_l_inscription(): void
+    {
+        $classe = new ESBTPClasse(['name' => 'L2 Bâtiment et Urbanisme']);
+        $classe->setRelation('filiere', null);
+        $classe->setRelation('niveau', null);
+
+        $etudiant = new ESBTPEtudiant([
+            'matricule' => 'LMD-TEST-01',
+            'nom' => 'KONE',
+            'prenoms' => 'Aminata',
+        ]);
+        $etudiant->setAttribute('created_at', Carbon::parse('2022-09-01'));
+        $etudiant->setAttribute('date_inscription_export', Carbon::parse('2024-09-15'));
+        $etudiant->setRelation('parents', collect());
+        $etudiant->setRelation('user', null);
+
+        $annee = new ESBTPAnneeUniversitaire(['name' => '2024-2025']);
+        $export = new ClasseEtudiantsExport($classe, collect([$etudiant]), $annee);
+
+        $this->assertSame('15/09/2024', $export->map($etudiant)[16]);
     }
 
     public function test_le_selecteur_etudiants_des_bulletins_garde_son_droit_d_acces(): void
