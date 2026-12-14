@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Scolarité (14 décembre)
+- Attestation de fréquentation : « A été régulièrement inscrit(e) » après la fin de l’année concernée, « Est » jusqu’au dernier jour inclus.
+
 ### Fenêtres étudiants sur téléphone (9 décembre)
 - Sélecteurs premium sans doublons visuels et sans accents, cascade BTS/LMD, matricule lisible, historique en cartes, pied mobile et choix clavier/tactile ; sélecteur de classe en cartes jusqu’à 991 px, capacité et transfert synchronisés, doublons et diagnostic lisibles (#2013). Illustrations CI : `public/images/nouveautes/2026-12/` (six WebP, données de démonstration).
 - Contenu des fenêtres harmonisé avec les sélecteurs premium KLASSCI, les cartes et champs de saisie (#2012).

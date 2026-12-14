@@ -313,7 +313,7 @@
                     $anneeFormatted = preg_match('/(\d{4}-\d{4})/', $anneeText, $matches)
                         ? $matches[1] : $anneeText;
                 @endphp
-                Est régulièrement inscrit(e) au titre de l'année universitaire
+                {{ $inscription->anneeUniversitaire?->estTerminee() ? 'A été' : 'Est' }} régulièrement inscrit(e) au titre de l'année universitaire
                 <span class="hl">{{ $anneeFormatted }}</span>
                 @if($inscription->is_sous_reserve)
                 sous réserve@if($inscription->condition_reserve) de son <span class="hl">{{ $inscription->condition_reserve }}</span>@endif

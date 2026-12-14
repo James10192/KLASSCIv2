@@ -76,6 +76,22 @@ class ScolariteDocumentsRolesTest extends TestCase
         SettingsHelper::setOrCreate(TenantScolariteSettings::PRINT_REQUIRES_APPROVAL, '1', 'scolarite', 'boolean');
     }
 
+    public function test_attestation_au_passe_uniquement_apres_la_fin_de_l_annee(): void
+    {
+        $this->freezeTime();
+        $annee = $this->inscription->anneeUniversitaire;
+        foreach ([-1 => 'A été', 0 => 'Est', 1 => 'Est'] as $jours => $verbe) {
+            $annee->end_date = today()->addDays($jours);
+            $html = view('esbtp.etudiants.attestation-frequentation', [
+                'etudiant' => $this->inscription->etudiant,
+                'inscription' => $this->inscription,
+                'settings' => [],
+            ])->render();
+            $this->assertStringContainsString($verbe.' régulièrement inscrit(e)', $html);
+            $this->assertStringContainsString('la présente attestation lui est délivrée', $html);
+        }
+    }
+
     public function test_le_service_scolarite_imprime_mais_n_approuve_pas(): void
     {
         $this->assertTrue($this->service->can('documents.print'));
