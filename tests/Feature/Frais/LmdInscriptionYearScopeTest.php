@@ -60,12 +60,17 @@ class LmdInscriptionYearScopeTest extends TestCase
         $ordinaryPreview = $service->executer(false, null, [$inscription->id], true, null, null, false);
         $this->assertSame(0, $ordinaryPreview['total_ajouter']);
 
-        $preview = $service->executer(false, null, [$inscription->id], true, null, null, true);
+        $preview = $this->postJson(route('esbtp.inscriptions.frais-manquants.preview'), [
+            'inscription_ids' => [$inscription->id],
+        ]);
+        $preview->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('total_ajouter', 1)
+            ->assertJsonPath('lignes.0.montant', 350000);
 
-        $this->assertSame(1, $preview['total_ajouter']);
-        $this->assertSame(350000.0, (float) $preview['lignes'][0]['montant']);
-
-        $service->executer(true, null, [$inscription->id], true, null, null, true);
+        $this->postJson(route('esbtp.inscriptions.frais-manquants.apply'), [
+            'inscription_ids' => [$inscription->id],
+        ])->assertOk()->assertJsonPath('total_ajouter', 1);
 
         $subscription = ESBTPFraisSubscription::query()
             ->where('inscription_id', $inscription->id)
