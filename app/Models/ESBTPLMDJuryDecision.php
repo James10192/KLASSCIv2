@@ -37,6 +37,7 @@ class ESBTPLMDJuryDecision extends Model implements Auditable
         // La motivation rédigée par le calcul. Elle était produite puis jetée :
         // absente d'ici, elle ne pouvait pas être écrite.
         'raisons',
+        'academic_calculation_proof',
         'locked', 'locked_at',
         'created_by', 'updated_by',
     ];
@@ -49,6 +50,7 @@ class ESBTPLMDJuryDecision extends Model implements Auditable
         'credits_obtenus' => 'integer',
         'credits_attendus' => 'integer',
         'raisons' => 'array',
+        'academic_calculation_proof' => 'array',
     ];
 
     protected $auditInclude = [
@@ -60,6 +62,9 @@ class ESBTPLMDJuryDecision extends Model implements Auditable
         'vote_resultat',
         'moyenne_generale',
         'credits_obtenus',
+        'credits_attendus',
+        'bulletin_id',
+        'academic_calculation_proof',
         'locked',
         'locked_at',
     ];

@@ -75,7 +75,7 @@ class NotesImportService
      *
      * @return array{summary: array, changes: array, errors: array, evaluations: array}
      */
-    public function dryRun(array $parsed, int $classeId, int $matiereId, string $periode, ?int $anneeUniversitaireId = null): array
+    public function dryRun(array $parsed, int $classeId, int $matiereId, string $periode, ?int $anneeUniversitaireId = null, ?array $dossiersVerrouilles = null, ?array &$notesCourantes = null): array
     {
         $rows = $parsed['rows'] ?? [];
         $meta = $parsed['meta'] ?? null;
@@ -176,13 +176,24 @@ class NotesImportService
         $evalIds = collect($evalColumns)->pluck('id')->filter(fn ($id) => $id > 0)->all();
         $etuIds = collect($matriculeMap)->pluck('id')->all();
         $existingNotes = [];
+        $notesCourantes = [];
+        if ($dossiersVerrouilles !== null) {
+            $etuIds = array_values(array_intersect($etuIds, $dossiersVerrouilles));
+        }
         if ($evalIds && $etuIds) {
-            ESBTPNote::whereIn('evaluation_id', $evalIds)
-                ->whereIn('etudiant_id', $etuIds)
-                ->get()
-                ->each(function ($n) use (&$existingNotes) {
-                    $existingNotes[$n->etudiant_id . '_' . $n->evaluation_id] = $n;
-                });
+            $requeteNotes = ESBTPNote::whereIn('evaluation_id', $evalIds)->whereIn('etudiant_id', $etuIds);
+            if ($dossiersVerrouilles !== null) {
+                $requeteNotes->orderBy('id')->lockForUpdate();
+            }
+            foreach ($requeteNotes->get() as $n) {
+                $cle = $n->etudiant_id . '_' . $n->evaluation_id;
+                if ($dossiersVerrouilles !== null && isset($existingNotes[$cle])) {
+                    $errors[] = ['row' => 0, 'col' => '-', 'reason' => 'Plusieurs notes actives pour un étudiant et une évaluation. Corrigez le doublon avant import.'];
+                    $summary['errors']++;
+                }
+                $existingNotes[$cle] = $n;
+            }
+            $notesCourantes = $existingNotes;
         }
 
         // Parcourir les lignes
@@ -209,6 +220,12 @@ class NotesImportService
                     'matricule' => $matricule,
                     'reason' => "Aucun étudiant actif trouvé avec ce matricule dans la classe sélectionnée.",
                 ];
+                $summary['errors']++;
+                continue;
+            }
+
+            if ($dossiersVerrouilles !== null && ! $sansNote && ! in_array((int) $etudiant->id, $dossiersVerrouilles, true)) {
+                $errors[] = ['row' => $excelRow, 'col' => 'A', 'reason' => 'Le dossier étudiant a changé. Relancez la prévisualisation.'];
                 $summary['errors']++;
                 continue;
             }
@@ -318,7 +335,63 @@ class NotesImportService
      */
     public function apply(array $parsed, int $classeId, int $matiereId, string $periode, ?int $anneeUniversitaireId = null): array
     {
-        $diff = $this->dryRun($parsed, $classeId, $matiereId, $periode, $anneeUniversitaireId);
+        $dossiers = $this->dossiersDesFichiers([$parsed], $classeId);
+
+        return DB::transaction(function () use ($parsed, $classeId, $matiereId, $periode, $anneeUniversitaireId, $dossiers) {
+            $this->verrouillerDossiers($dossiers);
+
+            return $this->appliquerSousVerrou($parsed, $classeId, $matiereId, $periode, $anneeUniversitaireId, $dossiers);
+        });
+    }
+
+    /** Résoudre les dossiers de la classe avant toute transaction d'import. */
+    public function dossiersDesFichiers(array $fichiers, int $classeId): array
+    {
+        $matricules = [];
+        foreach ($fichiers as $parsed) {
+            foreach ($parsed['rows'] ?? [] as $row) {
+                $matricule = trim((string) ($row[0] ?? ''));
+                if ($matricule !== '' && collect(array_slice($row, 2))->contains(fn ($v) => $v !== null && $v !== '')) {
+                    $matricules[] = $matricule;
+                }
+            }
+        }
+        $ids = [];
+        foreach (array_chunk(array_values(array_unique($matricules)), 100) as $lot) {
+            array_push($ids, ...ESBTPEtudiant::query()->whereIn('matricule', $lot)
+                ->whereHas('inscriptions', fn ($q) => $q->where('classe_id', $classeId)->where('status', 'active')->where('workflow_step', 'etudiant_cree'))
+                ->pluck('id')->all());
+        }
+
+        return collect($ids)->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+    }
+
+    /** Acquérir une seule fois tous les verrous dans l'ordre global du classeur. */
+    public function verrouillerDossiers(array $dossiers): void
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new \LogicException('Transaction d’import obligatoire.');
+        }
+        $dossiers = collect($dossiers)->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+        foreach (array_chunk($dossiers, 100) as $lot) {
+            if (ESBTPEtudiant::withTrashed()->whereIn('id', $lot)->orderBy('id')->lockForUpdate()->get(['id'])->count() !== count($lot)) {
+                throw new \InvalidArgumentException('Un dossier étudiant a changé. Relancez la prévisualisation.');
+            }
+        }
+    }
+
+    /** Usage interne : tous les dossiers du lot doivent déjà être verrouillés. */
+    public function appliquerSousVerrou(array $parsed, int $classeId, int $matiereId, string $periode, ?int $anneeUniversitaireId, array $dossiers): array
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new \LogicException('Transaction d’import obligatoire.');
+        }
+        $notesCourantes = [];
+        $diff = $this->dryRun($parsed, $classeId, $matiereId, $periode, $anneeUniversitaireId, $dossiers, $notesCourantes);
+        $coordonnees = collect($diff['changes'])->groupBy(fn ($c) => $c['etudiant_id'].'_'.$c['evaluation_id']);
+        if ($coordonnees->contains(fn ($g) => $g->count() > 1)) {
+            $diff['errors'][] = ['row' => 0, 'col' => '-', 'reason' => 'Une même note apparaît plusieurs fois dans le fichier.'];
+        }
 
         if (! empty($diff['errors'])) {
             return [
@@ -338,61 +411,63 @@ class NotesImportService
         $evaluations = ESBTPEvaluation::whereIn('id', $evalIds)->get()->keyBy('id');
         $nouvelles = collect($diff['evaluations'])->where('nouvelle', true)->keyBy('id');
 
-        DB::transaction(function () use ($diff, &$evaluations, $nouvelles, $classeId, $matiereId, $periode, $anneeUniversitaireId, $userId, &$created, &$updated) {
-            // Chaque colonne ajoutée de la fiche qui porte au moins une note
-            // devient une évaluation, créée une seule fois, terminée. Une
-            // colonne restée vide ne crée rien.
-            $annee = $anneeUniversitaireId ?: ESBTPAnneeUniversitaire::where('is_current', 1)->value('id');
-            foreach (collect($diff['changes'])->pluck('evaluation_id')->unique()->filter(fn ($id) => $id < 0) as $cle) {
-                $nouvelle = $nouvelles->get($cle);
-                if (! $nouvelle) {
-                    continue;
-                }
-                $evaluations->put($cle, ESBTPEvaluation::create([
-                    'titre' => $nouvelle['titre'], 'classe_id' => $classeId, 'matiere_id' => $matiereId,
-                    'annee_universitaire_id' => $annee, 'periode' => $periode, 'type' => ESBTPEvaluation::TYPE_EXAMEN,
-                    'description' => 'Créée par l\'import d\'une fiche de notes Excel.',
-                    'date_evaluation' => now()->format('Y-m-d').' 08:00:00', 'duree_minutes' => 60,
-                    'coefficient' => $nouvelle['coefficient'], 'bareme' => $nouvelle['bareme'], 'status' => ESBTPEvaluation::STATUS_COMPLETED,
-                    'is_published' => true, 'notes_published' => false, 'created_by' => $userId,
-                ]));
+        // Le verrou et le recalcul du diff appartiennent à la même transaction.
+        // Chaque colonne ajoutée de la fiche qui porte au moins une note
+        // devient une évaluation, créée une seule fois, terminée. Une
+        // colonne restée vide ne crée rien.
+        $annee = $anneeUniversitaireId ?: ESBTPAnneeUniversitaire::where('is_current', 1)->value('id');
+        foreach (collect($diff['changes'])->pluck('evaluation_id')->unique()->filter(fn ($id) => $id < 0) as $cle) {
+            $nouvelle = $nouvelles->get($cle);
+            if (! $nouvelle) {
+                continue;
+            }
+            $evaluations->put($cle, ESBTPEvaluation::create([
+                'titre' => $nouvelle['titre'], 'classe_id' => $classeId, 'matiere_id' => $matiereId,
+                'annee_universitaire_id' => $annee, 'periode' => $periode, 'type' => ESBTPEvaluation::TYPE_EXAMEN,
+                'description' => 'Créée par l\'import d\'une fiche de notes Excel.',
+                'date_evaluation' => now()->format('Y-m-d').' 08:00:00', 'duree_minutes' => 60,
+                'coefficient' => $nouvelle['coefficient'], 'bareme' => $nouvelle['bareme'], 'status' => ESBTPEvaluation::STATUS_COMPLETED,
+                'is_published' => true, 'notes_published' => false, 'created_by' => $userId,
+            ]));
+        }
+
+        foreach ($diff['changes'] as $change) {
+            $eval = $evaluations->get($change['evaluation_id']);
+            if (! $eval) {
+                throw new \InvalidArgumentException('Une évaluation a changé. Relancez la prévisualisation.');
+            }
+            if (! $change['is_absent'] && ((float) $eval->bareme <= 0 || (float) $change['after'] > (float) $eval->bareme)) {
+                throw new \InvalidArgumentException('Le barème a changé. Relancez la prévisualisation.');
             }
 
-            foreach ($diff['changes'] as $change) {
-                $eval = $evaluations->get($change['evaluation_id']);
-                if (! $eval) {
-                    continue;
-                }
+            $note = $notesCourantes[$change['etudiant_id'].'_'.$change['evaluation_id']] ?? null;
 
-                $note = ESBTPNote::where('etudiant_id', $change['etudiant_id'])
-                    ->where('evaluation_id', $eval->id)
-                    ->first();
-
-                $isNew = ($note === null);
-                if ($isNew) {
-                    $note = new ESBTPNote();
-                    $note->etudiant_id = $change['etudiant_id'];
-                    $note->evaluation_id = $eval->id;
-                    $note->classe_id = $eval->classe_id;
-                    $note->matiere_id = $eval->matiere_id;
-                    $note->semestre = $eval->periode;
-                    $note->annee_universitaire = optional($eval->anneeUniversitaire)->name ?? 'N/A';
-                    $note->type_evaluation = $eval->type;
-                    $note->created_by = $userId;
-                }
-
-                $note->is_absent = $change['is_absent'] ? 1 : 0;
-                $note->note = $change['is_absent'] ? 0 : (float) $change['after'];
-                $note->updated_by = $userId;
-                $note->save();
-
-                if ($isNew) {
-                    $created++;
-                } else {
-                    $updated++;
-                }
+            $isNew = ($note === null);
+            if ($isNew) {
+                $note = new ESBTPNote();
+                $note->etudiant_id = $change['etudiant_id'];
+                $note->evaluation_id = $eval->id;
+                $note->classe_id = $eval->classe_id;
+                $note->matiere_id = $eval->matiere_id;
+                $note->semestre = $eval->periode;
+                $note->annee_universitaire = optional($eval->anneeUniversitaire)->name ?? 'N/A';
+                $note->type_evaluation = $eval->type;
+                $note->created_by = $userId;
             }
-        });
+
+            $note->is_absent = $change['is_absent'] ? 1 : 0;
+            $note->note = $change['is_absent'] ? 0 : (float) $change['after'];
+            $note->updated_by = $userId;
+            if (! $note->save()) {
+                throw new \RuntimeException('Note importée non enregistrée.');
+            }
+
+            if ($isNew) {
+                $created++;
+            } else {
+                $updated++;
+            }
+        }
 
         return [
             'created' => $created,

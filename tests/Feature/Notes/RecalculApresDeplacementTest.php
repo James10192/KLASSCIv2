@@ -53,6 +53,36 @@ class RecalculApresDeplacementTest extends TestCase
     use RefreshDatabase;
 
     /** @test */
+    public function alignement_recontrole_les_notes_et_refuse_une_evaluation_perimee(): void
+    {
+        $this->monterLaClasse();
+        $depart = $this->matiereConfiguree();
+        $cible = $this->matiereConfiguree();
+        $evaluation = $this->evaluationDe($depart)->fresh();
+        $seance = new \App\Models\ESBTPSeanceCours();
+        $seance->matiere_id = $cible->id;
+        $seance->homework_evaluation_id = $evaluation->id;
+        $seance->setRelation('homeworkEvaluation', $evaluation);
+        $seance->setRelation('matiere', $cible);
+        $seance->setRelation('classe', null);
+        $service = app(\App\Domain\EmploiTemps\AlignementDuDevoir::class);
+        $avant = ['matiere_id' => $depart->id];
+        $this->noter($this->etudiantInscrit(), $evaluation, 10);
+        auth()->logout();
+        try {
+            $service->aligner($seance, $avant);
+            $this->fail('Le déplacement sans permission doit être refusé.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('matiere_id', $e->errors());
+        }
+        $this->assertEquals($depart->id, $evaluation->fresh()->matiere_id);
+        $evaluation->newQuery()->whereKey($evaluation->id)->update(['titre' => 'Autre édition']);
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('L’évaluation a changé.');
+        $service->aligner($seance, $avant);
+    }
+
+    /** @test */
     public function la_nouvelle_matiere_prend_en_compte_les_notes_arrivees(): void
     {
         $this->monterLaClasse();
@@ -497,10 +527,10 @@ class RecalculApresDeplacementTest extends TestCase
                 'coefficient' => 1,
                 'periode' => 'semestre1',
             ]),
-            $deplacee
+            $deplacee->fresh()
         );
 
-        $this->assertSame($arrivee->id, $deplacee->fresh()->matiere_id);
+        $this->assertSame($arrivee->id, $deplacee->fresh()->matiere_id, (string) session('error'));
         $this->assertSame(15.0, $this->moyenne($etudiant->id, $arrivee->id));
         $this->assertSame(10.0, $this->moyenne($etudiant->id, $depart->id));
     }
@@ -538,7 +568,7 @@ class RecalculApresDeplacementTest extends TestCase
                 'coefficient' => 1,
                 'periode' => 'semestre2',
             ]),
-            $evaluation
+            $evaluation->fresh()
         );
 
         $laissees = session('moyennes_laissees');

@@ -1158,22 +1158,8 @@ class ESBTPBulletinController extends Controller
             $data['logoBase64'] = $this->bulletinService->prepareLogoBase64($config['school_logo']);
 
             // Préparer la photo étudiant en base64 pour le PDF (conversion JPEG pour DomPDF)
-            $data['photoEtudiantBase64'] = null;
-            if (! empty($data['etudiant']?->photo)) {
-                $photo = $data['etudiant']->photo;
-                $photoCandidates = [
-                    storage_path('app/public/'.$photo),
-                    storage_path('app/public/photos/etudiants/'.basename($photo)),
-                    public_path('storage/'.$photo),
-                    public_path('storage/photos/etudiants/'.basename($photo)),
-                ];
-                foreach ($photoCandidates as $photoPath) {
-                    if (file_exists($photoPath)) {
-                        $data['photoEtudiantBase64'] = $this->bulletinService->convertImageToJpegBase64($photoPath);
-                        break;
-                    }
-                }
-            }
+            $data['photoEtudiantBase64'] ??= app(\App\Services\Documents\StudentDocumentPhotoResolver::class)
+                ->photo($data['etudiant']?->photo ?? null);
 
             // Ce rendu EST un export PDF : sans ce drapeau, le gabarit n'emet pas
             // son bloc @page et DomPDF retombe sur ses marges par defaut (~27 mm),
@@ -1341,29 +1327,35 @@ class ESBTPBulletinController extends Controller
             'annee_universitaire_id' => 'required|integer|exists:esbtp_annee_universitaires,id',
             'periode' => 'required|string',
             'matiere_id' => 'required|integer|exists:esbtp_matieres,id',
+            'etudiant_id' => 'nullable|integer|exists:esbtp_etudiants,id',
         ]);
 
-        $periodes = $this->bulletinService->periodeAliases(
-            $this->bulletinService->normalizePeriode($valide['periode'])
-        );
+        $periode = $this->bulletinService->normalizePeriode($valide['periode']);
+        abort_unless(in_array($periode, ['semestre1', 'semestre2'], true), 422, 'Semestre invalide.');
+        $periodes = $this->bulletinService->periodeAliases($periode);
 
-        // La garde « plus aucune note » est REAPPLIQUEE sur la suppression
-        // elle-meme, dans la meme requete SQL : lister puis supprimer par
-        // identifiants laissait une fenetre entre les deux ou une note
-        // reapparue rendait la ligne legitime -- elle doit survivre. Chaque
-        // ligne detruite laisse sa valeur dans `audits` (modele Auditable,
-        // evenement deleted, moyenne dans la whitelist).
         $requete = ESBTPResultat::query()
             ->sansNoteSurLaPeriode((int) $valide['classe_id'], (int) $valide['annee_universitaire_id'], $periodes)
-            ->where('matiere_id', $valide['matiere_id']);
+            ->where('matiere_id', $valide['matiere_id'])
+            ->when(! empty($valide['etudiant_id']), fn ($q) => $q->where('etudiant_id', $valide['etudiant_id']));
+        $retrait = app(\App\Domain\Notes\RetraitMoyennesSansNote::class);
+        try {
+            [$supprimees, $etudiants, $regeneres] = DB::transaction(function () use ($requete, $retrait, $valide, $periodes, $request): array {
+                $lignes = $retrait->verrouiller($requete);
+                $bulletins = $retrait->bulletinsACorriger($lignes, (int) $valide['classe_id'],
+                    (int) $valide['annee_universitaire_id'], $periodes, $request->user());
+                $supprimees = $retrait->retirer($requete, $lignes, (int) Auth::id(), 'retrait_sans_note_web');
+                foreach ($bulletins as $bulletin) {
+                    $this->bulletinConsistencyService->recalculerBulletinOfficiel(
+                        (int) $bulletin->etudiant_id, (int) $bulletin->classe_id,
+                        (int) $bulletin->annee_universitaire_id, (string) $bulletin->periode
+                    );
+                }
 
-        $etudiants = (clone $requete)->pluck('etudiant_id')->all();
-        $supprimees = 0;
-
-        // Suppression modele par modele et non en masse : le delete de masse
-        // contourne les evenements Eloquent, donc l'audit.
-        foreach ((clone $requete)->get() as $ligne) {
-            $supprimees += $ligne->delete() ? 1 : 0;
+                return [$supprimees, $lignes->pluck('etudiant_id')->all(), $bulletins->count()];
+            });
+        } catch (\DomainException $exception) {
+            return response()->json(['success' => false, 'message' => $exception->getMessage()], 409);
         }
 
         Log::warning('Moyennes sans note supprimees', [
@@ -1379,8 +1371,9 @@ class ESBTPBulletinController extends Controller
         return response()->json([
             'success' => true,
             'supprimees' => $supprimees,
+            'bulletins_regeneres' => $regeneres,
             'message' => $supprimees > 0
-                ? "$supprimees moyenne(s) supprimée(s)."
+                ? "$supprimees moyenne(s) supprimée(s).".($regeneres > 0 ? " $regeneres bulletin(s) régénéré(s)." : '')
                 : 'Aucune moyenne à supprimer : elles ont retrouvé une note.',
         ]);
     }
@@ -1845,22 +1838,8 @@ class ESBTPBulletinController extends Controller
             $donnees['logoBase64'] = $logoBase64;
 
             // Préparer la photo étudiant en base64 pour le PDF (conversion JPEG pour DomPDF)
-            $donnees['photoEtudiantBase64'] = null;
-            if (! empty($donnees['etudiant']?->photo)) {
-                $photo = $donnees['etudiant']->photo;
-                $photoCandidates = [
-                    storage_path('app/public/'.$photo),
-                    storage_path('app/public/photos/etudiants/'.basename($photo)),
-                    public_path('storage/'.$photo),
-                    public_path('storage/photos/etudiants/'.basename($photo)),
-                ];
-                foreach ($photoCandidates as $photoPath) {
-                    if (file_exists($photoPath)) {
-                        $donnees['photoEtudiantBase64'] = $this->bulletinService->convertImageToJpegBase64($photoPath);
-                        break;
-                    }
-                }
-            }
+            $donnees['photoEtudiantBase64'] ??= app(\App\Services\Documents\StudentDocumentPhotoResolver::class)
+                ->photo($donnees['etudiant']?->photo ?? null);
 
             // Indiquer que c'est un export PDF pour cacher les éléments web
             $donnees['isPdfExport'] = true;

@@ -5,6 +5,7 @@ namespace App\Services\Documents;
 use App\Domain\Academique\CoherenceSystemeAcademique;
 use App\Helpers\SettingsHelper;
 use App\Models\ESBTPBulletin;
+use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPInscription;
 use App\Models\ESBTPResultat;
 use App\Models\User;
@@ -12,6 +13,7 @@ use App\Services\AppreciationScaleService;
 use App\Services\BulletinService;
 use App\Services\ESBTP\BtsCurrentResultSnapshotService;
 use App\Services\Reinscription\MoyennesAnnuellesDuBulletin;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
@@ -89,7 +91,20 @@ class MoyennesAnnuellesDuCertificat
 
     public function enregistrerHistorique(ESBTPInscription $inscription, float $moyenne, User $user): ESBTPBulletin
     {
-        $inscription->loadMissing(['anneeUniversitaire', 'classe', 'filiere', 'niveauEtude']);
+        // Une ligne annuelle inexistante ne peut pas être verrouillée.
+        // Sérialiser les saisies historiques du même étudiant sur sa PK,
+        // puis relire le dossier et les contrôles DANS la transaction.
+        return DB::transaction(function () use ($inscription, $moyenne, $user): ESBTPBulletin {
+            ESBTPEtudiant::query()->whereKey($inscription->etudiant_id)->lockForUpdate()->firstOrFail();
+            $source = ESBTPInscription::query()->with(['anneeUniversitaire', 'classe', 'filiere', 'niveauEtude'])
+                ->whereKey($inscription->id)->where('etudiant_id', $inscription->etudiant_id)->firstOrFail();
+
+            return $this->enregistrerHistoriqueVerrouille($source, $moyenne, $user);
+        });
+    }
+
+    private function enregistrerHistoriqueVerrouille(ESBTPInscription $inscription, float $moyenne, User $user): ESBTPBulletin
+    {
 
         if (! $this->estBtsPersistante($inscription)) {
             throw ValidationException::withMessages([
@@ -110,7 +125,7 @@ class MoyennesAnnuellesDuCertificat
             ]);
         }
 
-        $bulletin = $this->snapshotAnnuel($inscription, true);
+        $bulletin = $this->snapshotAnnuel($inscription, true, true);
         if (! $this->snapshotEditable($bulletin)) {
             throw ValidationException::withMessages([
                 'moyenne' => 'Le bulletin annuel existant est deja configure, publie ou signe et ne peut pas servir de saisie historique.',
@@ -151,7 +166,7 @@ class MoyennesAnnuellesDuCertificat
             && $inscription->classe->isBTS();
     }
 
-    private function snapshotAnnuel(ESBTPInscription $inscription, bool $avecSupprimes = false): ?ESBTPBulletin
+    private function snapshotAnnuel(ESBTPInscription $inscription, bool $avecSupprimes = false, bool $verrouiller = false): ?ESBTPBulletin
     {
         $query = $avecSupprimes ? ESBTPBulletin::withTrashed() : ESBTPBulletin::query();
 
@@ -162,6 +177,7 @@ class MoyennesAnnuellesDuCertificat
             ->where('annee_universitaire_id', $inscription->annee_universitaire_id)
             ->where('periode', 'annuel')
             ->latest('id')
+            ->when($verrouiller, fn ($q) => $q->lockForUpdate())
             ->first();
     }
 

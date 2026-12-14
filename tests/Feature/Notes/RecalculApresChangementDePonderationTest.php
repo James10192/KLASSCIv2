@@ -237,7 +237,7 @@ class RecalculApresChangementDePonderationTest extends TestCase
                 'coefficient' => 3,
                 'periode' => 'semestre1',
             ]),
-            $deplacee
+            $deplacee->fresh()
         );
 
         // (10 x 3 + 20 x 1) / 4 : le coefficient 3 est bien lu a l'arrivee.
@@ -255,14 +255,25 @@ class RecalculApresChangementDePonderationTest extends TestCase
     {
         [, , $ponderee] = $this->deuxNotes();
 
-        DB::listen(function ($requete) {
-            if (str_contains($requete->sql, 'select distinct') && str_contains($requete->sql, 'esbtp_notes')) {
+        // Le préchargement des dossiers utilise lui aussi SELECT DISTINCT.
+        // Déclencher la panne uniquement après l'écriture de l'évaluation,
+        // sur la requête d'énumération des élèves du recalcul.
+        $evaluationEcrite = false;
+        $panneDeclenchee = false;
+        DB::listen(function ($requete) use (&$evaluationEcrite, &$panneDeclenchee) {
+            $sql = strtolower($requete->sql);
+            if (str_starts_with($sql, 'update ') && str_contains($sql, 'esbtp_evaluations')) {
+                $evaluationEcrite = true;
+            }
+            if ($evaluationEcrite && str_contains($sql, 'select distinct') && str_contains($sql, 'esbtp_notes')) {
+                $panneDeclenchee = true;
                 throw new \RuntimeException('panne simulee');
             }
         });
 
         $reponse = $this->editionRapide($ponderee, bareme: 20, coefficient: 3);
 
+        $this->assertTrue($panneDeclenchee, 'La panne doit viser le recalcul après écriture.');
         $this->assertTrue($reponse['success']);
         $this->assertSame(1, $reponse['moyennes_non_recalculees']);
         $this->assertStringContainsString("n'ont pas pu être recalculées", $reponse['message']);
@@ -288,7 +299,9 @@ class RecalculApresChangementDePonderationTest extends TestCase
 
         $this->assertSame(15.0, $this->moyenne($etudiant->id, $matiere->id));
 
-        return [$etudiant, $matiere, $ponderee];
+        // Le contrôleur reçoit normalement le modèle hydraté par le route
+        // binding (valeurs par défaut et décimales de la base incluses).
+        return [$etudiant, $matiere, $ponderee->fresh()];
     }
 
     /** @return array<string,mixed> */

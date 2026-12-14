@@ -188,6 +188,21 @@ class MergeDuplicateEcueSousForceTest extends TestCase
         $this->assertCount(1, $rapport['moyennes_enregistrees']['conflits']);
     }
 
+    public function test_collision_alias_et_retrait_refuse_preservent_les_deux_moyennes(): void
+    {
+        $this->resultat(self::CANONIQUE, 16, 'S-01');
+        $this->resultat(self::ABSORBEE, 4, 'semestre1');
+        $rapport = $this->fusionner();
+        self::assertSame(0, $rapport['moyennes_enregistrees']['repointees']);
+        self::assertCount(1, $rapport['moyennes_enregistrees']['conflits']);
+        $id = $rapport['moyennes_enregistrees']['conflits'][0]['id'];
+        $avant = DB::table('esbtp_resultats')->orderBy('id')->get()->toArray();
+        $retrait = app(RetirerMoyennesEnCollision::class)->execute(self::CANONIQUE, [$id], [$id]);
+        self::assertSame(0, $retrait['retirees']);
+        self::assertSame([$id], $retrait['echecs']);
+        self::assertEquals($avant, DB::table('esbtp_resultats')->orderBy('id')->get()->toArray());
+    }
+
     public function test_sans_force_les_moyennes_enregistrees_ne_bougent_pas(): void
     {
         $this->resultat(self::ABSORBEE, 12);

@@ -292,7 +292,29 @@ class ESBTPReinscriptionController extends Controller
 
     public function show($etudiantId, Request $request)
     {
-        $eligibilite = app(\App\Services\Reinscription\EligibiliteReinscription::class)->pour((int) $etudiantId, auth()->user());
+        // La lecture AJAX réélit le dossier avec la même année cible que
+        // l'écran de finalisation. Un identifiant source périmé est refusé.
+        $lectureMaquette = $request->boolean('diagnostic_maquette');
+        if ($lectureMaquette) {
+            abort_unless($request->user()->can('academic_health.view'), 403);
+            $request->validate([
+                'inscription_source_id' => ['required', 'integer', 'min:1'],
+                'annee_cible_id' => ['nullable', 'integer', 'exists:esbtp_annee_universitaires,id'],
+            ]);
+        }
+        $serviceEligibilite = app(\App\Services\Reinscription\EligibiliteReinscription::class);
+        if ($lectureMaquette) {
+            $inscription = $serviceEligibilite->dossierSource((int) $etudiantId, $request->integer('annee_cible_id') ?: null)['inscription'];
+            abort_unless($inscription && (int) $inscription->id === $request->integer('inscription_source_id'), 409, 'Le dossier a changé. Rechargez la fiche.');
+            $diagnostic = app(\App\Services\Reinscription\DiagnosticMaquetteReinscription::class)->pour($inscription, $request->user());
+            abort_if($diagnostic === null, 403);
+
+            return response()->json([
+                'html' => view('esbtp.reinscription.partials.diagnostic-maquette', compact('diagnostic'))->render(),
+            ])->header('Cache-Control', 'private, no-store');
+        }
+
+        $eligibilite = $serviceEligibilite->pour((int) $etudiantId, auth()->user());
         $inscription = $eligibilite['inscription'];
         if (!$inscription) {
             return redirect()->route('esbtp.reinscription.index')
@@ -311,6 +333,7 @@ class ESBTPReinscriptionController extends Controller
                 ->withErrors(['error' => "L'analyse de ce dossier a échoué. Le détail est dans le journal du serveur."]);
         }
         $analyse['inscription'] = $inscription;
+        $analyse['diagnostic_cible_id'] = null;
 
         // Les mêmes propriétés que lisent les autres écrans (liste, finalisation).
         $etudiant = $analyse['etudiant'];
@@ -415,6 +438,7 @@ class ESBTPReinscriptionController extends Controller
             $anneeUniversitairesFutures = $this->getAnneesUniversitairesFutures();
 
             $analyse['inscription'] = $inscription;
+            $analyse['diagnostic_cible_id'] = $anneeCibleId;
             // Le statut d'affectation suit l'etudiant : on le reprend de
             // l'inscription quittee, sous la forme des options du formulaire.
             $affectationActuelle = \App\Models\ESBTPEcheancierRule::normalizeStatus($inscription->affectation_status ?: \App\Models\ESBTPInscription::DEFAULT_AFFECTATION_STATUS);

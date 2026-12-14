@@ -14,7 +14,8 @@
     $regle = $analyse['regle'];
     $moyenne = (float) $analyse['moyenne_generale'];
     $decision = $analyse['decision'];
-    $decisionFiable = $notesComptees > 0;
+    $syntheseMoyennes = \App\Services\Reinscription\SyntheseMoyennesReinscription::depuisAnalyse($analyse, $notesComptees);
+    $decisionDisponible = $syntheseMoyennes['decision_disponible'];
 
     $fcfa = fn ($m) => number_format((float) $m, 0, ',', ' ') . ' FCFA';
     $du = $eligibilite['du'];
@@ -252,9 +253,9 @@
                 <div class="rsd-kpi-hint">{{ $anneeCible ? 'pour ' . $anneeCible : 'aucune année courante' }}</div>
             </div>
             <div class="rsd-kpi">
-                <div class="rsd-kpi-label">Moyenne {{ $anneeQuittee }}</div>
-                <div class="rsd-kpi-value">{{ $decisionFiable ? number_format($moyenne, 2, ',', ' ') . ' / 20' : '—' }}</div>
-                <div class="rsd-kpi-hint">{{ $decisionFiable ? $decisionLabel : 'aucune note saisie' }}</div>
+                <div class="rsd-kpi-label">Moyenne de décision {{ $anneeQuittee }}</div>
+                <div class="rsd-kpi-value">{{ $decisionDisponible ? number_format($moyenne, 2, ',', ' ') . ' / 20' : '—' }}</div>
+                <div class="rsd-kpi-hint">{{ $decisionDisponible ? $syntheseMoyennes['source'] : 'À vérifier' }}</div>
             </div>
         </div>
     </header>
@@ -478,8 +479,8 @@
             </div>
             <div class="rsd-lignes">
                 <div>
-                    <div class="rsd-ligne-label">Moyenne générale</div>
-                    <div class="rsd-ligne-valeur {{ $decisionFiable ? 'rsd-' . $tonMoyenne : '' }}">{{ $decisionFiable ? number_format($moyenne, 2, ',', ' ') . ' / 20' : 'Aucune note' }}</div>
+                    <div class="rsd-ligne-label">Moyenne de décision</div>
+                    <div class="rsd-ligne-valeur {{ $decisionDisponible ? 'rsd-' . $tonMoyenne : '' }}">{{ $decisionDisponible ? number_format($moyenne, 2, ',', ' ') . ' / 20' : 'Indisponible' }}</div>
                 </div>
                 <div>
                     <div class="rsd-ligne-label">Matières sous la moyenne de passage</div>
@@ -488,19 +489,20 @@
                 <div>
                     <div class="rsd-ligne-label">Décision proposée</div>
                     <div class="rsd-ligne-valeur">
-                        <span class="rsd-badge rsd-badge--{{ $decisionFiable ? $decisionTon : 'neutre' }}"><i class="fas {{ $decisionIcone }}"></i>{{ $decisionLabel }}</span>
+                        <span class="rsd-badge rsd-badge--{{ $decisionDisponible ? $decisionTon : 'neutre' }}"><i class="fas {{ $decisionIcone }}"></i>{{ $decisionDisponible ? $decisionLabel : 'À vérifier' }}</span>
                     </div>
                 </div>
                 <div>
-                    <div class="rsd-ligne-label">Fiabilité</div>
-                    <div class="rsd-ligne-valeur {{ $decisionFiable ? 'rsd-ok' : 'rsd-warn' }}">
-                        {{ $decisionFiable ? $notesComptees . ' note(s) prises en compte' : 'Indicative : aucune note' }}
+                    <div class="rsd-ligne-label">Notes retrouvées</div>
+                    <div class="rsd-ligne-valeur">
+                        {{ $notesComptees }} note(s)
                     </div>
                 </div>
             </div>
-            @unless($decisionFiable)
+            @include('esbtp.reinscription.partials.synthese-moyennes', ['syntheseMoyennes' => $syntheseMoyennes])
+            @unless($decisionDisponible)
                 <div class="rsd-repli">
-                    Aucune note n'est saisie pour {{ $anneeQuittee }} : la décision affichée n'en tient pas compte. Elle se choisit à la finalisation.
+                    La moyenne requise pour {{ $anneeQuittee }} n'est pas disponible. Vérifiez les résultats avant la finalisation.
                 </div>
             @endunless
 

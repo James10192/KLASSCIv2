@@ -37,6 +37,16 @@ final class LmdAcademicRuleProfile
         $this->resolver = $resolver ?? static fn (string $key, mixed $default = null): mixed => SettingsHelper::get($key, $default);
     }
 
+    /** Les trois paramètres effectifs lus une seule fois par calcul. */
+    public function politiqueAcquisitionUE(): LmdUeAcquisitionPolicy
+    {
+        return new LmdUeAcquisitionPolicy(
+            $this->validationThreshold(),
+            $this->interUeCompensationEnabled(),
+            $this->interUeCompensationMinimum(),
+        );
+    }
+
     public function validationThreshold(): float
     {
         return (float) $this->first(['lmd_validation_threshold', 'lmd_seuil_validation_ecue'], 10);

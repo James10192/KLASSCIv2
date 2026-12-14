@@ -50,6 +50,17 @@ class NoteAjaxErrorHandlingTest extends TestCase
         $this->assertStringContainsString('déverrouillage', $response->getData(true)['message']);
     }
 
+    public function test_synchronization_conflict_returns_409_without_sql_details(): void
+    {
+        $controller = $this->controllerWithFailure(new \App\Domain\Notes\Exceptions\SaisieInterrompue('Périmètre de synchronisation devenu obsolète.'));
+
+        $response = $controller->saveNotesAjaxBulk($this->requestForBulkSave());
+        $this->assertSame(409, $response->status());
+        $this->assertFalse($response->getData(true)['success']);
+        $this->assertSame(0, $response->getData(true)['saved']);
+        $this->assertStringContainsString('Actualisez les notes', $response->getData(true)['message']);
+    }
+
     public function test_unexpected_failure_is_private_and_has_a_log_correlation_id(): void
     {
         $controller = $this->controllerWithFailure(new RuntimeException('SQLSTATE internal sensitive details'));

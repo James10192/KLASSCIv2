@@ -66,7 +66,17 @@ class CLIEvaluationDeplacementController extends BaseApiController
             ], 'Simulation : rien n a ete ecrit. Relancer avec dry_run=false pour appliquer.');
         }
 
-        ['traitees' => $traitees, 'recalcul' => $recalcul] = $this->deplacement->appliquer($aDeplacer, $cible, $request->user()->id);
+        try {
+            ['traitees' => $traitees, 'recalcul' => $recalcul] = $this->deplacement->appliquer($aDeplacer, $cible, $request->user()->id);
+        } catch (\DomainException $e) {
+            return $this->errorResponse('Le périmètre a changé. Relancez la simulation.', [], 409);
+        } catch (\Illuminate\Database\QueryException $e) {
+            if (in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                return $this->errorResponse('Une modification du dossier est en cours. Relancez la simulation.', [], 409);
+            }
+
+            throw $e;
+        }
 
         Log::warning('CLI: evaluations deplacees de semestre sur decision humaine', [
             'periode_cible' => $cible,

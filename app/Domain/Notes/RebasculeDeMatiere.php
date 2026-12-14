@@ -4,6 +4,7 @@ namespace App\Domain\Notes;
 
 use App\Domain\Academique\CoherenceSystemeAcademique;
 use App\Models\ESBTPEvaluation;
+use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPMatiere;
 use App\Models\ESBTPNote;
 use Illuminate\Support\Facades\DB;
@@ -51,30 +52,68 @@ final class RebasculeDeMatiere
      *
      * @return array{avant: array{matiere_id: ?int, matiere: ?string}, notes: int, recalcul: array<string,mixed>}
      */
-    public function appliquer(ESBTPEvaluation $evaluation, ESBTPMatiere $cible, ?int $declencheur): array
+    public function appliquer(ESBTPEvaluation $evaluation, ESBTPMatiere $cible, ?int $declencheur, bool $reparationSeulement = false, ?int $notesAttendues = null): array
     {
-        $avant = ['matiere_id' => $evaluation->matiere_id, 'matiere' => $evaluation->matiere?->name];
-        $notes = ESBTPNote::where('evaluation_id', $evaluation->id)->count();
+        $dossiers = ESBTPNote::where('evaluation_id', $evaluation->id)
+            ->distinct()->pluck('etudiant_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
 
-        // Coordonnees completes d'AVANT : le recalcul rafraichit les deux cotes.
-        $coordonneesAvant = [
-            'classe_id' => $evaluation->classe_id,
-            'matiere_id' => $evaluation->matiere_id,
-            'periode' => $evaluation->periode,
-            'annee_universitaire_id' => $evaluation->annee_universitaire_id,
-        ];
+        [$courante, $avant, $coordonneesAvant, $notes] = DB::transaction(function () use ($evaluation, $cible, $dossiers, $reparationSeulement, $notesAttendues) {
+            foreach (array_chunk($dossiers, 100) as $lot) {
+                if (ESBTPEtudiant::withTrashed()->whereIn('id', $lot)->orderBy('id')->lockForUpdate()->get(['id'])->count() !== count($lot)) {
+                    throw new \DomainException('Un dossier étudiant a changé. Actualisez avant le déplacement.');
+                }
+            }
+            $courante = ESBTPEvaluation::query()->lockForUpdate()->find($evaluation->getKey());
+            if (! $courante) {
+                throw new \DomainException('Cette évaluation n’est plus disponible.');
+            }
+            foreach (['classe_id', 'matiere_id', 'annee_universitaire_id', 'periode', 'status'] as $champ) {
+                if ((string) $courante->{$champ} !== (string) $evaluation->{$champ}) {
+                    throw new \DomainException('L’évaluation a changé. Actualisez avant le déplacement.');
+                }
+            }
 
-        DB::transaction(function () use ($evaluation, $cible) {
-            $evaluation->matiere_id = $cible->id;
-            $evaluation->save();
+            $destination = ESBTPMatiere::query()->sharedLock()->find($cible->getKey());
+            if (! $destination) {
+                throw new \DomainException('La matière cible n’est plus disponible.');
+            }
+            if ($reparationSeulement && ($refus = $this->refus($courante, $destination))) {
+                throw new \DomainException($refus);
+            }
+            $lignes = ESBTPNote::where('evaluation_id', $courante->id);
+            // Lecture courante ; ne jamais étendre tardivement le périmètre.
+            if ((clone $lignes)->whereNotIn('etudiant_id', $dossiers)->lockForUpdate()->first(['id'])) {
+                throw new \DomainException('Les dossiers de cette évaluation ont changé. Actualisez avant le déplacement.');
+            }
+            $ids = (clone $lignes)->whereIn('etudiant_id', $dossiers)->orderBy('id')->lockForUpdate()->pluck('id')->all();
+            $notes = count($ids);
+            if ($notesAttendues !== null && $notes !== $notesAttendues) {
+                throw new \DomainException('Le nombre de notes a changé depuis la proposition.');
+            }
 
-            // Colonne denormalisee : sans cette mise a jour, les notes
-            // resteraient rattachees a l'ancienne matiere.
-            ESBTPNote::where('evaluation_id', $evaluation->id)
-                ->update(['matiere_id' => $cible->id]);
+            $avant = ['matiere_id' => $courante->matiere_id, 'matiere' => $courante->matiere?->name];
+            $coordonneesAvant = [
+                'classe_id' => $courante->classe_id,
+                'matiere_id' => $courante->matiere_id,
+                'periode' => $courante->periode,
+                'annee_universitaire_id' => $courante->annee_universitaire_id,
+            ];
+            $courante->matiere_id = $destination->id;
+            if (! $courante->save()) {
+                throw new \RuntimeException('Déplacement non enregistré.');
+            }
+            // Propager uniquement les lignes effectivement relues sous verrou.
+            foreach (array_chunk($ids, 100) as $lot) {
+                (clone $lignes)->whereIn('id', $lot)->whereIn('etudiant_id', $dossiers)
+                    ->update(['matiere_id' => $destination->id]);
+            }
+
+            return [$courante, $avant, $coordonneesAvant, $notes];
         });
 
-        $recalcul = RecalculApresDeplacement::pour($evaluation, $coordonneesAvant, $declencheur);
+        $evaluation->setRawAttributes($courante->getAttributes(), true);
+        $evaluation->unsetRelation('matiere');
+        $recalcul = RecalculApresDeplacement::pour($courante, $coordonneesAvant, $declencheur);
 
         return ['avant' => $avant, 'notes' => $notes, 'recalcul' => $recalcul];
     }

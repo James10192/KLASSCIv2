@@ -22,6 +22,24 @@ class PreparationDuJuryTest extends OfficialDocumentDatabaseTestCase
         self::assertSame([true, true, true, true], array_column($readiness['etapes'], 'ok'));
     }
 
+    public function test_inscrit_actif_sans_bulletin_bloque_la_preparation_et_le_pv(): void
+    {
+        $jury = $this->seedIssuableJury();
+        DB::table('esbtp_etudiants')->insert(['id' => 12, 'matricule' => 'LMD003', 'nom' => 'TEST', 'prenoms' => 'Sans bulletin']);
+        DB::table('esbtp_inscriptions')->insert(['etudiant_id' => 12, 'classe_id' => 1, 'annee_universitaire_id' => 1, 'status' => 'active']);
+        $etapes = collect($this->guard()->readiness($jury)['etapes'])->keyBy('cle');
+        self::assertFalse($etapes['decisions']['ok']);
+        self::assertStringContainsString('1 inscrit(s) actif(s) sans bulletin', implode(' ', $etapes['decisions']['raisons']));
+        try {
+            DB::transaction(fn () => $this->guard()->assertIssuable($jury->id));
+            self::fail('Un inscrit sans bulletin ne doit pas disparaître du PV.');
+        } catch (\App\Domain\OfficialDocuments\Exceptions\JuryPvNotIssuableException $e) {
+            self::assertStringContainsString('sans bulletin', implode(' ', $e->reasons));
+        }
+        DB::table('esbtp_inscriptions')->where('etudiant_id', 12)->update(['status' => 'inactive']);
+        self::assertTrue($this->guard()->readiness($jury)['ok']);
+    }
+
     public function test_chaque_motif_tombe_dans_son_etape_avec_son_onglet(): void
     {
         $jury = $this->seedIssuableJury();

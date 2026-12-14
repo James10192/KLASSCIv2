@@ -21,7 +21,7 @@ class DocumentPrintGuard
 
     public function decide(User $user, string $documentType, int $etudiantId, ?int $documentId = null, bool $lmd = false): PrintDecision
     {
-        if (! $this->aDroitImpression($user, $lmd)) {
+        if (! $this->aDroitImpression($user, $documentType, $lmd)) {
             return PrintDecision::denied(PrintDecision::PERMISSION, 0.0, false);
         }
 
@@ -63,7 +63,7 @@ class DocumentPrintGuard
 
         // Le droit d'impression est toujours requis, BTS comme LMD,
         // même si la vérification des soldes et accords est désactivée.
-        if (! $this->aDroitImpression($user, $lmd)) {
+        if (! $this->aDroitImpression($user, $documentType, $lmd)) {
             return ['allowed_ids' => [], 'bloques_solde' => 0, 'bloques_approbation' => $lmd ? count($ids) : 0];
         }
 
@@ -103,8 +103,33 @@ class DocumentPrintGuard
         ];
     }
 
-    private function aDroitImpression(User $user, bool $lmd): bool
+    public static function peutPreparer(User $user, string $documentType): bool
     {
+        $droits = ['documents.view', 'documents.print', 'documents.approve'];
+        $prefixe = self::prefixeDocument($documentType);
+        if ($prefixe !== null) {
+            $droits[] = $prefixe.'.view';
+            $droits[] = $prefixe.'.print';
+        }
+
+        return $user->canAny($droits);
+    }
+
+    private static function prefixeDocument(string $documentType): ?string
+    {
+        return match ($documentType) {
+            'certificat' => 'certificates',
+            'attestation' => 'attestations',
+            default => null,
+        };
+    }
+
+    public function aDroitImpression(User $user, string $documentType, bool $lmd = false): bool
+    {
+        if (($prefixe = self::prefixeDocument($documentType)) !== null) {
+            return $user->canAny(['documents.print', $prefixe.'.print']);
+        }
+
         return $user->can('documents.print')
             || $user->can('students.view')
             || $user->can('bulletins.view')

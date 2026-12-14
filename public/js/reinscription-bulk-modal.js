@@ -151,7 +151,7 @@ window.__brmSharedFactory = function(modalId, students, decisionContext, student
                 const dec = r.decision_override || r.decision || 'inconnu';
                 if (s.byDecision[dec] !== undefined) s.byDecision[dec]++;
                 else s.byDecision.inconnu++;
-                if (r.peut_reinscrire && dec !== 'inconnu') s.eligible++;
+                if (r.peut_reinscrire && ['passage', 'rattrapage', 'redoublement'].includes(dec) && r.target_classe_id) s.eligible++;
                 if (!r.peut_reinscrire) s.blockedSolde++;
                 if (!r.fiche_complete) s.ficheIncomplete++;
             });
@@ -183,7 +183,7 @@ window.__brmSharedFactory = function(modalId, students, decisionContext, student
 
         buildItemsForExecute() {
             return this.results
-                .filter(r => r.peut_reinscrire && (r.decision_override || r.decision) !== 'inconnu' && r.target_classe_id)
+                .filter(r => r.peut_reinscrire && ['passage', 'rattrapage', 'redoublement'].includes(r.decision_override || r.decision) && r.target_classe_id)
                 .map(r => ({
                     etudiant_id: r.etudiant_id,
                     decision: r.decision_override || r.decision,

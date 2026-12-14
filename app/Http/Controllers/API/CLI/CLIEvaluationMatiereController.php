@@ -60,7 +60,17 @@ class CLIEvaluationMatiereController extends BaseApiController
             return $this->apercuDeRebascule($evaluation, $cible, ESBTPNote::where('evaluation_id', $evaluation->id)->count());
         }
 
-        ['avant' => $avant, 'notes' => $notes, 'recalcul' => $recalcul] = $this->rebascule->appliquer($evaluation, $cible, $request->user()->id);
+        try {
+            ['avant' => $avant, 'notes' => $notes, 'recalcul' => $recalcul] = $this->rebascule->appliquer($evaluation, $cible, $request->user()->id, true);
+        } catch (\DomainException $e) {
+            return $this->errorResponse('Le déplacement ne correspond plus à l’état courant. Relancez la simulation.', [], 409);
+        } catch (\Illuminate\Database\QueryException $e) {
+            if (in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                return $this->errorResponse('Une modification du dossier est en cours. Relancez la simulation.', [], 409);
+            }
+
+            throw $e;
+        }
 
         Log::warning('CLI: evaluation rebasculee', [
             'evaluation_id' => $evaluation->id,

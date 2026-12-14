@@ -3,13 +3,14 @@
 namespace App\Http\Controllers\API\CLI;
 
 use App\Domain\Notes\RecalculApresDeplacement;
+use App\Domain\Notes\DeplacementDePeriode;
+use App\Models\ESBTPClasseOrientationTarget;
 use App\Domain\BtsTroncCommun\ClasseOuvertureResolver;
 use App\Http\Controllers\API\BaseApiController;
 use App\Models\ESBTPEvaluation;
 use App\Models\ESBTPNote;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -77,7 +78,17 @@ class CLIEvaluationPeriodeController extends BaseApiController
             ], 'Simulation : rien n a ete ecrit. Relancer avec dry_run=false pour appliquer.');
         }
 
-        [$traitees, $deplacees] = $this->appliquerLeLot($anomalies);
+        try {
+            [$traitees, $deplacees] = $this->appliquerLeLot($anomalies);
+        } catch (\DomainException $e) {
+            return $this->errorResponse('Le périmètre a changé. Relancez la simulation.', [], 409);
+        } catch (\Illuminate\Database\QueryException $e) {
+            if (in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                return $this->errorResponse('Une modification du dossier est en cours. Relancez la simulation.', [], 409);
+            }
+
+            throw $e;
+        }
 
         // Cet `update()` est un update de QUERY BUILDER : aucun evenement
         // Eloquent, donc aucun recalcul. `periode` etant une coordonnee de la
@@ -123,6 +134,8 @@ class CLIEvaluationPeriodeController extends BaseApiController
             ->get();
 
         $anomalies = [];
+        $comptes = ESBTPNote::whereIn('evaluation_id', $evaluations->pluck('id'))
+            ->selectRaw('evaluation_id, COUNT(*) as total')->groupBy('evaluation_id')->pluck('total', 'evaluation_id');
 
         foreach ($evaluations as $evaluation) {
             $semestre = ESBTPEvaluation::numeroDeSemestre((string) $evaluation->periode);
@@ -147,7 +160,8 @@ class CLIEvaluationPeriodeController extends BaseApiController
                 'matiere' => $evaluation->matiere->name ?? null,
                 'periode_actuelle' => $evaluation->periode,
                 'semestre_attendu' => $attendu,
-                'nb_notes' => ESBTPNote::where('evaluation_id', $evaluation->id)->count(),
+                'status' => $evaluation->status,
+                'nb_notes' => (int) ($comptes[$evaluation->id] ?? 0),
             ];
         }
 
@@ -164,43 +178,33 @@ class CLIEvaluationPeriodeController extends BaseApiController
      */
     private function appliquerLeLot(array $anomalies): array
     {
-        $traitees = [];
-        $deplacees = [];
-
-        DB::transaction(function () use ($anomalies, &$traitees, &$deplacees) {
-            foreach ($anomalies as $a) {
-                $evaluation = ESBTPEvaluation::find($a['evaluation_id']);
-                if (! $evaluation) {
-                    continue;
+        [$traitees, $deplacees] = app(DeplacementDePeriode::class)->ecrireLot(
+            array_map(fn ($a) => $a + ['periode_cible' => 'semestre'.$a['semestre_attendu']], $anomalies),
+            function (array $lignes): void {
+                // Relecture courante du diagnostic, sans cache du resolver.
+                $ouvertures = ESBTPClasseOrientationTarget::query()->active()
+                    ->whereIn('target_classe_id', array_unique(array_column($lignes, 'classe_id')))
+                    ->orderBy('id')->sharedLock()->get(['target_classe_id', 'semestre_activation'])
+                    ->groupBy('target_classe_id')->map(fn ($cibles) => (int) $cibles->min('semestre_activation'));
+                foreach ($lignes as $ligne) {
+                    if ($ouvertures->get($ligne['classe_id']) !== (int) $ligne['semestre_attendu']) {
+                        throw new \DomainException('Le semestre d’ouverture a changé. Relancez le diagnostic.');
+                    }
                 }
-
-                $avant = $evaluation->periode;
-                $evaluation->periode = 'semestre'.$a['semestre_attendu'];
-                $evaluation->save();
-
-                // L'encodage de cette colonne vit sur le modele, avec le hook
-                // qui le decide : y ecrire la chaine plutot que l'entier ouvrait
-                // un chemin de SUPPRESSION d'agregat. Voir
-                // ESBTPNote::realignerLeSemestre().
-                $notes = ESBTPNote::realignerLeSemestre($evaluation->id, $evaluation->periode);
-
-                $deplacees[] = ['evaluation' => $evaluation, 'periode_avant' => $avant];
-
-                $traitees[] = [
-                    'evaluation_id' => $evaluation->id,
-                    'titre' => $a['titre'],
-                    'classe' => $a['classe'],
-                    'classe_id' => $a['classe_id'],
-                    'annee_universitaire_id' => $a['annee_universitaire_id'],
-                    'matiere_id' => $a['matiere_id'],
-                    'matiere' => $a['matiere'],
-                    'de' => $avant,
-                    'vers' => $evaluation->periode,
-                    'notes_realignees' => $notes,
-                ];
             }
-        });
+        );
 
-        return [$traitees, $deplacees];
+        return [array_map(fn ($l) => [
+            'evaluation_id' => $l['evaluation_id'],
+            'titre' => $l['titre'],
+            'classe' => $l['classe'],
+            'classe_id' => $l['classe_id'],
+            'annee_universitaire_id' => $l['annee_universitaire_id'],
+            'matiere_id' => $l['matiere_id'],
+            'matiere' => $l['matiere'],
+            'de' => $l['periode_avant'],
+            'vers' => $l['periode_cible'],
+            'notes_realignees' => $l['notes_realignees'],
+        ], $traitees), $deplacees];
     }
 }

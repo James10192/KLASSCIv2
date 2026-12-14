@@ -5,6 +5,7 @@ namespace App\Domain\OfficialDocuments\Services;
 use App\Domain\OfficialDocuments\Models\OfficialDocument;
 use App\Models\ESBTPLMDJury;
 use App\Models\User;
+use App\Services\LMD\LmdDecisionProjectionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
@@ -52,6 +53,13 @@ class OfficialDocumentService
                 $this->assertReplacementReason($current, $supersessionReason);
                 $state = $this->guard->assertIssuable($jury->id, $supersessionReason !== null);
                 $lockedJury = $state['jury'];
+                // Un rectificatif d'un jury publié doit corriger les décisions
+                // visibles dans les bulletins, sans repasser le jury à clos.
+                // Avant le rendu/stockage : un échec ne laisse aucun PDF orphelin.
+                if ($supersessionReason !== null && ($lockedJury->status === 'publie'
+                    || ($lockedJury->status === 'archive' && $lockedJury->publie_at !== null))) {
+                    app(LmdDecisionProjectionService::class)->publish($lockedJury, $actor->id);
+                }
                 $number = $this->ensurePvNumber($lockedJury);
                 $identity = $this->newIdentity($number, $this->nextVersion($series));
                 $snapshot = $this->snapshots->build($state, $identity, $actor, now());
@@ -153,7 +161,7 @@ class OfficialDocumentService
     private function persistIssuedPv(ESBTPLMDJury $jury, ?OfficialDocument $previous, array $identity, array $snapshot, string $contents, string $path, User $actor): OfficialDocument
     {
         $seriesKey = 'lmd-jury-pv:'.$jury->id;
-        $document = OfficialDocument::query()->create(['document_type' => OfficialDocument::TYPE_LMD_JURY_PV, 'source_type' => ESBTPLMDJury::class, 'source_id' => $jury->id, 'series_key' => $seriesKey, 'version' => $identity['version'], 'reference' => $identity['reference'], 'status' => OfficialDocument::STATUS_VALID, 'valid_series_key' => $seriesKey, 'disk' => OfficialDocumentStorage::DISK, 'path' => $path, 'original_name' => $identity['number'].'-v'.$identity['version'].'.pdf', 'mime_type' => 'application/pdf', 'size_bytes' => strlen($contents), 'checksum_sha256' => hash('sha256', $contents), 'snapshot' => $snapshot, 'snapshot_sha256' => hash('sha256', $this->snapshots->canonicalJson($snapshot)), 'rules_version' => JuryPvSnapshotBuilder::RULES_VERSION, 'template_version' => 'lmd-jury-pv-v3', 'renderer_version' => 'dompdf-v2', 'verification_code_digest' => hash('sha256', $identity['verification_code']), 'issued_by' => $actor->id, 'issued_at' => $snapshot['issuance']['issued_at'], 'supersedes_document_id' => $previous?->id]);
+        $document = OfficialDocument::query()->create(['document_type' => OfficialDocument::TYPE_LMD_JURY_PV, 'source_type' => ESBTPLMDJury::class, 'source_id' => $jury->id, 'series_key' => $seriesKey, 'version' => $identity['version'], 'reference' => $identity['reference'], 'status' => OfficialDocument::STATUS_VALID, 'valid_series_key' => $seriesKey, 'disk' => OfficialDocumentStorage::DISK, 'path' => $path, 'original_name' => $identity['number'].'-v'.$identity['version'].'.pdf', 'mime_type' => 'application/pdf', 'size_bytes' => strlen($contents), 'checksum_sha256' => hash('sha256', $contents), 'snapshot' => $snapshot, 'snapshot_sha256' => hash('sha256', $this->snapshots->canonicalJson($snapshot)), 'rules_version' => JuryPvSnapshotBuilder::RULES_VERSION, 'template_version' => $snapshot['issuance']['template_version'], 'renderer_version' => $snapshot['issuance']['renderer_version'], 'verification_code_digest' => hash('sha256', $identity['verification_code']), 'issued_by' => $actor->id, 'issued_at' => $snapshot['issuance']['issued_at'], 'supersedes_document_id' => $previous?->id]);
         // Émettre un PV clôt le jury — mais ne le DÉCLÔT pas.
         //
         // Ce `forceFill` était inconditionnel, et il sert aussi la rectification :

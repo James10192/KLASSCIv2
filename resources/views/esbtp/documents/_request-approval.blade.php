@@ -25,7 +25,7 @@
     <div class="alert alert-warning py-2 px-3 mb-3">
         {{ $printDecision->message() }}
     </div>
-    @canany(['documents.view', 'documents.print', 'documents.approve'])
+    @if(\App\Services\DocumentPrintGuard::peutPreparer(auth()->user(), $documentType))
         <form method="POST" action="{{ route('esbtp.documents.approvals.store') }}" class="d-inline">
             @csrf
             <input type="hidden" name="document_type" value="{{ $documentType }}">
@@ -37,5 +37,5 @@
                 <i class="fas fa-stamp me-1"></i>Demander l'approbation
             </button>
         </form>
-    @endcanany
+    @endif
 @endif

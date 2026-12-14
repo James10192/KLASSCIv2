@@ -27,7 +27,11 @@ class ESBTPLMDBulletin extends Model
         'created_by', 'updated_by',
     ];
 
+    // Trace interne : pas d'exposition implicite dans les réponses JSON.
+    protected $hidden = ['generation_proof'];
+
     protected $casts = [
+        'generation_proof' => 'array',
         'semestre' => 'integer',
         'moyenne_generale' => 'decimal:2',
         'credits_capitalises' => 'integer',

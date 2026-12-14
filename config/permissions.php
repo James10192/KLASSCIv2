@@ -409,6 +409,11 @@ return [
             'icon' => 'fa-trash',
             'aliases' => ['delete_inscriptions', 'delete inscriptions'],
         ],
+        'reinscriptions.academic.override' => [
+            'label' => 'Autoriser une réinscription malgré un dossier académique à vérifier',
+            'group' => 'Inscriptions',
+            'icon' => 'fa-user-check',
+        ],
         'reinscriptions.reliquats.report' => [
             'label' => 'Autoriser la réinscription avec report des impayés',
             'group' => 'Inscriptions',
@@ -2063,6 +2068,26 @@ return [
         ],
         'documents.print' => [
             'label' => 'Imprimer un document de scolarite',
+            'group' => 'Documents',
+            'icon' => 'fa-print',
+        ],
+        'certificates.view' => [
+            'label' => 'Préparer les certificats de scolarité',
+            'group' => 'Documents',
+            'icon' => 'fa-file-alt',
+        ],
+        'certificates.print' => [
+            'label' => 'Imprimer les certificats de scolarité',
+            'group' => 'Documents',
+            'icon' => 'fa-print',
+        ],
+        'attestations.view' => [
+            'label' => 'Préparer les attestations de fréquentation',
+            'group' => 'Documents',
+            'icon' => 'fa-file-alt',
+        ],
+        'attestations.print' => [
+            'label' => 'Imprimer les attestations de fréquentation',
             'group' => 'Documents',
             'icon' => 'fa-print',
         ],

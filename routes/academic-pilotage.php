@@ -78,7 +78,7 @@ Route::prefix('esbtp')->name('esbtp.')
             ->whereNumber('classe')
             ->middleware([
                 ForceJsonResponse::class,
-                'permission:module.academic_pilotage.access',
+                // Le bandeau embarqué ne requiert pas l'accès au tableau de bord.
                 // `view_own` suffit ICI, et nulle part ailleurs sur ce groupe :
                 // l'enseignant qui saisit les notes est le premier a devoir
                 // savoir ce qui manque, et c'est lui qui n'avait pas le droit
@@ -98,6 +98,22 @@ Route::prefix('esbtp')->name('esbtp.')
                 'permission:academic_health.view',
             ])
             ->name('pilotage-academique.etudiants.show');
+
+        // Administration des références : aucun bypass de séparation des acteurs.
+        Route::get('/academic-references', [\App\Http\Controllers\AcademicPilotage\AcademicReferenceApprovalController::class, 'index'])
+            ->middleware('role:superAdmin')->name('academic-references.index');
+        Route::prefix('academic-references')->name('academic-references.')
+            ->middleware([ForceJsonResponse::class, 'role:superAdmin', 'throttle:30,1'])
+            ->group(function () {
+                Route::get('/catalogue', [\App\Http\Controllers\AcademicPilotage\AcademicReferenceApprovalController::class, 'catalogue'])
+                    ->name('catalogue');
+                Route::get('/{reference}/approval', [\App\Http\Controllers\AcademicPilotage\AcademicReferenceApprovalController::class, 'show'])
+                    ->whereNumber('reference')->name('approval.show');
+                Route::post('/{reference}/approval', [\App\Http\Controllers\AcademicPilotage\AcademicReferenceApprovalController::class, 'store'])
+                    ->whereNumber('reference')->name('approval.store');
+                Route::post('/{reference}/approval/{approval}/decision', [\App\Http\Controllers\AcademicPilotage\AcademicReferenceApprovalController::class, 'decide'])
+                    ->whereNumber('reference')->whereNumber('approval')->name('approval.decide');
+            });
 
         Route::middleware([
             ForceJsonResponse::class,

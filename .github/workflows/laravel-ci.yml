@@ -271,6 +271,12 @@ jobs:
         if: github.event_name == 'pull_request'
         run: php artisan test tests/Unit/Controllers/PwaManifestTest.php --stop-on-failure
 
+      - name: Moyennes BTS et réinscription — distinction zéro, absence et source
+        if: github.event_name == 'pull_request'
+        run: |
+          php artisan test tests/Unit/MoyennesZeroFormContractTest.php --stop-on-failure
+          php artisan test tests/Unit/SyntheseMoyennesReinscriptionTest.php --stop-on-failure
+
       - name: Phrase du suivi des notes
         if: github.event_name == 'pull_request'
         run: node --test tests/js/couverture-phrase.test.cjs
@@ -508,6 +514,47 @@ jobs:
         run: php artisan test tests/Feature/Dashboard/CaissierAccueilMobileTest.php --stop-on-failure
       - name: Parité de l'accueil comptable et de l'analyse financière
         run: php artisan test tests/Feature/Dashboard/ComptableAccueilTest.php --stop-on-failure
+      - name: Intégrité des moyennes individuelles BTS et périmètre
+        run: php artisan test tests/Feature/Bts/EcueLmdHorsDuBulletinNoteTest.php --filter 'test_un_identifiant_de_moyenne|test_une_ligne_existante_est_modifiee|test_l_enregistrement_des_moyennes|test_les_droits_de_moyennes|test_un_coefficient_manquant_ne_devient_pas|test_une_matiere_supplementaire_deja_saisie|test_une_matiere_creee_en_s2|test_une_creation_de_matiere|test_la_saisie_groupee_' --stop-on-failure
+      - name: Référentiel académique conservé
+        run: |
+          php artisan test tests/Feature/Bts/AcademicReferenceVersionsTest.php --stop-on-failure
+          php artisan test tests/Feature/Bts/AcademicReferenceApprovalTest.php --stop-on-failure
+          php artisan test tests/Feature/LMD/AcademicReferenceLmdTest.php --stop-on-failure
+      - name: Saisie distante BTS et contrôle de proposition
+        run: php artisan test tests/Feature/Notes/SaisieDeMoyennesCliTest.php --stop-on-failure
+      - name: Restauration académique et retour de classe
+        run: php artisan test tests/Feature/Bts/RestaurationResultatsTest.php --stop-on-failure
+      - name: Retraits sans note et propositions Nanan
+        run: |
+          php artisan test tests/Feature/Bts/SuppressionMoyennesSansNoteTest.php --stop-on-failure
+          php artisan test tests/Feature/Assistant/PropositionsTest.php --filter='test_nanan_refuse_un_retrait|test_nanan_peut_supprimer_une_moyenne_historique|test_nanan_borne_le_nettoyage' --stop-on-failure
+      - name: Diagnostic des doublons de résultats
+        run: |
+          php artisan test tests/Feature/Console/ResultatsUniciteAuditTest.php --stop-on-failure
+          php artisan test tests/Feature/Console/ResultatsNormaliserPeriodesTest.php --stop-on-failure
+      - name: Contrainte SQL des résultats actifs
+        run: php artisan test tests/Feature/Bts/ResultatsContrainteActiveTest.php --stop-on-failure
+      - name: Recalcul BTS — unicité et réutilisation de ligne
+        run: |
+          php artisan test tests/Feature/Bts/RecomputeResultatsUniciteTest.php --stop-on-failure
+          php artisan test tests/Feature/Notes/NotesRecomputeCommandTest.php --stop-on-failure
+          php artisan test tests/Feature/API/CLI/BtsTroncCommunCliTest.php --stop-on-failure
+      - name: Parité annuelle BTS et certificat historique
+        run: |
+          php artisan test tests/Feature/Documents/CertificatMoyenneAnnuelleHistoriqueTest.php --stop-on-failure
+          php artisan test tests/Feature/Reinscription/MoyennesAnnuellesPariteBulletinTest.php --stop-on-failure
+          php artisan test tests/Feature/Reinscription/FicheReinscriptionTest.php --filter=test_le_diagnostic_est_charge_a_la_demande_et_protege --stop-on-failure
+          php artisan test tests/Feature/Reinscription/MarquageRedoublementTest.php --stop-on-failure
+          php artisan test tests/Feature/AcademicPilotage/SuiviDesNotesLmdTest.php --filter=test_diagnostic_reinscription_lmd_moyennes_zero_manquant_et_bulletin_fige --stop-on-failure
+          php artisan test tests/Unit/Services/LMD/LMDBulletinServiceNotesEtPeriodesTest.php --stop-on-failure
+          php artisan test tests/Unit/Services/LMD/LMDBulletinServiceCompensationTest.php --stop-on-failure
+          php artisan test tests/Unit/Services/LMD/LmdBulletinProjectionServiceCompensationTest.php --stop-on-failure
+          php artisan test tests/Feature/LMD/PonderationCcExamenTest.php --stop-on-failure
+      - name: Couverture des notes — droits, cache et recalcul
+        run: php artisan test tests/Feature/AcademicPilotage/CouvertureEndpointTest.php --stop-on-failure
+      - name: Documents de scolarité — droits effectifs et approbation
+        run: php artisan test tests/Feature/Scolarite/ScolariteDocumentsRolesTest.php --stop-on-failure
       - name: Précontrôle BTS
         run: php artisan test tests/Feature/Bts/PreflightBulletinVideTest.php --stop-on-failure
       - name: Précontrôle LMD

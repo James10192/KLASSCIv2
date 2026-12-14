@@ -23,6 +23,7 @@ if (typeof window.couvertureNotes !== 'function') {
             modele: config.modele,
             urlPilotage: config.urlPilotage || null,
             replie: config.replie !== false,
+            peutRecalculer: config.peutRecalculer === true,
 
             classeId: config.classeId || null,
             anneeId: config.anneeId || null,
@@ -60,11 +61,9 @@ if (typeof window.couvertureNotes !== 'function') {
                 // Une note enregistrée ailleurs sur la page rend ce chiffre
                 // faux : le bandeau se remet à jour sans rechargement.
                 //
-                // EN FORÇANT LE RECALCUL. Le serveur garde la couverture dix
-                // minutes ; redemander sans le dire rendait la même réponse
-                // périmée, et le bandeau continuait d'annoncer les notes qu'on
-                // venait justement de saisir. C'est le seul appel qui force :
-                // un simple changement de classe se contente du cache.
+                // Un enregistrement invalide la couverture côté serveur.
+                // Toujours relire sans le cache navigateur ; seul un acteur
+                // autorisé peut en plus forcer l'invalidation côté serveur.
                 this._surInvalidation = () => this.charger(true);
                 window.addEventListener('couverture:invalider', this._surInvalidation);
 
@@ -140,7 +139,7 @@ if (typeof window.couvertureNotes !== 'function') {
                 return this.modele.replace('__CLASSE__', String(this.classeId))
                     + '?annee_universitaire_id=' + encodeURIComponent(this.anneeId)
                     + '&periode=' + encodeURIComponent(this.periode)
-                    + (forcer ? '&recalculer=1' : '');
+                    + (forcer && this.peutRecalculer ? '&recalculer=1' : '');
             },
 
             cleCache() {

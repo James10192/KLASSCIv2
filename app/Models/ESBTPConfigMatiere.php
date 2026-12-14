@@ -109,6 +109,17 @@ class ESBTPConfigMatiere extends Model
      *
      * @return array
      */
+    public static function coefficientDepuisConfig(mixed $config): ?float
+    {
+        for ($decode = 0; $decode < 3 && is_string($config); $decode++) {
+            $config = json_decode($config, true);
+        }
+        $coefficient = is_array($config) ? ($config['coefficient'] ?? null) : null;
+
+        return $coefficient !== null && is_numeric($coefficient) && (float) $coefficient > 0
+            ? (float) $coefficient : null;
+    }
+
     public function getConfigDecodedAttribute()
     {
         return json_decode($this->config, true) ?? [];

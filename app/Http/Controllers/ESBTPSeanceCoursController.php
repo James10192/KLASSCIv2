@@ -1203,16 +1203,17 @@ class ESBTPSeanceCoursController extends Controller
                 ->with('success', 'Séance supprimée avec succès.')
                 ->with('warning', $suite['avertissement']);
         } catch (\Exception $e) {
-            Log::error('Error in SeanceCoursController@destroy: '.$e->getMessage());
-
-            if (request()->expectsJson()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Une erreur est survenue lors de la suppression de la séance.',
-                ], 500);
+            $conflit = $e instanceof \DomainException
+                || ($e instanceof \Illuminate\Database\QueryException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true));
+            $message = $e instanceof \DomainException ? $e->getMessage()
+                : ($conflit ? 'Une modification du dossier est en cours. Actualisez avant de supprimer.' : 'Une erreur est survenue lors de la suppression de la séance.');
+            if (! $conflit) {
+                Log::error('Error in SeanceCoursController@destroy: '.$e->getMessage());
             }
 
-            return back()->with('error', 'Une erreur est survenue lors de la suppression de la séance.');
+            return request()->expectsJson()
+                ? response()->json(['success' => false, 'message' => $message], $conflit ? 409 : 500)
+                : back()->with('error', $message);
         }
     }
 

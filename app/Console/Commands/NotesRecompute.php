@@ -208,6 +208,10 @@ class NotesRecompute extends Command
                     $rienAEcrire++;
                 }
 
+                if ($diagnostic['statut'] === PerimetreDeRecalcul::ECHEC) {
+                    $echecs++;
+                }
+
                 if ($diagnostic['statut'] !== PerimetreDeRecalcul::RECALCULE) {
                     continue;
                 }

@@ -7,6 +7,29 @@ use PHPUnit\Framework\TestCase;
 
 class BtsBulletinPolicyTest extends TestCase
 {
+    public function test_reference_historique_partielle_refusee_sans_repli(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        \App\Services\Reinscription\BtsHistoricalDecisionPolicy::depuisReference(['regle_passage_configuree' => null]);
+    }
+
+    public function test_reference_historique_tronc_commun_et_conseil_manuel(): void
+    {
+        $politique = \App\Services\Reinscription\BtsHistoricalDecisionPolicy::depuisReference([
+            'conseil_bts' => [
+                'niveau' => 1, 'source' => 'annual', 'mode' => 'manual',
+                'poids' => ['semester1' => 1, 'semester2' => 2], 'inclure_s1_tronc_commun' => false,
+            ],
+            'regle_passage_configuree' => null,
+        ]);
+        $normal = $politique->simuler(0.0, 15.0, false, 0);
+        self::assertSame(10.0, $normal['moyenne_annuelle']);
+        self::assertNull($normal['conseil_automatique']);
+        self::assertNull($normal['decision_reinscription_simulee']);
+        self::assertSame(15.0, $politique->simuler(null, 15.0, true)['moyenne_annuelle']);
+        self::assertNull($politique->simuler(null, 15.0, false)['moyenne_annuelle']);
+    }
+
     public function test_bts1_uses_its_own_annual_weights_when_configured(): void
     {
         $weights = BtsBulletinPolicy::annualWeights(

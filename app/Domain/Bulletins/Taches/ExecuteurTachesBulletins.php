@@ -18,6 +18,7 @@ use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -368,6 +369,16 @@ class ExecuteurTachesBulletins
     {
         $ids = array_slice($tache->elements, $tache->position, self::TAILLE_TRANCHE);
 
+        if ($tache->type === BulletinTache::TYPE_GENERATION && $this->estLmd($tache) && $tache->parametre('reference') !== null) {
+            // Résultats et curseur sont atomiques pour une tranche sous référence.
+            try {
+                DB::transaction(fn () => $this->genererUneTranche($tache, $ids));
+            } catch (\Throwable $e) {
+                $tache->refresh();
+                throw $e;
+            }
+            return;
+        }
         $tache->type === BulletinTache::TYPE_GENERATION
             ? $this->genererUneTranche($tache, $ids)
             : $this->rendreUneTranche($tache, $ids);

@@ -51,7 +51,7 @@ use Illuminate\Support\Facades\Log;
  *
  * ## Synchrone, et pas sur la file
  *
- * Le job est execute **sur place** (`dispatchSync`), pas dispatche. Deux
+ * Le job est execute **sur place** (appel du handle avec ses dependances), pas dispatche. Deux
  * raisons : l'operateur qui vient de deplacer une evaluation doit voir l'ecran
  * juste tout de suite, et surtout rien ne prouve qu'un worker tourne sur les
  * instances mutualisees — `config/queue.php` vaut `database` par defaut et
@@ -284,7 +284,7 @@ final class RecalculApresDeplacement
      * @param  array{classe_id:int, matiere_id:int, periode:string}  $avant
      * @return bool vrai si une colonne a change
      */
-    public static function recopierSurLesNotes(ESBTPEvaluation $evaluation, array $avant): bool
+    public static function recopierSurLesNotes(ESBTPEvaluation $evaluation, array $avant, ?array $notesVerrouillees = null): bool
     {
         $colonnes = [];
 
@@ -303,7 +303,14 @@ final class RecalculApresDeplacement
             return false;
         }
 
-        $touchees = ESBTPNote::where('evaluation_id', $evaluation->id)->update($colonnes);
+        $touchees = 0;
+        if ($notesVerrouillees === null) {
+            $touchees = ESBTPNote::where('evaluation_id', $evaluation->id)->update($colonnes);
+        } else {
+            foreach (array_chunk($notesVerrouillees, 100) as $lot) {
+                $touchees += ESBTPNote::where('evaluation_id', $evaluation->id)->whereIn('id', $lot)->update($colonnes);
+            }
+        }
 
         Log::info('Notes propagées après modif évaluation', [
             'evaluation_id' => $evaluation->id,

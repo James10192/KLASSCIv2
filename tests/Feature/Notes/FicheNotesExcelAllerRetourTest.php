@@ -83,6 +83,25 @@ class FicheNotesExcelAllerRetourTest extends TestCase
         $this->assertSame(['Interrogation'], $parFeuille['ALGO']['evaluations_a_creer']);
         $this->assertSame(['Examen', 'Évaluation 2'], $parFeuille['RES']['evaluations_a_creer']);
 
+        // Une erreur révélée à l'application de la deuxième feuille doit
+        // annuler aussi les notes et les évaluations de la première.
+        $doublon = $resFeuille->getHighestRow() + 1;
+        $resFeuille->setCellValue('A'.$doublon, 'MAT001');
+        $resFeuille->setCellValue('B'.$doublon, 'KOFFI Test');
+        $resFeuille->setCellValue('C'.$doublon, 11);
+        IOFactory::createWriter($classeur, 'Xlsx')->save($chemin);
+        $avantErreur = [ESBTPEvaluation::count(), ESBTPNote::count()];
+        $this->assertSame(0, $import->simuler($fichier(), $classe->id)['total']['errors']);
+        try {
+            $import->appliquer($fichier(), $classe->id);
+            $this->fail('Le doublon de la deuxième feuille doit annuler tout le classeur.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('Aucune feuille importée', $e->getMessage());
+        }
+        $this->assertSame($avantErreur, [ESBTPEvaluation::count(), ESBTPNote::count()]);
+        $resFeuille->removeRow($doublon);
+        IOFactory::createWriter($classeur, 'Xlsx')->save($chemin);
+
         $resultat = $import->appliquer($fichier(), $classe->id);
         $this->assertTrue($resultat['applique']);
 

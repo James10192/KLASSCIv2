@@ -46,12 +46,17 @@ final class DecisionSurNotes
 
     public static function determinerDecision($moyenneGenerale, $matieresEchouees, $regle)
     {
+        return self::determinerDecisionPourNombre($moyenneGenerale, count($matieresEchouees), $regle);
+    }
+
+    public static function determinerDecisionPourNombre($moyenneGenerale, int $nombreEchecs, $regle): string
+    {
         if ($regle->peutPasser($moyenneGenerale)) {
             return 'passage';
         }
 
         if ($regle->peutRattraper($moyenneGenerale) && 
-            count($matieresEchouees) <= $regle->max_matieres_rattrapage) {
+            $nombreEchecs <= $regle->max_matieres_rattrapage) {
             return 'rattrapage';
         }
 

@@ -7,6 +7,7 @@ use App\Domain\Assistant\Actions\Proposition;
 use App\Domain\Assistant\Actions\PropositionPerimee;
 use App\Domain\Inscriptions\ExamenDeDeplacement;
 use App\Models\ESBTPClasse;
+use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPInscription;
 use App\Services\ClassStudentService;
 use Illuminate\Support\Facades\DB;
@@ -129,6 +130,8 @@ class DeplacerEtudiants extends ActionAgent
         $ids = array_column($mouvements, 'inscription_id');
 
         DB::transaction(function () use ($mouvements, $ids, $proposition) {
+            ESBTPEtudiant::withTrashed()->whereIn('id', array_column($mouvements, 'etudiant_id'))
+                ->orderBy('id')->lockForUpdate()->pluck('id');
             DesignationDInscriptions::verrouiller('esbtp_inscriptions', $ids);
             if ($this->etat($ids) !== $proposition->etat['inscriptions']) {
                 throw new PropositionPerimee('Ces inscriptions ont changé depuis la proposition.');

@@ -829,7 +829,7 @@
                                                 <input type="number"
                                                        class="mp-input"
                                                        name="resultats[{{ $matiereId }}][moyenne]"
-                                                       value="{{ old('resultats.' . $matiereId . '.moyenne', $existingMoyenne ? number_format($existingMoyenne, 2) : '') }}"
+                                                       value="{{ old('resultats.' . $matiereId . '.moyenne', $existingMoyenne !== null ? number_format($existingMoyenne, 2, '.', '') : '') }}"
                                                        min="0" max="20" step="0.01"
                                                        placeholder="0.00"
                                                        required>
@@ -881,7 +881,7 @@
                                                 <span title="Moyenne calculée automatiquement" style="color:var(--k-gray-400);font-size:.8rem;">
                                                     <i class="fas fa-lock"></i>
                                                 </span>
-                                            @else
+                                            @elseif(auth()->user()->can('bulletins.delete'))
                                                 <button type="button"
                                                         class="mp-btn-del"
                                                         onclick="supprimerMoyenneManuelle('{{ $matiereId }}')"
@@ -910,6 +910,7 @@
                     </div>
 
                     {{-- Section ajout matières supplémentaires --}}
+                    @if(auth()->user()->can('bulletins.configure') && auth()->user()->can('matieres.edit'))
                     <div class="mp-add-section">
                         <div class="mp-add-header">
                             <div class="mp-add-title">
@@ -922,6 +923,7 @@
                         </div>
                         <div id="matieres-supplementaires"></div>
                     </div>
+                    @endif
 
                     {{-- Footer actions --}}
                     <div class="mp-footer">
@@ -977,7 +979,9 @@
                     <select class="mp-input matiere-select" name="nouvelles_matieres[${matiereId}][matiere_type]" onchange="toggleMatiereInput('${matiereId}')" required style="text-align:left">
                         <option value="">-- Sélectionner --</option>
                         <option value="existante">Matière existante</option>
+                        @can('matieres.create')
                         <option value="nouvelle">Créer nouvelle matière</option>
+                        @endcan
                     </select>
                     <input type="hidden" name="nouvelles_matieres[${matiereId}][id]" value="${matiereId}">
                     <select class="mp-input mt-2 d-none" id="existing-select-${matiereId}" name="nouvelles_matieres[${matiereId}][matiere_existante_id]" style="text-align:left">
@@ -991,7 +995,7 @@
                 </div>
                 <div>
                     <label>Coefficient</label>
-                    <input type="number" class="mp-input" name="nouvelles_matieres[${matiereId}][coefficient]" min="0" step="0.5" value="1" required>
+                    <input type="number" class="mp-input" name="nouvelles_matieres[${matiereId}][coefficient]" min="0" step="0.5" placeholder="Coefficient configuré">
                 </div>
                 <div>
                     <label>Appréciation</label>
@@ -1028,9 +1032,12 @@
         const select   = document.querySelector(`[name="nouvelles_matieres[${matiereId}][matiere_type]"]`);
         const existing = document.getElementById(`existing-select-${matiereId}`);
         const newInput = document.getElementById(`new-input-${matiereId}`);
+        const coefficient = document.querySelector(`[name="nouvelles_matieres[${matiereId}][coefficient]"]`);
 
         existing.classList.add('d-none');
         newInput.classList.add('d-none');
+        coefficient.required = select.value === 'nouvelle';
+        coefficient.placeholder = coefficient.required ? 'À renseigner' : 'Coefficient configuré';
 
         if (select.value === 'existante') {
             existing.classList.remove('d-none');

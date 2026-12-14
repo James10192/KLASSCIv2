@@ -139,9 +139,34 @@ class SaisieGroupeeDeNotes
         $refused = [];
         $avis = [];
 
-        $synchronization = DB::transaction(function () use ($entrees, $user, $valider, $toutOuRien, $avantAttendu, &$saved, &$refused, &$avis) {
-            $evaluations = ESBTPEvaluation::whereIn('id', collect($entrees)->pluck('evaluation_id')->unique())->get()->keyBy('id');
-            $existantes = $this->notesExistantes($entrees, $avantAttendu !== null);
+        // Préparer l'union avant la première acquisition de verrou. Ne
+        // sonder que les évaluations publiées et autorisées.
+        $dossiersSync = [];
+        if ($valider && ($user->can('notes.create') || $user->can('notes.edit') || $user->can('notes.manage_own'))) {
+            $autorisees = ESBTPEvaluation::whereIn('id', collect($entrees)->pluck('evaluation_id')->unique())
+                ->where('is_published', true)->get()
+                ->filter(fn ($e) => $this->peutGerer($user, $e))->pluck('id')->all();
+            $dossiersSync = $this->synchronisation->dossiersASynchroniser($autorisees);
+        }
+
+        $synchronization = DB::transaction(function () use ($entrees, $user, $valider, $toutOuRien, $avantAttendu, $dossiersSync, &$saved, &$refused, &$avis) {
+            // Même ordre de verrous que les recalculs et retraits BTS : dossier
+            // étudiant avant toute lecture/écriture de note. Un lot ne prend
+            // qu'un verrou par dossier, dans un ordre stable, par tranches.
+            $etudiants = collect($entrees)->pluck('etudiant_id')->map(fn ($id) => (int) $id)
+                ->merge($dossiersSync)->unique()->sort()->values()->all();
+            $dossiersVerrouilles = [];
+            foreach (array_chunk($etudiants, 100) as $lot) {
+                array_push($dossiersVerrouilles, ...ESBTPEtudiant::withTrashed()->whereIn('id', $lot)
+                    ->orderBy('id')->lockForUpdate()->pluck('id')->map(fn ($id) => (int) $id)->all());
+            }
+
+            // Lecture courante partagée après les dossiers : une suppression
+            // détient le verrou exclusif de la même évaluation.
+            $evaluations = ESBTPEvaluation::whereIn('id', collect($entrees)->pluck('evaluation_id')->unique())
+                ->orderBy('id')->sharedLock()->get()->keyBy('id');
+            // Lecture courante même sans snapshot client (transaction englobante possible).
+            $existantes = $this->notesExistantes($entrees, true);
             if ($toutOuRien) {
                 foreach ($entrees as $entree) {
                     $key = $entree['etudiant_id'] . '_' . $entree['evaluation_id'];
@@ -194,7 +219,7 @@ class SaisieGroupeeDeNotes
                 $saved++;
             }
 
-            return $this->synchronisation->apresValidation($user, $valider, count($refused), $motifs->evaluationsAutorisees());
+            return $this->synchronisation->apresValidation($user, $valider, count($refused), $motifs->evaluationsAutorisees(), $dossiersVerrouilles);
         });
 
         // Après le commit : un avis envoyé ne se rattrape pas si la transaction échoue.
@@ -253,13 +278,13 @@ class SaisieGroupeeDeNotes
             $existingNote->evaluation_id = $entry['evaluation_id'];
             $existingNote->classe_id = $evaluation->classe_id;
             $existingNote->matiere_id = $evaluation->matiere_id;
-            $existingNote->semestre = $evaluation->periode;
+            $existingNote->semestre = (string) ESBTPNote::semestreDepuisLaPeriode((string) $evaluation->periode);
             $existingNote->annee_universitaire = $evaluation->anneeUniversitaire
                 ? $evaluation->anneeUniversitaire->name : 'N/A';
             $existingNote->type_evaluation = $evaluation->type;
             $existingNote->created_by = $auteur;
         } else {
-            $existingNote->semestre = $evaluation->periode;
+            $existingNote->semestre = (string) ESBTPNote::semestreDepuisLaPeriode((string) $evaluation->periode);
         }
 
         $existingNote->note = $isAbsent ? 0 : (float) ($entry['note'] ?? 0);
@@ -279,7 +304,9 @@ class SaisieGroupeeDeNotes
             $existingNote->submitted_by = null;
         }
 
-        $existingNote->save();
+        if (! $existingNote->save()) {
+            throw new \RuntimeException('Note non enregistrée.');
+        }
 
         return ['note' => $existingNote, 'is_new_absent' => $isAbsent && $isNew];
     }

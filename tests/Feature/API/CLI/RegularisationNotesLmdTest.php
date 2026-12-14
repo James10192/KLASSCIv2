@@ -12,6 +12,7 @@ use App\Models\ESBTPInscription;
 use App\Models\ESBTPLMDParcours;
 use App\Models\ESBTPNiveauEtude;
 use App\Models\ESBTPNote;
+use App\Models\ESBTPPlanificationAcademique;
 use App\Models\User;
 use App\Services\LMD\LMDImportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -147,6 +148,34 @@ class RegularisationNotesLmdTest extends TestCase
         $this->poster('ANUM')->assertStatus(422);
     }
 
+    public function test_zero_puis_rejeu_ne_creent_pas_de_doublon(): void
+    {
+        DB::table('esbtp_ue_matiere')->delete();
+        $id = DB::table('esbtp_matieres')->where('code', 'ANUM')->value('id');
+        $zero = ['notes' => [['matiere_id' => $id, 'note' => 0]]];
+        $verrous = [];
+        DB::listen(function ($query) use (&$verrous) {
+            if (str_contains(strtolower($query->sql), 'for update')) {
+                $verrous[] = $query->sql;
+            }
+        });
+        $this->poster('ANUM', true, $zero)->assertOk();
+        $this->assertSame([], $verrous);
+        $this->assertSame(0, ESBTPNote::count());
+        $this->poster('ANUM', false, $zero)->assertOk();
+        if (DB::getDriverName() === 'mysql') {
+            $sql = implode(' ', $verrous);
+            $this->assertStringContainsString($this->eleve->getTable(), $sql);
+            $this->assertStringContainsString($this->classe->getTable(), $sql);
+            $this->assertStringContainsString((new \App\Models\ESBTPEvaluation())->getTable(), $sql);
+        }
+        $this->assertNotNull(ESBTPNote::sole()->note);
+        $this->assertSame(0.0, (float) ESBTPNote::sole()->note);
+        $this->poster('ANUM', false)->assertOk();
+        $this->assertSame(14.0, (float) ESBTPNote::sole()->note);
+        $this->assertSame(1, \App\Models\ESBTPEvaluation::count());
+    }
+
     public function test_une_regularisation_restee_en_brouillon_est_terminee_au_passage(): void
     {
         DB::table('esbtp_ue_matiere')->delete();
@@ -183,9 +212,31 @@ class RegularisationNotesLmdTest extends TestCase
         $this->poster('ANUM', true, ['nature' => 'examen'])
             ->assertOk()
             ->assertJsonPath('data.evaluations_et_notes.0.evaluation', 'Examen SEMESTRE2 — Analyse numerique TIR');
+        // L'examen exige un professeur planifié, même si la simulation de note réussit.
+        $this->poster('ANUM', false, ['nature' => 'examen'])->assertStatus(422);
+        $this->assertSame(0, \App\Models\ESBTPEvaluation::count());
+        $role = \Spatie\Permission\Models\Role::findOrCreate('enseignant', 'web');
+        $enseignant = User::factory()->create();
+        $enseignant->assignRole($role);
+        ESBTPPlanificationAcademique::updateOrCreate([
+            'annee_universitaire_id' => $this->annee->id,
+            'filiere_id' => $this->classe->filiere_id,
+            'niveau_etude_id' => $this->classe->niveau_etude_id,
+            'matiere_id' => DB::table('esbtp_matieres')->where('code', 'ANUM')->value('id'),
+            'semestre' => 2,
+        ], [
+            'volume_horaire_total' => 30,
+            'coefficient' => 1,
+            'credits_ects' => 4,
+            'enseignant_principal_id' => $enseignant->id,
+            'statut' => ESBTPPlanificationAcademique::STATUT_PLANIFIE,
+            'is_active' => true,
+            'created_by' => auth()->id(),
+        ]);
         $this->poster('ANUM', false, ['nature' => 'examen'])->assertOk();
 
         $evaluation = \App\Models\ESBTPEvaluation::firstOrFail();
+        $this->assertSame($enseignant->id, (int) $evaluation->enseignant_id);
         $this->assertSame('examen', $evaluation->type);
         $this->assertSame(\App\Models\ESBTPEvaluation::STATUS_COMPLETED, $evaluation->status);
         $this->assertSame('examen', ESBTPNote::where('etudiant_id', $this->eleve->id)->value('type_evaluation'));

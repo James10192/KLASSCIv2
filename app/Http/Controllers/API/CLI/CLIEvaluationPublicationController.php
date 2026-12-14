@@ -55,12 +55,22 @@ class CLIEvaluationPublicationController extends BaseApiController
 
         $lignes = [];
         $avertissements = [];
+        $conflits = [];
         foreach ($aTraiter as $evaluation) {
             $avant = $this->ligne($evaluation);
             if (! $dryRun) {
                 $evaluation->is_published = true;
                 $evaluation->notes_published = true;
-                $effet = ChangementDeStatut::poser($evaluation, ESBTPEvaluation::STATUS_COMPLETED, $request->user());
+                try {
+                    $effet = ChangementDeStatut::poser($evaluation, ESBTPEvaluation::STATUS_COMPLETED, $request->user());
+                } catch (\Exception $e) {
+                    if (! ($e instanceof \DomainException)
+                        && ! ($e instanceof \Illuminate\Database\QueryException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true))) {
+                        throw $e;
+                    }
+                    $conflits[] = ['evaluation_id' => $evaluation->id, 'message' => 'L’évaluation ou un dossier a changé. Relancez la simulation.'];
+                    continue;
+                }
                 if ($effet['avertissement']) {
                     $avertissements[] = ['evaluation_id' => $evaluation->id, 'message' => $effet['avertissement']];
                 }
@@ -82,7 +92,8 @@ class CLIEvaluationPublicationController extends BaseApiController
             'annulees_ignorees' => $this->requete($v)->where('status', ESBTPEvaluation::STATUS_CANCELLED)->count(),
             'evaluations_avant' => $lignes,
             'avertissements' => $avertissements,
-        ], $dryRun ? 'Simulation : rien n’a été modifié.' : 'Évaluations terminées et publiées.');
+            'conflits' => $conflits,
+        ], $dryRun ? 'Simulation : rien n’a été modifié.' : ($conflits === [] ? 'Évaluations terminées et publiées.' : 'Publication partielle : relancez la simulation pour les évaluations en conflit.'));
     }
 
     private function perimetre(Request $request): array

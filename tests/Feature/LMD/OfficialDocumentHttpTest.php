@@ -233,6 +233,10 @@ class OfficialDocumentHttpTest extends OfficialDocumentDatabaseTestCase
 
         $this->assertSame(2, \Illuminate\Support\Facades\DB::table('esbtp_lmd_bulletins')->where('is_published', true)->count());
         $this->assertSame(2, \Illuminate\Support\Facades\DB::table('esbtp_lmd_jury_decisions')->where('locked', true)->count());
+        // La correction du bulletin entraîne une nouvelle décision automatique.
+        \Illuminate\Support\Facades\DB::table('esbtp_lmd_bulletins')->where('id', 100)->update([
+            'moyenne_generale' => 8, 'credits_capitalises' => 18,
+        ]);
 
         $this->actingAs($user)
             ->postJson(route('esbtp.lmd.jurys.pv-rectify', $jury), [
@@ -244,6 +248,11 @@ class OfficialDocumentHttpTest extends OfficialDocumentDatabaseTestCase
             ->assertJsonPath('document.supersedes_document_id', $first->id);
 
         $second = OfficialDocument::query()->where('source_id', $jury->id)->where('version', 2)->firstOrFail();
+        $decision = \Illuminate\Support\Facades\DB::table('esbtp_lmd_jury_decisions')->where('id', 1)->value('decision');
+        $this->assertNotSame('admis', $decision);
+        $this->assertSame($decision, \Illuminate\Support\Facades\DB::table('esbtp_lmd_bulletins')->where('id', 100)->value('decision_deliberation'));
+        $this->assertSame($decision, $second->snapshot['decisions'][0]['decision']);
+        $this->assertSame('publie', $jury->fresh()->status);
 
         $this->actingAs($user)
             ->postJson(route('esbtp.lmd.jurys.pv-reconcile', $jury))

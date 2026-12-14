@@ -277,11 +277,25 @@ class MergeDuplicateEcue
      */
     public static function ligneDeLaCanonique(int $canonicalId, object $row): \Illuminate\Database\Query\Builder
     {
+        $brute = (string) $row->periode;
+        try {
+            $periode = app(\App\Domain\AcademicPilotage\Services\AcademicPeriodNormalizer::class)->normalize($brute);
+        } catch (\InvalidArgumentException) {
+            $periode = $brute;
+        }
+
         return DB::table('esbtp_resultats')
             ->where('etudiant_id', $row->etudiant_id)
             ->where('classe_id', $row->classe_id)
             ->where('annee_universitaire_id', $row->annee_universitaire_id)
-            ->whereIn('periode', ESBTPEvaluation::aliasDePeriode((string) $row->periode))
+            ->where(function ($q) use ($brute, $periode): void {
+                $q->where('periode', $brute);
+                if (DB::connection()->getDriverName() === 'sqlite') {
+                    $q->orWhereRaw(\App\Domain\Notes\PeriodeResultatSql::expression(false).' = ?', [$periode]);
+                } else {
+                    $q->orWhere('periode_metier_active', $periode);
+                }
+            })
             ->where('matiere_id', $canonicalId)
             ->whereNull('deleted_at')
             ->whereNull('archived_at');

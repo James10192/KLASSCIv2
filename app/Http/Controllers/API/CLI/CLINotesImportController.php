@@ -4,6 +4,8 @@ namespace App\Http\Controllers\API\CLI;
 
 use App\Http\Controllers\API\BaseApiController;
 use App\Models\ESBTPAnneeUniversitaire;
+use App\Models\ESBTPEtudiant;
+use Illuminate\Database\QueryException;
 use App\Models\ESBTPEvaluation;
 use App\Models\ESBTPInscription;
 use App\Models\ESBTPNote;
@@ -49,6 +51,48 @@ class CLINotesImportController extends BaseApiController
             );
         }
 
+        $auteur = (int) $request->user()->id;
+        if ($dryRun) {
+            return $this->traiter($v, true, $auteur);
+        }
+
+        try {
+            $reponse = DB::transaction(function () use ($v, $auteur) {
+                $ids = collect($v['entries'])->pluck('etudiant_id')->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+                foreach (array_chunk($ids, 100) as $lot) {
+                    if (ESBTPEtudiant::withTrashed()->whereIn('id', $lot)->orderBy('id')->lockForUpdate()->get(['id'])->count() !== count($lot)) {
+                        return $this->errorResponse('Un dossier étudiant a changé. Relancez la simulation.', [], 409);
+                    }
+                }
+
+                return $this->traiter($v, false, $auteur);
+            });
+        } catch (QueryException $e) {
+            if (in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                return $this->errorResponse('Une modification du dossier est en cours. Relancez la simulation.', [], 409);
+            }
+
+            throw $e;
+        }
+
+        if ($reponse->getStatusCode() === 200) {
+            $resume = $reponse->getData(true)['data'];
+            Log::warning('CLI: import autoritatif de notes exécuté', [
+                'annee_universitaire_id' => $resume['annee']['id'],
+                'lignes' => $resume['lignes'],
+                'creations' => $resume['creations'],
+                'mises_a_jour' => $resume['mises_a_jour'],
+                'evaluations' => collect($v['entries'])->pluck('evaluation_id')->map(fn ($id) => (int) $id)->unique()->values()->all(),
+                'caller_user_id' => $auteur,
+                'motif' => $v['motif'],
+            ]);
+        }
+
+        return $reponse;
+    }
+
+    private function traiter(array $v, bool $dryRun, int $auteur): JsonResponse
+    {
         $annee = ESBTPAnneeUniversitaire::findOrFail((int) $v['annee_universitaire_id']);
         $evaluationIds = collect($v['entries'])->pluck('evaluation_id')->map(fn ($id) => (int) $id)->unique()->values();
         $studentIds = collect($v['entries'])->pluck('etudiant_id')->map(fn ($id) => (int) $id)->unique()->values();
@@ -69,10 +113,13 @@ class CLINotesImportController extends BaseApiController
             ->get(['etudiant_id', 'classe_id'])
             ->mapWithKeys(fn (ESBTPInscription $i) => [((int) $i->etudiant_id).':'.((int) $i->classe_id) => true]);
 
-        $notes = ESBTPNote::withTrashed()
+        $requeteNotes = ESBTPNote::withTrashed()
             ->whereIn('evaluation_id', $evaluationIds)
-            ->whereIn('etudiant_id', $studentIds)
-            ->get()
+            ->whereIn('etudiant_id', $studentIds);
+        if (! $dryRun) {
+            $requeteNotes->orderBy('id')->lockForUpdate();
+        }
+        $notes = $requeteNotes->get()
             ->groupBy(fn (ESBTPNote $n) => (int) $n->evaluation_id.':'.(int) $n->etudiant_id);
 
         $errors = [];
@@ -151,60 +198,52 @@ class CLINotesImportController extends BaseApiController
             return $this->successResponse($resume + ['plan' => $plan], 'Simulation : aucune écriture. Relancer avec dry_run=false et la confirmation pour appliquer.');
         }
 
-        $auteur = (int) $request->user()->id;
-        DB::transaction(function () use ($plan, $notes, $evaluations, $annee, $auteur): void {
-            foreach ($plan as $ligne) {
-                if ($ligne['action'] === 'inchangée') {
-                    continue;
-                }
-
-                /** @var ESBTPEvaluation $evaluation */
-                $evaluation = $evaluations->get($ligne['evaluation_id']);
-                $key = $ligne['evaluation_id'].':'.$ligne['etudiant_id'];
-                /** @var ESBTPNote|null $note */
-                $note = $notes->get($key, collect())->first();
-
-                if ($note) {
-                    if ($note->trashed()) {
-                        $note->restore();
-                    }
-                    $note->note = $ligne['note'];
-                    $note->is_absent = false;
-                    $note->matiere_id = $evaluation->matiere_id;
-                    $note->classe_id = $evaluation->classe_id;
-                    $note->semestre = $evaluation->periode;
-                    $note->type_evaluation = $evaluation->type;
-                    $note->annee_universitaire = $annee->name ?? $annee->libelle;
-                    $note->updated_by = $auteur;
-                    $note->save();
-
-                    continue;
-                }
-
-                ESBTPNote::create([
-                    'evaluation_id' => $evaluation->id,
-                    'etudiant_id' => $ligne['etudiant_id'],
-                    'matiere_id' => $evaluation->matiere_id,
-                    'classe_id' => $evaluation->classe_id,
-                    'semestre' => $evaluation->periode,
-                    'type_evaluation' => $evaluation->type,
-                    'annee_universitaire' => $annee->name ?? $annee->libelle,
-                    'note' => $ligne['note'],
-                    'is_absent' => false,
-                    'created_by' => $auteur,
-                ]);
+        foreach ($plan as $ligne) {
+            if ($ligne['action'] === 'inchangée') {
+                continue;
             }
-        });
 
-        Log::warning('CLI: import autoritatif de notes exécuté', [
-            'annee_universitaire_id' => $annee->id,
-            'lignes' => $resume['lignes'],
-            'creations' => $resume['creations'],
-            'mises_a_jour' => $resume['mises_a_jour'],
-            'evaluations' => $evaluationIds->all(),
-            'caller_user_id' => $auteur,
-            'motif' => $v['motif'],
-        ]);
+            /** @var ESBTPEvaluation $evaluation */
+            $evaluation = $evaluations->get($ligne['evaluation_id']);
+            $key = $ligne['evaluation_id'].':'.$ligne['etudiant_id'];
+            /** @var ESBTPNote|null $note */
+            $note = $notes->get($key, collect())->first();
+
+            if ($note) {
+                if ($note->trashed() && ! $note->restore()) {
+                    throw new \RuntimeException('Restauration de note refusée.');
+                }
+                $note->note = $ligne['note'];
+                $note->is_absent = false;
+                $note->matiere_id = $evaluation->matiere_id;
+                $note->classe_id = $evaluation->classe_id;
+                $note->semestre = $evaluation->periode;
+                $note->type_evaluation = $evaluation->type;
+                $note->annee_universitaire = $annee->name ?? $annee->libelle;
+                $note->updated_by = $auteur;
+                if (! $note->save()) {
+                    throw new \RuntimeException('Note importée non enregistrée.');
+                }
+
+                continue;
+            }
+
+            $nouvelle = new ESBTPNote([
+                'evaluation_id' => $evaluation->id,
+                'etudiant_id' => $ligne['etudiant_id'],
+                'matiere_id' => $evaluation->matiere_id,
+                'classe_id' => $evaluation->classe_id,
+                'semestre' => $evaluation->periode,
+                'type_evaluation' => $evaluation->type,
+                'annee_universitaire' => $annee->name ?? $annee->libelle,
+                'note' => $ligne['note'],
+                'is_absent' => false,
+                'created_by' => $auteur,
+            ]);
+            if (! $nouvelle->save()) {
+                throw new \RuntimeException('Note importée non enregistrée.');
+            }
+        }
 
         return $this->successResponse($resume, 'Import terminé. Régénérez les bulletins concernés pour refléter ces notes.');
     }

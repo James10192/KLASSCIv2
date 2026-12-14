@@ -404,7 +404,7 @@ class SituationFinanciereEtudiantTest extends TestCase
         $analyse->shouldReceive('analysesPourPreview')->twice()
             ->andReturnUsing(fn ($inscriptions) => $inscriptions->mapWithKeys(fn ($inscription) => [
                 $inscription->id => ['decision' => $inscription->etudiant_id == $ids[2]
-                    ? 'redoublement' : 'passage', 'moyenne_generale' => 14, 'matieres_echouees' => []],
+                    ? 'redoublement' : 'passage', 'moyenne_generale' => 14, 'moyenne_source' => 'bulletin_annuel', 'moyennes_semestres' => ['moyenne' => 14], 'matieres_echouees' => []],
             ])->all());
         $analyse->shouldNotReceive('calculerSoldeInscription');
         $classes = \Mockery::mock(\App\Services\Reinscription\ClassesDeReinscription::class);

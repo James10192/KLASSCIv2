@@ -40,6 +40,8 @@ class ESBTPInscription extends Model implements Auditable
         'validated_by',
         'reinscription_status',
         'reinscription_validated_by',
+        'reinscription_validated_at',
+        'reinscription_observations',
         'est_transfert',
         'etablissement_origine',
         'is_redoublant',

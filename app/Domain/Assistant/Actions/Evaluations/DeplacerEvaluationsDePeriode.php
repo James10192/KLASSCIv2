@@ -110,7 +110,17 @@ class DeplacerEvaluationsDePeriode extends ActionAgent
             throw new PropositionPerimee('Ces évaluations ont changé depuis la proposition.');
         }
 
-        ['traitees' => $traitees, 'recalcul' => $recalcul] = $this->deplacement->appliquer($aDeplacer, $cible, (int) $user->id);
+        try {
+            ['traitees' => $traitees, 'recalcul' => $recalcul] = $this->deplacement->appliquer($aDeplacer, $cible, (int) $user->id);
+        } catch (\DomainException $e) {
+            throw new PropositionPerimee('Ces évaluations ont changé depuis la proposition.');
+        } catch (\Illuminate\Database\QueryException $e) {
+            if (in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new PropositionPerimee('Une modification du dossier est en cours. Renouvelez la proposition.');
+            }
+
+            throw $e;
+        }
         Log::warning('assistant: evaluations deplacees de semestre sur decision humaine', [
             'periode_cible' => $cible, 'evaluations' => array_column($traitees, 'evaluation_id'), 'user_id' => $user->id,
         ]);

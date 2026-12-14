@@ -14,16 +14,14 @@
     <div class="juy-card">
         <h2><i class="fas fa-award"></i> Mentions</h2>
         <div class="juy-stats-grid">
-            <div class="juy-stat-card"><div class="juy-stat-value">{{ $stats['mentions']['excellent'] }}</div><div class="juy-stat-label">Excellent</div></div>
-            <div class="juy-stat-card"><div class="juy-stat-value">{{ $stats['mentions']['tres_bien'] }}</div><div class="juy-stat-label">Très Bien</div></div>
-            <div class="juy-stat-card"><div class="juy-stat-value">{{ $stats['mentions']['bien'] }}</div><div class="juy-stat-label">Bien</div></div>
-            <div class="juy-stat-card"><div class="juy-stat-value">{{ $stats['mentions']['assez_bien'] }}</div><div class="juy-stat-label">Assez Bien</div></div>
-            <div class="juy-stat-card"><div class="juy-stat-value">{{ $stats['mentions']['passable'] }}</div><div class="juy-stat-label">Passable</div></div>
+            <div class="juy-stat-card"><div class="juy-stat-value" x-text="stats.mentions.excellent">{{ $stats['mentions']['excellent'] }}</div><div class="juy-stat-label">Excellent</div></div>
+            <div class="juy-stat-card"><div class="juy-stat-value" x-text="stats.mentions.tres_bien">{{ $stats['mentions']['tres_bien'] }}</div><div class="juy-stat-label">Très Bien</div></div>
+            <div class="juy-stat-card"><div class="juy-stat-value" x-text="stats.mentions.bien">{{ $stats['mentions']['bien'] }}</div><div class="juy-stat-label">Bien</div></div>
+            <div class="juy-stat-card"><div class="juy-stat-value" x-text="stats.mentions.assez_bien">{{ $stats['mentions']['assez_bien'] }}</div><div class="juy-stat-label">Assez Bien</div></div>
+            <div class="juy-stat-card"><div class="juy-stat-value" x-text="stats.mentions.passable">{{ $stats['mentions']['passable'] }}</div><div class="juy-stat-label">Passable</div></div>
         </div>
-        @if($stats['moyenne_promo'])
-        <div style="margin-top:1rem;padding:.75rem;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;color:#075985;font-size:.85rem;">
-            <i class="fas fa-chart-line"></i> Moyenne promo : <strong>{{ number_format((float) $stats['moyenne_promo'], 2) }} / 20</strong>
+        <div x-show="stats.moyenne_promo !== null" style="margin-top:1rem;padding:.75rem;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;color:#075985;font-size:.85rem;">
+            <i class="fas fa-chart-line"></i> Moyenne promo : <strong x-text="Number(stats.moyenne_promo).toFixed(2)+' / 20'"></strong>
         </div>
-        @endif
     </div>
 </div>

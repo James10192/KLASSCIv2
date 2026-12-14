@@ -47,10 +47,14 @@ class LMDBulletinService
         private readonly LmdAcademicRuleProfile $rules,
         private readonly VocabulaireStructure $vocabulaire = new VocabulaireStructure,
         private readonly CompositionDuBulletin $composition = new CompositionDuBulletin,
+        private readonly ?bool $rattrapageConserve = null,
     ) {}
 
     /** Cache des settings LMD pour eviter des requetes repetees. */
     protected array $settings = [];
+
+    /** Trace partielle des valeurs réellement consommées, limitée à une génération. */
+    private ?array $generationTrace = null;
 
     /** Pre-loaded notes grouped by matiere_id (avoid N+1). */
     protected ?\Illuminate\Support\Collection $preloadedNotes = null;
@@ -109,72 +113,161 @@ class LMDBulletinService
         int $semestre,
         bool $skipRanksAndStats = false
     ): ESBTPLMDBulletin {
-        return DB::transaction(function () use ($etudiantId, $classeId, $anneeUniversitaireId, $semestre, $skipRanksAndStats) {
+        $this->generationTrace = ['unites' => [], 'acquisition' => null, 'evaluations' => [], 'rattrapages' => []];
+        try {
+            return DB::transaction(function () use ($etudiantId, $classeId, $anneeUniversitaireId, $semestre, $skipRanksAndStats) {
 
-            $existant = ESBTPLMDBulletin::query()
-                ->where('etudiant_id', $etudiantId)
-                ->where('classe_id', $classeId)
-                ->where('annee_universitaire_id', $anneeUniversitaireId)
-                ->where('semestre', $semestre)
-                ->lockForUpdate()
-                ->first();
-            if ($existant && $existant->is_published) {
-                throw new \RuntimeException('Ce bulletin LMD est publié : régénération interdite.');
+                $existant = ESBTPLMDBulletin::query()
+                    ->where('etudiant_id', $etudiantId)
+                    ->where('classe_id', $classeId)
+                    ->where('annee_universitaire_id', $anneeUniversitaireId)
+                    ->where('semestre', $semestre)
+                    ->lockForUpdate()
+                    ->first();
+                if ($existant && $existant->is_published) {
+                    throw new \RuntimeException('Ce bulletin LMD est publié : régénération interdite.');
+                }
+
+                $classe = ESBTPClasse::with(['parcours.mention.domaine', 'parcours.filiere', 'niveau'])->findOrFail($classeId);
+
+                // 0. La composition du semestre, lue AVANT la moindre écriture.
+                // Un bulletin qu'on va refuser de recalculer ne doit pas non plus
+                // voir son en-tête réécrit ni son horodatage bougé : ce sont
+                // justement les deux signaux qui feraient croire qu'il a été traité.
+                $ues = $this->getUEsForSemestre($classe, $semestre);
+                $this->refuserSurUneMaquetteVide($etudiantId, $classeId, $anneeUniversitaireId, $semestre, $ues);
+
+                // 1. Creer ou mettre a jour le bulletin
+                $bulletin = $this->poserEnTeteDuBulletin($classe, $etudiantId, $classeId, $anneeUniversitaireId, $semestre);
+
+                $this->prechargerNotesEtEnseignants($etudiantId, $classeId, $semestre, $anneeUniversitaireId);
+
+                // 3. Calculer les resultats par UE et ECUE
+                $resultatsUEs = [];
+                $creditsTotaux = 0;
+
+                foreach ($ues as $ue) {
+                    $resultatUE = $this->calculerResultatUE($bulletin, $ue, $etudiantId, $classeId, $semestre, $anneeUniversitaireId, $classe->parcours_id ? (int) $classe->parcours_id : null);
+                    $resultatsUEs[] = $resultatUE;
+                    $creditsTotaux += $ue->creditEffectif();
+                }
+
+                $this->composition->elaguerLesUnites($bulletin, $resultatsUEs);
+
+                // 4. Calculer la moyenne generale ponderee par credits
+                $moyenneGenerale = $this->calculerMoyenneGenerale($resultatsUEs);
+
+                // 5. Appliquer la compensation inter-UE
+                $creditsCapitalises = $this->appliquerCompensation($resultatsUEs, $moyenneGenerale);
+
+                // Trace de génération, pas une certification de référence ni des notes brutes.
+                // Ecrite avec les agrégats, dans la transaction existante.
+                $bulletin->forceFill(['generation_proof' => [
+                    'schema' => 2,
+                    'source' => 'generation_lmd_agregats_effectifs',
+                    'generated_at' => now()->toIso8601String(),
+                    'bulletin_id' => (int) $bulletin->id,
+                    'etudiant_id' => $etudiantId,
+                    'classe_id' => $classeId,
+                    'annee_universitaire_id' => $anneeUniversitaireId,
+                    'semestre' => $semestre,
+                    'unites' => array_values($this->generationTrace['unites']),
+                    'acquisition' => $this->generationTrace['acquisition'],
+                    'moyenne' => $moyenneGenerale,
+                    'credits_obtenus' => $creditsCapitalises,
+                    'credits_attendus' => $creditsTotaux,
+                    'reference_verified' => false,
+                ]]);
+
+                // 6. Mettre a jour le bulletin
+                $bulletin->update([
+                    'moyenne_generale' => $moyenneGenerale,
+                    'credits_capitalises' => $creditsCapitalises,
+                    'credits_totaux' => $creditsTotaux,
+                    'updated_by' => auth()->id(),
+                ]);
+
+                // 7. Calculer les rangs et stats (skip si batch — sera fait une seule fois apres la boucle)
+                if (!($skipRanksAndStats ?? false)) {
+                    $this->calculerRangsClasse($classeId, $anneeUniversitaireId, $semestre);
+                    $this->calculerStatsPromo($classeId, $anneeUniversitaireId, $semestre);
+                }
+
+                return $bulletin->fresh([
+                    'resultatsUEs.uniteEnseignement',
+                    'resultatsUEs.resultatsECUEs.matiere',
+                    'etudiant',
+                    'classe',
+                    'deliberation',
+                ]);
+            });
+        } finally {
+            $this->generationTrace = null;
+        }
+    }
+
+    /**
+     * Génération opt-in des agrégats sous une référence approuvée.
+     * Le moteur utilise les règles numériques conservées ; la composition
+     * opérationnelle doit encore concorder avec la maquette conservée.
+     * Aucun changement des réglages du tenant ni certification rétroactive.
+     * Les mentions, rangs, textes et présentation ne sont pas certifiés ici.
+     */
+    public function genererSousReferenceApprouvee(
+        int $etudiantId, int $classeId, int $anneeId, int $semestre,
+        int $referenceId, int $approvalId, string $empreinte
+    ): ESBTPLMDBulletin {
+        abort_unless(auth()->user()?->can('lmd.bulletins.generate'), 403);
+
+        return DB::transaction(function () use ($etudiantId, $classeId, $anneeId, $semestre, $referenceId, $approvalId, $empreinte): ESBTPLMDBulletin {
+            $preuve = app(\App\Domain\AcademicPilotage\Services\AcademicReferenceApprovals::class)
+                ->politiquePourCalcul($referenceId, $approvalId, $empreinte, $classeId, $anneeId, 'semestre'.$semestre, 'acquisition_lmd');
+            $contenu = $preuve['reference']['contenu'];
+            $verificateur = \App\Services\LMD\LmdRetainedAggregateVerifier::depuisReference($contenu);
+            $regles = (array) $contenu->regles_observees;
+            $poids = $regles['ponderation'] ?? null;
+            if ($verificateur === null || ! array_key_exists('ponderation', $regles)
+                || ! is_bool($regles['rattrapage_replace'] ?? null)
+                || ($poids !== null && (! is_numeric($poids->cc ?? null) || ! is_numeric($poids->examen ?? null)
+                    || ! is_finite((float) $poids->cc) || ! is_finite((float) $poids->examen)
+                    || $poids->cc < 0 || $poids->examen < 0))) {
+                throw new \LogicException('Référence LMD incomplète pour la génération des agrégats.');
             }
 
-            $classe = ESBTPClasse::with(['parcours.mention.domaine', 'parcours.filiere', 'niveau'])->findOrFail($classeId);
-
-            // 0. La composition du semestre, lue AVANT la moindre écriture.
-            // Un bulletin qu'on va refuser de recalculer ne doit pas non plus
-            // voir son en-tête réécrit ni son horodatage bougé : ce sont
-            // justement les deux signaux qui feraient croire qu'il a été traité.
-            $ues = $this->getUEsForSemestre($classe, $semestre);
-            $this->refuserSurUneMaquetteVide($etudiantId, $classeId, $anneeUniversitaireId, $semestre, $ues);
-
-            // 1. Creer ou mettre a jour le bulletin
-            $bulletin = $this->poserEnTeteDuBulletin($classe, $etudiantId, $classeId, $anneeUniversitaireId, $semestre);
-
-            $this->prechargerNotesEtEnseignants($etudiantId, $classeId, $semestre, $anneeUniversitaireId);
-
-            // 3. Calculer les resultats par UE et ECUE
-            $resultatsUEs = [];
-            $creditsTotaux = 0;
-
-            foreach ($ues as $ue) {
-                $resultatUE = $this->calculerResultatUE($bulletin, $ue, $etudiantId, $classeId, $semestre, $anneeUniversitaireId, $classe->parcours_id ? (int) $classe->parcours_id : null);
-                $resultatsUEs[] = $resultatUE;
-                $creditsTotaux += $ue->creditEffectif();
+            $acquisition = $preuve['politique']->parametres();
+            $valeurs = [
+                'lmd_validation_threshold' => $acquisition['validation'],
+                'lmd_compensation_inter_ue' => $acquisition['compensation_inter_ue'],
+                'lmd_compensation_inter_ue_minimum' => $acquisition['minimum_inter_ue'],
+                'lmd_ponderation_cc_examen' => $poids !== null,
+                'lmd_cc_weight' => $poids->cc ?? 0,
+                'lmd_exam_weight' => $poids->examen ?? 0,
+            ];
+            $profil = new LmdAcademicRuleProfile(static fn (string $key, mixed $default = null): mixed => $valeurs[$key] ?? $default);
+            // Instance isolée : aucune modification du profil ou du cache du
+            // service courant, même si la transaction échoue.
+            $moteur = new self($profil, $this->vocabulaire, $this->composition, $regles['rattrapage_replace']);
+            $bulletin = $moteur->genererBulletinLMD($etudiantId, $classeId, $anneeId, $semestre, true);
+            $resultats = ESBTPLMDResultatECUE::query()->where('bulletin_id', $bulletin->id)
+                ->orderBy('id')->lockForUpdate()->get(['id', 'bulletin_id', 'matiere_id', 'moyenne', 'note_finale', 'note_rattrapage', 'note_session_normale']);
+            $ecues = \App\Services\LMD\ApprovedJuryEvidence::ecues($resultats, $moteur);
+            $matieres = collect($contenu->subjects)->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $sources = \App\Services\LMD\LmdGenerationSourceFreshness::charger(collect([$bulletin]), $matieres, $moteur);
+            $agregats = $verificateur->verifier($ecues, $bulletin);
+            $controle = \App\Services\LMD\LmdGenerationTraceCheck::verifier($bulletin, $ecues, $verificateur, $sources[$bulletin->id] ?? null, $resultats);
+            if (! \App\Services\LMD\LmdGenerationTraceCheck::concordanceComplete($controle, count($matieres))) {
+                throw new \LogicException('Génération LMD : les sources ou paramètres ne concordent pas intégralement avec la référence.');
             }
+            $trace = $bulletin->generation_proof;
+            $trace['reference_verified'] = true;
+            $trace['reference_generation'] = [
+                'scope' => 'effective_grades_and_credits',
+                'reference_id' => $referenceId, 'approval_id' => $approvalId, 'empreinte' => $empreinte,
+                'aggregate_verification' => $agregats,
+            ];
+            $bulletin->forceFill(['generation_proof' => $trace])->save();
 
-            $this->composition->elaguerLesUnites($bulletin, $resultatsUEs);
-
-            // 4. Calculer la moyenne generale ponderee par credits
-            $moyenneGenerale = $this->calculerMoyenneGenerale($resultatsUEs);
-
-            // 5. Appliquer la compensation inter-UE
-            $creditsCapitalises = $this->appliquerCompensation($resultatsUEs, $moyenneGenerale);
-
-            // 6. Mettre a jour le bulletin
-            $bulletin->update([
-                'moyenne_generale' => $moyenneGenerale,
-                'credits_capitalises' => $creditsCapitalises,
-                'credits_totaux' => $creditsTotaux,
-                'updated_by' => auth()->id(),
-            ]);
-
-            // 7. Calculer les rangs et stats (skip si batch — sera fait une seule fois apres la boucle)
-            if (!($skipRanksAndStats ?? false)) {
-                $this->calculerRangsClasse($classeId, $anneeUniversitaireId, $semestre);
-                $this->calculerStatsPromo($classeId, $anneeUniversitaireId, $semestre);
-            }
-
-            return $bulletin->fresh([
-                'resultatsUEs.uniteEnseignement',
-                'resultatsUEs.resultatsECUEs.matiere',
-                'etudiant',
-                'classe',
-                'deliberation',
-            ]);
+            return $bulletin;
         });
     }
 
@@ -185,6 +278,19 @@ class LMDBulletinService
             ->orderBy('etudiant_id')
             ->pluck('etudiant_id')
             ->map(fn ($id): int => (int) $id);
+    }
+
+    /** Vérifie un seul dossier, sans charger toute la cohorte. */
+    public function verifierInscritSousVerrou(int $etudiantId, int $classeId, int $anneeId): void
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new \LogicException('Vérification de cohorte hors transaction.');
+        }
+        $inscription = $this->requeteCohortesGeneration($anneeId)->where('classe_id', $classeId)
+            ->where('etudiant_id', $etudiantId)->orderBy('id')->lockForUpdate()->first(['id']);
+        if (! $inscription) {
+            throw new \LogicException('Inscription active introuvable pour la génération sous référence.');
+        }
     }
 
     /** Même périmètre que la génération, pour un lot borné de classes. */
@@ -307,24 +413,34 @@ class LMDBulletinService
         int $semestre,
         int $anneeUniversitaireId
     ): void {
-        $periodeVariants = $this->getPeriodeVariants($semestre);
-
-        $this->preloadedNotes = ESBTPNote::where('etudiant_id', $etudiantId)
-            ->where('classe_id', $classeId)
-            ->whereHas('evaluation', function ($q) use ($periodeVariants, $anneeUniversitaireId) {
-                $q->whereIn('periode', $periodeVariants)
-                  ->where('annee_universitaire_id', $anneeUniversitaireId)
-                  ->where('status', ESBTPEvaluation::STATUS_COMPLETED);
-            })
-            ->with('evaluation')
-            ->get()
-            ->groupBy('matiere_id');
+        $this->preloadedNotes = $this->notesDuSemestreParEcue($etudiantId, $classeId, $semestre, $anneeUniversitaireId);
 
         $this->preloadedEnseignants = ESBTPEvaluation::where('classe_id', $classeId)
             ->where('annee_universitaire_id', $anneeUniversitaireId)
             ->whereNotNull('enseignant_id')
             ->distinct()
             ->pluck('enseignant_id', 'matiere_id');
+    }
+
+    /**
+     * Lecture commune au bulletin et au diagnostic : les notes d'un seul
+     * étudiant, en une lecture groupée, selon les mêmes périodes et statuts.
+     * Aucun bulletin n'est créé ni modifié.
+     */
+    public function notesDuSemestreParEcue(int $etudiantId, int $classeId, int $semestre, int $anneeUniversitaireId): Collection
+    {
+        $periodeVariants = $this->getPeriodeVariants($semestre);
+
+        return ESBTPNote::where('etudiant_id', $etudiantId)
+            ->where('classe_id', $classeId)
+            ->whereHas('evaluation', function ($q) use ($periodeVariants, $anneeUniversitaireId) {
+                $q->whereIn('periode', $periodeVariants)
+                    ->where('annee_universitaire_id', $anneeUniversitaireId)
+                    ->where('status', ESBTPEvaluation::STATUS_COMPLETED);
+            })
+            ->with('evaluation')
+            ->get()
+            ->groupBy('matiere_id');
     }
 
     /**
@@ -493,6 +609,13 @@ class LMDBulletinService
             ]
         );
 
+        if ($this->generationTrace !== null) {
+            $this->generationTrace['unites'][$ue->id] = [
+                'ue_id' => (int) $ue->id, 'credit' => (int) $resultatUE->credit,
+                'ecues' => [], 'moyenne' => null, 'historique_conserve' => false,
+            ];
+        }
+
         // Calculer les resultats de chaque ECUE — pivot prioritaire, fallback HasMany.
         // Le parcours decide de la composition : sans lui, un element propre a une
         // autre maquette entrerait dans cette moyenne, et un element surcharge y
@@ -509,6 +632,10 @@ class LMDBulletinService
         // continue de les compter — et ferait bouger la moyenne générale du
         // bulletin, donc la frontière entre admis et admis sous condition.
         if ($this->composition->elaguerLesElements($resultatUE, $resultatsECUEs)) {
+            if ($this->generationTrace !== null) {
+                $this->generationTrace['unites'][$ue->id]['historique_conserve'] = true;
+                $this->generationTrace['unites'][$ue->id]['moyenne'] = $resultatUE->moyenne === null ? null : (float) $resultatUE->moyenne;
+            }
             return $resultatUE;
         }
 
@@ -516,6 +643,10 @@ class LMDBulletinService
         $moyenneUE = $totalCoefficients > 0
             ? round($totalPoints / $totalCoefficients, 2)
             : null;
+
+        if ($this->generationTrace !== null) {
+            $this->generationTrace['unites'][$ue->id]['moyenne'] = $moyenneUE;
+        }
 
         // Statut initial (AQ si >= seuil, NAQ sinon — APC sera applique apres)
         $threshold = $this->getValidationThreshold();
@@ -566,9 +697,18 @@ class LMDBulletinService
 
             $noteEffective = $this->noteEffectiveECUE($resultatECUE);
 
+            // Priorité: pivot coefficient > matière coefficient_ecue > matière coefficient > 1
+            $coeff = $ecue->pivot?->coefficient_ecue ?? $ecue->coefficient_ecue ?? $ecue->coefficient ?? 1;
+            if ($this->generationTrace !== null) {
+                $this->generationTrace['unites'][$ue->id]['ecues'][] = [
+                    'matiere_id' => (int) $ecue->id, 'coefficient' => (float) $coeff,
+                    'note_effective' => $noteEffective,
+                    'session_normale' => $this->generationTrace['evaluations'][$ecue->id] ?? null,
+                    'rattrapage' => $this->generationTrace['rattrapages'][$ecue->id] ?? null,
+                ];
+                unset($this->generationTrace['evaluations'][$ecue->id], $this->generationTrace['rattrapages'][$ecue->id]);
+            }
             if ($noteEffective !== null) {
-                // Priorité: pivot coefficient > matière coefficient_ecue > matière coefficient > 1
-                $coeff = $ecue->pivot?->coefficient_ecue ?? $ecue->coefficient_ecue ?? $ecue->coefficient ?? 1;
                 $totalPoints += $noteEffective * (float) $coeff;
                 $totalCoefficients += (float) $coeff;
             }
@@ -623,10 +763,19 @@ class LMDBulletinService
         // l'etudiant perdrait des points sans message ni trace.
         if ($existant && $existant->note_rattrapage !== null) {
             $attributs['note_session_normale'] = $moyenneECUE;
+            $remplacer = $this->rattrapageConserve ?? (bool) $this->getSetting('lmd_rattrapage_replace', false);
             $attributs['note_finale'] = $this->noteFinaleApresRattrapage(
                 $moyenneECUE === null ? null : (float) $moyenneECUE,
-                (float) $existant->note_rattrapage
+                (float) $existant->note_rattrapage,
+                $remplacer
             );
+            if ($this->generationTrace !== null) {
+                $this->generationTrace['rattrapages'][$ecue->id] = [
+                    'note' => (float) $existant->note_rattrapage,
+                    'remplacement' => $remplacer,
+                    'note_finale' => $attributs['note_finale'],
+                ];
+            }
         }
 
         return $this->composition->reprendreOuCreer(
@@ -647,13 +796,13 @@ class LMDBulletinService
      *
      * Un zero est une note : seul `null` signifie « pas de note ».
      */
-    public function noteFinaleApresRattrapage(?float $noteSessionNormale, ?float $noteRattrapage): ?float
+    public function noteFinaleApresRattrapage(?float $noteSessionNormale, ?float $noteRattrapage, ?bool $remplacer = null): ?float
     {
         if ($noteRattrapage === null) {
             return null;
         }
 
-        if ((bool) $this->getSetting('lmd_rattrapage_replace', false)) {
+        if ($remplacer ?? (bool) $this->getSetting('lmd_rattrapage_replace', false)) {
             return $noteRattrapage;
         }
 
@@ -708,7 +857,8 @@ class LMDBulletinService
         int $classeId,
         int $semestre,
         int $anneeUniversitaireId,
-        ?\Illuminate\Support\Collection $preloadedNotes = null
+        ?\Illuminate\Support\Collection $preloadedNotes = null,
+        ?LmdAcademicRuleProfile $profilConserve = null
     ): ?float {
         if ($preloadedNotes !== null) {
             $notes = $preloadedNotes;
@@ -726,19 +876,42 @@ class LMDBulletinService
                 ->get();
         }
 
+        if ($this->generationTrace !== null) {
+            $this->generationTrace['evaluations'][$matiereId] = [
+                'mode' => 'aucune_evaluation', 'ponderation' => null, 'notes' => [],
+            ];
+        }
         if ($notes->isEmpty()) return null;
 
         $notes = $notes->filter(fn ($note) => $note->evaluation !== null);
-        if (! $this->rules->ponderationAppliquee()) {
+        $profil = $profilConserve ?? $this->rules;
+        $ponderee = $profil->ponderationAppliquee();
+        if ($this->generationTrace !== null) {
+            // Les mêmes objets déjà chargés que le calcul ; pas de lecture de notes supplémentaire.
+            $this->generationTrace['evaluations'][$matiereId]['mode'] = $ponderee ? 'cc_examen' : 'coefficients';
+            $this->generationTrace['evaluations'][$matiereId]['notes'] = $notes->map(static function ($note): array {
+                $evaluation = $note->evaluation;
+                return \App\Services\LMD\LmdGenerationSourceFreshness::projection(
+                    (int) $note->id, (int) $evaluation->id, (string) $evaluation->type,
+                    $note->note, (bool) $note->is_absent, $evaluation->bareme, $evaluation->coefficient
+                );
+            })->sortBy('note_id')->values()->all();
+        }
+        if (! $ponderee) {
             $moyenne = $this->moyenneParCoefficient($notes);
 
             return $moyenne === null ? null : round($moyenne, 2);
         }
 
         [$examens, $controles] = $notes->partition(fn ($note) => $note->evaluation->type === ESBTPEvaluation::TYPE_EXAMEN);
+        $poidsCc = max(0.0, $profil->continuousAssessmentWeight());
+        $poidsExamen = max(0.0, $profil->finalExamWeight());
+        if ($this->generationTrace !== null) {
+            $this->generationTrace['evaluations'][$matiereId]['ponderation'] = ['cc' => $poidsCc, 'examen' => $poidsExamen];
+        }
         $parties = array_filter([
-            [$this->moyenneParCoefficient($controles), max(0.0, $this->rules->continuousAssessmentWeight())],
-            [$this->moyenneParCoefficient($examens), max(0.0, $this->rules->finalExamWeight())],
+            [$this->moyenneParCoefficient($controles), $poidsCc],
+            [$this->moyenneParCoefficient($examens), $poidsExamen],
         ], fn (array $partie) => $partie[0] !== null);
         $poids = array_sum(array_column($parties, 1));
         if ($parties === []) {
@@ -746,6 +919,9 @@ class LMDBulletinService
         }
         if ($poids <= 0) {
             // Deux poids a zero : rien a ponderer, la moyenne simple reprend la main.
+            if ($this->generationTrace !== null) {
+                $this->generationTrace['evaluations'][$matiereId]['mode'] = 'repli_coefficients';
+            }
             return round((float) $this->moyenneParCoefficient($notes), 2);
         }
 
@@ -759,6 +935,11 @@ class LMDBulletinService
         $totalCoeff = 0;
 
         foreach ($notes as $note) {
+            // Une ligne sans valeur et sans absence déclarée ne constitue
+            // pas un zéro. Une absence réelle conserve la règle LMD existante.
+            if (! $note->is_absent && ! is_numeric($note->note)) {
+                continue;
+            }
             $eval = $note->evaluation;
             $bareme = $eval->bareme ?: 20;
             $coeffEval = $eval->coefficient ?: 1;
@@ -804,9 +985,10 @@ class LMDBulletinService
      */
     public function appliquerCompensation(array $resultatsUEs, ?float $moyenneGenerale): int
     {
-        $threshold = $this->getValidationThreshold();
-        $compensationEnabled = $this->rules->interUeCompensationEnabled();
-        $compensationMinimum = $this->rules->interUeCompensationMinimum();
+        $politique = $this->rules->politiqueAcquisitionUE();
+        if ($this->generationTrace !== null) {
+            $this->generationTrace['acquisition'] = $politique->parametres();
+        }
         $creditsCapitalises = 0;
         $apcIds = [];
         $naqIds = [];
@@ -815,21 +997,14 @@ class LMDBulletinService
         foreach ($resultatsUEs as $resultat) {
             if ($resultat->moyenne === null) continue;
 
-            if ((float) $resultat->moyenne >= $threshold) {
+            $statut = $politique->statut((float) $resultat->moyenne, $moyenneGenerale);
+            if ($statut === ESBTPLMDResultatUE::STATUT_AQ) {
                 $aqIds[] = $resultat->id;
                 $creditsCapitalises += $resultat->credit;
-            } elseif (
-                $compensationEnabled
-                && (float) $resultat->moyenne >= $compensationMinimum
-                && $moyenneGenerale !== null
-                && $moyenneGenerale >= $threshold
-            ) {
-                // Compensation: APC, seulement au-dessus du plancher de l'UE.
+            } elseif ($statut === ESBTPLMDResultatUE::STATUT_APC) {
                 $apcIds[] = $resultat->id;
                 $creditsCapitalises += $resultat->credit;
-            }
-            else {
-                // Re-appliquer la règle sur un résultat antérieurement marqué APC.
+            } else {
                 $naqIds[] = $resultat->id;
             }
         }

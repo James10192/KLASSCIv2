@@ -73,17 +73,42 @@ class RetirerMoyennesEnCollision
                 'periode' => (string) $ligne->periode,
             ];
 
-            // Modèle par modèle : le delete de masse contournerait l'audit.
-            DB::transaction(fn () => $ligne->delete());
-            $retirees++;
+            // Un refus du recalcul ne doit jamais retirer l'autre moyenne.
+            // Verrou étudiant avant les résultats, même ordre que le job.
+            try {
+                $issue = DB::transaction(function () use ($id, $canonicalId, $couple, $par): array {
+                    \App\Models\ESBTPEtudiant::withTrashed()->whereKey($couple['etudiant_id'])->lockForUpdate()->firstOrFail(['id']);
+                    $fraiche = ESBTPResultat::whereKey($id)->lockForUpdate()->first();
+                    if (! $fraiche || (int) $fraiche->etudiant_id !== $couple['etudiant_id']
+                        || (int) $fraiche->classe_id !== $couple['classe_id']
+                        || (int) $fraiche->annee_universitaire_id !== $couple['annee_universitaire_id']
+                        || (string) $fraiche->periode !== $couple['periode']
+                        || $this->refus($fraiche, $canonicalId) !== null) {
+                        throw new \RuntimeException('Collision modifiée depuis sa lecture.');
+                    }
+                    // Le delete de masse contournerait l'audit.
+                    $fraiche->delete();
+                    $recalcul = $couple;
+                    try {
+                        $recalcul['periode'] = app(\App\Domain\AcademicPilotage\Services\AcademicPeriodNormalizer::class)->normalize($couple['periode']);
+                    } catch (\InvalidArgumentException) {
+                        throw new \RuntimeException('Période inconnue : retrait annulé.');
+                    }
+                    $issue = PerimetreDeRecalcul::recalculerUnCouple($recalcul, RecalculApresDeplacement::SOURCE, $par);
+                    if ($issue['statut'] === PerimetreDeRecalcul::ECHEC) {
+                        throw new \RuntimeException('Recalcul refusé : retrait annulé.');
+                    }
 
-            // Un recalcul en échec laisse la conservée sans les notes absorbées,
-            // alors que la ligne de l'absorbée est partie : le certificat compte
-            // désormais trop peu. L'appelant doit le savoir, ligne par ligne.
-            $issue = PerimetreDeRecalcul::recalculerUnCouple($couple, RecalculApresDeplacement::SOURCE, $par);
-            if ($issue['statut'] === PerimetreDeRecalcul::ECHEC) {
+                    return $issue;
+                });
+            } catch (\Throwable $exception) {
+                Log::warning('Retrait de collision annulé', ['id' => $id, 'error' => $exception->getMessage()]);
                 $echecs[] = $id;
+
+                continue;
             }
+
+            $retirees++;
             $recalculees += $issue['statut'] === PerimetreDeRecalcul::RECALCULE ? 1 : 0;
         }
 

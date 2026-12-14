@@ -103,8 +103,14 @@ jobs:
           # developpement incluses. La decision ne porte que sur ce qui est
           # DEPLOYE : un avis sur un outil de test ne doit pas empecher un
           # correctif urgent de partir en production.
-          composer audit --locked --abandoned=report --format=json > tout.json 2> err_tout.txt || true
-          composer audit --locked --no-dev --abandoned=ignore --format=json > prod.json 2> err_prod.txt || true
+          # Diagnostic reproductible : aucune dépendance installée, cache désactivé,
+          # empreinte et version effectivement auditées. Aucun avis exempté.
+          composer --version
+          git rev-parse HEAD
+          sha256sum composer.lock
+          jq -c '.packages[] | select(.name == "laravel/framework") | {name, version, reference: .source.reference}' composer.lock
+          composer --no-cache audit --locked --abandoned=report --format=json > tout.json 2> err_tout.txt || true
+          composer --no-cache audit --locked --no-dev --abandoned=ignore --format=json > prod.json 2> err_prod.txt || true
 
           # Un audit non concluant bloque ; un JSON d'erreur valide ne suffit pas.
           if ! bash bin/garde-audit-composer.sh tout.json prod.json; then
@@ -139,6 +145,9 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
           if [ "$bloquants" -gt 0 ]; then
+            # Métadonnées publiques des avis uniquement ; pas de dump de config,
+            # d'environnement ou de jeton. Garder exactement la même décision.
+            jq -c "[.advisories[][]? | select($gravite) | {packageName, advisoryId, cve, affectedVersions, severity, link, sources}]" prod.json
             echo "::error::$bloquants avis bloquant(s) sur des dépendances déployées (gravité haute, critique, ou non renseignée)."
             exit 1
           fi

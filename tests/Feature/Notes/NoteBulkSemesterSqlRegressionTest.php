@@ -34,7 +34,12 @@ class NoteBulkSemesterSqlRegressionTest extends TestCase
         // Base dédiée au test : schéma minimal isolant exactement le SQL fautif.
         Schema::dropIfExists('esbtp_notes');
         Schema::dropIfExists('esbtp_evaluations');
+        Schema::dropIfExists('esbtp_etudiants');
 
+        Schema::create('esbtp_etudiants', function (Blueprint $table) {
+            $table->id();
+            $table->softDeletes();
+        });
         Schema::create('esbtp_evaluations', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('classe_id');
@@ -45,6 +50,7 @@ class NoteBulkSemesterSqlRegressionTest extends TestCase
         Schema::create('esbtp_notes', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('evaluation_id');
+            $table->unsignedBigInteger('etudiant_id');
             $table->unsignedBigInteger('classe_id');
             $table->unsignedBigInteger('matiere_id');
             $table->string('semestre')->nullable();
@@ -59,6 +65,7 @@ class NoteBulkSemesterSqlRegressionTest extends TestCase
     {
         Schema::dropIfExists('esbtp_notes');
         Schema::dropIfExists('esbtp_evaluations');
+        Schema::dropIfExists('esbtp_etudiants');
         parent::tearDown();
     }
 
@@ -68,10 +75,12 @@ class NoteBulkSemesterSqlRegressionTest extends TestCase
             'id' => 235, 'classe_id' => 59, 'matiere_id' => 15, 'periode' => 'semestre2',
         ]);
 
+        DB::table('esbtp_etudiants')->insert([['id' => 123], ['id' => 124], ['id' => 125], ['id' => 126]]);
         DB::table('esbtp_notes')->insert([
-            ['id' => 1, 'evaluation_id' => 235, 'classe_id' => 59, 'matiere_id' => 15, 'semestre' => 'semestre2', 'submission_status' => 'submitted'],
-            ['id' => 2, 'evaluation_id' => 235, 'classe_id' => 59, 'matiere_id' => 15, 'semestre' => '2', 'submission_status' => 'submitted'],
-            ['id' => 3, 'evaluation_id' => 235, 'classe_id' => 59, 'matiere_id' => 15, 'semestre' => 'semestre2', 'submission_status' => 'draft'],
+            ['id' => 1, 'etudiant_id' => 123, 'evaluation_id' => 235, 'classe_id' => 59, 'matiere_id' => 15, 'semestre' => 'semestre2', 'submission_status' => 'submitted'],
+            ['id' => 2, 'etudiant_id' => 124, 'evaluation_id' => 235, 'classe_id' => 59, 'matiere_id' => 15, 'semestre' => '2', 'submission_status' => 'submitted'],
+            ['id' => 3, 'etudiant_id' => 125, 'evaluation_id' => 235, 'classe_id' => 59, 'matiere_id' => 15, 'semestre' => 'semestre2', 'submission_status' => 'draft'],
+            ['id' => 4, 'etudiant_id' => 126, 'evaluation_id' => 235, 'classe_id' => 59, 'matiere_id' => 15, 'semestre' => null, 'submission_status' => null],
         ]);
 
         // Le vrai synchroniseur est exécuté depuis le contrôleur bulk.
@@ -107,13 +116,14 @@ class NoteBulkSemesterSqlRegressionTest extends TestCase
 
         $this->assertSame(200, $response->status(), $response->getContent());
         $this->assertTrue($response->getData(true)['success']);
-        $this->assertSame(1, $response->getData(true)['synchronization']['notes_synchronized']);
+        $this->assertSame(2, $response->getData(true)['synchronization']['notes_synchronized']);
 
         // L'écriture canonique historique de ce VARCHAR est '2' (voir ESBTPNote).
         $this->assertSame('2', DB::table('esbtp_notes')->where('id', 1)->value('semestre'));
         $this->assertSame('2', DB::table('esbtp_notes')->where('id', 2)->value('semestre'));
         $this->assertSame('semestre2', DB::table('esbtp_notes')->where('id', 3)->value('semestre'));
-        $this->assertSame(3, DB::table('esbtp_notes')->count());
+        $this->assertSame('2', DB::table('esbtp_notes')->where('id', 4)->value('semestre'));
+        $this->assertSame(4, DB::table('esbtp_notes')->count());
         $this->assertSame(0, $synchronizer->synchronize([235])['notes_synchronized']);
     }
 

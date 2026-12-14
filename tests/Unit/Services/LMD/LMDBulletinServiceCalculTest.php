@@ -82,6 +82,26 @@ class LMDBulletinServiceCalculTest extends TestCase
         $this->assertSame(13.0, $this->service()->calculerMoyenneECUE(1, 2, 3, 1, 4, $notes));
     }
 
+    public function test_le_profil_conserve_ne_modifie_pas_le_calcul_courant(): void
+    {
+        $courant = $this->service(['lmd_ponderation_cc_examen' => true, 'lmd_cc_weight' => 75, 'lmd_exam_weight' => 25]);
+        $profil = new LmdAcademicRuleProfile(static fn (string $cle, mixed $defaut = null): mixed => [
+            'lmd_ponderation_cc_examen' => true, 'lmd_cc_weight' => 25, 'lmd_exam_weight' => 75,
+        ][$cle] ?? $defaut);
+        $cc = $this->note(0);
+        $cc->evaluation->type = 'devoir';
+        $examen = $this->note(20);
+        $examen->evaluation->type = 'examen';
+        $notes = new Collection([$cc, $examen]);
+
+        self::assertSame(5.0, $courant->calculerMoyenneECUE(1, 2, 3, 1, 4, $notes));
+        self::assertSame(15.0, $courant->calculerMoyenneECUE(1, 2, 3, 1, 4, $notes, $profil));
+        self::assertSame(5.0, $courant->calculerMoyenneECUE(1, 2, 3, 1, 4, $notes));
+        self::assertSame(0.0, $courant->noteFinaleApresRattrapage(15, 0, true));
+        self::assertSame(15.0, $courant->noteFinaleApresRattrapage(15, 0, false));
+        self::assertNull($courant->calculerMoyenneECUE(1, 2, 3, 1, 4, new Collection(), $profil));
+    }
+
     public function test_une_absence_compte_comme_un_zero(): void
     {
         $notes = new Collection([
