@@ -39,8 +39,11 @@ jobs:
       mariadb:
         image: ${{ matrix.db }}
         env:
-          MYSQL_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
           MYSQL_DATABASE: klassci_testing
+          MARIADB_DATABASE: klassci_testing
         ports: ['3306:3306']
         options: >-
           --health-cmd="mysqladmin ping -h 127.0.0.1 || mariadb-admin ping -h 127.0.0.1"
