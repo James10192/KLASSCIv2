@@ -23,10 +23,20 @@ const fs = require('node:fs');
                 if (!r.ok() || !/css|javascript/.test(r.headers()['content-type'])) errors.push(r.status());
             });
             await page.setViewport({width, height: 860});
+            const reporterNouveautes = async () => {
+                const bouton = await page.evaluateHandle(() => [...document.querySelectorAll('button')]
+                    .find(b => b.textContent.trim() === 'Plus tard' && b.getClientRects().length));
+                if (bouton.asElement()) {
+                    await bouton.asElement().click();
+                    await page.waitForFunction(b => !b.isConnected || !b.getClientRects().length, {}, bouton);
+                }
+                await bouton.dispose();
+            };
             const response = await page.goto(STUDENT_URL, {waitUntil:'networkidle2'});
             console.log('Fiche', PHASE, width, response.status(), new URL(page.url()).pathname);
             assert.equal(response.status(), 200, 'Échec du rendu de la fiche');
             assert.equal(new URL(page.url()).pathname, new URL(STUDENT_URL).pathname, 'Fiche redirigée');
+            await reporterNouveautes();
             await page.screenshot({path:PHASE+'-fiche-'+width+'.png'});
             const root = '#preparationDocumentModal';
             await page.$eval('[data-preparation-document="attestation"]', a => a.click());
@@ -54,6 +64,7 @@ const fs = require('node:fs');
                 await page.keyboard.press('Escape');
                 await page.waitForSelector(root, {hidden:true});
                 await page.goto(url, {waitUntil:'networkidle2'});
+                await reporterNouveautes();
                 await page.waitForSelector('[data-context="'+id+'"][aria-current="true"]');
                 await page.waitForSelector('.kd-actions a', {visible:true});
                 const accessibles = await page.$$eval('.kd-actions a', liens => liens.map(lien => {
