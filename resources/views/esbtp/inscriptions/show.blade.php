@@ -4846,33 +4846,23 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
         let isSubmitting = false;
         let originalButtonText = '';
 
-        // Handler sur le BOUTON SUBMIT (pas sur le formulaire) - se déclenche AVANT submit
-        $form.off('click', 'button[type="submit"]').on('click', 'button[type="submit"]', function(e) {
-            const $submitBtn = $(this);
-
-            // Si déjà en cours de soumission, bloquer immédiatement
+        // Le navigateur valide les champs avant de déclencher submit.
+        $form.on('submit.klassciPaymentProtection', function(e) {
             if (isSubmitting) {
                 e.preventDefault();
-                e.stopImmediatePropagation();
-                debugWarn(`⚠️ ${formSelector} - Clic bloqué, soumission déjà en cours`);
-                return false;
+                return;
             }
+            if (e.isDefaultPrevented()) return;
 
-            // Marquer comme en cours de soumission IMMÉDIATEMENT
-            isSubmitting = true;
-            debugLog(`🔒 ${formSelector} - Bouton cliqué, verrouillage immédiat`);
-
-            // Sauvegarder le texte original (pour restauration si la validation échoue)
-            originalButtonText = $submitBtn.html();
-
-            // NE PAS désactiver le bouton ici : désactiver le bouton dans le click handler
-            // empêche Chrome de déclencher l'événement submit du formulaire.
-            // La désactivation se fait dans le handler submit ci-dessous.
-        });
-
-        // Handler de soumission : désactive le bouton APRÈS que le navigateur a décidé de soumettre
-        $form.off('submit').on('submit', function(e) {
             const $submitBtn = $(this).find('button[type="submit"]');
+            originalButtonText = $submitBtn.html();
+            isSubmitting = true;
+            const submitEvent = e.originalEvent;
+            queueMicrotask(() => {
+                if (e.isDefaultPrevented() || submitEvent?.defaultPrevented) {
+                    $form.data('resetSubmitting')();
+                }
+            });
             $submitBtn.prop('disabled', true);
             $submitBtn.html('<i class="fas fa-spinner fa-spin me-2"></i>Traitement en cours...');
             $submitBtn.addClass('disabled');
