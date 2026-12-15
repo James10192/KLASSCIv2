@@ -1,0 +1,51 @@
+name: Préparation isolée des visuels 2068
+on:
+  push:
+    branches: ['docs/preparer-visuels-2068']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  visuels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Récupérer exclusivement la recette approuvée
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api repos/James10192/KLASSCIv2/actions/artifacts/16901792792 --jq '.workflow_run.head_sha' | grep -Fx '8f7a09965f24d776bda83b8fd8b1a4b707d8c9e7'
+          gh api repos/James10192/KLASSCIv2/actions/artifacts/16901792792/zip > "$RUNNER_TEMP/captures.zip"
+      - name: Convertir les six PNG fictifs et restituer les octets
+        run: |
+          set -eu
+          python -m pip install --disable-pip-version-check Pillow==12.0.0
+          python - <<'PY'
+          import os, zipfile, pathlib, io, base64, hashlib
+          from PIL import Image
+          src = pathlib.Path(os.environ['RUNNER_TEMP']) / 'captures.zip'
+          specs = [
+              ('avant-attestation-1440.png', 'documents-bureau-avant-ci-675a8c3.webp', (1440,900)),
+              ('apres-attestation-1440.png', 'documents-bureau-apres-ci-8f7a099.webp', (1440,900)),
+              ('avant-attestation-390.png', 'documents-telephone-avant-ci-675a8c3.webp', (780,1688)),
+              ('apres-attestation-390.png', 'documents-telephone-apres-ci-8f7a099.webp', (780,1688)),
+              ('apres-attestation-prete-1440.png', 'documents-bureau-pret-apres-ci-8f7a099.webp', (1440,900)),
+              ('apres-chargement-1440.png', 'documents-bureau-chargement-apres-ci-8f7a099.webp', (1440,900)),
+          ]
+          with zipfile.ZipFile(src) as z:
+              for source, name, dims in specs:
+                  matches = [n for n in z.namelist() if pathlib.PurePosixPath(n).name == source]
+                  assert len(matches) == 1, source
+                  with Image.open(io.BytesIO(z.read(matches[0]))) as im:
+                      assert im.size == dims, (source, im.size)
+                      out = io.BytesIO()
+                      im.convert('RGB').save(out, format='WEBP', quality=80, method=6)
+                  data = out.getvalue()
+                  assert 0 < len(data) <= 200000
+                  gitsha = hashlib.sha1(('blob '+str(len(data))+'\0').encode() + data).hexdigest()
+                  print('VISUEL_META', name, len(data), gitsha, hashlib.sha256(data).hexdigest(), flush=True)
+                  encoded = base64.b64encode(data).decode('ascii')
+                  for i in range(0, len(encoded), 2048):
+                      print('VISUEL_DATA', name, i//2048, encoded[i:i+2048], flush=True)
+          PY
