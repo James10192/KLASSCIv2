@@ -55,7 +55,13 @@ const fs = require('node:fs');
                 await page.waitForSelector(root, {hidden:true});
                 await page.goto(url, {waitUntil:'networkidle2'});
                 await page.waitForSelector('[data-context="'+id+'"][aria-current="true"]');
+                await page.waitForSelector('.kd-actions a', {visible:true});
+                const accessibles = await page.$$eval('.kd-actions a', liens => liens.map(lien => {
+                    const r = lien.getBoundingClientRect();
+                    return lien.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+                }));
                 await page.screenshot({path:PHASE+'-page-'+width+'.png', fullPage:true});
+                assert.deepEqual(accessibles, [true,true], 'Les actions PDF doivent être accessibles au toucher');
                 assert.deepEqual(errors, []);
             }
             await page.close();

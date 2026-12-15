@@ -69,3 +69,13 @@
     .kdoc.modal .kd-scroll { padding:1rem; }
     .kdoc.modal .kd-panel footer { padding:.7rem 1rem; }
 }
+body:has(#preparationDocumentModal.show) .ast-launcher { visibility:hidden!important; }
+@media(max-width:767.98px) {
+    body.has-m-shell .kdoc[data-document-page] .kd-panel footer {
+        bottom:calc(var(--m-nav-h,78px) + env(safe-area-inset-bottom,0px));
+    }
+    body.has-m-shell .kdoc[data-document-page] {
+        padding-bottom:calc(var(--m-nav-h,78px) + env(safe-area-inset-bottom,0px) + 1rem)!important;
+    }
+    body:has(.kdoc[data-document-page]) .ast-launcher { visibility:hidden!important; }
+}
