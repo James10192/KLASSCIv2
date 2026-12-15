@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- Fiche inscription : la confirmation précise la référence et le statut du paiement, les doublons détectés et les éventuelles étapes de validation restantes.
+
 - Fiche inscription : les motifs de refus du paiement sont affichés après le retour sur la fiche.
 
 - Fiche inscription : le formulaire de paiement reste utilisable après correction d’un champ invalide.

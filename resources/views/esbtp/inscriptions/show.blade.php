@@ -1261,6 +1261,12 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
         @include('esbtp.partials.bts-journey', ['btsJourney' => $btsJourney ?? null, 'inscription' => $inscription])
 
         <div class="p-lg">
+            @if((string) session('payment_outcome.inscription_id') === (string) $inscription->id)
+                <section role="status" class="border rounded p-3 mb-3 {{ session('payment_outcome.confirmed') ? 'border-success' : 'border-warning' }}">
+                    <strong>{{ session('payment_outcome.message') }}</strong>
+                </section>
+            @endif
+
             @if(session('success'))
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
                     {{ session('success') }}
@@ -1277,7 +1283,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
 
             @if($errors->any())
                 <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                    <p class="fw-semibold mb-2">L’action n’a pas pu être effectuée.</p>
+                    <p class="fw-semibold mb-2">{{ old('_action') === 'valider-avec-paiement' ? 'Paiement refusé. Vérifiez les informations suivantes.' : 'L’action n’a pas pu être effectuée.' }}</p>
                     <ul class="mb-0">
                         @foreach(array_unique($errors->all()) as $message)
                             <li>{{ $message }}</li>
