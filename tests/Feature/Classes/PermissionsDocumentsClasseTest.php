@@ -189,6 +189,60 @@ class PermissionsDocumentsClasseTest extends TestCase
         $this->assertSame([], DB::getQueryLog());
     }
 
+    public function test_le_vrai_classeur_excel_preserve_le_gabarit_et_les_dates_par_feuille(): void
+    {
+        foreach (['school_name' => 'École de démonstration', 'pdf_header_bg_color' => '#123456'] as $key => $value) {
+            \App\Models\Setting::oublier($key);
+            \Illuminate\Support\Facades\Cache::put('setting_'.$key, $value, 3600);
+        }
+
+        $etudiant = new ESBTPEtudiant(['nom' => 'TEST', 'prenoms' => 'Exemple', 'matricule' => 'FICTIF-01']);
+        $etudiant->setRelation('parents', collect());
+        $etudiant->setRelation('user', null);
+        $annee = new ESBTPAnneeUniversitaire(['name' => '2024-2025']);
+        $exports = [];
+        foreach (['2024-09-15', '2025-01-20'] as $i => $date) {
+            $classe = new ESBTPClasse(['name' => 'Classe exemple']);
+            $classe->setAttribute('id', $i + 1);
+            $classe->setRelation('filiere', null);
+            $classe->setRelation('niveau', null);
+            $inscription = new \App\Models\ESBTPInscription(['date_inscription' => $date]);
+            $inscription->setRelation('etudiant', $etudiant);
+            $exports[] = new ClasseEtudiantsExport(
+                $classe, ClasseEtudiantsExport::etudiantsPourExport(collect([$inscription])), $annee
+            );
+        }
+
+        $chemin = tempnam(sys_get_temp_dir(), 'classes_');
+        try {
+            file_put_contents($chemin, \Maatwebsite\Excel\Facades\Excel::raw(
+                new \App\Exports\ListesCompletesClasseurExport($exports),
+                \Maatwebsite\Excel\Excel::XLSX
+            ));
+            $classeur = \PhpOffice\PhpSpreadsheet\IOFactory::createReader('Xlsx')->load($chemin);
+            try {
+                $this->assertSame(2, $classeur->getSheetCount());
+                $this->assertCount(2, array_unique($classeur->getSheetNames()));
+                $entete = \App\Domain\Exports\GabaritExcelEtablissement::LIGNES_BANDEAU + 1;
+                foreach (['15/09/2024', '20/01/2025'] as $i => $date) {
+                    $sheet = $classeur->getSheet($i);
+                    $this->assertSame('École de démonstration', $sheet->getCell('B1')->getValue());
+                    $this->assertSame('Date inscription', $sheet->getCell('Q'.$entete)->getValue());
+                    $this->assertSame($date, $sheet->getCell('Q'.($entete + 1))->getValue());
+                    $this->assertSame('123456', $sheet->getStyle('Q'.$entete)->getFill()->getStartColor()->getRGB());
+                    $this->assertSame('C'.($entete + 1), $sheet->getFreezePane());
+                    $this->assertSame(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE, $sheet->getPageSetup()->getOrientation());
+                }
+            } finally {
+                $classeur->disconnectWorksheets();
+            }
+        } finally {
+            unlink($chemin);
+            \App\Models\Setting::oublier('school_name');
+            \App\Models\Setting::oublier('pdf_header_bg_color');
+        }
+    }
+
     public function test_le_selecteur_etudiants_des_bulletins_garde_son_droit_d_acces(): void
     {
         $classe = ESBTPClasse::factory()->create();
