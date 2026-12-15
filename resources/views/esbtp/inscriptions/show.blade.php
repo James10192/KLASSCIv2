@@ -2961,6 +2961,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                 @csrf
                 <input type="hidden" name="_action" value="valider-avec-paiement">
                 <div class="modal-body" style="padding: 2rem;">
+                    <div data-payment-result class="d-none" role="status" aria-live="polite" tabindex="-1"></div>
                     <!-- Alert moderne -->
                     <div style="
                         background: linear-gradient(135deg, #e7f3ff 0%, #f0f8ff 100%);
@@ -4926,7 +4927,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
 
     // Appliquer la protection sur tous les formulaires de paiement
     $(document).ready(function() {
-        protectFormAgainstDoubleClick('#paymentForm', '#paymentModal');              // Modal associer un paiement
+
         protectFormAgainstDoubleClick('#validationForm', '#validationModal');        // Modal validation définitive
         protectFormAgainstDoubleClick('#subscriptionForm', '#subscriptionModal');    // Modal souscription optionnel
 

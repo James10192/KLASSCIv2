@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Fiche inscription : le paiement affiche son résultat dans la fenêtre ouverte et actualise les frais sans recharger la page. En cas de réponse incertaine, vérifiez l’historique avant de ressaisir le versement.
+
 - Fiche inscription : la confirmation précise la référence et le statut du paiement, les doublons détectés et les éventuelles étapes de validation restantes.
 
 - Fiche inscription : les motifs de refus du paiement sont affichés après le retour sur la fiche.
