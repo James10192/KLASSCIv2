@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\BtsTroncCommun\BtsUiPresenter;
+use App\Domain\Academique\ResolveurInscriptions;
 use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPStudentAccessibilityProfile;
 use App\Models\ESBTPDepartment;
@@ -470,14 +471,12 @@ class ESBTPStudentController extends Controller
         $sansCourante = $collection
             ->filter(fn (ESBTPEtudiant $e) => ! $anneeCourante || ! $e->inscriptions->contains('annee_universitaire_id', $anneeCourante->id))
             ->pluck('id');
-        $dernieres = $sansCourante->isEmpty() ? collect() : \App\Models\ESBTPInscription::query()
+        $dernieres = ! $anneeCourante || $sansCourante->isEmpty() ? collect() : \App\Models\ESBTPInscription::query()
             ->whereIn('etudiant_id', $sansCourante)
-            ->with(['classe:id,name,systeme_academique', 'anneeUniversitaire:id,name'])
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->get()
-            ->unique('etudiant_id')
-            ->keyBy('etudiant_id');
+            ->with(['classe' => fn ($q) => $q->without(['annee', 'filiere', 'niveau'])->select(['id', 'name', 'systeme_academique']),
+                'anneeUniversitaire:id,name,start_date,end_date'])
+            ->get()->groupBy('etudiant_id')
+            ->map(fn ($lignes) => (new ResolveurInscriptions($lignes))->dernierePertinente());
 
         return [
             'items' => $collection
@@ -580,8 +579,7 @@ class ESBTPStudentController extends Controller
                     // classe.parcours.mention.domaine pour le tree LMD compact dans
                     // les cards d'inscription (cf etudiants/show.blade.php tab Inscriptions).
                     'classe' => fn($cq) => $cq->with(['filiere', 'niveauEtude', 'parcours.mention.domaine']),
-                ])
-                ->orderByDesc('created_at'),
+                ]),
             'paiements' => fn($q) => $q->with(['inscription', 'fraisCategory', 'categorie', 'validatedBy'])
                                        ->orderByDesc('date_paiement'),
             'absences',
@@ -590,7 +588,10 @@ class ESBTPStudentController extends Controller
 
         $this->btsUiPresenter->attacherAuxInscriptions($etudiant);
 
-        $anneeCourante = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        $anneeCourante = ESBTPAnneeUniversitaire::anneeCourante();
+        $chronologie = new ResolveurInscriptions($etudiant->inscriptions);
+        $actives = $anneeCourante ? $chronologie->pourAnnee($anneeCourante)->where('status', 'active') : collect();
+        $inscActive = $actives->count() === 1 ? $actives->first() : null;
 
         // ── Réinscription à proposer sur la fiche ──
         // L'année marquée is_current reste l'année de travail de l'école. Elle peut
@@ -629,8 +630,8 @@ class ESBTPStudentController extends Controller
             'paiements_valides' => \App\Models\ESBTPPaiement::netStudentPaidFrom($etudiant->paiements),
             'paiements_en_attente' => \App\Models\ESBTPPaiement::pendingEncaissementsFrom($etudiant->paiements),
             'nombre_paiements' => $etudiant->paiements->count(),
-            'inscription_active' => $etudiant->inscriptions->where('status', 'active')->first(),
-            'derniere_inscription' => $etudiant->inscriptions->first(),
+            'inscription_active' => $inscActive,
+            'derniere_inscription' => $chronologie->dernierePertinente(),
             'total_reliquats_entrants' => $reliquatsEntrants->sum('solde_restant'),
             'total_reliquats_sortants' => $reliquatsSortants->sum('solde_restant'),
             'nombre_reliquats_actifs' => $reliquatsEntrants->where('statut', 'actif')->count(),
@@ -644,9 +645,6 @@ class ESBTPStudentController extends Controller
         $parcours = null;
         $lmdCredits = null;
 
-        $inscActive = $anneeCourante
-            ? $etudiant->inscriptions->first(fn($i) => $i->annee_universitaire_id === $anneeCourante->id && $i->status === 'active')
-            : null;
         // Classe courante = UNIQUEMENT si inscrit dans l'année courante
         $classeCourante = $inscActive?->classe;
 
@@ -672,7 +670,7 @@ class ESBTPStudentController extends Controller
 
             // Parcours : depuis l'inscription LMD la plus récente (même si pas année courante)
             if (!$parcours) {
-                $lastLmdInsc = $allLmdInscs->first(); // déjà triée desc par created_at
+                $lastLmdInsc = (new ResolveurInscriptions($allLmdInscs))->dernierePertinente();
                 $parcours = $lastLmdInsc?->classe?->parcours?->load('mention.domaine');
             }
 
@@ -939,10 +937,9 @@ class ESBTPStudentController extends Controller
         $currentYearId = $anneeCourante->id ?? null;
         $canEditInscriptions = $request->user()->can('inscriptions.edit');
 
-        $inscriptions = $etudiant->inscriptions()
-            ->with(['filiere', 'niveau', 'classe', 'anneeUniversitaire'])
-            ->orderByDesc('created_at')
-            ->get()
+        $parcours = new ResolveurInscriptions($etudiant->inscriptions()
+            ->with(['filiere', 'niveau', 'classe', 'anneeUniversitaire'])->get());
+        $inscriptions = $parcours->parcours()->reverse()->values()
             ->map(function ($inscription) use ($currentYearId, $canEditInscriptions) {
                 $anneeLabel = $inscription->anneeUniversitaire->name
                     ?? $inscription->anneeUniversitaire->libelle

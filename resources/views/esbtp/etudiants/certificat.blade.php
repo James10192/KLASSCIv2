@@ -290,7 +290,7 @@
 
             @include('esbtp.documents._student-identity-pdf')
 
-            <p>Est régulièrement inscrit(e) sur le registre des effectifs de l'année universitaire :</p>
+            <p>{{ $inscriptions->every(fn ($ligne) => $ligne->anneeUniversitaire?->estTerminee()) ? 'A été régulièrement inscrit(e)' : 'Figure au registre des inscriptions' }} pour les périodes indiquées ci-dessous :</p>
 
             <table class="doc-table">
                 <thead>

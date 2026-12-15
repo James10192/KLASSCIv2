@@ -579,6 +579,10 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
                 ->middleware(['permission:documents.print|certificates.print', 'throttle:60,1']);
             Route::patch('/etudiants/{etudiant}/certificat/moyenne-historique/{inscription}', [ESBTPEtudiantController::class, 'enregistrerMoyenneAnnuelleHistorique'])->name('etudiants.certificat.moyenne-historique')->middleware(['permission:documents.view|documents.print|documents.approve|certificates.view|certificates.print', 'permission:students.view', 'permission:bulletins.edit']);
             // Routes pour les attestations de frÃ©quentation
+            Route::post('/etudiants/{etudiant}/attestation-frequentation/{inscription}/regulariser', \App\Http\Controllers\RegulariserAttestationController::class)
+                ->whereNumber(['etudiant', 'inscription'])
+                ->name('etudiants.attestation.regulariser')
+                ->middleware(['permission:inscriptions.edit_completed', 'permission:inscriptions.edit', 'permission:documents.approve', 'throttle:10,1']);
             Route::get('/etudiants/{etudiant}/attestation-frequentation-preview', [ESBTPEtudiantController::class, 'previewAttestationFrequentation'])
                 ->name('etudiants.attestation-frequentation.preview')
                 ->middleware(['permission:documents.view|documents.print|documents.approve|attestations.view|attestations.print']);

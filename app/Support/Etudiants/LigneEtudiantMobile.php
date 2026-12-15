@@ -2,6 +2,7 @@
 
 namespace App\Support\Etudiants;
 
+use App\Domain\Academique\ResolveurInscriptions;
 use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPInscription;
 
@@ -22,12 +23,14 @@ final class LigneEtudiantMobile
      */
     public static function depuis(ESBTPEtudiant $etudiant, ?int $anneeCouranteId, ?ESBTPInscription $derniereConnue = null, array $droits = []): array
     {
-        $courante = $anneeCouranteId
-            ? $etudiant->inscriptions->firstWhere('annee_universitaire_id', $anneeCouranteId)
-            : null;
-        $derniere = $courante ?: ($derniereConnue ?? $etudiant->inscriptions->sortByDesc('created_at')->first());
+        $candidates = $anneeCouranteId ? $etudiant->inscriptions
+            ->where('annee_universitaire_id', $anneeCouranteId)
+            ->whereNotIn('status', ESBTPInscription::STATUTS_ANNULES) : collect();
+        $courante = $candidates->count() === 1 ? $candidates->first() : null;
+        $derniere = $courante ?? $derniereConnue ?? (new ResolveurInscriptions($etudiant->inscriptions))->dernierePertinente();
 
         [$etat, $libelle] = match (true) {
+            $candidates->count() > 1 => ['conflit', 'À vérifier'],
             $courante && $courante->workflow_step === 'etudiant_cree' => ['inscrit', 'Inscrit'],
             (bool) $courante => ['en_cours', 'En cours'],
             default => ['aucune', 'Non inscrit'],

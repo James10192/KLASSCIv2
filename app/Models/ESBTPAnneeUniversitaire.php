@@ -12,30 +12,16 @@ class ESBTPAnneeUniversitaire extends Model
 {
     use HasFactory, SoftDeletes;
 
-    /**
-     * L'année universitaire en cours.
-     *
-     * `is_active` ne désigne pas l'année courante mais toute année ouverte :
-     * l'ESBTP Yamoussoukro en compte dix-sept, jusqu'à 2040-2041. Plusieurs
-     * écrans faisaient `where('is_active', true)->first()`, sans tri : la base
-     * rendait la plus ancienne, soit 2024-2025, et une page de résultats
-     * affichait « aucune note exploitable » pour un étudiant qui en avait
-     * dix-sept sur l'année en cours.
-     *
-     * `is_current` est le drapeau qui désigne l'année courante — c'est déjà ce
-     * que font les commandes du projet. On retombe sur la plus récente des
-     * années ouvertes si aucune n'est marquée, plutôt que sur la plus ancienne.
-     */
+    /** Année administrative de travail, sans bascule ni écriture implicite. */
     public static function anneeCourante(): ?self
     {
-        return static::query()->where('is_current', true)->first()
-            ?? static::query()->where('is_active', true)->orderByDesc('annee_debut')->first();
+        return static::getCurrent();
     }
 
     /** Clé de cache pour l'année courante (TTL court : tenants stables). */
-    public const CURRENT_CACHE_KEY = 'esbtp:annee_universitaire:current';
+    public const CURRENT_CACHE_KEY = 'esbtp:annee_universitaire:current:v2';
 
-    /** Scope : filtre l'année universitaire active (`is_current = true`). */
+    /** Scope : filtre l'année universitaire configurée (`is_current = true`). */
     public function scopeCurrent(Builder $query): Builder
     {
         return $query->where('is_current', true);
@@ -47,7 +33,13 @@ class ESBTPAnneeUniversitaire extends Model
      */
     public static function getCurrent(): ?self
     {
-        return Cache::remember(self::CURRENT_CACHE_KEY, 600, fn () => static::query()->current()->first());
+        // Le repli dépend du jour local. Ne pas franchir minuit avec une valeur périmée.
+        $maintenant = now();
+        $expiration = $maintenant->copy()->addMinutes(10)->min($maintenant->copy()->addDay()->startOfDay());
+
+        return Cache::remember(self::CURRENT_CACHE_KEY, $expiration, fn () =>
+            app(\App\Domain\Academique\AnneesUniversitaires::class)->anneeDeTravail($maintenant)
+        );
     }
 
     /** À appeler après un changement d'année courante (admin only). */

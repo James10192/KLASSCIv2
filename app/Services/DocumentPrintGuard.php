@@ -8,6 +8,9 @@ use App\Models\User;
 
 class DocumentPrintGuard
 {
+    // Les anciennes demandes acceptaient un document_id libre, sans vérifier sa portée.
+    public const PORTEE_INSCRIPTION = 'Attestation liée à une inscription vérifiée (v1)';
+
     public function __construct(
         private readonly TenantScolariteSettings $settings,
         private readonly SoldeEtudiant $soldes,
@@ -143,7 +146,13 @@ class DocumentPrintGuard
             ->where('etudiant_id', $etudiantId)
             ->where('status', ESBTPDocumentApproval::STATUS_APPROVED);
 
-        if ($documentId !== null) {
+        if ($documentType === ESBTPDocumentApproval::TYPE_ATTESTATION) {
+            if (! $documentId || $documentId < 1) {
+                return null;
+            }
+
+            $query->where('document_id', $documentId)->where('notes', self::PORTEE_INSCRIPTION);
+        } elseif ($documentId !== null) {
             $query->where(function ($inner) use ($documentId) {
                 $inner->where('document_id', $documentId)->orWhereNull('document_id');
             });
@@ -167,9 +176,12 @@ class DocumentPrintGuard
             ->where('document_type', $documentType)
             ->whereIn('etudiant_id', $etudiantIds)
             ->where('status', ESBTPDocumentApproval::STATUS_APPROVED)
-            ->where(function ($q) use ($documentIds) {
-                $q->whereIn('document_id', $documentIds)->orWhereNull('document_id');
-            })
+            ->when(
+                $documentType === ESBTPDocumentApproval::TYPE_ATTESTATION,
+                fn ($q) => $q->whereIn('document_id', $documentIds)->where('document_id', '>', 0)
+                    ->where('notes', self::PORTEE_INSCRIPTION),
+                fn ($q) => $q->where(fn ($ids) => $ids->whereIn('document_id', $documentIds)->orWhereNull('document_id'))
+            )
             ->get(['etudiant_id', 'document_id']);
 
         $index = [];

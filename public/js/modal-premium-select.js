@@ -93,7 +93,7 @@
             if (node.matches('select')) enhance(node);
             node.querySelectorAll('select').forEach(enhance);
         };
-        document.querySelectorAll('#quick-edit-form-host, #classeSelectorModal').forEach(root=>{
+        document.querySelectorAll('#quick-edit-form-host, #classeSelectorModal, .kdoc [data-preparation-content]').forEach(root=>{
             scan(root);
             const observer = new MutationObserver(records=>{
                 for (const record of records) for (const node of record.addedNodes) {
