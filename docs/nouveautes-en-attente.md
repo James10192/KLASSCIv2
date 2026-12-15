@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-15 · Suite #2053 · Listes complètes Excel : date métier de l'inscription pour les exports individuels et groupés, sans substitution par la date de création de la fiche étudiant. Recette avant annonce.
+
 - 2026-12-14 · #2053 · Frais LMD fiabilisés, souscriptions manquantes clairement signalées, régénération AJAX sans rechargement complet, aperçus PDF natifs et export Excel groupé par classe avec identité de l’établissement et filtres courants. Recette et captures avant annonce.
 
 - 2026-12-14 · #2037 · Le statut reste verrouillé pendant la correction des inscriptions terminées. Recette avant annonce.

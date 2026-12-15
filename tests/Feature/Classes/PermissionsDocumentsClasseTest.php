@@ -128,6 +128,119 @@ class PermissionsDocumentsClasseTest extends TestCase
         $export = new ClasseEtudiantsExport($classe, collect([$etudiant]), $annee);
 
         $this->assertSame('15/09/2024', $export->map($etudiant)[16]);
+        $etudiant->setAttribute('date_inscription_export', null);
+        $this->assertSame('N/A', $export->map($etudiant)[16]);
+    }
+
+    public function test_les_deux_exports_excel_utilisent_la_date_metier_de_l_inscription(): void
+    {
+        ESBTPAnneeUniversitaire::query()->update(['is_current' => false]);
+        $annee = ESBTPAnneeUniversitaire::factory()->create(['is_current' => true]);
+        $classe = ESBTPClasse::factory()->create(['annee_universitaire_id' => $annee->id]);
+        $etudiant = ESBTPEtudiant::factory()->create();
+        \App\Models\ESBTPInscription::factory()->create([
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $classe->id,
+            'filiere_id' => $classe->filiere_id,
+            'niveau_id' => $classe->niveau_etude_id,
+            'annee_universitaire_id' => $annee->id,
+            'date_inscription' => '2024-09-15',
+            'created_at' => '2026-12-01 09:00:00',
+        ]);
+
+        $user = User::factory()->create();
+        $user->givePermissionTo('classes.liste_complete.export');
+        $this->actingAs($user);
+        \Maatwebsite\Excel\Facades\Excel::fake();
+
+        $this->get(route('esbtp.classes.liste-complete.excel', $classe))->assertOk();
+        \Maatwebsite\Excel\Facades\Excel::assertDownloaded(
+            'liste-complete-'.\Illuminate\Support\Str::slug($classe->name).'-'.date('Y-m-d').'.xlsx',
+            fn (ClasseEtudiantsExport $export) => $export->map($export->collection()->first())[16] === '15/09/2024'
+        );
+
+        $this->get(route('esbtp.classes.export.listes-completes', ['search' => $classe->code]))->assertOk();
+        \Maatwebsite\Excel\Facades\Excel::assertDownloaded(
+            'listes-completes-'.now()->format('Y-m-d').'.xlsx',
+            function (\App\Exports\ListesCompletesClasseurExport $export) {
+                $sheets = $export->sheets();
+
+                return count($sheets) === 1
+                    && $sheets[0]->map($sheets[0]->collection()->first())[16] === '15/09/2024';
+            }
+        );
+    }
+
+    public function test_les_lignes_excel_ne_partagent_pas_la_date_d_un_etudiant(): void
+    {
+        $etudiant = new ESBTPEtudiant(['nom' => 'TEST', 'prenoms' => 'Exemple']);
+        $premiere = new \App\Models\ESBTPInscription(['date_inscription' => '2024-09-15']);
+        $seconde = new \App\Models\ESBTPInscription(['date_inscription' => '2025-09-20']);
+        $premiere->setRelation('etudiant', $etudiant);
+        $seconde->setRelation('etudiant', $etudiant);
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $ligne1 = ClasseEtudiantsExport::etudiantsPourExport(collect([$premiere]))->first();
+        $ligne2 = ClasseEtudiantsExport::etudiantsPourExport(collect([$seconde]))->first();
+        $this->assertSame('2024-09-15', $ligne1->date_inscription_export->format('Y-m-d'));
+        $this->assertSame('2025-09-20', $ligne2->date_inscription_export->format('Y-m-d'));
+        $this->assertArrayNotHasKey('date_inscription_export', $etudiant->getAttributes());
+        $this->assertSame([], DB::getQueryLog());
+    }
+
+    public function test_le_vrai_classeur_excel_preserve_le_gabarit_et_les_dates_par_feuille(): void
+    {
+        foreach (['school_name' => 'École de démonstration', 'pdf_header_bg_color' => '#123456'] as $key => $value) {
+            \App\Models\Setting::oublier($key);
+            \Illuminate\Support\Facades\Cache::put('setting_'.$key, $value, 3600);
+        }
+
+        $etudiant = new ESBTPEtudiant(['nom' => 'TEST', 'prenoms' => 'Exemple', 'matricule' => 'FICTIF-01']);
+        $etudiant->setRelation('parents', collect());
+        $etudiant->setRelation('user', null);
+        $annee = new ESBTPAnneeUniversitaire(['name' => '2024-2025']);
+        $exports = [];
+        foreach (['2024-09-15', '2025-01-20'] as $i => $date) {
+            $classe = new ESBTPClasse(['name' => 'Classe exemple']);
+            $classe->setAttribute('id', $i + 1);
+            $classe->setRelation('filiere', null);
+            $classe->setRelation('niveau', null);
+            $inscription = new \App\Models\ESBTPInscription(['date_inscription' => $date]);
+            $inscription->setRelation('etudiant', $etudiant);
+            $exports[] = new ClasseEtudiantsExport(
+                $classe, ClasseEtudiantsExport::etudiantsPourExport(collect([$inscription])), $annee
+            );
+        }
+
+        $chemin = tempnam(sys_get_temp_dir(), 'classes_');
+        try {
+            file_put_contents($chemin, \Maatwebsite\Excel\Facades\Excel::raw(
+                new \App\Exports\ListesCompletesClasseurExport($exports),
+                \Maatwebsite\Excel\Excel::XLSX
+            ));
+            $classeur = \PhpOffice\PhpSpreadsheet\IOFactory::createReader('Xlsx')->load($chemin);
+            try {
+                $this->assertSame(2, $classeur->getSheetCount());
+                $this->assertCount(2, array_unique($classeur->getSheetNames()));
+                $entete = \App\Domain\Exports\GabaritExcelEtablissement::LIGNES_BANDEAU + 1;
+                foreach (['15/09/2024', '20/01/2025'] as $i => $date) {
+                    $sheet = $classeur->getSheet($i);
+                    $this->assertSame('École de démonstration', $sheet->getCell('B1')->getValue());
+                    $this->assertSame('Date inscription', $sheet->getCell('Q'.$entete)->getValue());
+                    $this->assertSame($date, $sheet->getCell('Q'.($entete + 1))->getValue());
+                    $this->assertSame('123456', $sheet->getStyle('Q'.$entete)->getFill()->getStartColor()->getRGB());
+                    $this->assertSame('C'.($entete + 1), $sheet->getFreezePane());
+                    $this->assertSame(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE, $sheet->getPageSetup()->getOrientation());
+                }
+            } finally {
+                $classeur->disconnectWorksheets();
+            }
+        } finally {
+            unlink($chemin);
+            \App\Models\Setting::oublier('school_name');
+            \App\Models\Setting::oublier('pdf_header_bg_color');
+        }
     }
 
     public function test_le_selecteur_etudiants_des_bulletins_garde_son_droit_d_acces(): void
