@@ -2428,37 +2428,7 @@
                         <span class="d-none d-sm-inline">Documents</span>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end" style="min-width:250px;">
-                        @if($peutCertificat)
-                        <li><h6 class="dropdown-header" style="font-size:.72rem; letter-spacing:.04em;">CERTIFICAT DE SCOLARITÉ</h6></li>
-                        <li>
-                            <a class="dropdown-item" href="{{ route('esbtp.etudiants.certificat.preview', $etudiant) }}" data-preparation-document="certificat">
-                                <i class="fas fa-window-restore fa-fw me-2 text-muted"></i>Préparer le document
-                            </a>
-                        </li>
-                        @canany(['documents.print', 'certificates.print'])
-                        <li>
-                            <a class="dropdown-item" href="{{ route('esbtp.etudiants.certificat.preview-pdf', $etudiant) }}" target="_blank">
-                                <i class="fas fa-eye fa-fw me-2 text-muted"></i>Aperçu PDF
-                            </a>
-                        </li>
-                        <li>
-                            <a class="dropdown-item" href="{{ route('esbtp.etudiants.certificat', $etudiant) }}" target="_blank">
-                                <i class="fas fa-download fa-fw me-2 text-muted"></i>Télécharger PDF
-                            </a>
-                        </li>
-                        @endcanany
-                        @endif
-                        @if($peutCertificat && $peutAttestation)
-                        <li><hr class="dropdown-divider"></li>
-                        @endif
-                        @if($peutAttestation)
-                        <li><h6 class="dropdown-header" style="font-size:.72rem; letter-spacing:.04em;">ATTESTATION DE FRÉQUENTATION</h6></li>
-                        <li>
-                            <a class="dropdown-item" href="{{ route('esbtp.etudiants.attestation-frequentation.preview', $etudiant) }}" data-preparation-document="attestation">
-                                <i class="fas fa-window-restore fa-fw me-2 text-muted"></i>Préparer le document
-                            </a>
-                        </li>
-                        @endif
+                        @include('esbtp.etudiants.partials.menu-documents', ['peutCertificat' => $peutCertificat, 'peutAttestation' => $peutAttestation])
                     </ul>
                 </div>
                 @endif
@@ -6617,19 +6587,20 @@
 @if($etudiant->inscriptions->isNotEmpty() && ($peutCertificat || $peutAttestation))
 @include('components.partials.modal-premium-select-template')
 <div class="modal fade kdoc" id="preparationDocumentModal" tabindex="-1" aria-labelledby="preparationDocumentTitre" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered modal-fullscreen-sm-down">
+    <div class="modal-dialog modal-dialog-scrollable modal-dialog-centered modal-fullscreen-sm-down">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="preparationDocumentTitre"><i class="fas fa-file-alt me-2"></i>Préparer le document</h5>
+                <h5 class="modal-title" id="preparationDocumentTitre"><i class="fas fa-file-alt me-2" aria-hidden="true"></i>Documents de scolarité</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
             </div>
             <div class="modal-body">
                 <div data-preparation-message role="status" aria-live="polite"></div>
+                <button type="button" class="kd-retry" data-preparation-retry hidden>Réessayer le chargement</button>
                 <div data-preparation-content></div>
             </div>
             <div class="modal-footer">
-                <a data-preparation-lien href="#" class="btn btn-outline-secondary">Ouvrir la page dédiée</a>
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+                <a data-preparation-lien href="#" class="kd-page-link"><i class="fas fa-external-link-alt" aria-hidden="true"></i> Page dédiée</a>
+                <button type="button" class="btn-acasi secondary" data-bs-dismiss="modal">Fermer</button>
             </div>
         </div>
     </div>

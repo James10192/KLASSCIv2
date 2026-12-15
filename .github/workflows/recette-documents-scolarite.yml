@@ -1,0 +1,109 @@
+name: Recette documents de scolarité
+on:
+  pull_request:
+    branches: [presentation]
+    paths:
+      - 'public/css/student-document-preparation.css'
+      - 'public/js/student-document-preparation.js'
+      - 'resources/views/esbtp/etudiants/partials/*document*.blade.php'
+      - 'resources/views/esbtp/etudiants/show.blade.php'
+      - 'app/Exceptions/Handler.php'
+      - 'tests/Browser/*document*'
+      - 'tests/Feature/Scolarite/ScolariteDocumentsRolesTest.php'
+      - '.github/workflows/recette-documents-scolarite.yml'
+permissions:
+  contents: read
+jobs:
+  documents:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP_ENV: testing
+      BCRYPT_ROUNDS: 4
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: klassci_testing
+      DB_USERNAME: root
+      DB_PASSWORD: ''
+      DATABASE_URL: ''
+      DB_SOCKET: ''
+      CACHE_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      APP_URL: http://127.0.0.1:8000
+      APP_NAME: KLASSCI
+      SESSION_COOKIE: klassci_browser_test
+      SESSION_ENCRYPT: "true"
+      SESSION_SECURE_COOKIE: "false"
+      SESSION_DRIVER: file
+      SESSION_COOKIES: ${{ runner.temp }}/doc-session.json
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+          MARIADB_DATABASE: klassci_testing
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mariadb-admin ping -h 127.0.0.1"
+          --health-interval=10s --health-timeout=5s --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, dom, filter, gd, json, tokenizer
+          tools: composer
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Base de recette isolée et tests HTTP
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+          php artisan migrate --force
+          php vendor/bin/phpunit tests/Feature/Scolarite/ScolariteDocumentsRolesTest.php --no-coverage
+          php vendor/bin/phpunit tests/Feature/Documents/ContexteAttestationTest.php --no-coverage
+      - name: Préparer un dossier fictif et un navigateur
+        run: |
+          php artisan migrate:fresh --force
+          umask 077
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          echo "::add-mask::$APP_KEY"
+          echo "APP_KEY=$APP_KEY" >> "$GITHUB_ENV"
+          php tests/Browser/dossier-document.php
+          npm ci --no-audit --no-fund
+      - name: Captures réelles avant et après (même dossier)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+          mkdir -p "$RUNNER_TEMP/doc-captures"
+          cp .env.testing .env
+          for phase in apres avant; do
+            if [ "$phase" = avant ]; then
+              git restore --source="$BASE_SHA" -- app routes resources/views public/js public/css config resources/data bootstrap/app.php
+              php artisan view:clear
+            fi
+            (cd public && APP_ENV=local exec php -d opcache.enable_cli=0 -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php) >"$RUNNER_TEMP/doc-server-$phase.log" 2>&1 &
+            server=$!
+            trap 'kill "$server" 2>/dev/null || true; rm -f "$SESSION_COOKIES"' EXIT
+            curl --max-time 5 --retry 5 --retry-connrefused --silent "$APP_URL/js/student-document-preparation.js" >/dev/null
+            PHASE="$phase" node tests/Browser/preparation-document.cjs
+            kill "$server"
+            wait "$server" || true
+            trap - EXIT
+          done
+          rm -f "$SESSION_COOKIES"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: documents-scolarite-captures
+          path: ${{ runner.temp }}/doc-captures/*.png
+          if-no-files-found: warn
+          retention-days: 7

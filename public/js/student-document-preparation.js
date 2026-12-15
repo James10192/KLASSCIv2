@@ -5,12 +5,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const contenu = root.querySelector('[data-preparation-content]');
     const message = root.querySelector('[data-preparation-message]');
     const lien = root.querySelector('[data-preparation-lien]');
+    const retry = root.querySelector('[data-preparation-retry]');
+    const skeleton = '<div class="kd-skeleton" aria-hidden="true"><div class="kd-skeleton-head"><span></span><span></span></div><span class="kd-skeleton-tabs"></span><span class="kd-skeleton-line"></span><div class="kd-skeleton-grid"><span></span><span></span></div><div class="kd-skeleton-actions"><span></span><span></span></div></div>';
     let courant = modal ? null : location.href;
     let last = contenu.querySelector('[data-selection]')?.dataset.selection;
     let opener;
     let pending;
     let generation = 0;
     let envoi = false;
+    let intent = 'prepare';
     const afficher = (texte, erreur = false) => {
         message.className = texte ? 'alert ' + (erreur ? 'alert-warning' : 'alert-info') : '';
         message.textContent = texte;
@@ -19,17 +22,23 @@ document.addEventListener('DOMContentLoaded', () => {
         const id = ++generation;
         courant = url;
         pending?.abort();
-        pending = new AbortController();
+        const controller = new AbortController();
+        pending = controller;
+        const timer = setTimeout(() => controller.abort(), 20000);
         if (lien) lien.href = url;
+        if (retry) retry.hidden = true;
         contenu.setAttribute('aria-busy', 'true');
-        contenu.replaceChildren();
-        afficher('Chargement de la préparation…');
+        contenu.innerHTML = skeleton;
+        afficher('Vérification du dossier…');
         const adresse = new URL(url, window.location.href);
         const fragment = Boolean(modal) || root.dataset.fragment === '1';
         if (fragment) adresse.searchParams.set('integre', '1');
         try {
-            const r = await fetch(adresse, {signal: pending.signal, credentials: 'same-origin', cache: 'no-store', headers: {'Accept': fragment ? 'application/json' : 'text/html', 'X-Requested-With': 'XMLHttpRequest'}});
-            if (!r.ok || r.redirected) throw new Error('Préparation indisponible ou accès refusé.');
+            const r = await fetch(adresse, {signal: controller.signal, credentials: 'same-origin', cache: 'no-store', headers: {'Accept': fragment ? 'application/json' : 'text/html', 'X-Requested-With': 'XMLHttpRequest'}});
+            if (!r.ok || r.redirected) {
+                const detail = fragment && !r.redirected ? await r.json().catch(() => ({})) : {};
+                throw new Error(detail.message || 'Préparation indisponible ou accès refusé.');
+            }
             const html = fragment ? (await r.json()).html
                 : new DOMParser().parseFromString(await r.text(), 'text/html')
                     .querySelector('[data-document-page] [data-preparation-content]')?.innerHTML;
@@ -46,14 +55,21 @@ document.addEventListener('DOMContentLoaded', () => {
             if (lien) lien.href = courant;
             if (!modal) history.replaceState(history.state, '', courant);
             const target = [...contenu.querySelectorAll('[data-context]')].find(a => a.dataset.context === focus);
-            target?.focus();
+            const action = intent !== 'prepare' ? contenu.querySelector('a[data-pdf-action="' + intent + '"]') : null;
+            (target || action || (intent !== 'prepare' && contenu.querySelector('[data-document-status]')))?.focus({preventScroll:true});
             afficher(confirmation);
         } catch (e) {
-            if (id === generation) afficher('Préparation indisponible. Vous pouvez ouvrir la page dédiée.', true);
+            if (id === generation) {
+                contenu.replaceChildren();
+                afficher(e.name === 'AbortError' ? 'La vérification a expiré. Réessayez.' : (e.message || 'Préparation indisponible.'), true);
+                if (retry) retry.hidden = false;
+            }
         } finally {
+            clearTimeout(timer);
             if (id === generation) contenu.removeAttribute('aria-busy');
         }
     };
+    retry?.addEventListener('click', () => { if (courant && !envoi) charger(courant); });
     contenu.addEventListener('change', e => {
         if (!e.target.matches('[data-kd-inscription]') || envoi) return;
         const lienChoisi = [...contenu.querySelectorAll('a.kd-card')].find(
@@ -74,6 +90,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (envoi || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
         opener = a;
+        intent = a.dataset.pdfIntent || 'prepare';
+        const toggle = a.closest('.dropdown')?.querySelector('[data-bs-toggle="dropdown"]');
+        if (toggle) bootstrap.Dropdown.getInstance(toggle)?.hide();
         bootstrap.Modal.getOrCreateInstance(modal).show();
         const url = new URL(a.href);
         if (last && a.dataset.preparationDocument === 'attestation') url.searchParams.set('inscription_id', last);
@@ -85,6 +104,8 @@ document.addEventListener('DOMContentLoaded', () => {
         contenu.removeAttribute('aria-busy');
         opener?.closest('.dropdown')?.querySelector('[data-bs-toggle="dropdown"]')?.focus();
         courant = null;
+        intent = 'prepare';
+        if (retry) retry.hidden = true;
         contenu.replaceChildren();
         afficher('');
     });

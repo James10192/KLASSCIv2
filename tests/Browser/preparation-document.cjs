@@ -22,7 +22,7 @@ const fs = require('node:fs');
                 if (!/student-document-preparation\.(css|js)\?v=/.test(r.url())) return;
                 if (!r.ok() || !/css|javascript/.test(r.headers()['content-type'])) errors.push(r.status());
             });
-            await page.setViewport({width, height: 860});
+            await page.setViewport({width, height: width === 390 ? 844 : 900, deviceScaleFactor: width === 390 ? 2 : 1});
             const reporterNouveautes = async () => {
                 const bouton = await page.evaluateHandle(() => [...document.querySelectorAll('button')]
                     .find(b => b.textContent.trim() === 'Plus tard' && b.getClientRects().length));
@@ -39,8 +39,33 @@ const fs = require('node:fs');
             await reporterNouveautes();
             await page.screenshot({path:PHASE+'-fiche-'+width+'.png'});
             const root = '#preparationDocumentModal';
-            await page.$eval('[data-preparation-document="attestation"]', a => a.click());
-            await page.waitForSelector(root+' [data-preparation-content] > *', {visible:true});
+            if (PHASE === 'apres') {
+                for (const type of ['certificat','attestation']) {
+                    for (const intent of ['prepare','preview','download']) {
+                        assert(await page.$('[data-preparation-document="'+type+'"][data-pdf-intent="'+intent+'"]'));
+                    }
+                }
+                // Delay only the first fragment to inspect the real loading state.
+                await page.setRequestInterception(true);
+                let held;
+                page.on('request', req => {
+                    if (!held && req.url().includes('integre=1')) { held = req; return; }
+                    req.continue();
+                });
+                await page.$eval('[data-preparation-document="attestation"][data-pdf-intent="preview"]', a => a.click());
+                await page.waitForSelector(root+' .kd-skeleton', {visible:true});
+                await page.waitForFunction(() => !document.querySelector('#preparationDocumentModal').getAnimations({subtree:true}).some(a => a.playState === 'running' && a.effect.getTiming().iterations === 1));
+                assert(await page.$eval(root+' .kd-skeleton', el => {
+                    const bounds = el.getBoundingClientRect(), dialog = el.closest('.modal-content').getBoundingClientRect();
+                    return bounds.width >= Math.min(innerWidth-2, 400) && bounds.left >= dialog.left-1 && bounds.right <= dialog.right+1 && el.scrollWidth <= el.clientWidth;
+                }), 'Le skeleton doit occuper la largeur de la fenêtre sans débordement');
+                await page.screenshot({path:PHASE+'-chargement-'+width+'.png'});
+                assert(held);
+                await held.continue();
+            } else {
+                await page.$eval('[data-preparation-document="attestation"]', a => a.click());
+            }
+            await page.waitForSelector(root+' [data-preparation-content] .kd-panel', {visible:true});
             await page.waitForSelector(root+' [data-preparation-content] a, '+root+' [data-preparation-content] .kd-panel', {visible:true});
             await page.waitForFunction(() => !document.querySelector('#preparationDocumentModal').getAnimations({subtree:true}).some(a => a.playState === 'running' && a.effect.getTiming().iterations === 1));
             await page.screenshot({path:PHASE+'-attestation-'+width+'.png'});
@@ -48,15 +73,24 @@ const fs = require('node:fs');
                 assert(await page.evaluate(() => [...document.styleSheets].some(s => s.href?.includes('student-document-preparation.css?v='))));
                 await page.waitForSelector('.kd-picker .au-select-trigger', {visible:true});
                 if (width === 390) assert(await page.$eval(root+' .modal-content', el => el.offsetWidth === innerWidth && el.offsetHeight === innerHeight));
+                assert(await page.$eval(root+' [data-document-status]', el => el.dataset.documentStatus === 'blocked'));
+                assert(await page.$eval(root+' button[data-pdf-action="preview"]', el => el.disabled));
+                assert(await page.$eval(root+' button[data-pdf-action="download"]', el => el.disabled));
                 const id = await page.$eval('.kd-card[aria-current="false"]', a => a.dataset.context);
                 await page.$eval('[data-context="'+id+'"]', el => el.scrollIntoView({block:'center',behavior:'instant'}));
                 await page.screenshot({path:PHASE+'-cartes-'+width+'.png'});
                 await page.click('[data-context="'+id+'"]');
                 await page.waitForSelector('[data-context="'+id+'"][aria-current="true"]');
+                await page.waitForSelector('a[data-pdf-action="preview"]', {visible:true});
+                assert(await page.$eval('[data-document-status]', el => el.dataset.documentStatus === 'ready'));
+                const selectedId = id.replace('ligne-', '');
+                assert.equal(await page.$eval('a[data-pdf-action="preview"]', a => new URL(a.href).searchParams.get('inscription_id')), selectedId);
+                assert.equal(await page.$eval('a[data-pdf-action="download"]', a => new URL(a.href).searchParams.get('inscription_id')), selectedId);
                 assert(await page.$eval('.kd-panel', el => el.scrollWidth <= el.clientWidth));
                 await page.$eval('[data-context="certificat"]', el => el.scrollIntoView({block:'center',behavior:'instant'}));
                 await page.click('[data-context="certificat"]');
                 await page.waitForSelector('article.kd-card');
+                assert(await page.$eval('[data-document-status]', el => el.dataset.documentStatus === 'blocked'));
                 await page.screenshot({path:PHASE+'-certificat-'+width+'.png'});
                 await page.click('[data-context="attestation"]');
                 await page.waitForSelector('[data-context="'+id+'"][aria-current="true"]');
