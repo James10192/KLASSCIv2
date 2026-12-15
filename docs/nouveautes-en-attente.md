@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-15 · #2059 · Réinscriptions : les dossiers à vérifier restent consultables quand la moyenne manque. Un zéro reste une valeur numérique.
+
 - 2026-12-14 · #2053 · Frais LMD fiabilisés, souscriptions manquantes clairement signalées, régénération AJAX sans rechargement complet, aperçus PDF natifs et export Excel groupé par classe avec identité de l’établissement et filtres courants. Recette et captures avant annonce.
 
 - 2026-12-14 · #2037 · Le statut reste verrouillé pendant la correction des inscriptions terminées. Recette avant annonce.

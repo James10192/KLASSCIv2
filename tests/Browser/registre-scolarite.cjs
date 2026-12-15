@@ -25,7 +25,11 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                     page.on('response',r=>{
                         if (!r.url().startsWith('http://127.0.0.1:8000/')) return;
                         const url = new URL(r.url());
-                        if(['xhr','fetch'].includes(r.request().resourceType()) && r.status() >= 400) errors.push([r.status(),url.pathname]);
+                        if(['xhr','fetch'].includes(r.request().resourceType()) && r.status() >= 400) {
+                            if(PHASE==='avant' && r.status()===500 && url.pathname==='/esbtp/reinscription/load-category/errors'){
+                                item.historicalFailure = [r.status(),url.pathname];
+                            } else errors.push([r.status(),url.pathname]);
+                        }
                         const type = r.headers()['content-type'] || '';
                         if (/\.(css|js)$/.test(url.pathname) && (!r.ok() || !/css|javascript/.test(type))) errors.push([r.status(),url.pathname,type]);
                     });
@@ -38,6 +42,9 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                     if(later.asElement()){
                         await later.asElement().click();
                         await page.waitForFunction(b=>!b.isConnected || !b.getClientRects().length,{},later);
+                    }
+                    if(PHASE==='apres' && name==='esbtp.reinscription.index') {
+                        await page.waitForFunction(()=>document.body.textContent.includes('Non disponible'),{timeout:8000});
                     }
                     item.overflow = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
                     await page.screenshot({path:dir+'/doc-captures/'+PHASE+'-'+name+'-'+width+'.png'});

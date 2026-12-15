@@ -65,9 +65,14 @@ jobs:
         run: |
           failed=0
           mkdir -p "$RUNNER_TEMP/recette"
+          php -r '(new PDO("mysql:host=127.0.0.1;port=3306", "root", ""))->exec("CREATE DATABASE klassci_bulk_testing");'
           while read -r suite; do
             echo "::group::$suite"
-            php artisan test "$suite" --log-junit "$RUNNER_TEMP/recette/$(basename "$suite").xml" || failed=1
+            database=klassci_testing
+            if [ "$suite" = tests/Feature/Notes/NoteBulkSemesterSqlRegressionTest.php ]; then
+              database=klassci_bulk_testing
+            fi
+            DB_DATABASE="$database" php artisan test "$suite" --log-junit "$RUNNER_TEMP/recette/$(basename "$suite").xml" || failed=1
             echo "::endgroup::"
           done <<'SUITES'
           tests/Feature/Classes/PermissionsDocumentsClasseTest.php
