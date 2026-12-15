@@ -8,6 +8,10 @@ on:
       - 'app/Domain/Academique/**'
       - 'app/Services/Documents/**'
       - 'app/Services/DocumentPrintGuard.php'
+      - 'app/Exceptions/Handler.php'
+      - 'resources/views/errors/document-indisponible.blade.php'
+      - 'tests/Browser/*document*'
+      - 'tests/Feature/Scolarite/ScolariteDocumentsRolesTest.php'
       - 'app/Http/Controllers/*Attestation*'
       - 'app/Http/Controllers/ESBTPEtudiantController.php'
       - 'resources/views/esbtp/etudiants/**'
@@ -175,12 +179,12 @@ jobs:
           failed=0
           for phase in apres avant; do
             if [ "$phase" = avant ]; then
-              git restore --source="$BASE" -- app routes resources/views public/js public/css
+              git restore --source="$BASE" -- app routes resources/views public/js public/css config resources/data bootstrap/app.php
               php artisan view:clear
             fi
             PHASE="$phase" node tests/Browser/preparation-document.cjs || failed=1
           done
-          git restore --source=HEAD -- app routes resources/views public/js public/css
+          git restore --source=HEAD -- app routes resources/views public/js public/css config resources/data bootstrap/app.php
           php artisan view:clear
           if [ "$failed" = 1 ]; then
             grep -hE 'ERROR:' storage/logs/laravel*.log | cut -c1-170 | tail -5 || true

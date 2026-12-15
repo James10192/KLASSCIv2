@@ -1538,11 +1538,7 @@ class ESBTPEtudiantController extends Controller
         // Réutiliser les inscriptions et relations déjà chargées.
         ['inscriptions' => $inscriptions, 'alertesCertificat' => $alertesCertificat] = app(ParcoursCertificat::class)->preparer($etudiant->inscriptions);
 
-        if ($inscriptions->isEmpty()) {
-            return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
-        }
-
-        // Calculer la moyenne générale pondérée (S1/S2) pour chaque inscription
+        // Aucun parcours : la préparation affiche le motif et les actions restent bloquées.
         $inscriptions = $this->attachMoyenneCalculee($inscriptions, $etudiant->id);
 
         $donnees = compact('etudiant', 'inscriptions', 'integre', 'alertesCertificat');
@@ -1615,10 +1611,7 @@ class ESBTPEtudiantController extends Controller
         // Réutiliser les inscriptions et relations déjà chargées.
         ['inscriptions' => $inscriptions, 'alertesCertificat' => $alertesCertificat] = app(ParcoursCertificat::class)->preparer($etudiant->inscriptions);
 
-        if ($inscriptions->isEmpty()) {
-            return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
-        }
-
+        abort_if($inscriptions->isEmpty(), 422, 'Aucune inscription trouvée pour cet étudiant.');
         abort_if($alertesCertificat !== [], 422, 'Parcours à vérifier avant émission du certificat.');
 
         try {

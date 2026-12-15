@@ -6,6 +6,12 @@
     if ($attestation) {
         $parametres['inscription_id'] = $documentId;
     }
+    $blocage = $attestation
+        ? (!$inscription ? 'Choisissez une inscription à attester.' : ($motifs[$documentId] ?? (!empty($alerteWorkflow) ? 'Validation du dossier requise avant émission.' : null)))
+        : ($inscriptions->isEmpty() ? 'Aucune inscription exploitable pour ce certificat.' : (!empty($alertesCertificat) ? 'Vérifiez les périodes signalées dans le parcours universitaire.' : null));
+    $printDecision = $blocage ? null : app(\App\Services\DocumentPrintGuard::class)->decide(auth()->user(), $documentType, (int) $etudiant->id, $documentId);
+    $pret = $printDecision?->allowed ?? false;
+    $peutImprimer = auth()->user()->canAny(['documents.print', $attestation ? 'attestations.print' : 'certificates.print']);
 @endphp
 <section class="kd-panel" data-selection="{{ $documentId }}">
     <div class="kd-scroll">
@@ -24,6 +30,10 @@
             @endif
         @endforeach
     </nav>
+    <div class="kd-instructions">
+        <i class="fas fa-info-circle" aria-hidden="true"></i>
+        <p>{{ $attestation ? 'Choisissez l’année et la classe à attester. Le PDF concerne uniquement cette inscription.' : 'Le certificat reprend le parcours universitaire. Vérifiez les périodes et les moyennes avant de l’émettre.' }}</p>
+    </div>
     <h3>{{ $attestation ? 'Choisir une inscription' : 'Parcours universitaire' }}</h3>
     @if($attestation && !$inscriptions->contains(fn ($ligne) => $ligne->anneeUniversitaire?->is_current))
         <p>Aucune inscription pour l’année courante configurée. Vérifiez la période à attester.</p>
@@ -43,7 +53,7 @@
         </div>
     @endif
     <div class="kd-grid">
-        @foreach($inscriptions as $ligne)
+        @forelse($inscriptions as $ligne)
             @if($attestation)
                 <a class="kd-card" data-context="ligne-{{ $ligne->id }}" aria-current="{{ $documentId === $ligne->id ? 'true' : 'false' }}"
                    href="{{ route($routeDocument.'.preview', ['etudiant' => $etudiant->id, 'inscription_id' => $ligne->id]) }}">
@@ -60,11 +70,16 @@
             @else
                 @if(isset($alertesCertificat[$ligne->id]))
                     <b class="kd-warn">{{ $alertesCertificat[$ligne->id] }}</b>
+                    @can('inscriptions.view')
+                        <a class="kd-resolution-link" href="{{ route('esbtp.inscriptions.show', $ligne->id) }}" target="_blank" rel="noopener">Consulter l’inscription <i class="fas fa-external-link-alt" aria-hidden="true"></i></a>
+                    @endcan
                 @endif
                 <b>Moyenne annuelle · {{ $ligne->moyenne_generale_calculee !== null ? number_format($ligne->moyenne_generale_calculee, 2, ',', ' ').' / 20' : '—' }}</b>
                 </article>
             @endif
-        @endforeach
+        @empty
+            <p class="kd-empty">Aucune inscription disponible.</p>
+        @endforelse
     </div>
     @unless($attestation)
         @include('esbtp.etudiants.partials.moyennes-document')
@@ -83,28 +98,40 @@
     @endif
     </div>
     <footer>
-        @if($attestation && !$inscription)
-            <strong>Aucune inscription retenue</strong>
-        @elseif($attestation)
-            <strong>Inscription retenue · {{ $inscription->anneeUniversitaire?->display_name ?? $inscription->anneeUniversitaire?->name ?? '—' }} · {{ $inscription->classe?->name ?? '—' }}</strong>
-        @else
-            <strong>Certificat · {{ $inscriptions->count() }} inscription(s)</strong>
-        @endif
-        @if(!$attestation && !empty($alertesCertificat))
-            <div class="kd-warn" role="alert">Vérifiez les périodes signalées avant émission du certificat.</div>
-        @elseif($attestation && (!$inscription || !empty($alerteWorkflow) || !empty($motifs[$documentId])))
-            <div class="kd-warn" role="alert">{{ !$inscription ? 'Sélectionnez une inscription ou vérifiez les conflits du dossier.' : ($motifs[$documentId] ?? 'Validation du dossier requise avant émission.') }}</div>
-        @else
-            @php
-                $printDecision = app(\App\Services\DocumentPrintGuard::class)->decide(auth()->user(), $documentType, (int) $etudiant->id, $documentId);
-            @endphp
+        <div class="kd-status {{ $pret ? 'kd-status--ready' : 'kd-status--blocked' }}" data-document-status="{{ $pret ? 'ready' : 'blocked' }}" tabindex="-1" role="status">
+            <i class="fas {{ $pret ? 'fa-check-circle' : 'fa-info-circle' }}" aria-hidden="true"></i>
+            <div>
+                <strong>{{ $pret ? 'Document prêt à être émis' : 'Document non disponible pour le moment' }}</strong>
+                @if($attestation && $inscription)
+                    <small>{{ $inscription->anneeUniversitaire?->display_name ?? $inscription->anneeUniversitaire?->name ?? '—' }} · {{ $inscription->classe?->name ?? '—' }}</small>
+                @endif
+                @if($blocage)
+                    <p>{{ $blocage }} @if($attestation && $inscriptions->count() > 1) Vous pouvez choisir une autre inscription. @endif</p>
+                    @if($attestation && $inscription)
+                        @can('inscriptions.view')
+                            <a class="kd-resolution-link" href="{{ route('esbtp.inscriptions.show', $inscription->id) }}" target="_blank" rel="noopener">Consulter l’inscription <i class="fas fa-external-link-alt" aria-hidden="true"></i></a>
+                        @endcan
+                    @endif
+                @elseif(!$pret && !$printDecision->isUnpaid() && !$printDecision->needsApprovalRequest())
+                    <p>{{ $printDecision->message() }}</p>
+                @elseif($pret)
+                    <p>Ouvrez le PDF pour le consulter ou imprimez-le après téléchargement.</p>
+                @endif
+            </div>
+        </div>
+        @if($printDecision && !$pret)
             @include('esbtp.documents._request-approval', ['etudiantId' => $etudiant->id, 'documentId' => $documentId])
-            @if($printDecision->allowed)
-                <div class="kd-actions">
-                    <a href="{{ route($routeDocument.'.preview-pdf', $parametres) }}" class="btn-acasi secondary" target="_blank" rel="noopener"><i class="fas fa-eye"></i> Aperçu PDF / Imprimer</a>
-                    <a href="{{ route($routeDocument, $parametres) }}" class="btn-acasi primary"><i class="fas fa-download"></i> Télécharger</a>
-                </div>
-            @endif
+        @endif
+        @if($peutImprimer)
+            <div class="kd-actions" aria-label="Actions PDF">
+                @if($pret)
+                    <a data-pdf-action="preview" href="{{ route($routeDocument.'.preview-pdf', $parametres) }}" class="btn-acasi secondary" target="_blank" rel="noopener"><i class="fas fa-eye" aria-hidden="true"></i> Aperçu PDF / Imprimer</a>
+                    <a data-pdf-action="download" href="{{ route($routeDocument, $parametres) }}" class="btn-acasi primary"><i class="fas fa-download" aria-hidden="true"></i> Télécharger PDF</a>
+                @else
+                    <button type="button" class="btn-acasi secondary" data-pdf-action="preview" disabled><i class="fas fa-eye" aria-hidden="true"></i> Aperçu PDF</button>
+                    <button type="button" class="btn-acasi primary" data-pdf-action="download" disabled><i class="fas fa-download" aria-hidden="true"></i> Télécharger PDF</button>
+                @endif
+            </div>
         @endif
     </footer>
 </section>

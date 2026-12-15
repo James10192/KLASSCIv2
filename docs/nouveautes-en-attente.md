@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-15 · Documents de scolarité : certificat et attestation proposent Vérifier le dossier, Aperçu PDF et Télécharger PDF selon les droits, affichent le motif précis si l’émission est bloquée et une fenêtre responsive au chargement stable, centrée avec marges sur mobile. Recette avant annonce.
+
 - 2026-12-15 · Suite #2053 · Listes complètes : ville et commune de résidence, e-mail personnel renseigné, mention « Non renseigné » si absent, sans repli sur les anciennes coordonnées. Recette avant annonce.
 
 - 2026-12-15 · #2059 · Réinscriptions : les dossiers à vérifier restent consultables quand la moyenne manque. Un zéro reste une valeur numérique.

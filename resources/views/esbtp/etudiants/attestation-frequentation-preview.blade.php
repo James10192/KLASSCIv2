@@ -10,7 +10,7 @@
 @section('content')
 @include('components.partials.modal-premium-select-template')
 <div class="dashboard-acasi">
-<div class="main-content kdoc" data-document-page data-fragment="{{ auth()->user()->can('students.view') ? '1' : '0' }}"><div data-preparation-message role="status"></div><div data-preparation-content>
+<div class="main-content kdoc" data-document-page data-fragment="{{ auth()->user()->can('students.view') ? '1' : '0' }}"><div data-preparation-message role="status" aria-live="polite"></div><button type="button" class="kd-retry" data-preparation-retry hidden>Réessayer le chargement</button><div data-preparation-content>
 
 @include('esbtp.etudiants.partials.preparation-attestation')
 

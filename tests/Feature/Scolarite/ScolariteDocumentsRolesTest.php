@@ -399,6 +399,31 @@ class ScolariteDocumentsRolesTest extends TestCase
         }
     }
 
+    public function test_les_blocages_pdf_restent_explicites_et_sans_lien_pdf_actif(): void
+    {
+        $this->actingAs($this->service);
+        $this->accorder('certificat');
+        $this->inscription->update(['workflow_step' => 'documents_complets', 'date_validation' => null, 'reinscription_validated_at' => null]);
+        $params = ['etudiant' => $this->etudiantId, 'inscription_id' => $this->inscription->id];
+        foreach (['certificat', 'attestation-frequentation'] as $type) {
+            $prefix = 'esbtp.etudiants.'.$type;
+            $selection = $type === 'certificat' ? ['etudiant' => $this->etudiantId] : $params;
+            $this->get(route($prefix.'.preview', $selection))->assertOk()
+                ->assertSee('data-document-status="blocked"', false)
+                ->assertSee('data-pdf-action="preview" disabled', false)
+                ->assertSee('data-pdf-action="download" disabled', false)
+                ->assertDontSee(route($prefix.'.preview-pdf', $selection), false);
+            foreach (['.preview-pdf', ''] as $suffix) {
+                $this->get(route($prefix.$suffix, $selection))->assertUnprocessable()
+                    ->assertSee('Document non disponible')
+                    ->assertSee('Vérifier le dossier')
+                    ->assertSee(route($prefix.'.preview', $selection));
+            }
+        }
+        $this->get(route('esbtp.etudiants.attestation-frequentation.preview-pdf', $this->etudiantId))
+            ->assertUnprocessable()->assertSee('Choisissez une inscription valide');
+    }
+
     public function test_sans_aucun_des_trois_droits_c_est_le_droit_qui_manque_pas_l_accord(): void
     {
         $quidam = User::factory()->create();

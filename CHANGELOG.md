@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Documents de scolarité (15 décembre)
+- Actions de certificat et d’attestation harmonisées, vérification du dossier et motifs de blocage avant impression, chargement et fenêtre responsive stabilisés. Les liens directs refusés expliquent le motif et permettent de revenir à la préparation sans délivrer de PDF.
+
 ### Réinscriptions (15 décembre)
 - La liste des dossiers non validés reste accessible lorsque la moyenne manque. Une moyenne absente apparaît comme « Non disponible » et un zéro saisi reste affiché.
 
