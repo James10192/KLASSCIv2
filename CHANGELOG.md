@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Réinscriptions (15 décembre)
+- La liste des dossiers non validés reste accessible lorsque la moyenne manque. Une moyenne absente apparaît comme « Non disponible » et un zéro saisi reste affiché.
+
 ### Correctifs et frais LMD (14 décembre)
 - Configuration des frais LMD : harmonisation du compteur avec les tarifs globaux historiques et les surcharges annuelles.
 - Fiche inscription : une catégorie obligatoire sans souscription affiche un solde « Non calculé » et un statut « À vérifier », jamais « Soldé ».

@@ -62,7 +62,7 @@
                 </td>
                 <td style="padding: 16px; text-align: center;">
                     @if(is_numeric($analyse['moyenne_generale'] ?? null))
-                        <span class="badge">{{ number_format((float) $analyse['moyenne_generale'], 2) }}/20</span>
+                        <span class="fw-semibold">{{ number_format((float) $analyse['moyenne_generale'], 2) }}/20</span>
                     @else
                         <span class="text-muted">Non disponible</span>
                     @endif

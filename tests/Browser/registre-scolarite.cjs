@@ -44,10 +44,19 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         await page.waitForFunction(b=>!b.isConnected || !b.getClientRects().length,{},later);
                     }
                     if(PHASE==='apres' && name==='esbtp.reinscription.index') {
-                        await page.waitForFunction(()=>document.body.textContent.includes('Non disponible'),{timeout:8000});
+                        await page.waitForFunction(()=>[...document.querySelectorAll('td .text-muted')].some(el=>el.textContent.trim()==='Non disponible' && el.getClientRects().length),{timeout:8000});
                     }
                     item.overflow = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
                     await page.screenshot({path:dir+'/doc-captures/'+PHASE+'-'+name+'-'+width+'.png'});
+                    if(name==='esbtp.reinscription.index'){
+                        await page.evaluate(()=>{
+                            const target=[...document.querySelectorAll('td .text-muted, h5')].find(el=>
+                                ['Non disponible','Erreur de chargement'].includes(el.textContent.trim()) && el.getClientRects().length);
+                            if(!target) throw Error('Etat de la catégorie non visible');
+                            target.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
+                        });
+                        await page.screenshot({path:dir+'/doc-captures/'+PHASE+'-resultat-'+width+'.png'});
+                    }
                 } catch(err) {
                     errors.push(err.message.slice(0,120));
                 } finally {
