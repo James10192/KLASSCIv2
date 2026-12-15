@@ -19,6 +19,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Listes de classe : aperçus PDF natifs explicites pour la liste d’appel et la liste complète, avec les droits de consultation existants.
 
 ### Exports de classes (14 décembre)
+- Listes PDF de classe : format A4 paysage réel à la consultation et au téléchargement, conforme au gabarit.
 - Export des listes complètes filtrées dans un classeur Excel, une feuille par classe, avec les droits existants.
 - Les listes complètes Excel reprennent le logo, les coordonnées et les couleurs de l’établissement, avec largeur automatique des colonnes.
 

@@ -499,9 +499,10 @@ jobs:
         run: |
           command -v pdftoppm >/dev/null && command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
           set -eu
-          for nom in liste-appel liste-complete; do
+          for nom in liste-appel liste-complete liste-appel-export liste-complete-export; do
             fichier="storage/app/classe-pdf-recette/${nom}.pdf"
-            pdfinfo "$fichier" > "storage/app/classe-pdf-recette/${nom}-info.txt"
+            LC_ALL=C pdfinfo "$fichier" > "storage/app/classe-pdf-recette/${nom}-info.txt"
+            awk '/^Page size:/ { ok = ($3 > $5 && $3 > 840 && $3 < 843 && $5 > 594 && $5 < 597) } END { exit !ok }' "storage/app/classe-pdf-recette/${nom}-info.txt"
             pdftotext -layout "$fichier" "storage/app/classe-pdf-recette/${nom}.txt"
             grep -F 'DEMORECETTE' "storage/app/classe-pdf-recette/${nom}.txt"
             if grep -F 'HORSANNEE' "storage/app/classe-pdf-recette/${nom}.txt"; then

@@ -70,5 +70,15 @@ final class ClassePdfPreviewTest extends TestCase
                 File::put($dir.'/'.$type.'.pdf', $content);
             }
         }
+
+        $user->givePermissionTo('classes.liste_appel.export', 'classes.liste_complete.export');
+        foreach (['liste-appel', 'liste-complete'] as $type) {
+            $response = $this->get(route('esbtp.classes.'.$type.'.pdf', $classe));
+            $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+            $this->assertStringStartsWith('attachment', (string) $response->headers->get('Content-Disposition'));
+            if (getenv('CLASSE_PDF_ARTIFACTS') === '1') {
+                File::put(storage_path('app/classe-pdf-recette/'.$type.'-export.pdf'), $response->getContent());
+            }
+        }
     }
 }
