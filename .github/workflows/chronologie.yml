@@ -141,6 +141,9 @@ jobs:
           SESSION_COOKIES: ${{ runner.temp }}/doc-session.json
         run: |
           umask 077
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          echo "::add-mask::$APP_KEY"
+          echo "APP_KEY=$APP_KEY" >> "$GITHUB_ENV"
           php tests/Browser/dossier-document.php
       - name: Vérifier les pages Blade réelles avant et après
         env:
@@ -154,7 +157,7 @@ jobs:
           export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
           git fetch --depth=1 origin "$BASE"
           mkdir -p "$RUNNER_TEMP/doc-captures"
-          APP_ENV=local php artisan serve --host=127.0.0.1 --port=8000 >"$RUNNER_TEMP/doc-server.log" 2>&1 &
+          APP_ENV=local php artisan serve --no-reload --host=127.0.0.1 --port=8000 >"$RUNNER_TEMP/doc-server.log" 2>&1 &
           server=$!
           trap 'kill "$server" || true; rm -f "$SESSION_COOKIES"' EXIT
           curl --max-time 5 --retry 5 --retry-connrefused --silent "$APP_URL/js/student-document-preparation.js" >/dev/null
