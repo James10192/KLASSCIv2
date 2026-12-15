@@ -8,6 +8,7 @@
     }
 @endphp
 <section class="kd-panel" data-selection="{{ $documentId }}">
+    <div class="kd-scroll">
     <header>
         <i class="fas fa-user-graduate" aria-hidden="true"></i>
         <div><strong>{{ $etudiant->nom }} {{ $etudiant->prenoms }}</strong><small>Matricule · {{ $etudiant->matricule }}</small></div>
@@ -80,6 +81,7 @@
             </form>
         </details>
     @endif
+    </div>
     <footer>
         @if($attestation && !$inscription)
             <strong>Aucune inscription retenue</strong>

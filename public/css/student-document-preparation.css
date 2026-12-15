@@ -54,3 +54,18 @@
 .kdoc .kd-panel details { margin-top:1rem; padding:1rem; border:1px solid var(--kd-line); border-radius:12px; }
 .kdoc .kd-panel details label { display:block; padding:.6rem 0; }
 .kdoc .kd-panel textarea { min-height:6rem; }
+#preparationDocumentModal.kdoc { z-index: 1090; }
+#preparationDocumentModal.kdoc .modal-content { height:100%; max-height:100%; overflow:hidden; }
+#preparationDocumentModal.kdoc .modal-body { display:flex; flex-direction:column; padding:0!important; min-height:0; overflow:hidden; }
+.kdoc.modal [data-preparation-content], .kdoc.modal .kd-panel { display:flex; flex-direction:column; flex:1; min-height:0; width:100%; padding:0; }
+.kdoc.modal .kd-scroll { flex:1; min-height:0; overflow:auto; padding:1.25rem; overscroll-behavior:contain; }
+.kdoc.modal .kd-panel footer { position:static; flex:none; margin:0; }
+@media(max-width: 575.98px) {
+    #preparationDocumentModal.kdoc { inset:0!important; padding:0!important; height:100dvh!important; width:100%!important; }
+    #preparationDocumentModal.kdoc .modal-dialog, #preparationDocumentModal.kdoc .modal-content {
+        width:100%!important; max-width:100%!important; margin:0!important;
+        height:100dvh!important; max-height:100dvh!important; border-radius:0!important;
+    }
+    .kdoc.modal .kd-scroll { padding:1rem; }
+    .kdoc.modal .kd-panel footer { padding:.7rem 1rem; }
+}
