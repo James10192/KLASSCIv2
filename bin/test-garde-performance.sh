@@ -81,4 +81,16 @@ elif [ "${GITHUB_ACTIONS:-}" = true ]; then
 else
     echo "Historique #2013 absent de ce clone : rejouer sur un clone complet" >&2
 fi
+# Rejouer uniquement le merge historique #2053 : les nouveaux merges
+# sans trailer restent refuses par les tests synthetiques ci-dessus.
+fees_merge=55d8402ef409fffd746295c55ce3fd0ec05e5afd
+if git cat-file -e "$fees_merge^{commit}" 2>/dev/null; then
+    sh "$guard" range "dd7171cfb6cf4704ffeeae8dcedfd8f7a7c4cc2c..$fees_merge"
+    sh "$guard" range "375148e57eb9aa8b635d98cbc88d7019dfb492de..$fees_merge"
+elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+    echo "Historique #2053 indisponible en CI" >&2
+    exit 1
+else
+    echo "Historique #2053 absent de ce clone : rejouer sur un clone complet" >&2
+fi
 echo "Garde performance : tests OK"
