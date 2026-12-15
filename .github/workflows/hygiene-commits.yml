@@ -493,7 +493,9 @@ jobs:
       - name: "Recette PDF native des classes et permissions"
         env:
           CLASSE_PDF_ARTIFACTS: '1'
-        run: php vendor/bin/phpunit tests/Feature/Classes/ClassePdfPreviewTest.php --no-coverage
+        run: |
+          php vendor/bin/phpunit tests/Feature/Classes/ClassePdfPreviewTest.php --no-coverage
+          php vendor/bin/phpunit tests/Feature/Classes/ClasseDocumentsVolumeTest.php --no-coverage
 
       - name: "Contrôler et rasteriser les PDF de classe réellement émis"
         run: |
@@ -511,6 +513,20 @@ jobs:
             fi
             pdftoppm -f 1 -l 1 -r 120 -png "$fichier" "storage/app/classe-pdf-recette/${nom}"
           done
+
+      - name: "Contrôler la pagination et les 120 matricules du PDF volumineux"
+        run: |
+          set -eu
+          dir=storage/app/classe-pdf-recette
+          LC_ALL=C pdfinfo "$dir/volume.pdf" > "$dir/volume-info.txt"
+          awk '/^Pages:/ { pages = $2 } /^Page size:/ { landscape = ($3 > 840 && $3 < 843 && $5 > 594 && $5 < 597) } END { exit !(pages > 1 && landscape) }' "$dir/volume-info.txt"
+          pdftotext -layout "$dir/volume.pdf" "$dir/volume.txt"
+          grep -oE 'VOL-A-[0-9]{3}' "$dir/volume.txt" | sort > "$dir/volume-matricules.txt"
+          for n in $(seq 1 120); do printf 'VOL-A-%03d\n' "$n"; done > "$dir/volume-attendus.txt"
+          diff -u "$dir/volume-attendus.txt" "$dir/volume-matricules.txt"
+          pages=$(awk '/^Pages:/ {print $2}' "$dir/volume-info.txt")
+          pdftoppm -f 1 -l 1 -r 120 -png "$dir/volume.pdf" "$dir/volume-premiere"
+          pdftoppm -f "$pages" -l "$pages" -r 120 -png "$dir/volume.pdf" "$dir/volume-derniere"
 
       - name: "Publier les PDF et captures de classe fictifs"
         uses: actions/upload-artifact@v4
