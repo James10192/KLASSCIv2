@@ -1792,7 +1792,7 @@ class ESBTPClasseController extends Controller
         return PDF::loadView(
             "esbtp.classes.liste-appel-pdf",
             compact("classe", "etudiants", "anneeCourante", "etablissement"),
-        )->stream(\App\Support\NomDeFichier::sur('liste-appel-'.Str::slug($classe->name).'.pdf'));
+        )->setPaper('a4', 'landscape')->stream(\App\Support\NomDeFichier::sur('liste-appel-'.Str::slug($classe->name).'.pdf'));
     }
 
     /**
@@ -1847,7 +1847,7 @@ class ESBTPClasseController extends Controller
         $pdf = PDF::loadView(
             "esbtp.classes.liste-appel-pdf",
             compact("classe", "etudiants", "anneeCourante", "etablissement"),
-        );
+        )->setPaper('a4', 'landscape');
 
         $filename =
             "liste-appel-" .
@@ -1908,7 +1908,7 @@ class ESBTPClasseController extends Controller
         return PDF::loadView(
             "esbtp.classes.liste-complete-pdf",
             compact("classe", "etudiants", "anneeCourante", "etablissement"),
-        )->stream(\App\Support\NomDeFichier::sur('liste-complete-'.Str::slug($classe->name).'.pdf'));
+        )->setPaper('a4', 'landscape')->stream(\App\Support\NomDeFichier::sur('liste-complete-'.Str::slug($classe->name).'.pdf'));
     }
 
     /**
@@ -1960,7 +1960,7 @@ class ESBTPClasseController extends Controller
         $pdf = PDF::loadView(
             "esbtp.classes.liste-complete-pdf",
             compact("classe", "etudiants", "anneeCourante", "etablissement"),
-        );
+        )->setPaper('a4', 'landscape');
 
         $filename =
             "liste-complete-" .
