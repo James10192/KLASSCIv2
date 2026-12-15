@@ -101,11 +101,23 @@ class ESBTPInscriptionPaiementController extends Controller
     ) {
         // Même verrou que la caisse : deux agents qui encaissent la même
         // inscription ne lisent jamais le même reste à payer.
-        return DB::transaction(function () use ($request, $inscription) {
-            ESBTPInscription::query()->whereKey($inscription->id)->lockForUpdate()->value('id');
+        try {
+            return DB::transaction(function () use ($request, $inscription) {
+                $locked = ESBTPInscription::query()->lockForUpdate()->findOrFail($inscription->id);
 
-            return $this->validerAvecPaiementSousVerrou($request, $inscription);
-        });
+                return $this->validerAvecPaiementSousVerrou($request, $locked);
+            });
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface | \Illuminate\Auth\Access\AuthorizationException | \Illuminate\Validation\ValidationException | \Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            Log::error('Association de paiement interrompue', ['exception' => get_class($e)]);
+            $message = 'Paiement non confirmé. Vérifiez l’historique des paiements avant toute nouvelle saisie.';
+            if ($this->veutDuJson($request)) {
+                return response()->json(['success' => false, 'message' => $message], 500);
+            }
+
+            return redirect()->back()->with('error', $message);
+        }
     }
 
     private function validerAvecPaiementSousVerrou(ValiderAvecPaiementRequest $request, ESBTPInscription $inscription)
@@ -205,137 +217,92 @@ class ESBTPInscriptionPaiementController extends Controller
             return $this->refuser($request, "montant", $errorMessage);
         }
 
-        try {
-            // Normaliser le mode de paiement (première lettre en majuscule)
-            // Pour correspondre aux valeurs du select edit (Espèces, Chèque, Virement bancaire, Mobile Money)
-            $modePaiementNormalized = $request->mode_paiement;
-            if ($modePaiementNormalized === "especes") {
-                $modePaiementNormalized = "Espèces";
-            } elseif ($modePaiementNormalized === "cheque") {
-                $modePaiementNormalized = "Chèque";
-            } elseif ($modePaiementNormalized === "virement") {
-                $modePaiementNormalized = "Virement bancaire";
-            } elseif ($modePaiementNormalized === "mobile_money") {
-                $modePaiementNormalized = "Mobile Money";
-            }
-
-            $paiementData = [
-                "montant" => $request->montant,
-                "fee_category_id" => $request->fee_category_id,
-                "mode_paiement" => $modePaiementNormalized,
-                "organisme_financeur_id" => $request->organisme_financeur_id,
-                "reference_paiement" => $request->reference_paiement,
-                "date_paiement" => $request->date_paiement,
-                "observations" => $request->observations,
-            ];
-
-            $result = $this->workflowService->associerPaiement(
-                $inscription,
-                $paiementData,
-            );
-
-            $paiement = $result["data"]["paiement"] ?? null;
-            if (!$paiement && !empty($result["duplicate_id"])) {
-                $paiement = \App\Models\ESBTPPaiement::find(
-                    $result["duplicate_id"],
-                );
-            }
-
-            $validationResult = null;
-            if ($result["success"] && $paiement && $validatePayment) {
-                // Rejeu du même envoi : le versement est déjà validé.
-                if ($paiement->status === 'en_attente') {
-                    app(\App\Domain\Comptabilite\Paiements\Actions\ValiderPaiement::class)
-                        ->execute($paiement, $request->user(), false);
-                }
-
-                if ($autoValidateInscription) {
-                    $validationResult = $this->workflowService->convertProspectToStudent(
-                        $inscription->fresh(),
-                        $request->input("observations") ?:
-                        "Validation directe après paiement",
-                    );
-                }
-            }
-
-            // Si le client attend du JSON, le lui donner — refus comme succes.
-            // Repondre en redirection a un appel AJAX faisait echouer la lecture
-            // cote ecran et transformait un message precis en « Erreur ».
-            if ($this->veutDuJson($request)) {
-                if (
-                    $result["success"] &&
-                    (!$autoValidateInscription ||
-                        ($validationResult && $validationResult["success"]))
-                ) {
-                    return response()->json([
-                        "success" => true,
-                        "message" =>
-                            $validationResult["message"] ?? $result["message"],
-                        "inscription_id" => $inscription->id,
-                    ]);
-                }
-
-                $errorMessage =
-                    $validationResult["message"] ?? $result["message"];
-
-                return response()->json(
-                    [
-                        "success" => false,
-                        "message" => $errorMessage,
-                    ],
-                    400,
-                );
-            }
-
-            // Sinon, redirection standard
-            if (
-                $result["success"] &&
-                (!$autoValidateInscription ||
-                    ($validationResult && $validationResult["success"]))
-            ) {
-                return redirect()
-                    ->route("esbtp.inscriptions.show", $inscription->id)
-                    ->with(
-                        "success",
-                        $validationResult["message"] ?? $result["message"],
-                    );
-            }
-
-            return redirect()
-                ->back()
-                ->with(
-                    "error",
-                    $validationResult["message"] ?? $result["message"],
-                );
-        } catch (\Exception $e) {
-            Log::error(
-                'Erreur lors de l\'association du paiement: ' .
-                    $e->getMessage(),
-            );
-
-            // Si le client attend du JSON, le lui donner.
-            if ($this->veutDuJson($request)) {
-                return response()->json(
-                    [
-                        "success" => false,
-                        "message" =>
-                            'Erreur lors de l\'association du paiement: ' .
-                            $e->getMessage(),
-                    ],
-                    500,
-                );
-            }
-
-            return redirect()
-                ->back()
-                ->with(
-                    "error",
-                    'Erreur lors de l\'association du paiement: ' .
-                        $e->getMessage(),
-                );
+        // Normaliser le mode de paiement (première lettre en majuscule)
+        // Pour correspondre aux valeurs du select edit (Espèces, Chèque, Virement bancaire, Mobile Money)
+        $modePaiementNormalized = $request->mode_paiement;
+        if ($modePaiementNormalized === "especes") {
+            $modePaiementNormalized = "Espèces";
+        } elseif ($modePaiementNormalized === "cheque") {
+            $modePaiementNormalized = "Chèque";
+        } elseif ($modePaiementNormalized === "virement") {
+            $modePaiementNormalized = "Virement bancaire";
+        } elseif ($modePaiementNormalized === "mobile_money") {
+            $modePaiementNormalized = "Mobile Money";
         }
-    }
 
+        $paiementData = [
+            "montant" => $request->montant,
+            "fee_category_id" => $request->fee_category_id,
+            "mode_paiement" => $modePaiementNormalized,
+            "organisme_financeur_id" => $request->organisme_financeur_id,
+            "reference_paiement" => $request->reference_paiement,
+            "date_paiement" => $request->date_paiement,
+            "observations" => $request->observations,
+        ];
+
+        $result = $this->workflowService->associerPaiement(
+            $inscription,
+            $paiementData,
+        );
+
+        $paiement = $result["data"]["paiement"] ?? null;
+        if (!$paiement && !empty($result["duplicate_id"])) {
+            $paiement = \App\Models\ESBTPPaiement::find(
+                $result["duplicate_id"],
+            );
+        }
+
+        $validationResult = null;
+        if ($result["success"] && $paiement && $validatePayment) {
+            // Rejeu du même envoi : le versement est déjà validé.
+            if ($paiement->status === 'en_attente') {
+                app(\App\Domain\Comptabilite\Paiements\Actions\ValiderPaiement::class)
+                    ->execute($paiement, $request->user(), false);
+            }
+
+            if ($autoValidateInscription) {
+                $validationResult = $this->workflowService->convertProspectToStudent(
+                    $inscription->fresh(),
+                    $request->input("observations") ?:
+                    "Validation directe après paiement",
+                );
+            }
+        }
+
+        $paiement = $paiement ? $inscription->paiements()->whereKey($paiement->getKey())->first() : null;
+        if (!$result['success'] || !$paiement || !in_array($paiement->status, ['validé', 'en_attente'], true)) {
+            throw new \RuntimeException('État du versement non confirmé.');
+        }
+
+        $duplicate = !empty($result['duplicate']);
+        $message = $duplicate ? 'Paiement déjà enregistré. Aucun nouveau versement créé.' : 'Paiement enregistré.';
+        $message .= $paiement->status === 'validé' ? ' Paiement validé.' : ' En attente de validation.';
+        $message .= ' Référence du paiement : ' . $paiement->getKey() . '.';
+        $complete = !$autoValidateInscription || !empty($validationResult['success']);
+        if ($autoValidateInscription) {
+            $message .= $complete
+                ? ' Inscription validée.'
+                : ' Inscription à vérifier. Ne saisissez pas à nouveau le paiement.';
+        }
+
+        if ($this->veutDuJson($request)) {
+            return response()->json([
+                'success' => $complete,
+                'message' => $message,
+                'inscription_id' => $inscription->id,
+                'paiement_id' => $paiement->getKey(),
+                'paiement_status' => $paiement->status,
+                'duplicate' => $duplicate,
+            ], $complete ? 200 : 400);
+        }
+
+        return redirect()->route('esbtp.inscriptions.show', $inscription->id)
+            ->with('payment_outcome', [
+                'inscription_id' => $inscription->id,
+                'message' => $message,
+                'confirmed' => $complete && $paiement->status === 'validé' && !$duplicate,
+            ]);
+    }
 
     /**
      * Valider définitivement une inscription (conversion prospect -> étudiant).
