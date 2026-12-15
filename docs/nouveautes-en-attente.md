@@ -191,9 +191,3 @@ Les 28 annonces de décembre 2026 ont été regroupées dans la fenêtre Nouveau
 Changelog public : 7106fb55556b1f0653236e479385306d06115dc6.
 
 Solde documentaire du 11 décembre 2026 : les 19 lignes #2012/#2010/#2004/#2009 sont regroupées en sept entrées dans la PR #2029, avec six WebP CI légendés et changelog FR/EN publié (SHA 5c5039c935cf4e1d0d0626e76c41ba69945c3195, Vercel READY, domaines de production assignés). Voir [matrice et limites de recette](runbooks/preparation-nouveautes-modales-2013.md). Le solde ne constitue pas une preuve de déploiement LWS ou de recette réelle exhaustive ; le contrôle visuel réel avant propagation reste obligatoire.
-
-- 2026-12-14 · L’attestation vérifie l’inscription choisie à chaque étape. La régularisation sur justificatif et l’accord d’impression sont distincts. Recette avant annonce.
-
-- 2026-12-14 · Sans année configurée, seule une période ouverte unique couvrant la date du jour est proposée. Les années futures ne sont plus retenues par défaut. Recette avant annonce.
-
-- 2026-12-14 · La fiche et les pages dédiées permettent de choisir l’année et la classe, de vérifier les restrictions et d’ouvrir le véritable PDF sans perdre la sélection. Recette avant annonce.
