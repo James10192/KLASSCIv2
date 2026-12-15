@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\ApplicableFraisResolver;
 use App\Services\Frais\SouscriptionsObligatoiresManquantes;
 use App\Services\FraisScopeResolver;
+use Spatie\Permission\Models\Permission;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
@@ -46,15 +47,38 @@ class LmdInscriptionYearScopeTest extends TestCase
     public function test_regeneration_creates_the_lmd_subscription_from_the_inscription_year_barème(): void
     {
         [$inscription, $configuration] = $this->makeLmdInscriptionWithAnnualFee();
-        $this->actingAs(User::findOrFail($inscription->created_by));
+        $inscription->status = 'terminée';
+        $inscription->save();
+        $user = User::findOrFail($inscription->created_by);
+        // Même environnement HTTP que RegenerationMontantsFraisTest :
+        // installation et abonnement ne sont pas le sujet de ce test.
+        $this->withoutMiddleware([
+            \App\Http\Middleware\CheckInstalled::class,
+            \App\Http\Middleware\EnsureInstalled::class,
+            \App\Http\Middleware\PaywallMiddleware::class,
+        ]);
+        $user->givePermissionTo(
+            Permission::findOrCreate('admin.access', 'web'),
+            Permission::findOrCreate('inscriptions.edit', 'web'),
+            Permission::findOrCreate('inscriptions.edit_completed', 'web'),
+        );
+        $this->actingAs($user);
 
         $service = app(SouscriptionsObligatoiresManquantes::class);
-        $preview = $service->executer(false, null, [$inscription->id], true);
+        $ordinaryPreview = $service->executer(false, null, [$inscription->id], true, null, null, false);
+        $this->assertSame(0, $ordinaryPreview['total_ajouter']);
 
-        $this->assertSame(1, $preview['total_ajouter']);
-        $this->assertSame(350000.0, (float) $preview['lignes'][0]['montant']);
+        $preview = $this->postJson(route('esbtp.inscriptions.frais-manquants.preview'), [
+            'inscription_ids' => [$inscription->id],
+        ]);
+        $preview->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('total_ajouter', 1)
+            ->assertJsonPath('lignes.0.montant', 350000);
 
-        $service->executer(true, null, [$inscription->id], true);
+        $this->postJson(route('esbtp.inscriptions.frais-manquants.apply'), [
+            'inscription_ids' => [$inscription->id],
+        ])->assertOk()->assertJsonPath('total_ajouter', 1);
 
         $subscription = ESBTPFraisSubscription::query()
             ->where('inscription_id', $inscription->id)
@@ -64,6 +88,70 @@ class LmdInscriptionYearScopeTest extends TestCase
         $this->assertNotNull($subscription);
         $this->assertSame(350000.0, (float) $subscription->amount);
         $this->assertTrue($configuration->is($subscription->fresh()->frais_configuration));
+    }
+
+    public function test_legacy_lmd_global_and_annual_override_count_as_one_category(): void
+    {
+        [$inscription, $annual, $year] = $this->makeLmdInscriptionWithAnnualFee();
+
+        $global = $annual->replicate();
+        $global->annee_universitaire_id = null;
+        $global->filiere_id = $inscription->filiere_id;
+        $global->amount = 150000;
+        $global->amount_affecte = 150000;
+        $global->save();
+
+        $secondCategory = ESBTPFraisCategory::create([
+            'name' => 'Frais de dossier LMD',
+            'code' => 'DOSSIER-LMD-OBLIGATOIRE',
+            'is_mandatory' => true,
+            'is_active' => true,
+            'category_type' => 'academic',
+            'sort_order' => 2,
+            'default_amount' => 0,
+            'payment_deadline_days' => 30,
+        ]);
+        $globalSecond = $global->replicate();
+        $globalSecond->frais_category_id = $secondCategory->id;
+        $globalSecond->amount = 75000;
+        $globalSecond->amount_affecte = 75000;
+        $globalSecond->amount_reaffecte = 75000;
+        $globalSecond->amount_non_affecte = 75000;
+        $globalSecond->save();
+
+        $scope = app(FraisScopeResolver::class)->resolveForInscription($inscription);
+        $effective = ESBTPFraisConfiguration::getConfigurationsForScope($scope, $year->id);
+        $this->assertCount(2, $effective);
+        $this->assertTrue($annual->is($effective->firstWhere('frais_category_id', $annual->frais_category_id)));
+        $this->assertTrue($globalSecond->is($effective->firstWhere('frais_category_id', $secondCategory->id)));
+
+        $builder = app(\App\Services\FraisConfigurationPageBuilder::class);
+        $expectedByMode = [
+            'global' => [
+                $global->frais_category_id => $global,
+                $secondCategory->id => $globalSecond,
+            ],
+            'annual' => [
+                $annual->frais_category_id => $annual,
+                $secondCategory->id => $globalSecond,
+            ],
+        ];
+
+        foreach ($expectedByMode as $mode => $expectedConfigurations) {
+            $card = $builder->build($mode, $year->id)['lmdClasses']->first(
+                fn ($card) => (int) $card->scope['parcours_id'] === (int) $annual->parcours_id
+                    && (int) $card->scope['niveau_id'] === (int) $annual->niveau_id
+            );
+
+            $this->assertNotNull($card);
+            $this->assertSame(2, $card->obligatoires_configures);
+            $actual = $card->configurations->keyBy('frais_category_id');
+            $this->assertCount(2, $actual);
+
+            foreach ($expectedConfigurations as $categoryId => $expected) {
+                $this->assertTrue($expected->is($actual->get($categoryId)));
+            }
+        }
     }
 
     /**

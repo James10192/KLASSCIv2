@@ -14,7 +14,7 @@ route et, pour les documents sensibles, le contrôleur vérifient le droit.
 | Catalogue, cartes et fiche classes | `classes.view` | `classes.create`, `classes.edit`, `classes.delete` |
 | Tableau nominatif d'une classe | `classes.students.view` | `students.edit` pour changer l'affectation |
 | Liste d'appel | `classes.liste_appel.view` | `classes.liste_appel.export` pour PDF |
-| Liste complète des étudiants | `classes.liste_complete.view` | `classes.liste_complete.export` pour PDF ou Excel |
+| Liste complète des étudiants | `classes.liste_complete.view` | `classes.liste_complete.export` pour PDF ou Excel, individuellement ou en classeur groupé |
 | Catalogue de classes, tous formats | `classes.view` | `classes.export` pour PDF, CSV ou Excel |
 | Grille BTS et indicateurs de notes | `notes.view` | `notes.create`, `notes.edit`, `notes.manage_own` selon l'action |
 | Moyennes individuelles BTS | `bulletins.edit` pour l'écran de modification | `bulletins.edit` pour enregistrer, `bulletins.delete` pour supprimer ; ajout de matières : `bulletins.configure` + `matieres.edit` (+ `matieres.create` pour créer) |

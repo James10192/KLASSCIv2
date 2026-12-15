@@ -3010,6 +3010,11 @@ Route::middleware(['auth', 'paywall'])->group(function () {
         ->name('esbtp.classes.etudiants');
     Route::get('/esbtp/classes/{classe}/semestres-lmd', [\App\Http\Controllers\Routage\RoutesSimplesController::class, 'semestresLmd'])
         ->middleware('permission:classes.view|lmd.notes.view|lmd.bulletins.view')->name('esbtp.classes.semestres-lmd');
+    // Aperçu PDF natif : lecture seule, sans exiger le droit d'exporter/télécharger.
+    Route::get('/esbtp/classes/{classe}/liste-appel/preview-pdf', [ESBTPClasseController::class, 'listeAppel'])
+        ->middleware(['permission:classes.liste_appel.view', 'throttle:30,1'])->name('esbtp.classes.liste-appel.preview-pdf');
+    Route::get('/esbtp/classes/{classe}/liste-complete/preview-pdf', [ESBTPClasseController::class, 'listeComplete'])
+        ->middleware(['permission:classes.liste_complete.view', 'throttle:30,1'])->name('esbtp.classes.liste-complete.preview-pdf');
     Route::get('/esbtp/classes/{classe}/liste-appel', [ESBTPClasseController::class, 'listeAppel'])
         ->middleware(['permission:classes.liste_appel.view', 'throttle:30,1'])->name('esbtp.classes.liste-appel');
     Route::get('/esbtp/classes/{classe}/liste-appel/pdf', [ESBTPClasseController::class, 'listeAppelPDF'])
@@ -3020,6 +3025,8 @@ Route::middleware(['auth', 'paywall'])->group(function () {
         ->middleware(['permission:classes.liste_complete.export', 'throttle:10,1'])->name('esbtp.classes.liste-complete.pdf');
     Route::get('/esbtp/classes/{classe}/liste-complete/excel', [ESBTPClasseController::class, 'listeCompleteExcel'])
         ->middleware(['permission:classes.liste_complete.export', 'throttle:10,1'])->name('esbtp.classes.liste-complete.excel');
+    Route::get('/esbtp/classes-export/listes-completes', [ESBTPClasseController::class, 'exportListesCompletes'])
+        ->middleware(['permission:classes.liste_complete.export', 'throttle:10,1'])->name('esbtp.classes.export.listes-completes');
     Route::get('/esbtp/classes-export/excel', [ESBTPClasseController::class, 'exportExcel'])
         ->middleware(['permission:classes.export', 'throttle:10,1'])->name('esbtp.classes.export.excel');
     Route::get('/esbtp/classes-export/csv', [ESBTPClasseController::class, 'exportCsv'])
