@@ -2439,7 +2439,23 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const inscriptionForm2 = document.getElementById('inscriptionForm');
     if (inscriptionForm2) {
+        let submissionPending = false;
+        const setSubmissionPending = (pending) => {
+            submissionPending = pending;
+            inscriptionForm2.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((control) => {
+                control.disabled = pending;
+            });
+            inscriptionForm2.setAttribute('aria-busy', String(pending));
+        };
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted && submissionPending) setSubmissionPending(false);
+        });
         inscriptionForm2.addEventListener('submit', async function(e) {
+            if (submissionPending) {
+                e.preventDefault();
+                return;
+            }
+            if (e.defaultPrevented) return;
             if (currentMatriculeMode === 'automatique') {
                 if (!genreSelect || !genreSelect.value) {
                     e.preventDefault();
@@ -2448,6 +2464,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     return;
                 }
                 if (matriculeInput) matriculeInput.value = '';
+                setSubmissionPending(true);
             } else if (currentMatriculeMode === 'manuel') {
                 e.preventDefault();
                 const matricule = matriculeInput ? matriculeInput.value.trim() : '';
@@ -2456,13 +2473,22 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (matriculeInput) matriculeInput.focus();
                     return;
                 }
-                const isAvailable = await checkMatriculeDisponible();
-                if (isAvailable) {
-                    inscriptionForm2.submit();
-                } else {
+                setSubmissionPending(true);
+                let submitting = false;
+                try {
+                    const isAvailable = await checkMatriculeDisponible();
+                    if (isAvailable && inscriptionForm2.reportValidity()) {
+                        HTMLFormElement.prototype.submit.call(inscriptionForm2);
+                        submitting = true;
+                    } else if (!isAvailable) {
                     alert('❌ Ce matricule existe déjà dans la base de données.\n\nVeuillez en saisir un autre.\n\nMatricule saisi: ' + matricule);
                     if (matriculeInput) { matriculeInput.focus(); matriculeInput.select(); }
-                    showMatriculeStatus('❌ Ce matricule existe déjà', 'danger');
+                        showMatriculeStatus('❌ Ce matricule existe déjà', 'danger');
+                    }
+                } catch {
+                    showMatriculeStatus('Vérification impossible. Réessayez.', 'danger');
+                } finally {
+                    if (!submitting) setSubmissionPending(false);
                 }
             }
         });
