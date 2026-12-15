@@ -19,6 +19,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Listes de classe : aperçus PDF natifs explicites pour la liste d’appel et la liste complète, avec les droits de consultation existants.
 
 ### Exports de classes (14 décembre)
+- Listes complètes PDF et Excel : ville et commune de résidence, e-mail personnel renseigné ; absence explicite sans repli sur l'adresse libre ou le compte de connexion.
 - Listes PDF de classe : format A4 paysage réel à la consultation et au téléchargement, conforme au gabarit.
 - La date d'inscription dans les listes Excel individuelles et groupées provient de la date métier de l'inscription, jamais de la création de la fiche étudiant.
 - Export des listes complètes filtrées dans un classeur Excel, une feuille par classe, avec les droits existants.

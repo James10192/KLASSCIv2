@@ -511,6 +511,19 @@ jobs:
               echo "Inscription hors annee présente dans le PDF" >&2
               exit 1
             fi
+            case "$nom" in
+              liste-complete*)
+                texte="storage/app/classe-pdf-recette/${nom}.txt"
+                grep -F 'Abidjan, Cocody' "$texte"
+                grep -F 'perso@example.invalid' "$texte"
+                grep -F 'SANSCOORDONNEES' "$texte"
+                grep -F 'Non renseigné' "$texte"
+                if grep -Ei 'ANCIENNEADRESSE|demorecette@example\.invalid|sanscoordonnees@example\.invalid|\.login@example\.invalid' "$texte"; then
+                  echo "Coordonnées non personnelles présentes dans la liste complète" >&2
+                  exit 1
+                fi
+                ;;
+            esac
             pdftoppm -f 1 -l 1 -r 120 -png "$fichier" "storage/app/classe-pdf-recette/${nom}"
           done
 

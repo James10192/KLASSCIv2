@@ -132,6 +132,37 @@ class PermissionsDocumentsClasseTest extends TestCase
         $this->assertSame('N/A', $export->map($etudiant)[16]);
     }
 
+    public function test_les_coordonnees_des_listes_utilisent_la_residence_et_le_mail_personnel_sans_repli(): void
+    {
+        $classe = new ESBTPClasse(['name' => 'Classe test']);
+        $classe->setRelation('filiere', null);
+        $classe->setRelation('niveau', null);
+        $etudiant = new ESBTPEtudiant([
+            'ville' => ' Abidjan ', 'commune' => ' Cocody ',
+            'adresse' => 'Ancienne adresse', 'email' => 'ancien@example.invalid',
+            'email_personnel' => 'personnel@example.invalid', 'user_id' => 1,
+        ]);
+        $etudiant->setRelation('parents', collect());
+        $etudiant->setRelation('user', new User(['email' => 'connexion@example.invalid']));
+        $export = new ClasseEtudiantsExport($classe, collect([$etudiant]), null);
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $this->assertSame(['personnel@example.invalid', 'Abidjan, Cocody'], array_slice($export->map($etudiant), 8, 2));
+        $etudiant->commune = ' ';
+        $this->assertSame('Abidjan', $export->map($etudiant)[9]);
+        $etudiant->ville = null;
+        $etudiant->commune = 'Yopougon';
+        $this->assertSame('Yopougon', $export->map($etudiant)[9]);
+        $etudiant->commune = null;
+        $etudiant->email_personnel = ' ';
+        $this->assertSame(['Non renseigné', 'Non renseigné'], array_slice($export->map($etudiant), 8, 2));
+        $etudiant->email_personnel = null;
+        $this->assertSame('connexion@example.invalid', $etudiant->email_personnel);
+        $this->assertSame('Non renseigné', $export->map($etudiant)[8]);
+        $this->assertSame([], DB::getQueryLog());
+    }
+
     public function test_les_deux_exports_excel_utilisent_la_date_metier_de_l_inscription(): void
     {
         ESBTPAnneeUniversitaire::query()->update(['is_current' => false]);

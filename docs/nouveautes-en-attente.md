@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-15 · Suite #2053 · Listes complètes : ville et commune de résidence, e-mail personnel renseigné, mention « Non renseigné » si absent, sans repli sur les anciennes coordonnées. Recette avant annonce.
+
 - 2026-12-15 · Suite #2053 · Listes de classe PDF : format A4 paysage appliqué au rendu natif et au téléchargement. Recette avant annonce.
 
 - 2026-12-15 · Suite #2053 · Listes complètes Excel : date métier de l'inscription pour les exports individuels et groupés, sans substitution par la date de création de la fiche étudiant. Recette avant annonce.
