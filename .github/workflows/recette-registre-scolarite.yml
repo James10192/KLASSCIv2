@@ -1,0 +1,242 @@
+name: Recette du registre de scolarité
+on:
+  pull_request:
+    branches: [presentation]
+    paths:
+      - 'tests/Browser/*registre*'
+      - '.github/workflows/recette-registre-scolarite.yml'
+      - 'docs/runbooks/recette-registre-scolarite-decembre.md'
+permissions:
+  contents: read
+jobs:
+  chronologie:
+    name: Registre de scolarité (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: ['mariadb:10.11', 'mysql:8.0']
+    timeout-minutes: 60
+    env:
+      APP_ENV: testing
+      BCRYPT_ROUNDS: 4
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: klassci_testing
+      DB_USERNAME: root
+      DB_PASSWORD: ''
+      DATABASE_URL: ''
+      DB_SOCKET: ''
+      CACHE_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    services:
+      mariadb:
+        image: ${{ matrix.db }}
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: klassci_testing
+          MARIADB_DATABASE: klassci_testing
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 || mariadb-admin ping -h 127.0.0.1"
+          --health-interval=10s --health-timeout=5s --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, pdo_sqlite, dom, filter, gd, json, tokenizer
+          tools: composer
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Préparer uniquement la base éphémère du runner
+        run: |
+          test "$DB_HOST" = 127.0.0.1
+          test "$DB_DATABASE" = klassci_testing
+          test "$APP_ENV" = testing
+          cp .env.example .env
+          php artisan key:generate --force --no-interaction
+          php artisan migrate --force --no-interaction
+      - name: Vérifier les suites indépendamment et conserver chaque résultat
+        run: |
+          failed=0
+          mkdir -p "$RUNNER_TEMP/recette"
+          php -r '(new PDO("mysql:host=127.0.0.1;port=3306", "root", ""))->exec("CREATE DATABASE klassci_bulk_testing");'
+          while read -r suite; do
+            echo "::group::$suite"
+            database=klassci_testing
+            if [ "$suite" = tests/Feature/Notes/NoteBulkSemesterSqlRegressionTest.php ]; then
+              database=klassci_bulk_testing
+            fi
+            DB_DATABASE="$database" php artisan test "$suite" --log-junit "$RUNNER_TEMP/recette/$(basename "$suite").xml" || failed=1
+            echo "::endgroup::"
+          done <<'SUITES'
+          tests/Feature/Classes/PermissionsDocumentsClasseTest.php
+          tests/Feature/Frais/LmdInscriptionYearScopeTest.php
+          tests/Feature/Security/DocumentPermissionsRoutesTest.php
+          tests/Feature/Frais/RegenerationMontantsFraisTest.php
+          tests/Feature/Notes/FormatFeuilleViergeA4Test.php
+          tests/Feature/Notes/NotesExcelExportTest.php
+          tests/Feature/Comptabilite/SituationFinanciereClassesTest.php
+          tests/Feature/Scolarite/ScolariteDocumentsRolesTest.php
+          tests/Unit/Photos/StudentDocumentPhotoResolverTest.php
+          tests/Unit/Services/DocumentPrintGuardTest.php
+          tests/Feature/API/CLI/RegularisationNotesLmdTest.php
+          tests/Unit/Services/LMD/LMDBulletinServiceCompensationTest.php
+          tests/Unit/Services/LMD/LmdBulletinProjectionServiceCompensationTest.php
+          tests/Feature/Notes/DeplacementDePeriodeEnLotTest.php
+          tests/Feature/Notes/RecalculApresChangementDePonderationTest.php
+          tests/Feature/Notes/RecalculApresDeplacementTest.php
+          tests/Feature/Notes/CorrectionDeNotesCliTest.php
+          tests/Feature/Notes/FicheNotesExcelAllerRetourTest.php
+          tests/Feature/Notes/NoteAjaxErrorHandlingTest.php
+          tests/Feature/Notes/NoteBulkSemesterSqlRegressionTest.php
+          tests/Feature/Bts/RetraitMoyennesConcurrenceTest.php
+          tests/Feature/Bts/SuppressionMoyennesSansNoteTest.php
+          tests/Feature/AcademicPilotage/CouvertureEndpointTest.php
+          tests/Unit/Services/LMD/LMDBulletinServiceNotesEtPeriodesTest.php
+          tests/Feature/LMD/AcademicReferenceLmdTest.php
+          tests/Feature/LMD/OfficialDocumentHttpTest.php
+          tests/Unit/Services/LMD/LmdRetainedAggregateVerifierTest.php
+          tests/Unit/Services/LmdGenerationSourceFreshnessTest.php
+          tests/Unit/Domain/OfficialDocuments/PreparationDuJuryTest.php
+          tests/Unit/Services/JuryDecisionBulletinPersistenceTest.php
+          tests/Feature/Bts/AcademicReferenceApprovalTest.php
+          tests/Feature/Bts/AcademicReferenceVersionsTest.php
+          tests/Feature/Notes/SaisieDeMoyennesCliTest.php
+          tests/Unit/MoyennesZeroFormContractTest.php
+          tests/Feature/Bts/RestaurationResultatsTest.php
+          tests/Feature/Reinscription/FicheReinscriptionTest.php
+          tests/Unit/SyntheseMoyennesReinscriptionTest.php
+          tests/Feature/Performance/ListeReinscriptionRequetesTest.php
+          tests/Feature/Reinscription/MarquageRedoublementTest.php
+          SUITES
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-scolarite-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/recette/*.xml
+          if-no-files-found: error
+  captures:
+    name: Comparatifs du registre (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: ['mariadb:10.11']
+    timeout-minutes: 30
+    env:
+      APP_ENV: testing
+      BCRYPT_ROUNDS: 4
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: klassci_testing
+      DB_USERNAME: root
+      DB_PASSWORD: ''
+      DATABASE_URL: ''
+      DB_SOCKET: ''
+      CACHE_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    services:
+      mariadb:
+        image: ${{ matrix.db }}
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: klassci_testing
+          MARIADB_DATABASE: klassci_testing
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 || mariadb-admin ping -h 127.0.0.1"
+          --health-interval=10s --health-timeout=5s --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, pdo_sqlite, dom, filter, gd, json, tokenizer
+          tools: composer
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Préparer uniquement la base éphémère du runner
+        run: |
+          test "$DB_HOST" = 127.0.0.1
+          test "$DB_DATABASE" = klassci_testing
+          test "$APP_ENV" = testing
+          cp .env.example .env
+          php artisan key:generate --force --no-interaction
+          php artisan migrate --force --no-interaction
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Préparer le dossier fictif sur la base isolée
+        env:
+          APP_URL: http://127.0.0.1:8000
+          APP_NAME: KLASSCI
+          SESSION_COOKIE: klassci_browser_test
+          SESSION_ENCRYPT: "true"
+          SESSION_SECURE_COOKIE: "false"
+          SESSION_DRIVER: file
+          SESSION_COOKIES: ${{ runner.temp }}/doc-session.json
+        run: |
+          umask 077
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          echo "::add-mask::$APP_KEY"
+          echo "APP_KEY=$APP_KEY" >> "$GITHUB_ENV"
+          php tests/Browser/dossier-registre.php
+      - name: Vérifier les pages Blade réelles avant et après
+        env:
+          APP_URL: http://127.0.0.1:8000
+          APP_NAME: KLASSCI
+          SESSION_COOKIE: klassci_browser_test
+          SESSION_ENCRYPT: "true"
+          SESSION_SECURE_COOKIE: "false"
+          SESSION_DRIVER: file
+          SESSION_COOKIES: ${{ runner.temp }}/doc-session.json
+          BASE: ba0d528b27409f8464a760a67af361b08f62b701
+          FINANCE: 1c81bc1c4a3a99e954eabe71fc52780822754215
+        run: |
+          npm ci --no-audit --no-fund
+          export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+          git fetch --depth=1 origin "$BASE" "$FINANCE"
+          mkdir -p "$RUNNER_TEMP/doc-captures"
+          cp .env.testing .env
+          failed=0
+          for phase in apres avant avant-finance; do
+            if [ "$phase" != apres ]; then
+              source="$BASE"
+              if [ "$phase" = avant-finance ]; then source="$FINANCE"; fi
+              git restore --source="$source" -- app routes resources/views public/js public/css config resources/data bootstrap/app.php
+              php artisan view:clear
+            fi
+            (cd public && APP_ENV=local exec php -d opcache.enable_cli=0 -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php) >"$RUNNER_TEMP/doc-server.log" 2>&1 &
+            server=$!
+            trap 'kill "$server" || true; rm -f "$SESSION_COOKIES"' EXIT
+            curl --max-time 5 --retry 5 --retry-connrefused --silent "$APP_URL/js/student-document-preparation.js" >/dev/null
+            PHASE="$phase" node tests/Browser/registre-scolarite.cjs || failed=1
+            grep -h 'Reinscription loadCategory error' storage/logs/laravel*.log | tail -1 | cut -c1-350 || true
+            kill "$server"
+            wait "$server" || true
+            trap - EXIT
+          done
+          rm -f "$SESSION_COOKIES"
+          git restore --source=HEAD -- app routes resources/views public/js public/css
+          php artisan view:clear
+          if [ "$failed" = 1 ]; then
+            grep -hE 'ERROR:' storage/logs/laravel*.log | cut -c1-350 | tail -5 || true
+          fi
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: registre-chromium
+          path: ${{ runner.temp }}/doc-captures/
+          if-no-files-found: error

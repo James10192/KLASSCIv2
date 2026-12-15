@@ -12,6 +12,11 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Réinscriptions (15 décembre)
+- La liste des dossiers non validés reste accessible lorsque la moyenne manque. Une moyenne absente apparaît comme « Non disponible » et un zéro saisi reste affiché.
+
+- 2026-12-15 · Nouvelle inscription : le bouton reste indisponible pendant la vérification du matricule et l’envoi du formulaire.
+
 - Fiche inscription : le paiement affiche son résultat dans la fenêtre ouverte et actualise les frais sans recharger la page. En cas de réponse incertaine, vérifiez l’historique avant de ressaisir le versement.
 
 - Fiche inscription : la confirmation précise la référence et le statut du paiement, les doublons détectés et les éventuelles étapes de validation restantes.

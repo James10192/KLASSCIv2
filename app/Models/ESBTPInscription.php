@@ -136,6 +136,7 @@ class ESBTPInscription extends Model implements Auditable
      * @var array
      */
     protected $fillable = [
+        'creation_request_key',
         'etudiant_id',
         'annee_universitaire_id',
         'filiere_id',

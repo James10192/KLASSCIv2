@@ -1,0 +1,73 @@
+const fs = require('node:fs');
+const puppeteer = require('puppeteer-core');
+const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
+(async () => {
+    const pages = JSON.parse(fs.readFileSync(dir+'/routes-recette.json','utf8'));
+    const browser = await puppeteer.launch({executablePath:CHROME_BIN});
+    const report = [];
+    try {
+        await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
+        for (const [name,path] of Object.entries(pages)) {
+            if(PHASE === 'avant' && name === 'esbtp.academic-references.index') {
+                report.push({name,phase:PHASE,absent:'Route introduite par #2033'});
+                continue;
+            }
+            const finance = /suivi-classes|inscriptions\.show/.test(name);
+            if (PHASE === 'avant-finance' && !finance || PHASE === 'avant' && finance) continue;
+            for (const width of [390,768,1024,1440]) {
+                const page = await browser.newPage();
+                const errors = [];
+                const item = {name,width,phase:PHASE,errors};
+                report.push(item);
+                try {
+                    await page.setViewport({width,height:width===390?844:900,deviceScaleFactor:width===390?2:1});
+                    page.on('pageerror',err=>errors.push(err.name+' '+err.message.slice(0,100)));
+                    page.on('response',r=>{
+                        if (!r.url().startsWith('http://127.0.0.1:8000/')) return;
+                        const url = new URL(r.url());
+                        if(['xhr','fetch'].includes(r.request().resourceType()) && r.status() >= 400) {
+                            if(PHASE==='avant' && r.status()===500 && url.pathname==='/esbtp/reinscription/load-category/errors'){
+                                item.historicalFailure = [r.status(),url.pathname];
+                            } else errors.push([r.status(),url.pathname]);
+                        }
+                        const type = r.headers()['content-type'] || '';
+                        if (/\.(css|js)$/.test(url.pathname) && (!r.ok() || !/css|javascript/.test(type))) errors.push([r.status(),url.pathname,type]);
+                    });
+                    const url = new URL(path,'http://127.0.0.1:8000');
+                    if(url.origin !== 'http://127.0.0.1:8000') throw Error('origin');
+                    const response = await page.goto(url.href,{waitUntil:'networkidle2'});
+                    item.status = response.status();
+                    if(item.status!==200 || new URL(page.url()).pathname!==url.pathname) throw Error('route inaccessible');
+                    const later = await page.evaluateHandle(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Plus tard' && b.getClientRects().length));
+                    if(later.asElement()){
+                        await later.asElement().click();
+                        await page.waitForFunction(b=>!b.isConnected || !b.getClientRects().length,{},later);
+                    }
+                    if(PHASE==='apres' && name==='esbtp.reinscription.index') {
+                        await page.waitForFunction(()=>[...document.querySelectorAll('td .text-muted')].some(el=>el.textContent.trim()==='Non disponible' && el.getClientRects().length),{timeout:8000});
+                    }
+                    item.overflow = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+                    await page.screenshot({path:dir+'/doc-captures/'+PHASE+'-'+name+'-'+width+'.png'});
+                    if(name==='esbtp.reinscription.index'){
+                        await page.evaluate(()=>{
+                            const target=[...document.querySelectorAll('td .text-muted, h5')].find(el=>
+                                ['Non disponible','Erreur de chargement'].includes(el.textContent.trim()) && el.getClientRects().length);
+                            if(!target) throw Error('Etat de la catégorie non visible');
+                            target.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
+                        });
+                        await page.screenshot({path:dir+'/doc-captures/'+PHASE+'-resultat-'+width+'.png'});
+                    }
+                } catch(err) {
+                    errors.push(err.message.slice(0,120));
+                } finally {
+                    console.log(JSON.stringify(item));
+                    await page.close();
+                }
+            }
+        }
+    } finally {
+        fs.writeFileSync(dir+'/doc-captures/'+PHASE+'.json',JSON.stringify(report,null,2));
+        await browser.close();
+    }
+    if(report.some(r=>r.errors?.length || r.overflow>1)) process.exitCode=1;
+})().catch(err=>{console.error(err);process.exitCode=1;});

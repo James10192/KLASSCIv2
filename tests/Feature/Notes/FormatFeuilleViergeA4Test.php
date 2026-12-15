@@ -48,7 +48,12 @@ class FormatFeuilleViergeA4Test extends TestCase
         $view = file_get_contents(resource_path('views/esbtp/notes/index.blade.php'));
         $pdf = file_get_contents(resource_path('views/esbtp/notes/saisie-rapide-pdf.blade.php'));
 
-        $this->assertSame(2, substr_count($controller, 'FormatFeuilleViergeA4::depuisRequete($request)'));
+        foreach (['saisieRapideBlankPDF', 'saisieRapideBlankPDFPreview', 'exportExcel'] as $action) {
+            $method = new \ReflectionMethod(\App\Http\Controllers\ESBTPNoteController::class, $action);
+            $body = implode("\n", array_slice(explode("\n", $controller), $method->getStartLine() - 1,
+                $method->getEndLine() - $method->getStartLine() + 1));
+            $this->assertSame(1, substr_count($body, 'FormatFeuilleViergeA4::depuisRequete($request)'), $action);
+        }
         $this->assertStringContainsString("pdfUrl.searchParams.set('colonnes'", $view);
         $this->assertStringContainsString("pdfUrl.searchParams.set('orientation'", $view);
         $this->assertStringContainsString('nm-blank-config-fields { display: flex;', $view);

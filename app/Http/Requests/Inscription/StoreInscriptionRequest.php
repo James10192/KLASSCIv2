@@ -17,6 +17,7 @@ class StoreInscriptionRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
+            'submission_token' => 'nullable|uuid',
             'classe_id' => 'required|exists:esbtp_classes,id',
             'annee_universitaire_id' => 'nullable|exists:esbtp_annee_universitaires,id',
             'is_sous_reserve' => 'nullable|boolean',
