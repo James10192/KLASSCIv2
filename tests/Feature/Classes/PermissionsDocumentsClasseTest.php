@@ -171,6 +171,24 @@ class PermissionsDocumentsClasseTest extends TestCase
         );
     }
 
+    public function test_les_lignes_excel_ne_partagent_pas_la_date_d_un_etudiant(): void
+    {
+        $etudiant = new ESBTPEtudiant(['nom' => 'TEST', 'prenoms' => 'Exemple']);
+        $premiere = new \App\Models\ESBTPInscription(['date_inscription' => '2024-09-15']);
+        $seconde = new \App\Models\ESBTPInscription(['date_inscription' => '2025-09-20']);
+        $premiere->setRelation('etudiant', $etudiant);
+        $seconde->setRelation('etudiant', $etudiant);
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $ligne1 = ClasseEtudiantsExport::etudiantsPourExport(collect([$premiere]))->first();
+        $ligne2 = ClasseEtudiantsExport::etudiantsPourExport(collect([$seconde]))->first();
+        $this->assertSame('2024-09-15', $ligne1->date_inscription_export->format('Y-m-d'));
+        $this->assertSame('2025-09-20', $ligne2->date_inscription_export->format('Y-m-d'));
+        $this->assertArrayNotHasKey('date_inscription_export', $etudiant->getAttributes());
+        $this->assertSame([], DB::getQueryLog());
+    }
+
     public function test_le_selecteur_etudiants_des_bulletins_garde_son_droit_d_acces(): void
     {
         $classe = ESBTPClasse::factory()->create();

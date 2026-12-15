@@ -1990,9 +1990,9 @@ class ESBTPClasseController extends Controller
             true,
         )->first();
 
-        $etudiants = $classe
+        $inscriptions = $classe
             ->inscriptions()
-            ->with(["etudiant.accessibilityProfile"])
+            ->with(["etudiant.parents", "etudiant.user", "etudiant.accessibilityProfile"])
             ->where("status", "active")
             ->where("workflow_step", "etudiant_cree")
             ->when($anneeCourante, function ($query) use ($anneeCourante) {
@@ -2001,31 +2001,8 @@ class ESBTPClasseController extends Controller
                     $anneeCourante->id,
                 );
             })
-            ->get()
-            ->map(function ($inscription) {
-                $etudiant = $inscription->etudiant;
-                if ($etudiant) {
-                    $etudiant->setAttribute('date_inscription_export', $inscription->date_inscription);
-                }
-
-                return $etudiant;
-            })
-            ->filter()
-            ->sortBy(["nom", "prenoms"])
-            ->values();
-
-        // Récupérer les paramètres de l'établissement
-        $etablissement = [
-            "nom" => Setting::get("school_name", "KLASSCI"),
-            "adresse" => Setting::get("school_address", ""),
-            "telephone" => Setting::get("school_phone", ""),
-            "email" => Setting::get("school_email", ""),
-            "logo" => Setting::get("school_logo", ""),
-        ];
-
-        // Charge parents/tuteurs (getTuteurAttribute) et user (accessor email_personnel)
-        // pour l'export, afin d'éviter le N+1 sur une classe de plusieurs centaines d'étudiants.
-        $etudiants->loadMissing(["parents", "user"]);
+            ->get();
+        $etudiants = \App\Exports\ClasseEtudiantsExport::etudiantsPourExport($inscriptions);
 
         $filename =
             "liste-complete-" .
@@ -2039,7 +2016,6 @@ class ESBTPClasseController extends Controller
                 $classe,
                 $etudiants,
                 $anneeCourante,
-                $etablissement,
             ),
             \App\Support\NomDeFichier::sur($filename),
         );
@@ -2065,16 +2041,9 @@ class ESBTPClasseController extends Controller
         abort_if($inscriptions->count() > 5000, 422, 'Export trop volumineux.');
         $groupes = $inscriptions->groupBy('classe_id');
         $sheets = $classes->map(function ($classe) use ($groupes, $annee) {
-            $etudiants = collect($groupes->get($classe->id, []))
-                ->map(function ($inscription) {
-                    $etudiant = $inscription->etudiant;
-                    if ($etudiant) {
-                        $etudiant->setAttribute('date_inscription_export', $inscription->date_inscription);
-                    }
-
-                    return $etudiant;
-                })
-                ->filter()->sortBy(['nom', 'prenoms'])->values();
+            $etudiants = \App\Exports\ClasseEtudiantsExport::etudiantsPourExport(
+                collect($groupes->get($classe->id, []))
+            );
             return new \App\Exports\ClasseEtudiantsExport($classe, $etudiants, $annee);
         })->all();
 

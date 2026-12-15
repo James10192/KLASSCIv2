@@ -29,6 +29,24 @@ class ClasseEtudiantsExport implements FromCollection, WithHeadings, WithMapping
     }
 
     /**
+     * Isole la ligne exportée : Eloquent peut partager le même modèle étudiant
+     * entre plusieurs inscriptions. Ne jamais modifier le modèle source.
+     */
+    public static function etudiantsPourExport(\Illuminate\Support\Collection $inscriptions): \Illuminate\Support\Collection
+    {
+        return $inscriptions->map(function ($inscription) {
+            if (! $inscription->etudiant) {
+                return null;
+            }
+
+            $etudiant = clone $inscription->etudiant;
+            $etudiant->setAttribute('date_inscription_export', $inscription->date_inscription);
+
+            return $etudiant;
+        })->filter()->sortBy(['nom', 'prenoms'])->values();
+    }
+
+    /**
      * Résout le parent/tuteur principal depuis la relation déjà chargée
      * (évite un N+1 via l'accesseur getTuteurAttribute). Priorité au tuteur.
      */
