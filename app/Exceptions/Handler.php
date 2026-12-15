@@ -104,8 +104,9 @@ class Handler extends ExceptionHandler
             || ($e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface && $e->getStatusCode() === 422)
             || $e instanceof \Illuminate\Validation\ValidationException)) {
             $parametres = ['etudiant' => $request->route('etudiant')];
-            if (str_ends_with($routePdf, 'attestation-frequentation') && $request->integer('inscription_id') > 0) {
-                $parametres['inscription_id'] = $request->integer('inscription_id');
+            $inscriptionId = filter_var($request->query('inscription_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if (str_ends_with($routePdf, 'attestation-frequentation') && $inscriptionId !== false) {
+                $parametres['inscription_id'] = $inscriptionId;
             }
             return response()->view('errors.document-indisponible', [
                 'motif' => $e instanceof \Illuminate\Validation\ValidationException ? 'Choisissez une inscription valide pour préparer l’attestation.' : $e->getMessage(),

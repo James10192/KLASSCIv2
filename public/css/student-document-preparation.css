@@ -78,6 +78,8 @@
 .kdoc.modal .kd-scroll { flex:1 1 auto; min-height:0; overflow:auto; padding:1rem 1.25rem; overscroll-behavior:contain; }
 .kdoc.modal .kd-return { display:none; }
 .kdoc.modal .kd-panel footer { flex:none; margin:0; max-height:45dvh; overflow:auto; }
+.kdoc[data-document-page] .kd-panel footer { position:sticky; bottom:0; z-index:2; box-shadow:0 -5px 16px #132c4808; }
+.kdoc .kd-resolution-link { display:inline-flex; gap:.35rem; align-items:center; color:var(--kd-brand); font-size:.84rem; font-weight:600; margin-top:.35rem; }
 .kdoc.modal [data-preparation-content][aria-busy="true"] { overflow:auto; }
 body:has(#preparationDocumentModal.show) .ast-launcher { visibility:hidden!important; }
 @media(max-width:575.98px) {
@@ -97,5 +99,6 @@ body:has(#preparationDocumentModal.show) .ast-launcher { visibility:hidden!impor
 }
 @media(max-width:767.98px) {
     body.has-m-shell .kdoc[data-document-page] { padding-bottom:calc(var(--m-nav-h,78px) + env(safe-area-inset-bottom,0px) + 1rem)!important; }
+    body.has-m-shell .kdoc[data-document-page] .kd-panel footer { bottom:calc(var(--m-nav-h,78px) + env(safe-area-inset-bottom,0px)); }
     body:has(.kdoc[data-document-page]) .ast-launcher { visibility:hidden!important; }
 }

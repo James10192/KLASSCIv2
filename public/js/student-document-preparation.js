@@ -56,7 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!modal) history.replaceState(history.state, '', courant);
             const target = [...contenu.querySelectorAll('[data-context]')].find(a => a.dataset.context === focus);
             const action = intent !== 'prepare' ? contenu.querySelector('a[data-pdf-action="' + intent + '"]') : null;
-            (target || action || (intent !== 'prepare' && contenu.querySelector('[data-document-status]')))?.focus({preventScroll:true});
+            (target || action || (intent !== 'prepare' ? contenu.querySelector('[data-document-status]') : null))?.focus({preventScroll:true});
             afficher(confirmation);
         } catch (e) {
             if (id === generation) {

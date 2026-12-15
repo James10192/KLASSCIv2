@@ -3,6 +3,7 @@
 @section('title', 'Document non disponible')
 
 @section('styles')
+<link rel="stylesheet" href="{{ asset('css/dashboard-moderne.css') }}?v={{ @filemtime(public_path('css/dashboard-moderne.css')) ?: '1' }}">
 <link rel="stylesheet" href="{{ asset('css/student-document-preparation.css') }}?v={{ @filemtime(public_path('css/student-document-preparation.css')) ?: '1' }}">
 @endsection
 

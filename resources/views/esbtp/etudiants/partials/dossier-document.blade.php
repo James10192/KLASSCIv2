@@ -70,6 +70,9 @@
             @else
                 @if(isset($alertesCertificat[$ligne->id]))
                     <b class="kd-warn">{{ $alertesCertificat[$ligne->id] }}</b>
+                    @can('inscriptions.view')
+                        <a class="kd-resolution-link" href="{{ route('esbtp.inscriptions.show', $ligne->id) }}" target="_blank" rel="noopener">Consulter l’inscription <i class="fas fa-external-link-alt" aria-hidden="true"></i></a>
+                    @endcan
                 @endif
                 <b>Moyenne annuelle · {{ $ligne->moyenne_generale_calculee !== null ? number_format($ligne->moyenne_generale_calculee, 2, ',', ' ').' / 20' : '—' }}</b>
                 </article>
@@ -104,6 +107,11 @@
                 @endif
                 @if($blocage)
                     <p>{{ $blocage }} @if($attestation && $inscriptions->count() > 1) Vous pouvez choisir une autre inscription. @endif</p>
+                    @if($attestation && $inscription)
+                        @can('inscriptions.view')
+                            <a class="kd-resolution-link" href="{{ route('esbtp.inscriptions.show', $inscription->id) }}" target="_blank" rel="noopener">Consulter l’inscription <i class="fas fa-external-link-alt" aria-hidden="true"></i></a>
+                        @endcan
+                    @endif
                 @elseif(!$pret && !$printDecision->isUnpaid() && !$printDecision->needsApprovalRequest())
                     <p>{{ $printDecision->message() }}</p>
                 @elseif($pret)
