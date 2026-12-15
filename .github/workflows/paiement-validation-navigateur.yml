@@ -1,0 +1,45 @@
+name: Validation navigateur des modales de paiement
+on:
+  pull_request:
+    branches: [presentation]
+    paths:
+      - '.github/workflows/paiement-validation-navigateur.yml'
+      - 'resources/views/esbtp/inscriptions/show.blade.php'
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier le verrou après validation native et annulée
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libjs-jquery
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          view = Path('resources/views/esbtp/inscriptions/show.blade.php').read_text()
+          start = view.index('    function protectFormAgainstDoubleClick')
+          end = view.index('    // Appliquer la protection', start)
+          html = '''<!doctype html><meta charset="utf-8">
+          <script src="file:///usr/share/javascript/jquery/jquery.min.js"></script>
+          <div id="modal"><form id="form"><input required><button type="submit">Payer</button></form></div>
+          <pre id="report"></pre><script>const debugLog=()=>{},debugWarn=()=>{};'''
+          html += view[start:end] + '''
+          const f=document.querySelector('form'), b=f.querySelector('button'), input=f.querySelector('input');
+          protectFormAgainstDoubleClick('#form','#modal');
+          let seen=0;
+          f.addEventListener('submit',e=>{seen++;e.preventDefault()});
+          b.click();
+          const invalid=seen===0&&!b.disabled;
+          input.value='100';
+          b.click();
+          const valid=seen===1&&b.disabled;
+          f.requestSubmit();
+          queueMicrotask(()=>{document.querySelector('#report').textContent=invalid&&valid&&seen===2&&!b.disabled&&b.textContent==='Payer'?'PASS':'FAIL';});
+          </script>'''
+          Path(os.environ['RUNNER_TEMP'], 'paiement.html').write_text(html)
+          PY
+          google-chrome --headless --no-sandbox --allow-file-access-from-files --dump-dom "file://$RUNNER_TEMP/paiement.html" > "$RUNNER_TEMP/paiement-resultat.html"
+          grep -F '<pre id="report">PASS</pre>' "$RUNNER_TEMP/paiement-resultat.html"
