@@ -175,6 +175,7 @@
                 <input type="hidden" name="candidature_id" value="{{ $candidatureSource->id }}">
             @endif
             @csrf
+            <input type="hidden" name="submission_token" value="{{ \Illuminate\Support\Str::uuid() }}">
             <input type="hidden" name="duplicate_override" id="duplicate_override" value="0">
 
             {{-- La date saisie ne correspond pas à celle du dossier déposé en ligne.
