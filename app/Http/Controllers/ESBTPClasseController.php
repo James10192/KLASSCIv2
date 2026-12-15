@@ -2003,7 +2003,12 @@ class ESBTPClasseController extends Controller
             })
             ->get()
             ->map(function ($inscription) {
-                return $inscription->etudiant;
+                $etudiant = $inscription->etudiant;
+                if ($etudiant) {
+                    $etudiant->setAttribute('date_inscription_export', $inscription->date_inscription);
+                }
+
+                return $etudiant;
             })
             ->filter()
             ->sortBy(["nom", "prenoms"])
@@ -2064,7 +2069,7 @@ class ESBTPClasseController extends Controller
                 ->map(function ($inscription) {
                     $etudiant = $inscription->etudiant;
                     if ($etudiant) {
-                        $etudiant->setAttribute('date_inscription_export', $inscription->created_at);
+                        $etudiant->setAttribute('date_inscription_export', $inscription->date_inscription);
                     }
 
                     return $etudiant;

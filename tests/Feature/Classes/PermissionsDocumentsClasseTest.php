@@ -128,6 +128,47 @@ class PermissionsDocumentsClasseTest extends TestCase
         $export = new ClasseEtudiantsExport($classe, collect([$etudiant]), $annee);
 
         $this->assertSame('15/09/2024', $export->map($etudiant)[16]);
+        $etudiant->setAttribute('date_inscription_export', null);
+        $this->assertSame('N/A', $export->map($etudiant)[16]);
+    }
+
+    public function test_les_deux_exports_excel_utilisent_la_date_metier_de_l_inscription(): void
+    {
+        ESBTPAnneeUniversitaire::query()->update(['is_current' => false]);
+        $annee = ESBTPAnneeUniversitaire::factory()->create(['is_current' => true]);
+        $classe = ESBTPClasse::factory()->create(['annee_universitaire_id' => $annee->id]);
+        $etudiant = ESBTPEtudiant::factory()->create();
+        \App\Models\ESBTPInscription::factory()->create([
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $classe->id,
+            'filiere_id' => $classe->filiere_id,
+            'niveau_id' => $classe->niveau_etude_id,
+            'annee_universitaire_id' => $annee->id,
+            'date_inscription' => '2024-09-15',
+            'created_at' => '2026-12-01 09:00:00',
+        ]);
+
+        $user = User::factory()->create();
+        $user->givePermissionTo('classes.liste_complete.export');
+        $this->actingAs($user);
+        \Maatwebsite\Excel\Facades\Excel::fake();
+
+        $this->get(route('esbtp.classes.liste-complete.excel', $classe))->assertOk();
+        \Maatwebsite\Excel\Facades\Excel::assertDownloaded(
+            'liste-complete-'.\Illuminate\Support\Str::slug($classe->name).'-'.date('Y-m-d').'.xlsx',
+            fn (ClasseEtudiantsExport $export) => $export->map($export->collection()->first())[16] === '15/09/2024'
+        );
+
+        $this->get(route('esbtp.classes.export.listes-completes', ['search' => $classe->code]))->assertOk();
+        \Maatwebsite\Excel\Facades\Excel::assertDownloaded(
+            'listes-completes-'.now()->format('Y-m-d').'.xlsx',
+            function (\App\Exports\ListesCompletesClasseurExport $export) {
+                $sheets = $export->sheets();
+
+                return count($sheets) === 1
+                    && $sheets[0]->map($sheets[0]->collection()->first())[16] === '15/09/2024';
+            }
+        );
     }
 
     public function test_le_selecteur_etudiants_des_bulletins_garde_son_droit_d_acces(): void

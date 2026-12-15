@@ -102,7 +102,7 @@ class ClasseEtudiantsExport implements FromCollection, WithHeadings, WithMapping
         $this->index++;
 
         $parent = $this->resolveParent($etudiant);
-        $dateInscription = $etudiant->getAttribute('date_inscription_export') ?? $etudiant->created_at;
+        $dateInscription = $etudiant->getAttribute('date_inscription_export');
 
         $row = [
             $this->index,
