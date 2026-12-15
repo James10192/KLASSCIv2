@@ -23,6 +23,36 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Attestation de fréquentation : choisissez l’année et la classe',
+            'icone' => 'fa-file-signature',
+            'texte' => 'Depuis la fiche étudiante, choisissez une inscription et vérifiez son état avant de demander un accord. La sélection est conservée pour l’aperçu PDF, le téléchargement et l’impression. Un dossier terminé sans preuve de validation est signalé.',
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/attestation-telephone-avant-ci-ceb6726.webp',
+                'apres' => 'images/nouveautes/2026-12/attestation-telephone-apres-ci-9c28972.webp',
+                'format' => 'telephone',
+                'legende' => 'Une carte par année sur téléphone. Données fictives de recette.',
+            ],
+            'permissions' => ['documents.view', 'documents.print', 'documents.approve', 'attestations.view', 'attestations.print'],
+        ],
+        [
+            'titre' => 'Dossier étudiant : vérifier le parcours avant de délivrer un document',
+            'icone' => 'fa-graduation-cap',
+            'texte' => 'Une inscription ancienne encore active ne masque plus une année plus récente. Le certificat présente les années dans l’ordre chronologique. La régularisation d’une attestation sur justificatif reste distincte de son autorisation d’impression.',
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/attestation-bureau-avant-ci-ceb6726.webp',
+                'apres' => 'images/nouveautes/2026-12/attestation-bureau-apres-ci-9c28972.webp',
+                'format' => 'bureau',
+                'legende' => 'Vérification du parcours depuis la préparation de l’attestation. Données fictives de recette.',
+            ],
+            'permissions' => ['documents.view', 'documents.print', 'documents.approve'],
+        ],
+        [
+            'titre' => 'Année de travail pendant les transitions',
+            'icone' => 'fa-calendar-check',
+            'texte' => 'L’année configurée par l’établissement reste prioritaire après la fin des cours. À défaut, une année ouverte est proposée uniquement si elle est la seule à couvrir la date du jour.',
+            'permissions' => ['students.view', 'inscriptions.edit'],
+        ],
+        [
             'titre' => 'Dossiers étudiants : édition rapide et sélecteurs premium',
             'icone' => 'fa-user-pen',
             'texte' => 'Depuis la liste, retrouvez le formulaire complet sans recharger la page. Les champs s’organisent selon l’écran, le matricule reste lisible et les listes suivent la cascade BTS/LMD, avec recherche sans accents, sans doublons visuels et message si aucun résultat. Les parents sont recherchés dans tout le répertoire ; la saisie non enregistrée reste protégée, le retour au profil et les actions mobiles sont mieux disposés. L’historique se lit en cartes.',
