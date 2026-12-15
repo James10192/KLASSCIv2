@@ -8,6 +8,10 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
     try {
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
         for (const [name,path] of Object.entries(pages)) {
+            if(PHASE === 'avant' && name === 'esbtp.academic-references.index') {
+                report.push({name,phase:PHASE,absent:'Route introduite par #2033'});
+                continue;
+            }
             const finance = /suivi-classes|inscriptions\.show/.test(name);
             if (PHASE === 'avant-finance' && !finance || PHASE === 'avant' && finance) continue;
             for (const width of [390,768,1024,1440]) {
@@ -21,6 +25,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                     page.on('response',r=>{
                         if (!r.url().startsWith('http://127.0.0.1:8000/')) return;
                         const url = new URL(r.url());
+                        if(['xhr','fetch'].includes(r.request().resourceType()) && r.status() >= 400) errors.push([r.status(),url.pathname]);
                         const type = r.headers()['content-type'] || '';
                         if (/\.(css|js)$/.test(url.pathname) && (!r.ok() || !/css|javascript/.test(type))) errors.push([r.status(),url.pathname,type]);
                     });
@@ -48,5 +53,5 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
         fs.writeFileSync(dir+'/doc-captures/'+PHASE+'.json',JSON.stringify(report,null,2));
         await browser.close();
     }
-    if(report.some(r=>r.errors.length || r.overflow>1)) process.exitCode=1;
+    if(report.some(r=>r.errors?.length || r.overflow>1)) process.exitCode=1;
 })().catch(err=>{console.error(err);process.exitCode=1;});

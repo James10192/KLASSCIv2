@@ -204,24 +204,29 @@ jobs:
           git fetch --depth=1 origin "$BASE" "$FINANCE"
           mkdir -p "$RUNNER_TEMP/doc-captures"
           cp .env.testing .env
-          (cd public && APP_ENV=local exec php -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php) >"$RUNNER_TEMP/doc-server.log" 2>&1 &
-          server=$!
-          trap 'kill "$server" || true; rm -f "$SESSION_COOKIES"' EXIT
-          curl --max-time 5 --retry 5 --retry-connrefused --silent "$APP_URL/js/student-document-preparation.js" >/dev/null
           failed=0
           for phase in apres avant avant-finance; do
             if [ "$phase" != apres ]; then
               source="$BASE"
               if [ "$phase" = avant-finance ]; then source="$FINANCE"; fi
-              git restore --source="$source" -- app routes resources/views public/js public/css config resources/data
+              git restore --source="$source" -- app routes resources/views public/js public/css config resources/data bootstrap/app.php
               php artisan view:clear
             fi
+            (cd public && APP_ENV=local exec php -d opcache.enable_cli=0 -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php) >"$RUNNER_TEMP/doc-server.log" 2>&1 &
+            server=$!
+            trap 'kill "$server" || true; rm -f "$SESSION_COOKIES"' EXIT
+            curl --max-time 5 --retry 5 --retry-connrefused --silent "$APP_URL/js/student-document-preparation.js" >/dev/null
             PHASE="$phase" node tests/Browser/registre-scolarite.cjs || failed=1
+            grep -h 'Reinscription loadCategory error' storage/logs/laravel*.log | tail -1 | cut -c1-350 || true
+            kill "$server"
+            wait "$server" || true
+            trap - EXIT
           done
+          rm -f "$SESSION_COOKIES"
           git restore --source=HEAD -- app routes resources/views public/js public/css
           php artisan view:clear
           if [ "$failed" = 1 ]; then
-            grep -hE 'ERROR:' storage/logs/laravel*.log | cut -c1-170 | tail -5 || true
+            grep -hE 'ERROR:' storage/logs/laravel*.log | cut -c1-350 | tail -5 || true
           fi
           exit "$failed"
       - uses: actions/upload-artifact@v4
