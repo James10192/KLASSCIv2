@@ -95,6 +95,25 @@ class Handler extends ExceptionHandler
             return redirect()->back()->with('error', $e->getMessage())->withInput();
         }
 
+        $routePdf = match ($request->route()?->getName()) {
+            'esbtp.etudiants.certificat', 'esbtp.etudiants.certificat.preview-pdf' => 'esbtp.etudiants.certificat',
+            'esbtp.etudiants.attestation-frequentation', 'esbtp.etudiants.attestation-frequentation.preview-pdf' => 'esbtp.etudiants.attestation-frequentation',
+            default => null,
+        };
+        if (!$isAjax && $routePdf && ($e instanceof ImpressionBloquee
+            || ($e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface && $e->getStatusCode() === 422)
+            || $e instanceof \Illuminate\Validation\ValidationException)) {
+            $parametres = ['etudiant' => $request->route('etudiant')];
+            $inscriptionId = filter_var($request->query('inscription_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if (str_ends_with($routePdf, 'attestation-frequentation') && $inscriptionId !== false) {
+                $parametres['inscription_id'] = $inscriptionId;
+            }
+            return response()->view('errors.document-indisponible', [
+                'motif' => $e instanceof \Illuminate\Validation\ValidationException ? 'Choisissez une inscription valide pour préparer l’attestation.' : $e->getMessage(),
+                'preparationUrl' => route($routePdf.'.preview', $parametres),
+            ], $e instanceof ImpressionBloquee ? 403 : 422)->header('Cache-Control', 'private, no-store');
+        }
+
         if ($e instanceof ImpressionBloquee) {
             if ($isAjax) {
                 return response()->json([

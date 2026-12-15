@@ -23,7 +23,8 @@ $agent->assignRole($role);
 foreach (['identity.registrar_clerk', 'students.view', 'documents.view', 'documents.print'] as $droit) {
     $agent->givePermissionTo(Permission::findOrCreate($droit, 'web'));
 }
-$eleve = App\Models\ESBTPEtudiant::factory()->create();
+$eleve = App\Models\ESBTPEtudiant::factory()->create(['nom' => 'RECETTE', 'prenoms' => 'Étudiant fictif', 'matricule' => 'DOC-DEMO-001']);
+\App\Helpers\SettingsHelper::setOrCreate(\App\Services\TenantScolariteSettings::PRINT_REQUIRES_APPROVAL, '0', 'scolarite', 'boolean');
 foreach ([1, 2, 0] as $recul) {
     $debut = today()->subYears($recul)->subMonths(2);
     $annee = Annee::factory()->create(['name' => $debut->year.'-'.($debut->year + 1),
@@ -33,6 +34,7 @@ foreach ([1, 2, 0] as $recul) {
         Inscription::factory()->create(['etudiant_id' => $eleve->id, 'annee_universitaire_id' => $annee->id,
             'classe_id' => $classe->id, 'filiere_id' => $classe->filiere_id, 'niveau_id' => $classe->niveau_etude_id,
             'created_by' => $agent->id, 'status' => $recul === 1 ? 'terminée' : 'active',
+            'is_sous_reserve' => false, 'date_validation' => null, 'reinscription_validated_at' => null,
             'workflow_step' => $recul === 1 ? 'documents_complets' : 'etudiant_cree']);
     }
 }
