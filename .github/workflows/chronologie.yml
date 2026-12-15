@@ -136,6 +136,9 @@ jobs:
       - name: Préparer le dossier fictif sur la base isolée
         env:
           APP_URL: http://127.0.0.1:8000
+          APP_NAME: KLASSCI
+          SESSION_COOKIE: klassci_browser_test
+          SESSION_ENCRYPT: "true"
           SESSION_SECURE_COOKIE: "false"
           SESSION_DRIVER: file
           SESSION_COOKIES: ${{ runner.temp }}/doc-session.json
@@ -148,6 +151,9 @@ jobs:
       - name: Vérifier les pages Blade réelles avant et après
         env:
           APP_URL: http://127.0.0.1:8000
+          APP_NAME: KLASSCI
+          SESSION_COOKIE: klassci_browser_test
+          SESSION_ENCRYPT: "true"
           SESSION_SECURE_COOKIE: "false"
           SESSION_DRIVER: file
           SESSION_COOKIES: ${{ runner.temp }}/doc-session.json
@@ -157,7 +163,8 @@ jobs:
           export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
           git fetch --depth=1 origin "$BASE"
           mkdir -p "$RUNNER_TEMP/doc-captures"
-          APP_ENV=local php artisan serve --no-reload --host=127.0.0.1 --port=8000 >"$RUNNER_TEMP/doc-server.log" 2>&1 &
+          cp .env.testing .env
+          (cd public && APP_ENV=local exec php -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php) >"$RUNNER_TEMP/doc-server.log" 2>&1 &
           server=$!
           trap 'kill "$server" || true; rm -f "$SESSION_COOKIES"' EXIT
           curl --max-time 5 --retry 5 --retry-connrefused --silent "$APP_URL/js/student-document-preparation.js" >/dev/null
