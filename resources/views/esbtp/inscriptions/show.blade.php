@@ -1275,6 +1275,18 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                 </div>
             @endif
 
+            @if($errors->any())
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    <p class="fw-semibold mb-2">L’action n’a pas pu être effectuée.</p>
+                    <ul class="mb-0">
+                        @foreach(array_unique($errors->all()) as $message)
+                            <li>{{ $message }}</li>
+                        @endforeach
+                    </ul>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Fermer"></button>
+                </div>
+            @endif
+
             @php $accountInfo = session('account_info'); @endphp
             @if($accountInfo)
                 <div class="alert alert-info alert-dismissible fade show" role="alert">
