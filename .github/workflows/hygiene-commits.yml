@@ -490,6 +490,35 @@ jobs:
       - name: "PDF - un nom de fichier avec barres obliques se télécharge"
         run: php vendor/bin/phpunit tests/Feature/Exports/PdfNomDeFichierTest.php --no-coverage
 
+      - name: "Recette PDF native des classes et permissions"
+        env:
+          CLASSE_PDF_ARTIFACTS: '1'
+        run: php vendor/bin/phpunit tests/Feature/Classes/ClassePdfPreviewTest.php --no-coverage
+
+      - name: "Contrôler et rasteriser les PDF de classe réellement émis"
+        run: |
+          command -v pdftoppm >/dev/null && command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
+          set -eu
+          for nom in liste-appel liste-complete; do
+            fichier="storage/app/classe-pdf-recette/${nom}.pdf"
+            pdfinfo "$fichier" > "storage/app/classe-pdf-recette/${nom}-info.txt"
+            pdftotext -layout "$fichier" "storage/app/classe-pdf-recette/${nom}.txt"
+            grep -F 'DEMORECETTE' "storage/app/classe-pdf-recette/${nom}.txt"
+            if grep -F 'HORSANNEE' "storage/app/classe-pdf-recette/${nom}.txt"; then
+              echo "Inscription hors annee présente dans le PDF" >&2
+              exit 1
+            fi
+            pdftoppm -f 1 -l 1 -r 120 -png "$fichier" "storage/app/classe-pdf-recette/${nom}"
+          done
+
+      - name: "Publier les PDF et captures de classe fictifs"
+        uses: actions/upload-artifact@v4
+        with:
+          name: classe-pdf-recette
+          path: storage/app/classe-pdf-recette/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: "Évaluations - la modification propose les matières de la classe (BTS et LMD)"
         run: php vendor/bin/phpunit tests/Feature/Evaluations/EditionEvaluationMatieresTest.php --no-coverage
 
