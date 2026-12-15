@@ -1865,7 +1865,8 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                     <button type="button"
                                             class="btn-acasi secondary btn-sm js-regenerer-frais"
                                             data-preview="{{ route('esbtp.inscriptions.frais-manquants.preview') }}"
-                                            data-apply="{{ route('esbtp.inscriptions.frais-manquants.apply') }}">
+                                            data-apply="{{ route('esbtp.inscriptions.frais-manquants.apply') }}"
+                                            data-refresh-financial="1">
                                         <i class="fas fa-rotate"></i> Régénérer les frais
                                     </button>
                                 </form>
@@ -2263,6 +2264,8 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                                 <td>
                                                     @if(!empty($item['satisfied_in_kind']))
                                                         <span class="status-badge-success">Déposé</span>
+                                                    @elseif(($item['status'] ?? null) === 'missing' || empty($item['is_configured']))
+                                                        <span class="text-muted">Non calculé</span>
                                                     @elseif($item['solde'] > 0)
                                                         <strong class="text-danger">{{ number_format($item['solde'], 0, ',', ' ') }} FCFA</strong>
                                                     @elseif($item['solde'] < 0)

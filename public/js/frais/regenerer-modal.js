@@ -362,10 +362,39 @@
             });
             formData.set('scope', 'filtre');
         }
-        window.KlassciRegenererFrais.open({
+        const options = {
             previewUrl: btn.dataset.preview,
             applyUrl: btn.dataset.apply,
             formData: formData,
-        });
+        };
+
+        if (btn.dataset.refreshFinancial === '1') {
+            // Recharger uniquement la carte financière complète après écriture :
+            // lignes, soldes, reliquats et indicateurs restent cohérents sans
+            // navigation/rechargement de toute la fiche.
+            options.onDone = async () => {
+                const current = document.getElementById('inscription-financial-section');
+                try {
+                    const response = await fetch(window.location.href, {
+                        credentials: 'same-origin',
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Accept': 'text/html',
+                        },
+                    });
+                    if (!response.ok) throw new Error('Actualisation financière impossible.');
+                    const html = await response.text();
+                    const documentActualise = new DOMParser().parseFromString(html, 'text/html');
+                    const actualisee = documentActualise.getElementById('inscription-financial-section');
+                    if (!current || !actualisee) throw new Error('Carte financière introuvable dans la réponse.');
+                    current.replaceWith(actualisee);
+                } catch (error) {
+                    // Ne jamais laisser une situation financière périmée à l'écran.
+                    window.location.reload();
+                }
+            };
+        }
+
+        window.KlassciRegenererFrais.open(options);
     });
 })();
