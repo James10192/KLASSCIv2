@@ -1261,6 +1261,12 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
         @include('esbtp.partials.bts-journey', ['btsJourney' => $btsJourney ?? null, 'inscription' => $inscription])
 
         <div class="p-lg">
+            @if((string) session('payment_outcome.inscription_id') === (string) $inscription->id)
+                <section role="status" class="border rounded p-3 mb-3 {{ session('payment_outcome.confirmed') ? 'border-success' : 'border-warning' }}">
+                    <strong>{{ session('payment_outcome.message') }}</strong>
+                </section>
+            @endif
+
             @if(session('success'))
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
                     {{ session('success') }}
@@ -1272,6 +1278,18 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                 <div class="alert alert-danger alert-dismissible fade show" role="alert">
                     {{ session('error') }}
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            @endif
+
+            @if($errors->any())
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    <p class="fw-semibold mb-2">{{ old('_action') === 'valider-avec-paiement' ? 'Paiement refusé. Vérifiez les informations suivantes.' : 'L’action n’a pas pu être effectuée.' }}</p>
+                    <ul class="mb-0">
+                        @foreach(array_unique($errors->all()) as $message)
+                            <li>{{ $message }}</li>
+                        @endforeach
+                    </ul>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Fermer"></button>
                 </div>
             @endif
 
@@ -2943,6 +2961,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                 @csrf
                 <input type="hidden" name="_action" value="valider-avec-paiement">
                 <div class="modal-body" style="padding: 2rem;">
+                    <div data-payment-result class="d-none" role="status" aria-live="polite" tabindex="-1"></div>
                     <!-- Alert moderne -->
                     <div style="
                         background: linear-gradient(135deg, #e7f3ff 0%, #f0f8ff 100%);
@@ -4846,33 +4865,23 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
         let isSubmitting = false;
         let originalButtonText = '';
 
-        // Handler sur le BOUTON SUBMIT (pas sur le formulaire) - se déclenche AVANT submit
-        $form.off('click', 'button[type="submit"]').on('click', 'button[type="submit"]', function(e) {
-            const $submitBtn = $(this);
-
-            // Si déjà en cours de soumission, bloquer immédiatement
+        // Le navigateur valide les champs avant de déclencher submit.
+        $form.on('submit.klassciPaymentProtection', function(e) {
             if (isSubmitting) {
                 e.preventDefault();
-                e.stopImmediatePropagation();
-                debugWarn(`⚠️ ${formSelector} - Clic bloqué, soumission déjà en cours`);
-                return false;
+                return;
             }
+            if (e.isDefaultPrevented()) return;
 
-            // Marquer comme en cours de soumission IMMÉDIATEMENT
-            isSubmitting = true;
-            debugLog(`🔒 ${formSelector} - Bouton cliqué, verrouillage immédiat`);
-
-            // Sauvegarder le texte original (pour restauration si la validation échoue)
-            originalButtonText = $submitBtn.html();
-
-            // NE PAS désactiver le bouton ici : désactiver le bouton dans le click handler
-            // empêche Chrome de déclencher l'événement submit du formulaire.
-            // La désactivation se fait dans le handler submit ci-dessous.
-        });
-
-        // Handler de soumission : désactive le bouton APRÈS que le navigateur a décidé de soumettre
-        $form.off('submit').on('submit', function(e) {
             const $submitBtn = $(this).find('button[type="submit"]');
+            originalButtonText = $submitBtn.html();
+            isSubmitting = true;
+            const submitEvent = e.originalEvent;
+            queueMicrotask(() => {
+                if (e.isDefaultPrevented() || submitEvent?.defaultPrevented) {
+                    $form.data('resetSubmitting')();
+                }
+            });
             $submitBtn.prop('disabled', true);
             $submitBtn.html('<i class="fas fa-spinner fa-spin me-2"></i>Traitement en cours...');
             $submitBtn.addClass('disabled');
@@ -4918,7 +4927,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
 
     // Appliquer la protection sur tous les formulaires de paiement
     $(document).ready(function() {
-        protectFormAgainstDoubleClick('#paymentForm', '#paymentModal');              // Modal associer un paiement
+
         protectFormAgainstDoubleClick('#validationForm', '#validationModal');        // Modal validation définitive
         protectFormAgainstDoubleClick('#subscriptionForm', '#subscriptionModal');    // Modal souscription optionnel
 
