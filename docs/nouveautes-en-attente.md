@@ -14,6 +14,18 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-15 · #2059 · Réinscriptions : les dossiers à vérifier restent consultables quand la moyenne manque. Un zéro reste une valeur numérique.
+
+- 2026-12-15 · Nouvelle inscription : le bouton reste indisponible pendant la vérification du matricule et l’envoi du formulaire.
+
+- Fiche inscription : le paiement affiche son résultat dans la fenêtre ouverte et actualise les frais sans recharger la page. En cas de réponse incertaine, vérifiez l’historique avant de ressaisir le versement.
+
+- Fiche inscription : la confirmation précise la référence et le statut du paiement, les doublons détectés et les éventuelles étapes de validation restantes.
+
+- Fiche inscription : les motifs de refus du paiement sont affichés après le retour sur la fiche.
+
+- Fiche inscription : le formulaire de paiement reste utilisable après correction d’un champ invalide.
+
 - 2026-12-15 · Suite #2053 · Listes de classe PDF : format A4 paysage appliqué au rendu natif et au téléchargement. Recette avant annonce.
 
 - 2026-12-15 · Suite #2053 · Listes complètes Excel : date métier de l'inscription pour les exports individuels et groupés, sans substitution par la date de création de la fiche étudiant. Recette avant annonce.

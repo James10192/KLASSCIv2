@@ -61,18 +61,10 @@
                     @endif
                 </td>
                 <td style="padding: 16px; text-align: center;">
-                    @if($analyse['moyenne_generale'] >= 10)
-                        <span class="badge success">
-                            <i class="fas fa-check-circle"></i> {{ number_format($analyse['moyenne_generale'], 2) }}/20
-                        </span>
-                    @elseif($analyse['moyenne_generale'] >= 8)
-                        <span class="badge warning">
-                            <i class="fas fa-exclamation-triangle"></i> {{ number_format($analyse['moyenne_generale'], 2) }}/20
-                        </span>
+                    @if(is_numeric($analyse['moyenne_generale'] ?? null))
+                        <span class="fw-semibold">{{ number_format((float) $analyse['moyenne_generale'], 2) }}/20</span>
                     @else
-                        <span class="badge danger">
-                            <i class="fas fa-times-circle"></i> {{ number_format($analyse['moyenne_generale'], 2) }}/20
-                        </span>
+                        <span class="text-muted">Non disponible</span>
                     @endif
                 </td>
                 @if($type === 'rattrapages')

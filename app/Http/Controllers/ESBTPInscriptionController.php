@@ -383,12 +383,20 @@ class ESBTPInscriptionController extends Controller
         \App\Http\Requests\Inscription\StoreInscriptionRequest $request,
         StudentDuplicateDetector $duplicateDetector,
     ) {
-        return $this->traduireRedirection($request, $this->enregistrer($request, $duplicateDetector));
+        $token = $request->validated('submission_token');
+        $key = $token ? hash('sha256', $request->user()->getAuthIdentifier().':'.$token) : null;
+
+        if ($key && ($id = ESBTPInscription::where('creation_request_key', $key)->value('id'))) {
+            return redirect()->route('esbtp.inscriptions.show', $id);
+        }
+
+        return $this->traduireRedirection($request, $this->enregistrer($request, $duplicateDetector, $key));
     }
 
     private function enregistrer(
         \App\Http\Requests\Inscription\StoreInscriptionRequest $request,
         StudentDuplicateDetector $duplicateDetector,
+        ?string $creationRequestKey = null,
     ) {
 
         // Vérification du paywall avant de permettre une nouvelle inscription
@@ -505,6 +513,10 @@ class ESBTPInscriptionController extends Controller
                 $request->validated(),
             );
 
+            if ($creationRequestKey !== null) {
+                $inscriptionData['creation_request_key'] = $creationRequestKey;
+            }
+
             // Ajouter filière/niveau à l'étudiant depuis la classe
             if ($classe->filiere_id) {
                 $etudiantData["filiere_id"] = $classe->filiere_id;
@@ -562,6 +574,12 @@ class ESBTPInscriptionController extends Controller
                     break;
                 } catch (QueryException $exception) {
                     DB::rollBack();
+
+                    if ($creationRequestKey !== null
+                        && str_contains($exception->getMessage(), 'esbtp_inscriptions_creation_request_unique')
+                        && ($id = ESBTPInscription::where('creation_request_key', $creationRequestKey)->value('id'))) {
+                        return redirect()->route('esbtp.inscriptions.show', $id);
+                    }
 
                     if (
                         $autoGenerateMatricule &&
