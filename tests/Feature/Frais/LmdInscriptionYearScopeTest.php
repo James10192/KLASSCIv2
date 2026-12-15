@@ -50,7 +50,15 @@ class LmdInscriptionYearScopeTest extends TestCase
         $inscription->status = 'terminée';
         $inscription->save();
         $user = User::findOrFail($inscription->created_by);
+        // Même environnement HTTP que RegenerationMontantsFraisTest :
+        // installation et abonnement ne sont pas le sujet de ce test.
+        $this->withoutMiddleware([
+            \App\Http\Middleware\CheckInstalled::class,
+            \App\Http\Middleware\EnsureInstalled::class,
+            \App\Http\Middleware\PaywallMiddleware::class,
+        ]);
         $user->givePermissionTo(
+            Permission::findOrCreate('admin.access', 'web'),
             Permission::findOrCreate('inscriptions.edit', 'web'),
             Permission::findOrCreate('inscriptions.edit_completed', 'web'),
         );
