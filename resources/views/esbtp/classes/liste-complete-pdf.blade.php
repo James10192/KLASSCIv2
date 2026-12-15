@@ -285,8 +285,8 @@
                         </td>
                         <td>{{ $etudiant->date_naissance ? \Carbon\Carbon::parse($etudiant->date_naissance)->format('d/m/Y') : 'Non renseigné' }}</td>
                         <td>{{ $etudiant->telephone ?? 'Non renseigné' }}</td>
-                        <td style="font-size: 8px;">{{ $etudiant->email ?? 'Non renseigné' }}</td>
-                        <td style="font-size: 8px;">{{ $etudiant->adresse ?? 'Non renseigné' }}</td>
+                        <td style="font-size: 8px;">{{ $etudiant->emailPersonnelRenseigne() ?? 'Non renseigné' }}</td>
+                        <td style="font-size: 8px;">{{ $etudiant->adresseResidence() ?? 'Non renseigné' }}</td>
                     </tr>
                 @endforeach
             </tbody>

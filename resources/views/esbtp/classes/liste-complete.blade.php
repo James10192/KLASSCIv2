@@ -173,16 +173,16 @@
                                         @endif
                                     </td>
                                     <td>
-                                        @if($etudiant->email)
-                                            <a href="mailto:{{ $etudiant->email }}" class="text-decoration-none">
-                                                <i class="fas fa-envelope me-1"></i>{{ $etudiant->email }}
+                                        @if($emailPersonnel = $etudiant->emailPersonnelRenseigne())
+                                            <a href="mailto:{{ $emailPersonnel }}" class="text-decoration-none">
+                                                <i class="fas fa-envelope me-1"></i>{{ $emailPersonnel }}
                                             </a>
                                         @else
                                             <span class="text-muted">Non renseigné</span>
                                         @endif
                                     </td>
                                     <td>
-                                        {{ $etudiant->adresse ?? 'Non renseigné' }}
+                                        {{ $etudiant->adresseResidence() ?? 'Non renseigné' }}
                                     </td>
                                 </tr>
                                 @endforeach

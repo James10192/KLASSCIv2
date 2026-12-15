@@ -520,6 +520,29 @@ class ESBTPEtudiant extends Model implements Auditable
     }
 
     /**
+     * Résidence renseignée à l'inscription, sans repli sur l'ancienne adresse libre.
+     */
+    public function adresseResidence(): ?string
+    {
+        $parties = array_filter([
+            trim((string) $this->ville),
+            trim((string) $this->commune),
+        ], static fn (string $partie): bool => $partie !== '');
+
+        return $parties ? implode(', ', $parties) : null;
+    }
+
+    /**
+     * Adresse personnelle réellement renseignée, sans exposer l'identifiant de connexion.
+     */
+    public function emailPersonnelRenseigne(): ?string
+    {
+        $email = trim((string) ($this->getAttributes()['email_personnel'] ?? ''));
+
+        return $email !== '' ? $email : null;
+    }
+
+    /**
      * Accesseur pour le champ 'email_personnel' qui retourne l'email de l'utilisateur si celui-ci est vide
      *
      * @return string|null

@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-15 · Suite #2053 · Listes complètes : ville et commune de résidence, e-mail personnel renseigné, mention « Non renseigné » si absent, sans repli sur les anciennes coordonnées. Recette avant annonce.
+
 - 2026-12-15 · #2059 · Réinscriptions : les dossiers à vérifier restent consultables quand la moyenne manque. Un zéro reste une valeur numérique.
 
 - 2026-12-15 · Nouvelle inscription : le bouton reste indisponible pendant la vérification du matricule et l’envoi du formulaire.

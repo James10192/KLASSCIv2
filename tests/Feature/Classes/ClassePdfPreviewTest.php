@@ -38,10 +38,14 @@ final class ClassePdfPreviewTest extends TestCase
             'name' => '2025-2026', 'start_date' => '2025-09-01', 'end_date' => '2026-07-31', 'is_current' => false,
         ]);
         $classe = ESBTPClasse::factory()->create(['name' => 'Classe de recette PDF', 'annee_universitaire_id' => $annee->id]);
-        foreach ([[$annee, 'DEMORECETTE', 'DEMO-01'], [$ancienne, 'HORSANNEE', 'DEMO-02']] as [$periode, $nom, $matricule]) {
+        foreach ([[$annee, 'DEMORECETTE', 'DEMO-01'], [$ancienne, 'HORSANNEE', 'DEMO-02'], [$annee, 'SANSCOORDONNEES', 'DEMO-03']] as [$periode, $nom, $matricule]) {
             $etudiant = ESBTPEtudiant::factory()->create([
                 'nom' => $nom, 'prenoms' => 'Exemple fictif', 'matricule' => $matricule,
-                'adresse' => 'Adresse fictive', 'telephone' => '+2250000000000', 'email' => strtolower($nom).'@example.invalid',
+                'adresse' => 'ANCIENNEADRESSE', 'telephone' => '+2250000000000', 'email' => strtolower($nom).'@example.invalid',
+                'ville' => $nom === 'SANSCOORDONNEES' ? null : 'Abidjan',
+                'commune' => $nom === 'SANSCOORDONNEES' ? null : 'Cocody',
+                'email_personnel' => $nom === 'SANSCOORDONNEES' ? null : 'perso@example.invalid',
+                'user_id' => User::factory()->create(['email' => strtolower($nom).'.login@example.invalid'])->id,
             ]);
             ESBTPInscription::factory()->create([
                 'etudiant_id' => $etudiant->id, 'classe_id' => $classe->id,

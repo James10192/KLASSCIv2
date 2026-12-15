@@ -64,6 +64,8 @@ final class ClasseDocumentsVolumeTest extends TestCase
                 for ($n = 1; $n <= $effectif; $n++) {
                     $this->assertSame(sprintf('VOL-%s-%03d', $suffixe, $n), $sheet->getCell('B'.($header + $n))->getValue());
                     $this->assertSame('15/09/2026', $sheet->getCell('Q'.($header + $n))->getValue());
+                    $this->assertSame($n === 1 ? 'Non renseigné' : 'Abidjan, Cocody', $sheet->getCell('J'.($header + $n))->getValue());
+                    $this->assertSame($n === 1 ? 'Non renseigné' : 'perso-'.strtolower(sprintf('VOL-%s-%03d', $suffixe, $n)).'@example.invalid', $sheet->getCell('I'.($header + $n))->getValue());
                 }
             }
             if (getenv('CLASSE_PDF_ARTIFACTS') === '1') {
@@ -89,6 +91,8 @@ final class ClasseDocumentsVolumeTest extends TestCase
                 'prenoms' => 'Étudiant fictif', 'sexe' => 'M', 'date_naissance' => '2006-01-01',
                 'lieu_naissance' => 'Ville fictive', 'adresse' => 'Adresse fictive',
                 'telephone' => '+2250000000000', 'email' => strtolower($matricule).'@example.invalid',
+                'ville' => $n === 1 ? null : 'Abidjan', 'commune' => $n === 1 ? null : 'Cocody',
+                'email_personnel' => $n === 1 ? null : 'perso-'.strtolower($matricule).'@example.invalid',
             ]);
             ESBTPInscription::factory()->create([
                 'etudiant_id' => $etudiant->id, 'classe_id' => $classe->id,
