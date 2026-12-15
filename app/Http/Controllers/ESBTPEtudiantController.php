@@ -30,6 +30,8 @@ use App\Services\InscriptionWorkflowService;
 use App\Services\ClasseManagementService;
 use App\Services\FuzzyNameMatcher;
 use App\Services\DocumentPrintGuard;
+use App\Services\Documents\ContexteAttestation;
+use App\Services\Documents\ParcoursCertificat;
 use App\Services\Documents\MoyennesAnnuellesDuCertificat;
 use App\Services\Frais\SoldesParSouscription;
 
@@ -1534,7 +1536,7 @@ class ESBTPEtudiantController extends Controller
         ])->findOrFail($id);
 
         // Réutiliser les inscriptions et relations déjà chargées.
-        $inscriptions = $etudiant->inscriptions->sortBy('annee_universitaire_id')->values();
+        ['inscriptions' => $inscriptions, 'alertesCertificat' => $alertesCertificat] = app(ParcoursCertificat::class)->preparer($etudiant->inscriptions);
 
         if ($inscriptions->isEmpty()) {
             return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
@@ -1543,7 +1545,7 @@ class ESBTPEtudiantController extends Controller
         // Calculer la moyenne générale pondérée (S1/S2) pour chaque inscription
         $inscriptions = $this->attachMoyenneCalculee($inscriptions, $etudiant->id);
 
-        $donnees = ['etudiant' => $etudiant, 'inscriptions' => $inscriptions, 'integre' => $integre];
+        $donnees = compact('etudiant', 'inscriptions', 'integre', 'alertesCertificat');
 
         return $integre
             ? response()->json(['html' => view('esbtp.etudiants.partials.preparation-certificat', $donnees)->render()])->header('Cache-Control', 'private, no-store')
@@ -1602,22 +1604,24 @@ class ESBTPEtudiantController extends Controller
     {
         app(DocumentPrintGuard::class)->assertPrintable(auth()->user(), 'certificat', (int) $id);
 
+        // Récupérer l'étudiant avec toutes ses inscriptions
+        $etudiant = ESBTPEtudiant::with([
+            'inscriptions.anneeUniversitaire',
+            'inscriptions.classe',
+            'inscriptions.filiere',
+            'inscriptions.niveauEtude',
+        ])->findOrFail($id);
+
+        // Réutiliser les inscriptions et relations déjà chargées.
+        ['inscriptions' => $inscriptions, 'alertesCertificat' => $alertesCertificat] = app(ParcoursCertificat::class)->preparer($etudiant->inscriptions);
+
+        if ($inscriptions->isEmpty()) {
+            return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
+        }
+
+        abort_if($alertesCertificat !== [], 422, 'Parcours à vérifier avant émission du certificat.');
+
         try {
-            // Récupérer l'étudiant avec toutes ses inscriptions
-            $etudiant = ESBTPEtudiant::with([
-                'inscriptions.anneeUniversitaire',
-                'inscriptions.classe',
-                'inscriptions.filiere',
-                'inscriptions.niveauEtude',
-            ])->findOrFail($id);
-
-            // Réutiliser les inscriptions et relations déjà chargées.
-            $inscriptions = $etudiant->inscriptions->sortBy('annee_universitaire_id')->values();
-
-            if ($inscriptions->isEmpty()) {
-                return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
-            }
-
             // Calculer la moyenne générale pondérée (S1/S2) pour chaque inscription
             $inscriptions = $this->attachMoyenneCalculee($inscriptions, $etudiant->id);
 
@@ -2180,53 +2184,7 @@ class ESBTPEtudiantController extends Controller
         if ($integre) {
             abort_unless($request->user()->can('students.view'), 403);
         }
-        // Meme raison que pour le certificat : cette page porte la demande
-        // d'accord, elle reste ouverte et masque ses boutons d'impression.
-        // Récupérer l'étudiant avec ses inscriptions
-        $etudiant = ESBTPEtudiant::with([
-            'inscriptions.anneeUniversitaire',
-            'inscriptions.classe',
-            'inscriptions.filiere',
-            'inscriptions.niveauEtude',
-        ])->findOrFail($id);
-
-        // Prendre l'inscription active + etudiant_cree la plus récente (par start_date de l'année)
-        $inscription = $etudiant->inscriptions
-            ->filter(fn($i) => $i->status === 'active' && $i->workflow_step === 'etudiant_cree')
-            ->sortByDesc(fn($i) => optional($i->anneeUniversitaire)->start_date ?? '0000-00-00')
-            ->first();
-
-        // Pas d'inscription valide → alerte toast (l'inscription doit être finalisée)
-        $alerteWorkflow = !$inscription;
-
-        // Si pas d'inscription active+etudiant_cree, prendre quand même la plus récente pour afficher
-        if (!$inscription) {
-            $inscription = $etudiant->inscriptions
-                ->sortByDesc(fn($i) => optional($i->anneeUniversitaire)->start_date ?? '0000-00-00')
-                ->first();
-        }
-
-        if (!$inscription) {
-            return back()->with('error', 'Aucune inscription trouvée pour cet étudiant.');
-        }
-
-        // Détecter si l'étudiant a une inscription future sous réserve
-        $anneeCourante = ESBTPAnneeUniversitaire::where('is_current', true)->first();
-        $hasFutureSousReserve = $anneeCourante
-            ? $etudiant->inscriptions->contains(fn($i) =>
-                $i->is_sous_reserve
-                && $i->anneeUniversitaire
-                && optional($i->anneeUniversitaire)->start_date > $anneeCourante->start_date
-            )
-            : false;
-
-        $donnees = [
-            'etudiant' => $etudiant,
-            'inscription' => $inscription,
-            'alerteWorkflow' => $alerteWorkflow,
-            'hasFutureSousReserve' => $hasFutureSousReserve,
-            'integre' => $integre,
-        ];
+        $donnees = app(ContexteAttestation::class)->resoudre($request, (int) $id) + compact('integre');
 
         return $integre
             ? response()->json(['html' => view('esbtp.etudiants.partials.preparation-attestation', $donnees)->render()])->header('Cache-Control', 'private, no-store')
@@ -2257,27 +2215,12 @@ class ESBTPEtudiantController extends Controller
      */
     private function respondWithAttestationPdf($id, string $disposition)
     {
-        app(DocumentPrintGuard::class)->assertPrintable(auth()->user(), 'attestation', (int) $id);
+        $contexte = app(ContexteAttestation::class)->resoudre(request(), (int) $id, true);
+        $etudiant = $contexte['etudiant'];
+        $inscription = $contexte['inscription'];
+        app(DocumentPrintGuard::class)->assertPrintable(auth()->user(), 'attestation', (int) $id, (int) $inscription->id);
 
         try {
-            // Récupérer l'étudiant avec ses inscriptions
-            $etudiant = ESBTPEtudiant::with([
-                'inscriptions.anneeUniversitaire',
-                'inscriptions.classe',
-                'inscriptions.filiere',
-                'inscriptions.niveauEtude',
-            ])->findOrFail($id);
-
-            // Prendre l'inscription active + etudiant_cree la plus récente (par start_date de l'année)
-            $inscription = $etudiant->inscriptions
-                ->filter(fn($i) => $i->status === 'active' && $i->workflow_step === 'etudiant_cree')
-                ->sortByDesc(fn($i) => optional($i->anneeUniversitaire)->start_date ?? '0000-00-00')
-                ->first();
-
-            if (!$inscription) {
-                return back()->with('error', 'Une inscription active et finalisée est nécessaire pour délivrer une attestation de fréquentation.');
-            }
-
             // Récupérer les paramètres de l'école
             $settings = $this->getCertificateDisplaySettings();
 
@@ -2307,10 +2250,7 @@ class ESBTPEtudiantController extends Controller
             ]);
 
         } catch (\Exception $e) {
-            \Log::error('Erreur génération attestation fréquentation: ' . $e->getMessage(), [
-                'etudiant_id' => $id,
-                'trace' => config('app.debug') ? $e->getTraceAsString() : null
-            ]);
+            \Log::error('Échec de génération de l’attestation', ['exception' => $e::class]);
 
             return back()->with('error', 'Impossible de générer l\'attestation. Veuillez réessayer ou contacter le support.');
         }

@@ -12,6 +12,18 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Espace documentaire (14 décembre)
+
+- La fiche et les pages dédiées permettent de choisir l’année et la classe, de vérifier les restrictions et d’ouvrir le véritable PDF sans perdre la sélection.
+
+### Documents de scolarité (14 décembre)
+
+- L’attestation vérifie l’inscription choisie à chaque étape. La régularisation sur justificatif et l’accord d’impression sont distincts.
+
+### Année de travail (14 décembre)
+
+- Sans année configurée, seule une période ouverte unique couvrant la date du jour est proposée. Les années futures ne sont plus retenues par défaut.
+
 ### Notes et inscriptions (14 décembre)
 - Le statut reste verrouillé pendant la correction des inscriptions terminées.
 - Notes : quatre colonnes de saisie par défaut, même sans évaluation. Inscriptions terminées : correction et régénération individuelle sous permission, sans réouverture.

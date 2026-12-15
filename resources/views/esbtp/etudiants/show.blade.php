@@ -2219,6 +2219,7 @@
 @endsection
 
 @push('styles')
+<link rel="stylesheet" href="{{ asset('css/student-document-preparation.css') }}?v={{ @filemtime(public_path('css/student-document-preparation.css')) ?: '1' }}">
 <style>
 .fin-shortcuts{display:flex;gap:.55rem;flex-wrap:wrap;margin:-.1rem 0 1.1rem}
 .fin-shortcuts a{color:#0453cb;background:#eff6ff;border:1px solid #c8dafb;border-radius:10px;text-decoration:none;padding:.55rem .85rem;font-size:.79rem;font-weight:700}
@@ -2457,32 +2458,6 @@
                                 <i class="fas fa-window-restore fa-fw me-2 text-muted"></i>Préparer le document
                             </a>
                         </li>
-                        @canany(['documents.print', 'attestations.print'])
-                        <li>
-                            @if($estInscritCetteAnnee)
-                            <a class="dropdown-item" href="{{ route('esbtp.etudiants.attestation-frequentation.preview-pdf', $etudiant) }}" target="_blank">
-                                <i class="fas fa-eye fa-fw me-2 text-muted"></i>Aperçu PDF
-                            </a>
-                            @else
-                            <a class="dropdown-item" href="#"
-                               onclick="openAttestationConfirm(event, '{{ route('esbtp.etudiants.attestation-frequentation.preview-pdf', $etudiant) }}')">
-                                <i class="fas fa-eye fa-fw me-2 text-muted"></i>Aperçu PDF
-                            </a>
-                            @endif
-                        </li>
-                        <li>
-                            @if($estInscritCetteAnnee)
-                            <a class="dropdown-item" href="{{ route('esbtp.etudiants.attestation-frequentation', $etudiant) }}" target="_blank">
-                                <i class="fas fa-download fa-fw me-2 text-muted"></i>Télécharger PDF
-                            </a>
-                            @else
-                            <a class="dropdown-item" href="#"
-                               onclick="openAttestationConfirm(event, '{{ route('esbtp.etudiants.attestation-frequentation', $etudiant) }}')">
-                                <i class="fas fa-download fa-fw me-2 text-muted"></i>Télécharger PDF
-                            </a>
-                            @endif
-                        </li>
-                        @endcanany
                         @endif
                     </ul>
                 </div>
@@ -3150,7 +3125,7 @@
     ])
 
     @php
-        $toutesInscs = $etudiant->inscriptions->sortByDesc(fn($i) => optional($i->anneeUniversitaire)->start_date ?? $i->created_at);
+        $toutesInscs = (new \App\Domain\Academique\ResolveurInscriptions($etudiant->inscriptions))->parcours()->reverse()->values();
     @endphp
     @php
         $reductionSubscriptions = auth()->user()->can('frais.souscriptions.ajuster')
@@ -6640,11 +6615,12 @@
 </div>
 
 @if($etudiant->inscriptions->isNotEmpty() && ($peutCertificat || $peutAttestation))
-<div class="modal fade" id="preparationDocumentModal" tabindex="-1" aria-labelledby="preparationDocumentTitre" aria-hidden="true">
+@include('components.partials.modal-premium-select-template')
+<div class="modal fade kdoc" id="preparationDocumentModal" tabindex="-1" aria-labelledby="preparationDocumentTitre" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered modal-fullscreen-sm-down">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="preparationDocumentTitre">Préparer le document</h5>
+                <h5 class="modal-title" id="preparationDocumentTitre"><i class="fas fa-file-alt me-2"></i>Préparer le document</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
             </div>
             <div class="modal-body">
@@ -6661,53 +6637,6 @@
 <script src="{{ asset('js/student-document-preparation.js') }}?v={{ @filemtime(public_path('js/student-document-preparation.js')) ?: '1' }}" defer></script>
 @endif
 
-{{-- Modal confirmation attestation (étudiant non réinscrit cette année) --}}
-<div class="modal fade" id="attestationConfirmModal" tabindex="-1" aria-labelledby="attestationConfirmModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title d-flex align-items-center gap-2" id="attestationConfirmModalLabel">
-                    <i class="fas fa-exclamation-triangle text-warning"></i>
-                    Étudiant non réinscrit cette année
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
-            </div>
-            <div class="modal-body pt-2">
-                <p class="mb-1">
-                    Cet étudiant ne s'est pas réinscrit pour
-                    <strong>{{ $anneeCourante->name ?? "l'année en cours" }}</strong>.
-                </p>
-                <p class="text-muted" style="font-size:.9rem;">
-                    La dernière inscription disponible sera utilisée pour générer ce document.
-                    Voulez-vous continuer quand même ?
-                </p>
-            </div>
-            <div class="modal-footer border-0 pt-0">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-                <button type="button" class="btn btn-primary" id="attestationConfirmBtn">
-                    <i class="fas fa-check me-1"></i>Continuer quand même
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-<script>
-(function () {
-    var _attestationUrl = null;
-    window.openAttestationConfirm = function (e, url) {
-        e.preventDefault();
-        _attestationUrl = url;
-        var modal = new bootstrap.Modal(document.getElementById('attestationConfirmModal'));
-        modal.show();
-    };
-    document.getElementById('attestationConfirmBtn').addEventListener('click', function () {
-        if (_attestationUrl) {
-            window.open(_attestationUrl, '_blank');
-        }
-        bootstrap.Modal.getInstance(document.getElementById('attestationConfirmModal')).hide();
-    });
-})();
-</script>
 
 @include('esbtp.partials.modal-regenerer-frais')
 {{-- Le dialogue photo, hors du hero : il se pose en surimpression sur
