@@ -11,7 +11,9 @@ use App\Helpers\InstallationHelper;
 use App\Models\ESBTPClasse;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
@@ -106,6 +108,64 @@ class PermissionsDocumentsClasseTest extends TestCase
         $this->actingAs($user)
             ->get(route('esbtp.classes.export.listes-completes'))
             ->assertStatus(422);
+    }
+
+    public function test_index_expose_uniquement_les_exports_autorises(): void
+    {
+        $user = User::factory()->create(['must_change_password' => false, 'password_changed_at' => now()]);
+        $user->givePermissionTo('admin.access', 'classes.view');
+        $urlGroupe = route('esbtp.classes.export.listes-completes');
+        $urlExcel = route('esbtp.classes.export.excel');
+
+        $this->actingAs($user)->get(route('esbtp.classes.index'))
+            ->assertOk()
+            ->assertDontSee('data-export-url="'.$urlGroupe.'"', false)
+            ->assertDontSee('data-export-url="'.$urlExcel.'"', false);
+
+        $user->givePermissionTo('classes.liste_complete.export');
+        $this->get(route('esbtp.classes.index'))
+            ->assertOk()
+            ->assertSee('data-export-url="'.$urlGroupe.'"', false)
+            ->assertDontSee('data-export-url="'.$urlExcel.'"', false);
+    }
+
+    public function test_index_reste_accessible_si_la_route_export_groupe_manque(): void
+    {
+        $user = User::factory()->create(['must_change_password' => false, 'password_changed_at' => now()]);
+        $user->givePermissionTo('admin.access', 'classes.view', 'classes.export');
+        $routesInitiales = Route::getRoutes();
+        $routes = new RouteCollection();
+        foreach ($routesInitiales->getRoutes() as $route) {
+            if ($route->getName() !== 'esbtp.classes.export.listes-completes') {
+                $routes->add($route);
+            }
+        }
+
+        $urlGroupe = route('esbtp.classes.export.listes-completes');
+        Route::setRoutes($routes);
+        app('url')->setRoutes($routes);
+
+        try {
+            $this->assertFalse(Route::has('esbtp.classes.export.listes-completes'));
+
+            $this->actingAs($user)->get(route('esbtp.classes.index'))
+                ->assertOk()
+                ->assertDontSee('Listes complètes — export indisponible')
+                ->assertDontSee('data-export-url="'.$urlGroupe.'"', false);
+
+            $user->givePermissionTo('classes.liste_complete.export');
+            $response = $this->get(route('esbtp.classes.index'))
+                ->assertOk()
+                ->assertSee('Listes complètes — export indisponible')
+                ->assertDontSee('data-export-url="'.$urlGroupe.'"', false);
+
+            foreach (['excel', 'csv', 'pdf'] as $format) {
+                $response->assertSee('data-export-url="'.route('esbtp.classes.export.'.$format).'"', false);
+            }
+        } finally {
+            Route::setRoutes($routesInitiales);
+            app('url')->setRoutes($routesInitiales);
+        }
     }
 
     public function test_la_date_inscription_excel_utilise_la_date_de_l_inscription(): void

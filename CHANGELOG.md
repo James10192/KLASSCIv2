@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Classes (16 décembre)
+- La gestion des classes reste accessible si la route d’export groupé est temporairement indisponible ; les autres exports et leurs permissions sont conservés.
+
 ### Documents de scolarité (15 décembre)
 - Actions de certificat et d’attestation harmonisées, vérification du dossier et motifs de blocage avant impression, chargement et fenêtre responsive stabilisés. Les liens directs refusés expliquent le motif et permettent de revenir à la préparation sans délivrer de PDF.
 
