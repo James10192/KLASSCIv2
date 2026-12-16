@@ -139,6 +139,12 @@
                                 <template x-for="titre in f.evaluations_a_creer" :key="titre">
                                     <span class="fne-nouvelle" style="margin-right:.35rem"><i class="fas fa-plus"></i><span x-text="'Nouvelle évaluation : ' + titre"></span></span>
                                 </template>
+                                <template x-for="alerte in (f.summary.alertes || [])">
+                                    <div role="status" x-text="alerte"></div>
+                                </template>
+                                <template x-for="note in f.changes.filter(n => n.action === 'update')">
+                                    <div x-text="note.matricule + ' · ' + note.evaluation + ' · ' + note.before + ' → ' + note.after"></div>
+                                </template>
                                 <template x-for="e in f.errors.slice(0, 5)">
                                     <div class="fne-erreur" x-text="'Ligne ' + e.row + (e.col && e.col !== '-' ? ', colonne ' + e.col : '') + ' : ' + e.reason"></div>
                                 </template>
@@ -194,7 +200,7 @@ if (typeof window.ficheNotesExcel !== 'function') {
                     + '&colonnes=' + Math.min(Number(this.colonnes) || this.limites.portrait, this.limites[this.orientation]);
             },
             feuillesUtiles() {
-                return (this.resultat?.feuilles || []).filter(f => f.errors.length || f.summary.will_create || f.summary.will_update);
+                return (this.resultat?.feuilles || []).filter(f => f.summary.alertes?.length || f.errors.length || f.summary.will_create || f.summary.will_update);
             },
             feuillesInchangees() {
                 return (this.resultat?.feuilles || []).length - this.feuillesUtiles().length;
@@ -227,6 +233,12 @@ if (typeof window.ficheNotesExcel !== 'function') {
                 if (!this.fichier) { this.toast('warning', "Choisissez d'abord la fiche Excel remplie."); return; }
                 const corps = new FormData();
                 corps.append('file', this.fichier);
+                if (ecrire && this.resultat.total.will_update) {
+                    if (!window.confirm('Remplacer les notes existantes affichées dans cet aperçu ?')) return;
+                    for (const f of this.resultat.feuilles) {
+                        if (f.summary.confirmation) corps.append('confirmations[]', f.summary.confirmation);
+                    }
+                }
                 this.enCours = true;
                 try {
                     const res = await fetch(ecrire ? urls.appliquer : urls.simuler, {
