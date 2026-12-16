@@ -279,7 +279,15 @@ class RetraitMoyennesConcurrenceTest extends TestCase
             self::assertSame(ESBTPNote::SUBMISSION_SUBMITTED, ESBTPNote::findOrFail($noteId)->submission_status);
             $import = app(NotesImportService::class);
             $parsed['rows'][1][2] = 14;
+            $scope = [$this->classe->id, $matiere->id, 'semestre1', $this->annee->id];
+            $preview = $import->dryRun($parsed, ...$scope);
+            self::assertSame(1, $preview['summary']['will_update']);
+            self::assertSame(1, $import->apply($parsed, ...$scope)['errors']);
+            self::assertEquals(0, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
+            request()->merge(['confirmations' => [$preview['summary']['confirmation']]]);
             $r = ESBTPNote::withoutEvents(fn () => $import->apply($parsed, $this->classe->id, $matiere->id, 'semestre1', $this->annee->id));
+            request()->request->remove('confirmations');
+            request()->query->remove('confirmations');
             self::assertSame(['created' => 0, 'updated' => 1, 'errors' => 0], $r);
             self::assertEquals(14, DB::table('esbtp_notes')->where('id', $noteId)->value('note'));
             $r = $import->apply($parsed, $this->classe->id, $matiere->id, 'semestre1', $this->annee->id);
