@@ -1339,17 +1339,24 @@
                         <i class="fas fa-download"></i>Exporter
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end ci-dropdown">
-                        <li><button type="button" class="dropdown-item" onclick="exportClasses('excel')"><i class="fas fa-file-excel"></i>Excel (.xlsx)</button></li>
-                        <li><button type="button" class="dropdown-item" onclick="exportClasses('csv')"><i class="fas fa-file-csv"></i>CSV</button></li>
-                        <li><button type="button" class="dropdown-item" onclick="exportClasses('pdf')"><i class="fas fa-file-pdf"></i>PDF</button></li>
+                        <li><button type="button" class="dropdown-item" data-export-url="{{ route('esbtp.classes.export.excel') }}" onclick="exportClasses(this.dataset.exportUrl)"><i class="fas fa-file-excel"></i>Excel (.xlsx)</button></li>
+                        <li><button type="button" class="dropdown-item" data-export-url="{{ route('esbtp.classes.export.csv') }}" onclick="exportClasses(this.dataset.exportUrl)"><i class="fas fa-file-csv"></i>CSV</button></li>
+                        <li><button type="button" class="dropdown-item" data-export-url="{{ route('esbtp.classes.export.pdf') }}" onclick="exportClasses(this.dataset.exportUrl)"><i class="fas fa-file-pdf"></i>PDF</button></li>
                     </ul>
                 </div>
                 @endcan
 
                 @can('classes.liste_complete.export')
-                <button type="button" class="ci-btn--ghost" onclick="exportClasses('listes-completes')">
-                    <i class="fas fa-file-excel"></i> Listes complètes par classe
-                </button>
+                @if(\Illuminate\Support\Facades\Route::has('esbtp.classes.export.listes-completes'))
+                    <button type="button" class="ci-btn--ghost" data-export-url="{{ route('esbtp.classes.export.listes-completes') }}" onclick="exportClasses(this.dataset.exportUrl)">
+                        <i class="fas fa-file-excel"></i> Listes complètes par classe
+                    </button>
+                @else
+                    @php \Illuminate\Support\Facades\Log::warning('Export groupé de classes indisponible : route non enregistrée', ['route' => 'esbtp.classes.export.listes-completes']); @endphp
+                    <button type="button" class="ci-btn--ghost" disabled title="L'export des listes complètes est temporairement indisponible.">
+                        <i class="fas fa-file-excel"></i> Listes complètes — export indisponible
+                    </button>
+                @endif
                 @endcan
 
                 {{-- Bouton submit caché pour maintenir compatibilité form AJAX --}}
@@ -1743,16 +1750,8 @@ document.addEventListener('DOMContentLoaded', function () {
 // =============================================
 // Export (déclaré globalement pour onclick inline)
 // =============================================
-function exportClasses(format) {
-    const urls = {
-        'listes-completes': '{{ route("esbtp.classes.export.listes-completes") }}',
-        excel: '{{ route("esbtp.classes.export.excel") }}',
-        csv: '{{ route("esbtp.classes.export.csv") }}',
-        pdf: '{{ route("esbtp.classes.export.pdf") }}'
-    };
-    const exportUrl = urls[format];
+function exportClasses(exportUrl) {
     if (!exportUrl) {
-        console.error('Format export inconnu:', format);
         return;
     }
 
