@@ -1352,6 +1352,7 @@
                         <i class="fas fa-file-excel"></i> Listes complètes par classe
                     </button>
                 @else
+                    @php \Illuminate\Support\Facades\Log::warning('Export groupé de classes indisponible : route non enregistrée', ['route' => 'esbtp.classes.export.listes-completes']); @endphp
                     <button type="button" class="ci-btn--ghost" disabled title="L'export des listes complètes est temporairement indisponible.">
                         <i class="fas fa-file-excel"></i> Listes complètes — export indisponible
                     </button>
