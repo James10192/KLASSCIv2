@@ -71,6 +71,7 @@
                 <span class="nie-chip nie-chip--ko" id="nie-n-erreurs"></span>
             </div>
             <div class="nie-nouvelles" id="nie-nouvelles" hidden></div>
+            <div id="nie-alertes" role="status"></div>
             <div class="nie-erreurs" id="nie-erreurs" hidden></div>
             <div class="nie-table-wrap" id="nie-table-wrap">
                 <table class="nie-table">
@@ -101,7 +102,9 @@
     }
     function echapper(v) { const d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; }
 
+    let remplacement = null;
     function reinitialiser() {
+        remplacement = null;
         fichier = null;
         $('nie-fichier').value = '';
         $('nie-depot-texte').textContent = 'Choisissez ou déposez le fichier Excel rempli (.xlsx)';
@@ -116,6 +119,7 @@
         f.append('matiere_id', contexte.matiereId);
         f.append('periode', contexte.periode);
         if (contexte.anneeId) f.append('annee_universitaire_id', contexte.anneeId);
+        if (remplacement) f.append('confirmations[]', remplacement);
         return f;
     }
 
@@ -135,6 +139,8 @@
 
     function afficher(data) {
         const s = data.summary || {};
+        remplacement = s.confirmation || null;
+        $('nie-alertes').textContent = (s.alertes || []).join(' • ');
         $('nie-n-creer').textContent = (s.will_create || 0) + ' note(s) à créer';
         $('nie-n-modifier').textContent = (s.will_update || 0) + ' modifiée(s)';
         $('nie-n-inchange').textContent = (s.unchanged || 0) + ' inchangée(s)';
@@ -153,7 +159,7 @@
 
         const changes = data.changes || [];
         $('nie-table-wrap').hidden = changes.length === 0;
-        $('nie-changements').innerHTML = changes.slice(0, 300).map(c => '<tr><td>' + echapper(c.row) + '</td><td>' + echapper(c.etudiant_nom) + '</td><td>' + echapper(c.evaluation) + '</td><td>' + (c.before == null ? '—' : echapper(c.before)) + '</td><td><strong>' + echapper(c.after) + '</strong></td></tr>').join('');
+        $('nie-changements').innerHTML = changes.map(c => '<tr><td>' + echapper(c.row) + '</td><td>' + echapper(c.etudiant_nom) + '</td><td>' + echapper(c.evaluation) + '</td><td>' + (c.before == null ? '—' : echapper(c.before)) + '</td><td><strong>' + echapper(c.after) + '</strong></td></tr>').join('');
         $('nie-resultat').hidden = false;
         $('nie-enregistrer').disabled = erreurs.length > 0 || changes.length === 0;
         if (!erreurs.length && !changes.length) toast('info', 'Aucune note à enregistrer dans ce fichier.');
@@ -177,6 +183,7 @@
 
     async function enregistrer() {
         if (!fichier || enCours) return;
+        if (remplacement && !window.confirm('Remplacer les notes existantes indiquées dans la colonne Avant ?')) return;
         enCours = true;
         const btn = $('nie-enregistrer');
         btn.disabled = true;

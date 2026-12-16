@@ -131,7 +131,29 @@ class NotesImportService
         // Mapper les évaluations à partir du meta (priorité) ou du header
         $evalColumns = $this->resolveEvaluations($headerRow, $meta, $classeId, $matiereId, $periode, $anneeUniversitaireId);
 
+        if (isset($meta['annee_universitaire_id']) && (int) $meta['annee_universitaire_id'] !== $anneeUniversitaireId) {
+            return $this->refus('Année universitaire différente du fichier.');
+        }
+        $ancienne = ($meta['evaluations'] ?? null) === [] && count($headerRow) === 3
+            && trim((string) $headerRow[2]) === 'Moyenne /20'
+            && trim((string) $headerRow[0]) === 'Matricule'
+            && isset($meta['classe_id'], $meta['matiere_id'], $meta['periode'], $meta['annee_universitaire_id']);
+        if ($ancienne) {
+            $titre = 'Moyenne transmise';
+            $cibles = ESBTPEvaluation::where('classe_id', $classeId)->where('matiere_id', $matiereId)
+                ->where('annee_universitaire_id', $anneeUniversitaireId)->where('periode', $periode)
+                ->where('status', '!=', ESBTPEvaluation::STATUS_CANCELLED)->limit(2)->get();
+            $unique = $cibles->first();
+            if ($cibles->count() > 1 || ($unique && ($unique->titre !== $titre || ! $unique->is_published
+                || (float) $unique->bareme !== 20.0 || (float) $unique->coefficient !== 1.0))) {
+                return $this->refus('Évaluations incompatibles. Réexportez la fiche détaillée pour éviter un double comptage.');
+            }
+            $evalColumns = [2 => ['id' => $unique?->id ?? -2, 'titre' => $titre, 'bareme' => 20,
+                'coefficient' => 1, 'nouvelle' => ! $unique]];
+        }
+
         if (empty($evalColumns)) {
+            $summary['errors'] = 1;
             return [
                 'summary' => $summary,
                 'changes' => [],
@@ -187,7 +209,7 @@ class NotesImportService
             }
             foreach ($requeteNotes->get() as $n) {
                 $cle = $n->etudiant_id . '_' . $n->evaluation_id;
-                if ($dossiersVerrouilles !== null && isset($existingNotes[$cle])) {
+                if (isset($existingNotes[$cle])) {
                     $errors[] = ['row' => 0, 'col' => '-', 'reason' => 'Plusieurs notes actives pour un étudiant et une évaluation. Corrigez le doublon avant import.'];
                     $summary['errors']++;
                 }
@@ -196,7 +218,7 @@ class NotesImportService
             $notesCourantes = $existingNotes;
         }
 
-        // Parcourir les lignes
+        $vues = [];
         $rowOffset = $ligneEntete + 1; // ligne Excel réelle de la première donnée
         foreach ($dataRows as $rowIdx => $row) {
             $excelRow = $rowOffset + $rowIdx;
@@ -274,6 +296,16 @@ class NotesImportService
                 }
 
                 $key = $etudiant->id . '_' . $evalId;
+                if (isset($vues[$key])) {
+                    $errors[] = ['row' => $excelRow, 'col' => $colLetter,
+                        'reason' => 'Note en double aux lignes '.$vues[$key].' et '.$excelRow.'.'];
+                    $summary['errors']++;
+                    continue;
+                }
+                $vues[$key] = $excelRow;
+                if ($ancienne && ! $isAbsent && $noteValue < 2) {
+                    $summary['alertes'][] = "Ligne $excelRow · $matricule · $noteValue/20 à vérifier";
+                }
                 $existing = $existingNotes[$key] ?? null;
 
                 if (! $existing) {
@@ -320,6 +352,12 @@ class NotesImportService
             }
         }
 
+        if ($summary['will_update']) {
+            $summary['confirmation'] = hash_hmac('sha256', serialize([
+                Auth::id(), $classeId, $matiereId, $periode, $anneeUniversitaireId, $changes,
+            ]), config('app.key'));
+        }
+
         return [
             'summary' => $summary,
             'changes' => $changes,
@@ -338,6 +376,7 @@ class NotesImportService
         $dossiers = $this->dossiersDesFichiers([$parsed], $classeId);
 
         return DB::transaction(function () use ($parsed, $classeId, $matiereId, $periode, $anneeUniversitaireId, $dossiers) {
+            \App\Models\ESBTPClasse::whereKey($classeId)->lockForUpdate()->firstOrFail();
             $this->verrouillerDossiers($dossiers);
 
             return $this->appliquerSousVerrou($parsed, $classeId, $matiereId, $periode, $anneeUniversitaireId, $dossiers);
@@ -388,6 +427,10 @@ class NotesImportService
         }
         $notesCourantes = [];
         $diff = $this->dryRun($parsed, $classeId, $matiereId, $periode, $anneeUniversitaireId, $dossiers, $notesCourantes);
+        if (isset($diff['summary']['confirmation'])
+            && ! in_array($diff['summary']['confirmation'], (array) request()->input('confirmations', []), true)) {
+            $diff['errors'][] = ['row' => 0, 'col' => '-', 'reason' => 'Relancez la prévisualisation et confirmez les remplacements.'];
+        }
         $coordonnees = collect($diff['changes'])->groupBy(fn ($c) => $c['etudiant_id'].'_'.$c['evaluation_id']);
         if ($coordonnees->contains(fn ($g) => $g->count() > 1)) {
             $diff['errors'][] = ['row' => 0, 'col' => '-', 'reason' => 'Une même note apparaît plusieurs fois dans le fichier.'];
@@ -704,6 +747,15 @@ class NotesImportService
         $titre = mb_substr($entete !== '' ? $entete : $titreParDefaut, 0, 150);
 
         return [$titre, $bareme > 0 && $bareme <= 100 ? $bareme : 20.0, $coef > 0 && $coef <= 20 ? $coef : 1.0];
+    }
+
+    private function refus(string $raison): array
+    {
+        return [
+            'summary' => ['will_create' => 0, 'will_update' => 0, 'unchanged' => 0, 'errors' => 1],
+            'changes' => [], 'evaluations' => [],
+            'errors' => [['row' => 1, 'col' => '-', 'reason' => $raison]],
+        ];
     }
 
     private function columnLetter(int $index): string
