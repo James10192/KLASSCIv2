@@ -77,15 +77,15 @@
         </div>
 
         <div class="nm-card-averages">
-            <span class="nm-avg-chip">S1: {{ $stats['moyenne_s1'] !== null ? number_format($stats['moyenne_s1'], 2) : '--' }}</span>
-            <span class="nm-avg-chip">S2: {{ $stats['moyenne_s2'] !== null ? number_format($stats['moyenne_s2'], 2) : '--' }}</span>
+            <span class="nm-avg-chip" @if(!empty($stats['provisoire_s1'])) title="Moyenne indicative des évaluations saisies, hors absences, coefficients de matières et assiduité" @endif>S1{{ !empty($stats['provisoire_s1']) ? ' provisoire' : '' }} : {{ $stats['moyenne_s1'] !== null ? number_format($stats['moyenne_s1'], 2) : '--' }}</span>
+            <span class="nm-avg-chip" @if(!empty($stats['provisoire_s2'])) title="Moyenne indicative des évaluations saisies, hors absences, coefficients de matières et assiduité" @endif>S2{{ !empty($stats['provisoire_s2']) ? ' provisoire' : '' }} : {{ $stats['moyenne_s2'] !== null ? number_format($stats['moyenne_s2'], 2) : '--' }}</span>
             <span class="nm-avg-chip annual">Annuel: {{ $stats['moyenne_annuelle'] !== null ? number_format($stats['moyenne_annuelle'], 2) : '--' }}</span>
         </div>
 
         <div class="nm-card-footer">
             <div class="nm-card-hint">
-                @if ($classe->annee)
-                    <i class="fas fa-calendar"></i>{{ $classe->annee->name }}
+                @if (!empty($anneeAcademique))
+                    <i class="fas fa-calendar"></i>{{ $anneeAcademique }}
                 @endif
             </div>
             <button type="button" class="nm-card-action class-select-btn"

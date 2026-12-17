@@ -275,7 +275,7 @@ class ESBTPClasseController extends Controller
         if ($request->ajax()) {
             $html = view(
                 "esbtp.classes.partials.items",
-                compact("classes"),
+                compact("classes", "anneeAcademique"),
             )->render();
             return response()->json([
                 "html" => $html,
@@ -958,6 +958,7 @@ class ESBTPClasseController extends Controller
 
         return view("esbtp.classes.partials.classe-card", [
             "classe" => $classe,
+            "anneeAcademique" => ESBTPAnneeUniversitaire::anneeCourante()?->name,
             'canAdmin'         => $u->can('admin.access'),
             'canEditClasse'    => $u->can('classes.edit'),
             'canDeleteClasse'  => $u->can('classes.delete'),

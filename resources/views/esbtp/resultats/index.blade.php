@@ -323,7 +323,7 @@
                         <input type="checkbox" id="include_all_statuses" name="include_all_statuses" value="1"
                                {{ isset($include_all_statuses) && $include_all_statuses ? 'checked' : '' }}>
                         <span class="rsl-switch-track" aria-hidden="true"></span>
-                        <span>Inclure inscriptions inactives</span>
+                        <span>Inclure les inscriptions inactives ou non validées</span>
                     </label>
                     <span class="rsl-filter-hint">La liste se met à jour dès qu'un filtre change.</span>
                     @can('bulletins.view')

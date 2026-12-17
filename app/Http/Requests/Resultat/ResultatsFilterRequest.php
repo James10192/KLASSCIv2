@@ -3,12 +3,29 @@
 namespace App\Http\Requests\Resultat;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\Request;
 
 class ResultatsFilterRequest extends FormRequest
 {
     public function authorize(): bool
     {
         return true;
+    }
+
+    /**
+     * Même périmètre en HTML et lors du défilement AJAX. Un lien historique
+     * explicite ne nécessite aucune lecture de l'année de travail.
+     *
+     * @return array{0: int|null, 1: bool}
+     */
+    public static function perimetreListe(Request $request, \Closure $anneeCourante): array
+    {
+        return [
+            $request->filled('annee_universitaire_id')
+                ? $request->integer('annee_universitaire_id')
+                : $anneeCourante(),
+            $request->boolean('include_all_statuses'),
+        ];
     }
 
     public function rules(): array

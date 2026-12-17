@@ -131,12 +131,9 @@ class ESBTPNoteController extends Controller
         $classesQuery = ESBTPClasse::query()
             ->where(fn($q) => $q->whereNull('systeme_academique')->orWhere('systeme_academique', '!=', 'LMD'))
             ->withCount(['inscriptions' => function ($query) use ($anneeSelectionnee) {
-                $query->where('status', 'active');
-                if ($anneeSelectionnee) {
-                    $query->where('annee_universitaire_id', $anneeSelectionnee->id);
-                }
+                $anneeSelectionnee ? $query->occupeUnePlace($anneeSelectionnee->id) : $query->whereRaw('1 = 0');
             }])
-            ->with(['filiere.parent', 'niveau', 'annee']);
+            ->with(['filiere.parent', 'niveau']);
 
         // Enseignant : ne voir que les classes où il a des séances dans l'emploi du temps
         $user = Auth::user();
@@ -242,7 +239,7 @@ class ESBTPNoteController extends Controller
         }
 
         $matieresConfigured = ($anneeSelectionnee && $classeIds->isNotEmpty())
-            ? DB::table('esbtp_evaluations')
+            ? ESBTPEvaluation::query()->where('status', '!=', 'cancelled')
                 ->select('classe_id', DB::raw('count(distinct matiere_id) as total'))
                 ->where('annee_universitaire_id', $anneeSelectionnee->id)
                 ->whereIn('classe_id', $classeIds)
@@ -263,12 +260,17 @@ class ESBTPNoteController extends Controller
 
         $avgByClass = [];
         foreach ($bulletinAverages as $row) {
-            $periodKey = $row->periode === '2' ? 'semestre2' : ($row->periode === '1' ? 'semestre1' : $row->periode);
+            $periodKey = (string) $row->periode === '2' ? 'semestre2' : ((string) $row->periode === '1' ? 'semestre1' : $row->periode);
             $avgByClass[$row->classe_id][$periodKey] = [
                 'moyenne' => $row->total > 0 ? floatval($row->moyenne) : null,
                 'total' => (int) $row->total,
             ];
         }
+        $aCompleter = $classeIds->filter(fn ($id) => isset($matieresConfigured[$id])
+            && ! isset($avgByClass[$id]['semestre1'], $avgByClass[$id]['semestre2']));
+        $indicateurs = $anneeSelectionnee
+            ? app(\App\Services\ESBTP\MoyennesEvaluationsParClasse::class)->lire($aCompleter->all(), $anneeSelectionnee->id)
+            : [];
 
         $classStatsById = [];
         foreach ($classes as $classe) {
@@ -291,8 +293,10 @@ class ESBTPNoteController extends Controller
                 'matieres_configured' => $configuredMatieres,
                 'matieres_configured_raw' => $configuredMatieresRaw,
                 'completion' => $completion,
-                'moyenne_s1' => $moyenneS1,
-                'moyenne_s2' => $moyenneS2,
+                'moyenne_s1' => $moyenneS1 ?? $indicateurs[$classe->id]['semestre1'] ?? null,
+                'provisoire_s1' => $moyenneS1 === null && isset($indicateurs[$classe->id]['semestre1']),
+                'moyenne_s2' => $moyenneS2 ?? $indicateurs[$classe->id]['semestre2'] ?? null,
+                'provisoire_s2' => $moyenneS2 === null && isset($indicateurs[$classe->id]['semestre2']),
                 'moyenne_annuelle' => $annual,
             ];
         }
@@ -317,6 +321,7 @@ class ESBTPNoteController extends Controller
                 'html' => view('esbtp.notes.partials.classes-items', [
                     'classes' => $classes,
                     'classStatsById' => $classStatsById,
+                    'anneeAcademique' => $anneeAcademique,
                 ])->render(),
                 'total' => $classes->count(),
                 'hero_stats' => $heroStats,

@@ -3475,7 +3475,7 @@ class BulletinService
      * repetes sur l'une et sautes sur l'autre (MySQL ne garantit aucun ordre
      * entre deux lignes egales).
      */
-    public function buildEtudiantsQuery($classe_id, $annee_universitaire_id, $include_all_statuses, string $periode)
+    public function buildEtudiantsQuery($classe_id, $annee_universitaire_id, $include_all_statuses, string $periode, bool $effectifValide = false)
     {
         if ($classe_id) {
             // UNE source : la cohorte de phases, qui applique la meme election
@@ -3503,7 +3503,9 @@ class BulletinService
             $cohorteIds = collect($periodesCohorte)->flatMap(
                 fn (string $p) => $include_all_statuses
                     ? $this->classCohortCounter->etudiantIdsToutesInscriptions((int) $classe_id, (int) $annee_universitaire_id, $p)
-                    : $this->classCohortCounter->etudiantIdsInscriptionsActives((int) $classe_id, (int) $annee_universitaire_id, $p)
+                    : ($effectifValide
+                        ? $this->classCohortCounter->etudiantIdsPourPeriode((int) $classe_id, (int) $annee_universitaire_id, $p)
+                        : $this->classCohortCounter->etudiantIdsInscriptionsActives((int) $classe_id, (int) $annee_universitaire_id, $p))
             );
 
             // Ces trois sources remplacent une union par les NOTES et les
@@ -3527,11 +3529,14 @@ class BulletinService
 
         } elseif ($annee_universitaire_id) {
             // If no class selected but academic year is set, get all students enrolled in that year
-            return ESBTPEtudiant::whereHas('inscriptions', function ($query) use ($annee_universitaire_id, $include_all_statuses) {
+            return ESBTPEtudiant::whereHas('inscriptions', function ($query) use ($annee_universitaire_id, $include_all_statuses, $effectifValide) {
                 $query->where('annee_universitaire_id', $annee_universitaire_id);
 
                 if (! $include_all_statuses) {
                     $query->where('status', 'active');
+                    if ($effectifValide) {
+                        $query->where('workflow_step', 'etudiant_cree');
+                    }
                 }
             })
                 ->with(['user', 'inscriptions' => function ($query) use ($annee_universitaire_id) {
@@ -3543,9 +3548,12 @@ class BulletinService
 
         } else {
             // If no filters are applied, get all students
-            return ESBTPEtudiant::whereHas('inscriptions', function ($query) use ($include_all_statuses) {
+            return ESBTPEtudiant::whereHas('inscriptions', function ($query) use ($include_all_statuses, $effectifValide) {
                 if (! $include_all_statuses) {
                     $query->where('status', 'active');
+                    if ($effectifValide) {
+                        $query->where('workflow_step', 'etudiant_cree');
+                    }
                 }
             })
                 ->with(['user', 'inscriptions'])

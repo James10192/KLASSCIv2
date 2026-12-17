@@ -210,9 +210,9 @@
     </div>
 
     {{-- Footer : année --}}
-    @if($classe->annee)
+    @if(!empty($anneeAcademique))
         <footer class="ci-card-footer">
-            <i class="fas fa-calendar"></i>{{ $classe->annee->name }}
+            <i class="fas fa-calendar"></i>{{ $anneeAcademique }}
         </footer>
     @endif
 </article>
