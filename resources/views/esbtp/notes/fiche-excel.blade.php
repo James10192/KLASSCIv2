@@ -125,7 +125,7 @@
                 <div>
                     <div class="fne-bilan">
                         <span class="fne-chip" x-text="resultat.total.will_create + ' note(s) à créer'"></span>
-                        <span class="fne-chip" x-text="resultat.total.will_update + ' note(s) à modifier'"></span>
+                        <span class="fne-chip" x-text="resultat.total.will_update + ' conflit(s)'"></span>
                         <span class="fne-chip" :class="resultat.total.errors ? 'fne-chip--ko' : 'fne-chip--ok'" x-text="resultat.total.errors ? resultat.total.errors + ' erreur(s) à corriger' : 'Aucune erreur'"></span>
                     </div>
 
@@ -138,6 +138,12 @@
                                 </div>
                                 <template x-for="titre in f.evaluations_a_creer" :key="titre">
                                     <span class="fne-nouvelle" style="margin-right:.35rem"><i class="fas fa-plus"></i><span x-text="'Nouvelle évaluation : ' + titre"></span></span>
+                                </template>
+                                <template x-for="alerte in (f.summary.alertes || [])">
+                                    <div role="status" x-text="alerte"></div>
+                                </template>
+                                <template x-for="note in f.changes.filter(n => n.action === 'update')">
+                                    <div x-text="note.matricule + ' · ' + note.evaluation + ' · ' + note.before + ' → ' + note.after"></div>
                                 </template>
                                 <template x-for="e in f.errors.slice(0, 5)">
                                     <div class="fne-erreur" x-text="'Ligne ' + e.row + (e.col && e.col !== '-' ? ', colonne ' + e.col : '') + ' : ' + e.reason"></div>
@@ -194,7 +200,7 @@ if (typeof window.ficheNotesExcel !== 'function') {
                     + '&colonnes=' + Math.min(Number(this.colonnes) || this.limites.portrait, this.limites[this.orientation]);
             },
             feuillesUtiles() {
-                return (this.resultat?.feuilles || []).filter(f => f.errors.length || f.summary.will_create || f.summary.will_update);
+                return (this.resultat?.feuilles || []).filter(f => f.summary.alertes?.length || f.errors.length || f.summary.will_create || f.summary.will_update);
             },
             feuillesInchangees() {
                 return (this.resultat?.feuilles || []).length - this.feuillesUtiles().length;
@@ -203,7 +209,7 @@ if (typeof window.ficheNotesExcel !== 'function') {
                 if (f.errors.length) return f.errors.length + ' erreur(s)';
                 const parts = [];
                 if (f.summary.will_create) parts.push(f.summary.will_create + ' à créer');
-                if (f.summary.will_update) parts.push(f.summary.will_update + ' à modifier');
+                if (f.summary.will_update) parts.push(f.summary.will_update + ' en conflit');
                 return parts.join(' · ');
             },
             toast(type, message) {

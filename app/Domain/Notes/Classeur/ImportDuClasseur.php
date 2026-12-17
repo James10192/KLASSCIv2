@@ -62,6 +62,7 @@ class ImportDuClasseur
         // Ordre global indépendant de l'ordre des onglets.
         $dossiers = $this->import->dossiersDesFichiers(array_column($sources, 'parsed'), $classeId);
         $resultats = DB::transaction(function () use ($sources, $classeId, $dossiers) {
+            \App\Models\ESBTPClasse::whereKey($classeId)->lockForUpdate()->firstOrFail();
             $this->import->verrouillerDossiers($dossiers);
             $r = [];
             foreach ($sources as $nom => $f) {
@@ -98,6 +99,14 @@ class ImportDuClasseur
                 'periode' => (string) $meta['periode'],
                 'annee_id' => isset($meta['annee_universitaire_id']) ? (int) $meta['annee_universitaire_id'] : null,
             ];
+        }
+        $contextes = [];
+        foreach ($feuilles as $source) {
+            $cle = implode('|', [$source['matiere_id'], $source['periode'], $source['annee_id']]);
+            if (isset($contextes[$cle])) {
+                throw new \InvalidArgumentException('Deux feuilles visent la même matière pour la même période.');
+            }
+            $contextes[$cle] = true;
         }
         if ($feuilles === []) {
             throw new \InvalidArgumentException('Aucune feuille de notes KLASSCI reconnue : utilisez la fiche Excel téléchargée depuis KLASSCI.');

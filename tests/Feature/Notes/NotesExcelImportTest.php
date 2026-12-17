@@ -486,4 +486,60 @@ class NotesExcelImportTest extends TestCase
         $this->assertStringContainsString('autre classe, matière ou période', $diff['errors'][0]['reason']);
         $this->assertSame(0, $service->apply($parsed, $ctx['classe']->id, $autre->id, 'semestre1', $ctx['annee']->id)['created']);
     }
+
+    public function test_moyenne_seule_et_refus_du_fichier_mixte_sur_les_deux_parcours(): void
+    {
+        $this->authUser();
+        $ctx = $this->buildContext();
+        $classe = $ctx['classe']->id;
+        $matiere = ESBTPMatiere::factory()->create()->id;
+        $annee = $ctx['annee']->id;
+        $this->makeInscription($classe, $annee);
+        $excel = new Spreadsheet();
+        $sheet = $excel->getActiveSheet();
+        $sheet->setCellValue('A1', '__KLASSCI_NOTES_EXPORT__');
+        $sheet->setCellValue('B1', json_encode([
+            'classe_id' => $classe, 'matiere_id' => $matiere, 'periode' => 'semestre1',
+            'annee_universitaire_id' => $annee, 'evaluations' => [],
+        ]));
+        $sheet->fromArray([['Matricule', 'Nom & Prénoms', 'Moyenne /20'],
+            ['STU001', 'Test', '1,33']], null, 'A6');
+        $path = tempnam(sys_get_temp_dir(), 'bts');
+        try {
+            (new XlsxWriter($excel))->save($path);
+            $file = fn () => new UploadedFile($path, 'notes.xlsx', null, null, true);
+            $service = app(NotesImportService::class);
+            $import = app(\App\Domain\Notes\Classeur\ImportDuClasseur::class);
+            $parsed = $service->parseFile($file());
+            $scope = [$classe, $matiere, 'semestre1', $annee];
+            $preview = $service->dryRun($parsed, ...$scope);
+            $this->assertSame(1, $preview['summary']['will_create']);
+            $this->assertCount(1, $preview['summary']['alertes']);
+            $this->assertSame(1.33, $preview['changes'][0]['after']);
+            $this->assertSame($preview['summary'], $import->simuler($file(), $classe)['feuilles'][0]['summary']);
+            $this->assertTrue($import->appliquer($file(), $classe)['applique']);
+            $this->assertSame(1, ESBTPEvaluation::where('titre', 'Moyenne transmise')->count());
+            $this->assertSame(1, $service->dryRun($parsed, ...$scope)['summary']['unchanged']);
+            $this->assertSame(0, $service->apply($parsed, ...$scope)['created']);
+            $dup = $parsed;
+            $dup['rows'][] = ['STU001', 'Test', 14];
+            $this->assertNotEmpty($service->dryRun($dup, ...$scope)['errors']);
+            $this->assertNotEmpty($service->dryRun($parsed, $classe, $matiere, 'semestre1', $annee + 1)['errors']);
+            $parsed['rows'][5][2] = 12;
+            $this->makeInscription($classe, $annee, 'STU002');
+            $parsed['rows'][] = ['STU002', 'Test', 15];
+            $conflict = $service->dryRun($parsed, ...$scope);
+            $this->assertSame(1, $conflict['summary']['will_create']);
+            $this->assertSame(1, $conflict['summary']['errors']);
+            $this->assertSame(1, $service->apply($parsed, ...$scope)['errors']);
+            $sheet->setCellValue('C7', 12);
+            $sheet->fromArray([['STU002', 'Test', 15]], null, 'A8');
+            (new XlsxWriter($excel))->save($path);
+            $this->assertFalse($import->appliquer($file(), $classe)['applique']);
+            $this->assertSame(1, ESBTPNote::count());
+            $this->assertSame(1.33, (float) ESBTPNote::firstOrFail()->note);
+        } finally {
+            unlink($path);
+        }
+    }
 }

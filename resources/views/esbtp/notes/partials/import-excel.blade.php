@@ -71,6 +71,7 @@
                 <span class="nie-chip nie-chip--ko" id="nie-n-erreurs"></span>
             </div>
             <div class="nie-nouvelles" id="nie-nouvelles" hidden></div>
+            <div id="nie-alertes" role="status"></div>
             <div class="nie-erreurs" id="nie-erreurs" hidden></div>
             <div class="nie-table-wrap" id="nie-table-wrap">
                 <table class="nie-table">
@@ -135,8 +136,9 @@
 
     function afficher(data) {
         const s = data.summary || {};
+        $('nie-alertes').textContent = (s.alertes || []).join(' • ');
         $('nie-n-creer').textContent = (s.will_create || 0) + ' note(s) à créer';
-        $('nie-n-modifier').textContent = (s.will_update || 0) + ' modifiée(s)';
+        $('nie-n-modifier').textContent = (s.will_update || 0) + ' en conflit';
         $('nie-n-inchange').textContent = (s.unchanged || 0) + ' inchangée(s)';
         const erreurs = data.errors || [];
         $('nie-n-erreurs').textContent = erreurs.length + ' erreur(s)';
@@ -153,7 +155,7 @@
 
         const changes = data.changes || [];
         $('nie-table-wrap').hidden = changes.length === 0;
-        $('nie-changements').innerHTML = changes.slice(0, 300).map(c => '<tr><td>' + echapper(c.row) + '</td><td>' + echapper(c.etudiant_nom) + '</td><td>' + echapper(c.evaluation) + '</td><td>' + (c.before == null ? '—' : echapper(c.before)) + '</td><td><strong>' + echapper(c.after) + '</strong></td></tr>').join('');
+        $('nie-changements').innerHTML = changes.map(c => '<tr><td>' + echapper(c.row) + '</td><td>' + echapper(c.etudiant_nom) + '</td><td>' + echapper(c.evaluation) + '</td><td>' + (c.before == null ? '—' : echapper(c.before)) + '</td><td><strong>' + echapper(c.after) + '</strong></td></tr>').join('');
         $('nie-resultat').hidden = false;
         $('nie-enregistrer').disabled = erreurs.length > 0 || changes.length === 0;
         if (!erreurs.length && !changes.length) toast('info', 'Aucune note à enregistrer dans ce fichier.');
