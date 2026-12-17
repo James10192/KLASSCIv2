@@ -350,6 +350,7 @@ jobs:
             tests/Unit/Support/NomDeFichierTest.php \
             tests/Unit/Photos \
             tests/Unit/Services/Master \
+            tests/Unit/PerimetreListeResultatsTest.php \
             tests/Unit/Services/BtsProvisionalTranscriptTest.php \
             tests/Unit/Services/LmdGenerationSourceFreshnessTest.php \
             tests/Unit/Views/AcademicDocumentsNavigationTest.php \
