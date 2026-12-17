@@ -116,7 +116,7 @@ jobs:
           tests/Feature/Reinscription/MarquageRedoublementTest.php
           SUITES
           exit "$failed"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: recette-scolarite-${{ strategy.job-index }}
@@ -234,7 +234,7 @@ jobs:
             grep -hE 'ERROR:' storage/logs/laravel*.log | cut -c1-350 | tail -5 || true
           fi
           exit "$failed"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: registre-chromium
