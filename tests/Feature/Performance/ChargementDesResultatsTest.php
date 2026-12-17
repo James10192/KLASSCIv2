@@ -436,7 +436,9 @@ class ChargementDesResultatsTest extends TestCase
             // affiché comme avant, uniquement dans le cas de référence.
             $rang = $rangsNotee[$periode][$matricule] ?? match (true) {
                 $periode === 's1' && in_array($matricule, ['VIDE2', 'ORIENT1'], true) => '1/1',
-                $periode === 'annuel' && $matricule === 'REPLI2' => '1/1',
+                // En mode validé, REPLI2 rejoint ORIENT1 en page 4.
+                // Le classement canonique écarte alors son bulletin sans note.
+                $periode === 'annuel' && $matricule === 'REPLI2' && str_contains($cas, '|tous=1|') => '1/1',
                 default => null,
             };
             if ($periode === 's1' && $matricule === 'ORIENT1') {
