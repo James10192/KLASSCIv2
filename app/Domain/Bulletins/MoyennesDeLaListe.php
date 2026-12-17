@@ -98,7 +98,12 @@ class MoyennesDeLaListe
                 $rangs[$etudiantId] = $ligne['rang'];
                 $effectifsRang[$etudiantId] = $classement['total'];
             }
-        } elseif (! empty($moyennes) && $anneeId) {
+        } elseif ($anneeId && empty($moyennes)) {
+            // Un bulletin historique seul ne doit pas créer de rang local
+            // quand la page ne contient aucune moyenne affichable.
+            $rangs = [];
+            $effectifsRang = [];
+        } elseif ($anneeId) {
             // SANS filtre de classe : ne jamais classer l'ensemble des BTS
             // de l'école les uns contre les autres. Chaque élève obtient
             // uniquement son rang dans la cohorte propriétaire de sa période.

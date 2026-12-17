@@ -178,6 +178,10 @@ class ChargementDesResultatsTest extends TestCase
                     '2' => '2/6',
                     default => '3/6',
                 }, $lignes['NOTE1']['rang']);
+                if ($taille === 50 && $semestre === '') {
+                    $this->assertArrayHasKey('REPLI2', $lignes);
+                    $this->assertNull($lignes['REPLI2']['rang']);
+                }
                 foreach ($lignes as $ligne) {
                     if (! empty($ligne['rang'])) {
                         [$rang, $effectif] = array_map('intval', explode('/', $ligne['rang']));
@@ -432,13 +436,8 @@ class ChargementDesResultatsTest extends TestCase
         } elseif ($classe === 'toutes') {
             // Les rangs sont dans la cohorte propriétaire, non dans la page.
             // ORIENT1 au S1 est seul dans le TC ; VIDE2 seul classé au S1.
-            // Le repli historique isolé REPLI2 (annuel sans snapshot) reste
-            // affiché comme avant, uniquement dans le cas de référence.
             $rang = $rangsNotee[$periode][$matricule] ?? match (true) {
                 $periode === 's1' && in_array($matricule, ['VIDE2', 'ORIENT1'], true) => '1/1',
-                // En mode validé, REPLI2 rejoint ORIENT1 en page 4.
-                // Le classement canonique écarte alors son bulletin sans note.
-                $periode === 'annuel' && $matricule === 'REPLI2' && str_contains($cas, '|tous=1|') => '1/1',
                 default => null,
             };
             if ($periode === 's1' && $matricule === 'ORIENT1') {
