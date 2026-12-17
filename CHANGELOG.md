@@ -13,7 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Import de notes (16 décembre)
-- Les anciennes fiches Excel avec une seule moyenne sur 20 proposent une évaluation « Moyenne transmise ». Les doublons bloquent l’import dès l’aperçu. Un remplacement demande une confirmation distincte.
+- Les anciennes fiches Excel avec une seule moyenne sur 20 proposent une évaluation « Moyenne transmise ». Les doublons bloquent l’import dès l’aperçu. Une note différente bloque tout le fichier. Les notes identiques restent inchangées.
 
 ### Documents de scolarité (15 décembre)
 - Actions de certificat et d’attestation harmonisées, vérification du dossier et motifs de blocage avant impression, chargement et fenêtre responsive stabilisés. Les liens directs refusés expliquent le motif et permettent de revenir à la préparation sans délivrer de PDF.

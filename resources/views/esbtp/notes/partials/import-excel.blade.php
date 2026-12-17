@@ -102,9 +102,7 @@
     }
     function echapper(v) { const d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; }
 
-    let remplacement = null;
     function reinitialiser() {
-        remplacement = null;
         fichier = null;
         $('nie-fichier').value = '';
         $('nie-depot-texte').textContent = 'Choisissez ou déposez le fichier Excel rempli (.xlsx)';
@@ -119,7 +117,6 @@
         f.append('matiere_id', contexte.matiereId);
         f.append('periode', contexte.periode);
         if (contexte.anneeId) f.append('annee_universitaire_id', contexte.anneeId);
-        if (remplacement) f.append('confirmations[]', remplacement);
         return f;
     }
 
@@ -139,10 +136,9 @@
 
     function afficher(data) {
         const s = data.summary || {};
-        remplacement = s.confirmation || null;
         $('nie-alertes').textContent = (s.alertes || []).join(' • ');
         $('nie-n-creer').textContent = (s.will_create || 0) + ' note(s) à créer';
-        $('nie-n-modifier').textContent = (s.will_update || 0) + ' modifiée(s)';
+        $('nie-n-modifier').textContent = (s.will_update || 0) + ' en conflit';
         $('nie-n-inchange').textContent = (s.unchanged || 0) + ' inchangée(s)';
         const erreurs = data.errors || [];
         $('nie-n-erreurs').textContent = erreurs.length + ' erreur(s)';
@@ -183,7 +179,6 @@
 
     async function enregistrer() {
         if (!fichier || enCours) return;
-        if (remplacement && !window.confirm('Remplacer les notes existantes indiquées dans la colonne Avant ?')) return;
         enCours = true;
         const btn = $('nie-enregistrer');
         btn.disabled = true;

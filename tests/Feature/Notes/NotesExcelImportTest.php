@@ -487,7 +487,7 @@ class NotesExcelImportTest extends TestCase
         $this->assertSame(0, $service->apply($parsed, $ctx['classe']->id, $autre->id, 'semestre1', $ctx['annee']->id)['created']);
     }
 
-    public function test_moyenne_seule_et_confirmation_sur_les_deux_parcours(): void
+    public function test_moyenne_seule_et_refus_du_fichier_mixte_sur_les_deux_parcours(): void
     {
         $this->authUser();
         $ctx = $this->buildContext();
@@ -526,14 +526,18 @@ class NotesExcelImportTest extends TestCase
             $this->assertNotEmpty($service->dryRun($dup, ...$scope)['errors']);
             $this->assertNotEmpty($service->dryRun($parsed, $classe, $matiere, 'semestre1', $annee + 1)['errors']);
             $parsed['rows'][5][2] = 12;
-            $token = $service->dryRun($parsed, ...$scope)['summary']['confirmation'];
+            $this->makeInscription($classe, $annee, 'STU002');
+            $parsed['rows'][] = ['STU002', 'Test', 15];
+            $conflict = $service->dryRun($parsed, ...$scope);
+            $this->assertSame(1, $conflict['summary']['will_create']);
+            $this->assertSame(1, $conflict['summary']['errors']);
             $this->assertSame(1, $service->apply($parsed, ...$scope)['errors']);
-            request()->merge(['confirmations' => [$token]]);
-            $parsed['rows'][5][2] = 13;
-            $this->assertSame(1, $service->apply($parsed, ...$scope)['errors']);
+            $sheet->setCellValue('C7', 12);
+            $sheet->fromArray([['STU002', 'Test', 15]], null, 'A8');
+            (new XlsxWriter($excel))->save($path);
+            $this->assertFalse($import->appliquer($file(), $classe)['applique']);
+            $this->assertSame(1, ESBTPNote::count());
             $this->assertSame(1.33, (float) ESBTPNote::firstOrFail()->note);
-            $parsed['rows'][5][2] = 12;
-            $this->assertSame(1, $service->apply($parsed, ...$scope)['updated']);
         } finally {
             unlink($path);
         }

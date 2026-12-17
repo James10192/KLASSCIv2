@@ -125,7 +125,7 @@
                 <div>
                     <div class="fne-bilan">
                         <span class="fne-chip" x-text="resultat.total.will_create + ' note(s) à créer'"></span>
-                        <span class="fne-chip" x-text="resultat.total.will_update + ' note(s) à modifier'"></span>
+                        <span class="fne-chip" x-text="resultat.total.will_update + ' conflit(s)'"></span>
                         <span class="fne-chip" :class="resultat.total.errors ? 'fne-chip--ko' : 'fne-chip--ok'" x-text="resultat.total.errors ? resultat.total.errors + ' erreur(s) à corriger' : 'Aucune erreur'"></span>
                     </div>
 
@@ -209,7 +209,7 @@ if (typeof window.ficheNotesExcel !== 'function') {
                 if (f.errors.length) return f.errors.length + ' erreur(s)';
                 const parts = [];
                 if (f.summary.will_create) parts.push(f.summary.will_create + ' à créer');
-                if (f.summary.will_update) parts.push(f.summary.will_update + ' à modifier');
+                if (f.summary.will_update) parts.push(f.summary.will_update + ' en conflit');
                 return parts.join(' · ');
             },
             toast(type, message) {
@@ -233,12 +233,6 @@ if (typeof window.ficheNotesExcel !== 'function') {
                 if (!this.fichier) { this.toast('warning', "Choisissez d'abord la fiche Excel remplie."); return; }
                 const corps = new FormData();
                 corps.append('file', this.fichier);
-                if (ecrire && this.resultat.total.will_update) {
-                    if (!window.confirm('Remplacer les notes existantes affichées dans cet aperçu ?')) return;
-                    for (const f of this.resultat.feuilles) {
-                        if (f.summary.confirmation) corps.append('confirmations[]', f.summary.confirmation);
-                    }
-                }
                 this.enCours = true;
                 try {
                     const res = await fetch(ecrire ? urls.appliquer : urls.simuler, {

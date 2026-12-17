@@ -348,15 +348,13 @@ class NotesImportService
                         'col' => $colLetter,
                     ];
                     $summary['will_update']++;
+                    $summary['errors']++;
+                    $errors[] = ['row' => $excelRow, 'col' => $colLetter,
+                        'reason' => 'Note déjà enregistrée avec une autre valeur. Import du fichier refusé.'];
                 }
             }
         }
 
-        if ($summary['will_update']) {
-            $summary['confirmation'] = hash_hmac('sha256', serialize([
-                Auth::id(), $classeId, $matiereId, $periode, $anneeUniversitaireId, $changes,
-            ]), config('app.key'));
-        }
 
         return [
             'summary' => $summary,
@@ -427,10 +425,6 @@ class NotesImportService
         }
         $notesCourantes = [];
         $diff = $this->dryRun($parsed, $classeId, $matiereId, $periode, $anneeUniversitaireId, $dossiers, $notesCourantes);
-        if (isset($diff['summary']['confirmation'])
-            && ! in_array($diff['summary']['confirmation'], (array) request()->input('confirmations', []), true)) {
-            $diff['errors'][] = ['row' => 0, 'col' => '-', 'reason' => 'Relancez la prévisualisation et confirmez les remplacements.'];
-        }
         $coordonnees = collect($diff['changes'])->groupBy(fn ($c) => $c['etudiant_id'].'_'.$c['evaluation_id']);
         if ($coordonnees->contains(fn ($g) => $g->count() > 1)) {
             $diff['errors'][] = ['row' => 0, 'col' => '-', 'reason' => 'Une même note apparaît plusieurs fois dans le fichier.'];
@@ -485,18 +479,18 @@ class NotesImportService
 
             $note = $notesCourantes[$change['etudiant_id'].'_'.$change['evaluation_id']] ?? null;
 
-            $isNew = ($note === null);
-            if ($isNew) {
-                $note = new ESBTPNote();
-                $note->etudiant_id = $change['etudiant_id'];
-                $note->evaluation_id = $eval->id;
-                $note->classe_id = $eval->classe_id;
-                $note->matiere_id = $eval->matiere_id;
-                $note->semestre = $eval->periode;
-                $note->annee_universitaire = optional($eval->anneeUniversitaire)->name ?? 'N/A';
-                $note->type_evaluation = $eval->type;
-                $note->created_by = $userId;
+            if ($note !== null) {
+                throw new \InvalidArgumentException('Note déjà enregistrée. Import annulé.');
             }
+            $note = new ESBTPNote();
+            $note->etudiant_id = $change['etudiant_id'];
+            $note->evaluation_id = $eval->id;
+            $note->classe_id = $eval->classe_id;
+            $note->matiere_id = $eval->matiere_id;
+            $note->semestre = $eval->periode;
+            $note->annee_universitaire = optional($eval->anneeUniversitaire)->name ?? 'N/A';
+            $note->type_evaluation = $eval->type;
+            $note->created_by = $userId;
 
             $note->is_absent = $change['is_absent'] ? 1 : 0;
             $note->note = $change['is_absent'] ? 0 : (float) $change['after'];
@@ -505,11 +499,7 @@ class NotesImportService
                 throw new \RuntimeException('Note importée non enregistrée.');
             }
 
-            if ($isNew) {
-                $created++;
-            } else {
-                $updated++;
-            }
+            $created++;
         }
 
         return [
