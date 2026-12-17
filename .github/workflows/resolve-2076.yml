@@ -1,0 +1,25 @@
+name: Résolution Composer 2076
+on:
+  push:
+    branches: [chore/resolve-composer-2076]
+permissions:
+  contents: read
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          extensions: gd, zip, intl, bcmath, mbstring, soap
+      - run: |
+          composer update guzzlehttp/guzzle symfony/http-foundation symfony/http-kernel symfony/mime --with-dependencies --minimal-changes --no-install --no-scripts --no-plugins --no-interaction --no-audit
+          composer validate --no-check-publish
+          sha256sum composer.lock
+          git diff --no-color -- composer.lock | sed 's/^/LOCKDIFF /'
+          composer audit --locked --no-dev
