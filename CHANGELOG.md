@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Suivi des classes et résultats (17 décembre)
+- Les cartes Classes et Notes affichent l’année consultée. Les effectifs et les résultats utilisent les inscriptions validées par défaut. Sans bulletin, les cartes Notes distinguent la moyenne provisoire des évaluations. Les autres inscriptions restent consultables sur demande.
+
 ### Import de notes (16 décembre)
 - Les anciennes fiches Excel avec une seule moyenne sur 20 proposent une évaluation « Moyenne transmise ». Les doublons bloquent l’import dès l’aperçu. Une note différente bloque tout le fichier. Les notes identiques restent inchangées.
 

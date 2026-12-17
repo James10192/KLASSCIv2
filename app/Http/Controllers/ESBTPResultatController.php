@@ -90,8 +90,9 @@ class ESBTPResultatController extends Controller
     {
         $classe_id = $request->classe_id;
         $semestre = $request->semestre;
-        $annee_universitaire_id = $request->annee_universitaire_id;
-        $include_all_statuses = $request->has('include_all_statuses') ? $request->include_all_statuses : true; // Par défaut, inclure tous les statuts
+        [$annee_universitaire_id, $include_all_statuses] = ResultatsFilterRequest::perimetreListe(
+            $request, static fn () => ESBTPAnneeUniversitaire::anneeCourante()?->id
+        );
         $periode = $semestre; // Map semestre to periode for view compatibility
 
         Log::info('Resultats method called with params', [
@@ -101,16 +102,7 @@ class ESBTPResultatController extends Controller
             'include_all_statuses' => $include_all_statuses,
         ]);
 
-        // Une classe choisie sans annee : l'annee courante. Une classe n'appartient
-        // a aucune annee (`classes-universelles-pas-annee.md`) : la colonne
-        // `esbtp_classes.annee_universitaire_id` lue ici jusqu'en octobre 2026
-        // est un vestige, et renvoyait une classe ouverte depuis plusieurs
-        // annees vers sa premiere.
-        if ($classe_id && ! $annee_universitaire_id) {
-            $annee_universitaire_id = ESBTPAnneeUniversitaire::anneeCourante()?->id;
-        }
-
-        // Get current academic year if not specified
+        // Sans année de travail configurée, conserver le repli historique sur une année avec notes.
         if (! $annee_universitaire_id) {
             // First try to find an academic year that has some notes/data
             $anneeWithData = ESBTPAnneeUniversitaire::whereExists(function ($query) {
@@ -127,9 +119,6 @@ class ESBTPResultatController extends Controller
             if ($anneeWithData) {
                 $annee_universitaire_id = $anneeWithData->id;
                 Log::info('Année avec données trouvée: '.$anneeWithData->name.' (ID: '.$anneeWithData->id.')');
-            } else {
-                // Fallback to active academic year
-                $annee_universitaire_id = ESBTPAnneeUniversitaire::anneeCourante()->id ?? null;
             }
         }
 
@@ -1319,13 +1308,14 @@ class ESBTPResultatController extends Controller
         $classe_id = $request->get('classe_id');
         $semestre = $request->get('semestre');
         $detail_periode = $semestre ? 'semestre'.$semestre : 'annuel';
-        $annee_universitaire_id = $request->get('annee_universitaire_id');
-        $include_all_statuses = $request->get('include_all_statuses', true);
+        [$annee_universitaire_id, $include_all_statuses] = ResultatsFilterRequest::perimetreListe(
+            $request, static fn () => ESBTPAnneeUniversitaire::anneeCourante()?->id
+        );
 
         try {
             // La periode decide de la cohorte : au semestre 1, une classe de
             // tronc commun porte encore ses etudiants passes en specialite.
-            $studentsQuery = $this->bulletinService->buildEtudiantsQuery($classe_id, $annee_universitaire_id, $include_all_statuses, $detail_periode);
+            $studentsQuery = $this->bulletinService->buildEtudiantsQuery($classe_id, $annee_universitaire_id, $include_all_statuses, $detail_periode, true);
             [$total, $kpis] = $this->totalEtKpis($studentsQuery, (int) $page, $classe_id, $annee_universitaire_id, $semestre);
             $etudiants = (clone $studentsQuery)->skip(($page - 1) * $perPage)->take($perPage)->get();
 

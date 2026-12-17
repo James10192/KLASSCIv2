@@ -542,4 +542,42 @@ class NotesExcelImportTest extends TestCase
             unlink($path);
         }
     }
+
+    public function test_carte_et_resultats_apres_import_sans_bulletin(): void
+    {
+        $this->authUser();
+        $ctx = $this->buildContext();
+        $classe = $ctx['classe']->id;
+        $annee = $ctx['annee']->id;
+        $this->makeInscription($classe, $annee);
+        $service = app(NotesImportService::class);
+        $parsed = $service->parseFile($this->buildExcelFile($ctx, 'STU001', 1.33));
+        $this->assertSame(1, $service->apply($parsed, $classe, $ctx['matiere']->id, 'semestre1', $annee)['created']);
+
+        $indicateurs = app(\App\Services\ESBTP\MoyennesEvaluationsParClasse::class);
+        $this->assertSame([], $indicateurs->lire([], $annee));
+        $this->expectsDatabaseQueryCountForCards($indicateurs, $classe, $annee);
+        $this->assertSame([], $indicateurs->lire([$classe], $annee + 1));
+
+        ESBTPInscription::where('classe_id', $classe)->update(['workflow_step' => 'prospect']);
+        $this->assertSame([], $indicateurs->lire([$classe], $annee));
+        $bulletins = app(\App\Services\BulletinService::class);
+        $this->assertSame(0, $bulletins->buildEtudiantsQuery(null, $annee, false, 'semestre1', true)->count());
+        $this->assertSame(1, $bulletins->buildEtudiantsQuery(null, $annee, true, 'semestre1', true)->count());
+    }
+
+    private function expectsDatabaseQueryCountForCards($indicateurs, int $classe, int $annee): void
+    {
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $resultats = $indicateurs->lire([$classe, $classe + 1], $annee);
+            $this->assertCount(1, $db->getQueryLog());
+            $this->assertSame(1.33, $resultats[$classe]['semestre1']);
+            $this->assertArrayNotHasKey('semestre2', $resultats[$classe]);
+        } finally {
+            $db->disableQueryLog();
+        }
+    }
 }
