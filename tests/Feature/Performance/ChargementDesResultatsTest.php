@@ -98,6 +98,7 @@ class ChargementDesResultatsTest extends TestCase
 
         $attendu = json_decode((string) file_get_contents(self::REFERENCE), true);
         $this->assertNotEmpty($attendu, 'Reference absente.');
+        $attendu = $this->sansProspectDansLesListesValidees($attendu);
         foreach ($attendu as $cas => $valeur) {
             // Depuis le chantier, les KPI ne sont calcules qu'en page 1 : les pages
             // suivantes rendent la cle a null (l'ecran les ignore). La reference,
@@ -454,6 +455,54 @@ class ChargementDesResultatsTest extends TestCase
         }
 
         return $ligne;
+    }
+
+    /**
+     * La référence historique contient NOTE7 (prospect actif). Garder les
+     * lignes, rangs et liens de chaque autre étudiant, y compris après
+     * décalage de page. Les listes élargies conservent NOTE7.
+     */
+    private function sansProspectDansLesListesValidees(array $reference): array
+    {
+        // Somme des moyennes hors assiduité, évalués, admis, sans NOTE7.
+        $attentes = [
+            'notee|annuel' => [75, 7, 5],
+            'notee|s1' => [68, 6, 4],
+            'notee|s2' => [64.5, 6, 3],
+            'toutes|annuel' => [89.75, 8, 7],
+            'toutes|s1' => [94.75, 8, 6],
+            'toutes|s2' => [64.5, 6, 3],
+        ];
+        foreach ($attentes as $groupe => [$somme, $notes, $admis]) {
+            $prefixe = $groupe.'|tous=0|page=';
+            $lignes = [];
+            for ($i = 1; isset($reference[$prefixe.$i]); $i++) {
+                foreach ($reference[$prefixe.$i]['lignes'] as $ligne) {
+                    if (($this->sens($ligne)['matricule'] ?? null) !== 'NOTE7') {
+                        $lignes[] = $ligne;
+                    }
+                }
+            }
+            $entete = array_shift($lignes);
+            $total = count($lignes);
+            $this->assertSame($reference[$prefixe.'1']['total'] - 1, $total);
+            $pages = array_chunk($lignes, 4);
+            foreach ($pages as $index => $page) {
+                $cle = $prefixe.($index + 1);
+                $reference[$cle]['total'] = $total;
+                $reference[$cle]['loaded_count'] = count($page);
+                $reference[$cle]['has_more'] = $index + 1 < count($pages);
+                $reference[$cle]['lignes'] = $index === 0 ? [$entete, ...$page] : $page;
+            }
+            unset($reference[$prefixe.(count($pages) + 1)]);
+            $reference[$prefixe.'1']['kpis'] = array_replace($reference[$prefixe.'1']['kpis'], [
+                'total_etudiants' => $total,
+                'moyenne_generale' => round($somme / $notes, 2),
+                'taux_reussite' => $admis * 100 % $notes === 0 ? intdiv($admis * 100, $notes) : round(100 * $admis / $notes, 1),
+            ]);
+        }
+
+        return $reference;
     }
 
     private function sens(string $ligne): array
