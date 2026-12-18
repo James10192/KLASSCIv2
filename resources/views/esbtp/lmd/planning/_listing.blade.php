@@ -25,7 +25,9 @@
         </button>
     </div>
 @else
-    @if(auth()->user()?->can('lmd.planning.edit') && (!$filters['niveau_id'] || !$filters['semestre']))
+    @if(! ($annee?->is_active ?? false))
+        <div class="lp-edit-hint" role="status">Pour modifier les volumes ou les enseignants, choisissez une année active.</div>
+    @elseif(auth()->user()?->can('lmd.planning.edit') && (!$filters['niveau_id'] || !$filters['semestre']))
         <div class="lp-edit-hint" role="status">
             <i class="fas fa-info-circle"></i>
             <div class="lp-edit-hint-text">
@@ -48,7 +50,7 @@
                 </button>
             </div>
         </div>
-        @php $bulkEnabled = auth()->user()?->can('lmd.planning.edit') && $filters['niveau_id'] && $filters['semestre']; @endphp
+        @php $bulkEnabled = ($annee?->is_active ?? false) && auth()->user()?->can('lmd.planning.edit') && $filters['niveau_id'] && $filters['semestre']; @endphp
         <div style="overflow-x: auto;">
             <table class="lp-table" id="lpListing">
                 <thead><tr>
@@ -76,7 +78,7 @@
                             $respName = $ue->responsableUe?->name;
                             $respId = $ue->responsable_ue_id;
                             $ueLabel = trim(($hasCode ? $ue->code_affiche . ' · ' : '') . $ue->name);
-                            $canEditUe = auth()->user()?->can('lmd.planning.edit');
+                            $canEditUe = ($annee?->is_active ?? false) && auth()->user()?->can('lmd.planning.edit');
                         @endphp
                         <tr class="lp-ue-row js-ue-row" data-idx="{{ $idx }}">
                             @if($bulkEnabled)<td class="lpb-check-cell"></td>@endif
@@ -116,7 +118,7 @@
                             @php
                                 $ecue = $entry['ecue'];
                                 $planif = $entry['planif'];
-                                $canEdit = auth()->user()?->can('lmd.planning.edit') && $filters['niveau_id'] && $filters['semestre'];
+                                $canEdit = ($annee?->is_active ?? false) && auth()->user()?->can('lmd.planning.edit') && $filters['niveau_id'] && $filters['semestre'];
                                 $teacherNames = $planif?->teacher_pool_names ?? [];
                                 $teacherIds = $planif?->teacher_pool_ids ?? [];
                                 $teacherCount = count($teacherNames);

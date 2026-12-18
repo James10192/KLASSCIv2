@@ -9,6 +9,7 @@ document.addEventListener('alpine:init', () => {
         partialSequence: 0,
         partialController: null,
         filters: {
+            annee_id: @json($filters['annee_id']),
             parcours_id: @json($filters['parcours_id']),
             niveau_id: @json($filters['niveau_id']),
             semestre: @json($filters['semestre']),
@@ -16,7 +17,16 @@ document.addEventListener('alpine:init', () => {
         partialUrl: @json(route('esbtp.lmd.planning.partial')),
         pageUrl: @json(route('esbtp.lmd.planning.index')),
 
-        init() {},
+        init() {
+            this.onVolumeChanged = () => {
+                if (this.loading || !document.querySelector('[data-lpv-ecue-id]')) return;
+                window._lpvPromise = window.lpvRow()._bulkFetch();
+            };
+            window.addEventListener('lpv:changed', this.onVolumeChanged);
+        },
+        destroy() {
+            window.removeEventListener('lpv:changed', this.onVolumeChanged);
+        },
 
         async reload(value, key) {
             window.dispatchEvent(new CustomEvent('lpt:context-changed'));
@@ -51,16 +61,27 @@ document.addEventListener('alpine:init', () => {
                 if (!resp.ok) throw new Error('HTTP ' + resp.status);
                 const json = await resp.json();
                 if (sequence !== this.partialSequence) return false;
+                // Le montage Alpine de chaque ligne lit immédiatement ce contexte.
+                this.filters = json.filters;
+                const root = document.querySelector('[data-lpe-context]');
+                root.dataset.lpeContext = JSON.stringify({
+                    filiere_id: json.filiere_id ?? null,
+                    niveau_id: this.filters.niveau_id,
+                    semestre: this.filters.semestre,
+                    annee_universitaire_id: this.filters.annee_id,
+                });
+                window._lpvGeneration++;
+                window._lpvStore = null;
+                window._lpvPromise = null;
+                document.getElementById('lpYearLabel').textContent = json.annee_name
+                    ? 'Année ' + json.annee_name : 'Choisissez une année universitaire';
+                document.getElementById('lpExamens').innerHTML = json.examens || '';
                 document.getElementById('lpKpis').innerHTML = json.kpis || '';
                 const lpContent = document.getElementById('lpContent');
                 lpContent.innerHTML = json.listing || '';
                 if (window.Alpine && typeof window.Alpine.initTree === 'function') {
                     window.Alpine.initTree(lpContent);
                 }
-                // Reset cached volume data so lpvRow re-fetches for new filters.
-                window._lpvStore = null;
-                window._lpvPromise = null;
-
                 // Replace the semestre filter HTML and re-init Alpine on it
                 // so the new au-select component options take effect.
                 const semestreWrap = document.getElementById('lpFilterSemestre');
@@ -75,21 +96,6 @@ document.addEventListener('alpine:init', () => {
                     }
                 }
 
-                if (json.filters && json.filters.semestre !== undefined) {
-                    this.filters.semestre = json.filters.semestre;
-                }
-
-                // Sync data-lpe-context avec le nouveau filiere_id (parcours peut avoir changé).
-                const root = document.querySelector('[data-lpe-context]');
-                if (root) {
-                    try {
-                        const ctx = JSON.parse(root.dataset.lpeContext || '{}');
-                        ctx.filiere_id = json.filiere_id ?? null;
-                        ctx.niveau_id = this.filters.niveau_id;
-                        ctx.semestre = this.filters.semestre;
-                        root.dataset.lpeContext = JSON.stringify(ctx);
-                    } catch (e) { /* noop */ }
-                }
                 return true;
             } catch (e) {
                 if (sequence !== this.partialSequence || e.name === 'AbortError') return false;
@@ -108,17 +114,6 @@ document.addEventListener('alpine:init', () => {
             });
             const newUrl = this.pageUrl + (params.toString() ? '?' + params : '');
             history.replaceState({}, '', newUrl);
-            // Garder data-lpe-context synchro pour l'edition inline (filtres
-            // niveau/semestre changent → la planif cible change aussi).
-            const root = document.querySelector('[data-lpe-context]');
-            if (root) {
-                try {
-                    const ctx = JSON.parse(root.dataset.lpeContext || '{}');
-                    ctx.niveau_id = this.filters.niveau_id;
-                    ctx.semestre = this.filters.semestre;
-                    root.dataset.lpeContext = JSON.stringify(ctx);
-                } catch (e) { /* noop */ }
-            }
         },
     }));
 });
@@ -126,6 +121,8 @@ document.addEventListener('alpine:init', () => {
 // ---- lpvRow — Volume budget widget (réalisé vs planifié par ECUE) ----
 // One bulk fetch per listing render, cached in window._lpvStore so each
 // lpvRow component doesn't fire its own request (anti N+1).
+window._lpvSequence = 0;
+window._lpvGeneration = 0;
 window._lpvStore   = null;  // {ecueId: {cm, td, tp}} | null
 window._lpvPromise = null;  // shared in-flight Promise | null
 
@@ -134,19 +131,19 @@ window.lpvRow = function () {
         loaded: false,
         bars: [],
         _handler: null,
+        generation: window._lpvGeneration,
 
         init() {
             const ecueId = parseInt(this.$el.dataset.lpvEcueId, 10);
             if (!ecueId) { this.loaded = true; return; }
 
             // Already fetched for this render cycle?
-            if (window._lpvStore) {
-                this._apply(ecueId, window._lpvStore);
-                return;
-            }
+            if (window._lpvStore) this._apply(ecueId, window._lpvStore);
 
             // Listen for when the shared fetch completes.
-            this._handler = (e) => this._apply(ecueId, e.detail || {});
+            this._handler = (e) => {
+                if (this.generation === window._lpvGeneration) this._apply(ecueId, e.detail || {});
+            };
             window.addEventListener('lpv:ready', this._handler);
 
             // First instance triggers the bulk fetch; others just wait.
@@ -167,14 +164,17 @@ window.lpvRow = function () {
         },
 
         _finish(store = {}) {
+            if (this.generation !== window._lpvGeneration || this.sequence !== window._lpvSequence) return;
             window._lpvStore = store || {};
             window.dispatchEvent(new CustomEvent('lpv:ready', { detail: window._lpvStore }));
         },
 
         async _bulkFetch() {
+            this.sequence = ++window._lpvSequence;
             try {
                 const root = document.querySelector('[data-lpe-context]');
                 const ctx  = root ? JSON.parse(root.dataset.lpeContext || '{}') : {};
+                if (!ctx.annee_universitaire_id) { this._finish({}); return; }
                 if (!ctx.filiere_id || !ctx.niveau_id || !ctx.semestre) {
                     this._finish({});
                     return;

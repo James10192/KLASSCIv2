@@ -61,6 +61,7 @@
 
     function clearAll() {
         selectedIds.clear();
+        selectedLabels.clear();
         syncRowVisuals();
         emitChanged();
     }
@@ -95,6 +96,7 @@
     // Apres reload AJAX du listing : resynchroniser les rows visibles vs selection persistee.
     window.addEventListener('lpe:planif-updated', syncRowVisuals);
     window.addEventListener('lpb:resync', syncRowVisuals);
+    window.addEventListener('lpt:context-changed', clearAll);
 
     // ---------- Submit AJAX ----------
     async function submitBulk(payload) {
@@ -188,7 +190,9 @@
                 return Object.values(this.enabled).filter(Boolean).length;
             },
 
+            contextAtOpen: null,
             onOpen(detail) {
+                this.contextAtOpen = document.querySelector('[data-lpe-context]')?.dataset.lpeContext;
                 this.ecueIds    = detail.ecueIds || [];
                 this.ecueLabels = detail.ecueLabels || [];
                 this.errorList  = [];
@@ -237,7 +241,15 @@
                 this.saving = true;
                 this.errorList = [];
                 try {
-                    const json = await submitBulk({ ecue_ids: this.ecueIds, fields: fields });
+                    const root = document.querySelector('[data-lpe-context]');
+                    if (root?.classList.contains('lp-loading') || !this.contextAtOpen || this.contextAtOpen !== root?.dataset.lpeContext) {
+                        throw new Error('Les filtres ont changé. Sélectionnez de nouveau les ECUE.');
+                    }
+                    const ctx = JSON.parse(this.contextAtOpen);
+                    if (!ctx.annee_universitaire_id || !ctx.filiere_id || !ctx.niveau_id || !ctx.semestre) {
+                        throw new Error('Choisissez une année, un parcours, un niveau et un semestre.');
+                    }
+                    const json = await submitBulk({ ...ctx, ecue_ids: this.ecueIds, fields });
                     if (json.success) {
                         window.lpeShowToast && window.lpeShowToast(
                             json.updated + ' ECUE mis a jour avec succes',

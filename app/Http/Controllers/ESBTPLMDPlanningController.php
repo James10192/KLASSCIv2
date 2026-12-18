@@ -51,11 +51,7 @@ class ESBTPLMDPlanningController extends Controller
                 ->get()
             : collect();
 
-        // PR6 chantier emploi-temps-lmd-unification : ajouter section "Examens planifiés".
-        // Scope query sur esbtp_seance_cours.type_seance IN (EXAMEN, PARTIEL, RATTRAPAGE, SOUTENANCE).
-        // Phase 1 : pas de table dédiée — utilise infrastructure existante seance_cours.
-        // Phase 2 (PR8-13) : migration vers esbtp_examens_planifies pour workflow scolarité complet.
-        $ctx['examensRows'] = $this->loadExamensRows($ctx['filters'] ?? []);
+        $ctx['annees'] = ESBTPAnneeUniversitaire::orderByDesc('start_date')->get(['id', 'name', 'start_date', 'end_date', 'is_active']);
 
         return view('esbtp.lmd.planning.index', $ctx);
     }
@@ -66,12 +62,16 @@ class ESBTPLMDPlanningController extends Controller
      *
      * @return \Illuminate\Support\Collection
      */
-    private function loadExamensRows(array $filters): \Illuminate\Support\Collection
+    private function loadExamensRows(array $filters, ?int $filiereId): \Illuminate\Support\Collection
     {
-        $filiereId = optional($this->resolveFiliereFromParcours($filters['parcours_id'] ?? null))->id;
+        if (! $filters['annee_id'] || ($filters['parcours_id'] && ! $filiereId)) {
+            return collect();
+        }
 
         $query = \App\Models\ESBTPSeanceCours::query()
+            ->where('annee_universitaire_id', $filters['annee_id'])
             ->whereIn('type_seance', \App\Enums\TypeSeance::evaluationCases())
+            ->whereHas('emploiTemps', fn ($query) => $query->where('annee_universitaire_id', $filters['annee_id']))
             ->with(['matiere.uniteEnseignement', 'emploiTemps.classe', 'teacher.user'])
             ->whereHas('emploiTemps.classe', function ($q) use ($filiereId, $filters) {
                 $q->where('systeme_academique', 'LMD');
@@ -88,16 +88,23 @@ class ESBTPLMDPlanningController extends Controller
         return $query->get();
     }
 
-    /**
-     * Helper : résout la filière depuis un parcours_id (pour scope examens).
-     */
-    private function resolveFiliereFromParcours(?int $parcoursId)
+    /** Les anciens clients envoient annee_id, les formulaires annee_universitaire_id. */
+    private function anneePlanning(Request $request, bool $ecriture = false): ?ESBTPAnneeUniversitaire
     {
-        if (!$parcoursId) {
-            return null;
+        $params = $request->validate([
+            'annee_id' => 'sometimes|required|integer|min:1',
+            'annee_universitaire_id' => 'sometimes|required|integer|min:1',
+        ]);
+        $id = $params['annee_universitaire_id'] ?? $params['annee_id'] ?? null;
+        if (isset($params['annee_id']) && (int) $id !== (int) $params['annee_id']) {
+            abort(422, 'Les deux années demandées ne correspondent pas.');
         }
-        $parcours = ESBTPLMDParcours::find($parcoursId);
-        return $parcours ? $parcours->filiere : null;
+
+        $annee = $id ? ESBTPAnneeUniversitaire::find($id) : ESBTPAnneeUniversitaire::getCurrent();
+        abort_if($id && ! $annee, 422, 'Année universitaire indisponible.');
+        abort_if($ecriture && ! $annee?->is_active, 422, 'Choisissez une année active avant de modifier le planning.');
+
+        return $annee;
     }
 
     /**
@@ -115,6 +122,8 @@ class ESBTPLMDPlanningController extends Controller
             'kpis' => view('esbtp.lmd.planning._kpis', $ctx)->render(),
             'listing' => view('esbtp.lmd.planning._listing', $ctx)->render(),
             'filters_semestre' => view('esbtp.lmd.planning._filter_semestre', $ctx)->render(),
+            'examens' => view('esbtp.lmd.planning._examens_section', $ctx)->render(),
+            'annee_name' => $ctx['annee']?->name,
             'filters' => $ctx['filters'],
             'filiere_id' => $ctx['parcoursSelected']?->filiere_id,
         ]);
@@ -518,8 +527,7 @@ class ESBTPLMDPlanningController extends Controller
             'refus_filiere' => $refus,
             'niveau_id' => $request->integer('niveau_id') ?: null,
             'semestre' => $request->integer('semestre') ?: 1,
-            'annee_id' => $request->integer('annee_universitaire_id')
-                ?: optional(ESBTPAnneeUniversitaire::where('is_current', true)->first())->id,
+            'annee_id' => $this->anneePlanning($request, ecriture: true)->id,
         ];
     }
 
@@ -658,8 +666,7 @@ class ESBTPLMDPlanningController extends Controller
         $filiereId = $request->integer('filiere_id');
         $niveauId  = $request->integer('niveau_id');
         $semestre  = $request->integer('semestre');
-        $anneeId   = $request->integer('annee_id')
-            ?: optional(ESBTPAnneeUniversitaire::where('is_current', true)->first())->id;
+        $anneeId   = $this->anneePlanning($request)?->id;
 
         if (!$filiereId || !$niveauId || !$semestre || !$anneeId) {
             return response()->json(['budgets' => []]);
@@ -717,7 +724,7 @@ class ESBTPLMDPlanningController extends Controller
         // L'annee que la saisie ecrit (resolvePlanificationContext) : la liste
         // lisait toutes les annees et gardait une ligne au hasard par ECUE, donc
         // pouvait montrer l'an dernier pendant qu'on ecrivait cette annee.
-        $annee = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        $annee = $this->anneePlanning($request);
         $filters['annee_id'] = $annee?->id;
 
         $rows = $parcoursSelected ? $this->buildPlanningRows($parcoursSelected, $filters) : collect();
@@ -728,7 +735,9 @@ class ESBTPLMDPlanningController extends Controller
             'cect_total' => $rows->sum('cect'),
         ];
 
-        return compact('parcours', 'niveaux', 'parcoursSelected', 'semestresMap', 'availableSemestres', 'filters', 'rows', 'kpis', 'annee');
+        $examensRows = $this->loadExamensRows($filters, $parcoursSelected?->filiere_id);
+
+        return compact('examensRows', 'parcours', 'niveaux', 'parcoursSelected', 'semestresMap', 'availableSemestres', 'filters', 'rows', 'kpis', 'annee');
     }
 
     /**

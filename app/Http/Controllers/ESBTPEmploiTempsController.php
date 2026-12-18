@@ -687,27 +687,7 @@ class ESBTPEmploiTempsController extends Controller
             $matiereStats[$matiereName]++;
         }
 
-        $planificationData = [];
-        if ($emploiTemps->classe && $emploiTemps->annee) {
-            $planificationData = $this->getPlanificationDataForClasse(
-                $emploiTemps->classe,
-                $emploiTemps->annee,
-                $emploiTemps->semestre
-            );
-
-            // PR17.4 : utilise buildWithVolumeBudget (au lieu de buildForPlanning) pour que
-            // bulk-edit affiche les heures CM/TD/TP realisees comme emploi-temps/show.
-            // Feedback Marcel : "Dans bulk-edit il n'y a pas budgetisation par CM tp etc"
-            if (($emploiTemps->classe->systeme_academique ?? '') === 'LMD'
-                || in_array($emploiTemps->classe->niveau->type ?? '', \App\Models\ESBTPNiveauEtude::CYCLES_LMD, true)) {
-                // Pas de filtre semestre : la planification académique (UE/ECUE) couvre tout le
-                // niveau (ex L3 = S5+S6). Le label esbtp_emploi_temps.semestre est BTS-orienté et
-                // ne correspond pas aux semestres LMD réels → on charge la planification complète,
-                // identique à la source de l'onglet "Suivi des heures" (loadLmdMatieresForClasse sans semestre).
-                $planificationData = app(\App\Services\LMD\MatiereTreeBuilder::class)
-                    ->buildWithVolumeBudget($planificationData, $emploiTemps->classe, $emploiTemps->annee);
-            }
-        }
+        $planificationData = $this->planificationDuPlanning($emploiTemps);
 
         // Variables tab "Suivi des heures" (LMD/BTS) via méthode DRY
         $suiviData = $this->buildSuiviHeuresData($emploiTemps);
@@ -849,28 +829,7 @@ class ESBTPEmploiTempsController extends Controller
         }
 
         // Ajouter les données de planification académique
-        $planificationData = [];
-        if ($emploi_temp->classe && $emploi_temp->annee) {
-            $planificationData = $this->getPlanificationDataForClasse(
-                $emploi_temp->classe,
-                $emploi_temp->annee,
-                $emploi_temp->semestre
-            );
-
-            // OVERRIDE LMD : si la classe est LMD avec parcours, utiliser le scope strict
-            // parcours.unitesEnseignement (pattern Planning LMD) au lieu du planning general
-            // (qui retourne 0 matieres car le pivot esbtp_classe_matiere est vide en LMD).
-            // PR1 chantier emploi-temps-lmd-unification : bascule vers MatiereTreeBuilder
-            // canonical (SSOT). buildWithVolumeBudget() calcule les heures realisees CM/TD/TP
-            // via VolumeBudgetService pour les KPIs hero "heures restantes / % realise".
-            if (($emploi_temp->classe->systeme_academique ?? '') === 'LMD'
-                || in_array($emploi_temp->classe->niveau->type ?? '', \App\Models\ESBTPNiveauEtude::CYCLES_LMD, true)) {
-                // Pas de filtre semestre : planification complète du niveau LMD (cf. note bulk-edit
-                // plus haut). Le label semestre BTS de l'emploi du temps ne mappe pas les semestres LMD.
-                $planificationData = app(\App\Services\LMD\MatiereTreeBuilder::class)
-                    ->buildWithVolumeBudget($planificationData, $emploi_temp->classe, $emploi_temp->annee);
-            }
-        }
+        $planificationData = $this->planificationDuPlanning($emploi_temp);
 
         // KPIs pour le hero premium
         $totalSeances = $emploi_temp->seances->count();
@@ -1088,12 +1047,20 @@ class ESBTPEmploiTempsController extends Controller
         ];
     }
 
-    // PR2 chantier emploi-temps-lmd-unification (2026-05-22) :
-    // Méthode privée `overridePlanificationForLmd()` SUPPRIMÉE.
-    // Logique consolidée dans App\Services\LMD\MatiereTreeBuilder::buildWithVolumeBudget().
-    // Tous les callers (show, buildEmploiTempsViewData, addSession en PR3) utilisent désormais
-    // le service via l'API canonique (rule lmd-bts-matieres-single-source.md).
-    // Strangler fig pattern complété — voir memory/feedback_strangler_fig_refactor.md
+    private function planificationDuPlanning(ESBTPEmploiTemps $planning): array
+    {
+        $classe = $planning->classe;
+        if (! $classe || ! $planning->annee) {
+            return [];
+        }
+
+        if ($classe->systeme_academique === 'LMD'
+            || in_array($classe->niveau->type ?? '', \App\Models\ESBTPNiveauEtude::CYCLES_LMD, true)) {
+            return app(\App\Services\LMD\MatiereTreeBuilder::class)->buildForSession($planning);
+        }
+
+        return $this->getPlanificationDataForClasse($classe, $planning->annee, $planning->semestre);
+    }
 
     public function bulkEdit(Request $request)
     {
@@ -1423,19 +1390,7 @@ class ESBTPEmploiTempsController extends Controller
     {
         // PR3 fix : utilise MatiereTreeBuilder canonical (SSOT) au lieu de whereHas('filieres')
         // BTS-only qui retournait 0 matieres pour LMD.
-        $planificationData = [];
-        if ($emploi_temp->classe && $emploi_temp->annee) {
-            $planificationData = $this->getPlanificationDataForClasse(
-                $emploi_temp->classe,
-                $emploi_temp->annee,
-                $emploi_temp->semestre
-            );
-
-            if (($emploi_temp->classe->systeme_academique ?? '') === 'LMD') {
-                $planificationData = app(\App\Services\LMD\MatiereTreeBuilder::class)
-                    ->buildForPlanning($planificationData, $emploi_temp->classe);
-            }
-        }
+        $planificationData = $this->planificationDuPlanning($emploi_temp);
 
         $matieresPlanifiees = $planificationData['matieres_planifiees'] ?? collect();
 

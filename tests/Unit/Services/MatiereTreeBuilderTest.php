@@ -52,7 +52,8 @@ class MatiereTreeBuilderTest extends TestCase
 
         // Signature : (array $planificationData, ESBTPClasse $classe) : array
         $params = $method->getParameters();
-        $this->assertCount(2, $params, 'buildForPlanning() must have 2 params (planificationData, classe)');
+        $this->assertCount(3, $params);
+        $this->assertTrue($params[2]->isOptional());
         $this->assertSame('planificationData', $params[0]->getName());
         $this->assertSame('classe', $params[1]->getName());
     }
@@ -70,7 +71,8 @@ class MatiereTreeBuilderTest extends TestCase
 
         // Signature : (array, ESBTPClasse, ?ESBTPAnneeUniversitaire = null) : array
         $params = $method->getParameters();
-        $this->assertCount(3, $params, 'buildWithVolumeBudget() must have 3 params');
+        $this->assertCount(4, $params);
+        $this->assertTrue($params[3]->isOptional());
         $this->assertSame('planificationData', $params[0]->getName());
         $this->assertSame('classe', $params[1]->getName());
         $this->assertSame('annee', $params[2]->getName());

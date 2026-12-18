@@ -11,7 +11,7 @@
         'filiere_id' => $parcoursSelected?->filiere_id,
         'niveau_id' => $filters['niveau_id'],
         'semestre' => $filters['semestre'],
-        'annee_universitaire_id' => optional(\App\Models\ESBTPAnneeUniversitaire::where('is_current', true)->first())->id,
+        'annee_universitaire_id' => $filters['annee_id'],
     ];
 @endphp
 
@@ -28,11 +28,7 @@
                 <div>
                     <h1>Planning LMD</h1>
                     <p>Maquette pédagogique UE / ECUE par parcours et semestre
-                        @if($annee ?? null)
-                            · <strong>Année {{ $annee->name }}</strong>
-                        @else
-                            · <strong>Aucune année universitaire en cours</strong>
-                        @endif
+                        · <strong id="lpYearLabel">{{ $annee ? 'Année '.$annee->name : 'Choisissez une année universitaire' }}</strong>
                     </p>
                 </div>
             </div>
@@ -54,6 +50,14 @@
     <div class="lp-filters" data-tour-node="filters">
         <template x-if="loading"><div class="lp-spinner"></div></template>
         <div class="lp-filters-row">
+            <div class="lp-filter-group">
+                <label class="lp-filter-label">Année universitaire</label>
+                <x-au-select name="annee_id" icon="fa-calendar" placeholder="Choisir une année"
+                    :placeholder-is-first-option="false"
+                    :value="$filters['annee_id']"
+                    :options="$annees->mapWithKeys(fn ($a) => [$a->id => $a->name.($a->is_active ? '' : ' (lecture seule)')])->all()"
+                    x-on:change="reload($event.target.value, 'annee_id')" />
+            </div>
             <div class="lp-filter-group" data-tour-node="filter-parcours">
                 <label class="lp-filter-label">@rang('parcours')</label>
                 <x-au-select
@@ -93,7 +97,9 @@
     </div>
 
     {{-- PR6 chantier emploi-temps-lmd-unification : section "Examens planifiés" — workflow Phase 1 (scope query) --}}
-    @include('esbtp.lmd.planning._examens_section')
+    <div id="lpExamens" x-show="!error">
+        @include('esbtp.lmd.planning._examens_section')
+    </div>
 </div>
 
 @include('esbtp.lmd.planning._help_modal')

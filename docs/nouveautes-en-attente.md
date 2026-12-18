@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-18 · codex/recette-planning-lmd-annee · Année du Planning LMD, matières du semestre et suivi des heures depuis une séance.
+
 - 2026-12-18 · codex/recette-annees-affectations-baremes · Choix de l’année du planning, affectations de saisie des notes et signalement des barèmes absents lors de l’inscription.
 
 

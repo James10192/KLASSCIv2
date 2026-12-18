@@ -96,6 +96,11 @@
     }
 
     async function load(){
+        const option = matiere.selectedOptions?.[0];
+        const info = document.getElementById('heures-restantes-text');
+        if (info && option && matiere.value && Number(option.dataset.volumeTotal) === 0) {
+            info.textContent = 'Volume horaire non configuré pour cette année et cette période.';
+        }
         const matiereId=matiere.value; if(!matiereId){box.style.display='none';ctx=null;return;}
         try{
             const p=new URLSearchParams({classe_id:helper.dataset.classeId,annee_universitaire_id:helper.dataset.anneeId,matiere_id:matiereId});

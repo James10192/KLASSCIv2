@@ -9,7 +9,7 @@ use App\Domain\EmploiTemps\JourDeLaSemaine;
 use App\Domain\Notes\SuppressionDEvaluation;
 use App\Enums\TypeSeance;
 use App\Services\LMD\Tpe\TpePlanification;
-use App\Models\ESBTPAnneeUniversitaire;
+use App\Domain\EmploiTemps\AnneeDuPlanning;
 use App\Models\ESBTPClasse;
 use App\Models\ESBTPEmploiTemps;
 use App\Models\ESBTPSeanceCours;
@@ -241,26 +241,20 @@ class ESBTPSeanceCoursController extends Controller
             $emploiTemps = ESBTPEmploiTemps::with('classe.filiere', 'classe.niveau', 'annee')
                 ->findOrFail($request->emploi_temps_id);
 
-            // Utiliser la même logique que dans l'emploi du temps pour récupérer les données de planification
-            $emploiTempsController = new ESBTPEmploiTempsController;
-            $reflection = new \ReflectionClass($emploiTempsController);
-            $method = $reflection->getMethod('getPlanificationDataForClasse');
-            $method->setAccessible(true);
-
-            $planificationData = $method->invoke($emploiTempsController,
-                $emploiTemps->classe,
-                $emploiTemps->annee,
-                $emploiTemps->semestre
-            );
-
-            // OVERRIDE LMD : pour classe LMD avec parcours, le pivot esbtp_matiere_filiere
-            // utilise par getPlanificationDataForClasse() est VIDE donc 0 matières.
-            // On override via le scope strict parcours.unitesEnseignement (Service SSOT).
-            // PR1 chantier emploi-temps-lmd-unification : bascule vers buildForPlanning()
-            // (sans volumeBudget car create form n'affiche pas les heures realisees).
             if (($emploiTemps->classe->systeme_academique ?? '') === 'LMD') {
-                $planificationData = app(\App\Services\LMD\MatiereTreeBuilder::class)
-                    ->buildForPlanning($planificationData, $emploiTemps->classe);
+                $planificationData = app(\App\Services\LMD\MatiereTreeBuilder::class)->buildForSession($emploiTemps);
+            } else {
+                // Utiliser la même logique que dans l'emploi du temps pour récupérer les données de planification
+                $emploiTempsController = new ESBTPEmploiTempsController;
+                $reflection = new \ReflectionClass($emploiTempsController);
+                $method = $reflection->getMethod('getPlanificationDataForClasse');
+                $method->setAccessible(true);
+
+                $planificationData = $method->invoke($emploiTempsController,
+                    $emploiTemps->classe,
+                    $emploiTemps->annee,
+                    $emploiTemps->semestre
+                );
             }
 
             // Récupérer les matières configurées pour cette combinaison filière/niveau
@@ -957,22 +951,18 @@ class ESBTPSeanceCoursController extends Controller
                 $emploiTempsController = new ESBTPEmploiTempsController;
                 $reflection = new \ReflectionClass($emploiTempsController);
 
-                $planificationMethod = $reflection->getMethod('getPlanificationDataForClasse');
-                $planificationMethod->setAccessible(true);
-
-                $planificationData = $planificationMethod->invoke(
-                    $emploiTempsController,
-                    $emploiTemps->classe,
-                    $emploiTemps->annee,
-                    $emploiTemps->semestre
-                );
-
-                // PR3 chantier emploi-temps-lmd-unification : applique override LMD via service
-                // canonical (SSOT). buildForPlanning() sans volumeBudget car edit form n'affiche
-                // pas les KPIs heures realisees.
                 if (($emploiTemps->classe->systeme_academique ?? '') === 'LMD') {
-                    $planificationData = app(\App\Services\LMD\MatiereTreeBuilder::class)
-                        ->buildForPlanning($planificationData, $emploiTemps->classe);
+                    $planificationData = app(\App\Services\LMD\MatiereTreeBuilder::class)->buildForSession($emploiTemps);
+                } else {
+                    $planificationMethod = $reflection->getMethod('getPlanificationDataForClasse');
+                    $planificationMethod->setAccessible(true);
+
+                    $planificationData = $planificationMethod->invoke(
+                        $emploiTempsController,
+                        $emploiTemps->classe,
+                        $emploiTemps->annee,
+                        $emploiTemps->semestre
+                    );
                 }
 
                 $planificationConfigured = $planificationData['planifications_configurees'] ?? false;
@@ -1223,16 +1213,22 @@ class ESBTPSeanceCoursController extends Controller
      */
     private function showEmploiTempsPicker(Request $request)
     {
-        $annee = ESBTPAnneeUniversitaire::where('is_current', true)->first()
-            ?? ESBTPAnneeUniversitaire::orderByDesc('id')->first();
+        $annee = app(AnneeDuPlanning::class)->selection($request);
+        $examen = $request->input('type_seance') === 'EXAMEN';
+        $contexte = ['annee_universitaire_id' => $annee?->id];
+        if ($examen) {
+            $contexte += ['type' => ESBTPSeanceCours::TYPE_HOMEWORK, 'type_seance' => 'EXAMEN'];
+        }
 
         $emploisTemps = ESBTPEmploiTemps::with(['classe.filiere', 'classe.niveau'])
-            ->when($annee, fn ($q) => $q->where('annee_universitaire_id', $annee->id))
+            ->where('annee_universitaire_id', $annee?->id)
+            ->whereNotNull('annee_universitaire_id')
+            ->when($examen, fn ($q) => $q->whereHas('classe', fn ($c) => $c->where('systeme_academique', 'LMD')))
             ->where('is_active', true)
             ->orderByDesc('is_current')
             ->orderByDesc('date_debut')
             ->get();
 
-        return view('esbtp.seances-cours.picker-emploi-temps', compact('emploisTemps', 'annee'));
+        return view('esbtp.seances-cours.picker-emploi-temps', compact('emploisTemps', 'annee', 'contexte'));
     }
 }
