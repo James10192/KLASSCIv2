@@ -21,17 +21,21 @@ final class SoldesDeLaListe
             return $dejaLus;
         }
 
-        // Une lecture groupée de la dernière inscription pour chaque étudiant.
+        // Même dossier finalisé que ClassesDeReinscription pour l’année à solder.
         $inscriptions = $anneeId ? ESBTPInscription::query()
             ->where('annee_universitaire_id', $anneeId)
             ->whereIntegerInRaw('etudiant_id', $etudiants->pluck('id')->unique()->all())
-            ->latest()->latest('id')->get(['id', 'etudiant_id'])
+            ->where('status', 'active')
+            ->where('workflow_step', 'etudiant_cree')
+            ->whereNotNull('classe_id')
+            ->latest('id')->get(['id', 'etudiant_id'])
             ->unique('etudiant_id')->pluck('id', 'etudiant_id')->all() : [];
         $soldes = SoldeDeReinscription::pourInscriptions(array_values(array_filter($inscriptions)));
         $tolerance = EligibiliteReinscription::tolerance();
         foreach ($etudiants as $etudiant) {
             $id = $inscriptions[$etudiant->id] ?? null;
             $montants = $soldes[$id] ?? ['du' => 0, 'paye' => 0];
+            $etudiant->solde_disponible = $id !== null;
             $etudiant->montant_attendu = $montants['du'];
             $etudiant->montant_paye = $montants['paye'];
             $etudiant->solde_restant = $montants['du'] - $montants['paye'];

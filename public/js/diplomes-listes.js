@@ -3,6 +3,8 @@
     if (!box) return;
     const filter = document.querySelector('[data-dip-filter]');
     const lot = document.querySelector('[data-dip-lot]');
+    const filters = () => new URLSearchParams(new FormData(filter)).toString();
+    let applied = lot ? filters() : null;
     const status = document.createElement('p');
     status.setAttribute('role','status');
     box.before(status);
@@ -33,6 +35,7 @@
             else {
                 box.replaceChildren();
                 history.replaceState(null,'',url);
+                if (lot) applied = new URL(url, location.origin).searchParams.toString();
                 const link = document.querySelector('[data-dip-lot-link]');
                 if (link) link.search = location.search;
             }
@@ -47,7 +50,7 @@
     }
     filter?.addEventListener('submit', e => {
         e.preventDefault();
-        if (!saving) load(location.pathname+'?'+new URLSearchParams(new FormData(filter)));
+        if (!saving) load(location.pathname+'?'+filters());
     });
     box.addEventListener('click', e => {
         if (e.target.closest('[data-dip-next]')) { e.preventDefault(); more(); }
@@ -57,8 +60,8 @@
         if (!form.matches('[data-dip-lot],[data-dip-reply]')) return;
         e.preventDefault();
         if (saving || request) return;
-        if (lot && filter.elements.type.value !== lot.querySelector('[name=type]').value) {
-            status.textContent = 'Actualisez la liste pour le nouveau type de document.'; return;
+        if (lot && filters() !== applied) {
+            status.textContent = 'Actualisez la liste après avoir modifié les filtres.'; return;
         }
         saving = true;
         const button = form.querySelector('button');
@@ -81,7 +84,7 @@
                     recap.append(line);
                 }
                 recap.scrollIntoView({block:'nearest'});
-                await load(location.href);
+                await load(location.pathname+'?'+applied);
             } else {
                 const row = form.closest('article');
                 row.outerHTML = data.html;

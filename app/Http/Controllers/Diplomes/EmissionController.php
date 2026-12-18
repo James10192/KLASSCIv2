@@ -74,7 +74,7 @@ final class EmissionController
 
         return response()->json([
             'message' => $message,
-            'html' => view('diplomes.emission.actions', compact('dossier'))->render(),
+            'html' => view('diplomes.emission.actions', ['dossier' => $dossier, 'blocage' => $dossier->blocage()])->render(),
         ])->header('Cache-Control', 'private, no-store');
     }
 

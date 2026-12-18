@@ -215,6 +215,9 @@ class ESBTPNoteController extends Controller
                         })
                         ->join('esbtp_matieres as m', 'm.id', '=', 'mf.matiere_id')
                         ->whereIn('c.id', $classeIds)
+                        ->where('mf.is_active', 1)
+                        ->where('mn.is_active', 1)
+                        ->whereNull('mn.deleted_at')
                         ->where('m.is_active', 1)
                         ->selectRaw('c.id, mf.matiere_id, 0')
                 );

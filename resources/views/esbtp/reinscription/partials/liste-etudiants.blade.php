@@ -96,7 +96,9 @@
                     @endphp
                     
                     <div style="display: flex; flex-direction: column; align-items: center; gap: 4px;">
-                        @if($voirFinances ?? false)
+                        @if(($voirFinances ?? false) && ! ($etudiant->solde_disponible ?? true))
+                        <small>Solde indisponible</small>
+                        @elseif($voirFinances ?? false)
                         <div style="font-weight: 600; color: #1f2937;">{{ number_format($montantAttendu, 0, ',', ' ') }} FCFA</div>
                         <small style="color: #64748b;">Attendu</small>
                         

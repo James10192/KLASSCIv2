@@ -72,8 +72,8 @@ final class EmissionDiplomeService
             if (! $derniere && $remplace) {
                 abort(404);
             }
-            if (! $dossier->eligible()) {
-                throw ValidationException::withMessages(['dossier' => $dossier->blocage() ?: 'Vérifiez la preuve et faites valider le dossier par la direction.']);
+            if ($blocage = $dossier->blocage()) {
+                throw ValidationException::withMessages(['dossier' => $blocage]);
             }
 
             $modele = $this->rendu->modelePublie($type);
@@ -86,6 +86,9 @@ final class EmissionDiplomeService
 
             if ($derniere) {
                 $ancien = $this->archive->verifier($derniere, $acteur->id);
+                if ((int) ($ancien->snapshot['etudiant_id'] ?? 0) !== (int) $dossier->etudiant_id) {
+                    throw ValidationException::withMessages(['attestation' => 'Le bénéficiaire de l’attestation précédente est différent.']);
+                }
                 $ancien->update(['status' => OfficialDocument::STATUS_SUPERSEDED]);
                 $derniere->update(['statut' => 'remplace']);
                 $this->journal->record($ancien, 'superseded', $acteur->id, ['reference' => $reference], $motif, OfficialDocument::STATUS_REVOKED);

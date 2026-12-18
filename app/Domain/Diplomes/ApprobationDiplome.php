@@ -29,6 +29,9 @@ final class ApprobationDiplome
                 return;
             }
 
+            if (! $ligne->concordeAvecSession()) {
+                throw ValidationException::withMessages(['diplome' => 'Diplôme ou spécialité incompatible avec le PV.']);
+            }
             $identite = SaisieDiplome::identifier($ligne->matricule);
             if (! $identite || $identite->id !== $ligne->etudiant_id || ! filled($identite->nom)) {
                 throw ValidationException::withMessages(['matricule' => 'Identité absente, ambiguë ou modifiée. Renvoyez ce dossier en correction.']);

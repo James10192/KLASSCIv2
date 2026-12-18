@@ -1,7 +1,7 @@
 @php
     $derniers = $dossier->attestations->sortByDesc('id')->unique('type')->keyBy('type');
     $peutEmettre = auth()->user()->can('diplomes.issue');
-    $eligible = $peutEmettre && $dossier->eligible();
+    $eligible = $peutEmettre && $blocage === null;
 @endphp
 <section class="main-card da-emission" data-emission aria-label="Attestations du dossier">
     <h3>Attestations</h3>
@@ -55,7 +55,7 @@
         </article>
     @endforeach
     @if($peutEmettre && ! $eligible)
-        <p class="da-note">{{ $dossier->blocage() ?: 'Une preuve conforme et la validation de la direction sont requises pour émettre.' }}</p>
+        <p class="da-note">{{ $blocage ?: 'Une preuve conforme et la validation de la direction sont requises pour émettre.' }}</p>
     @endif
     <div data-doc hidden>
         <button class="btn-acasi secondary" type="button" data-fermer>Fermer l’aperçu</button>

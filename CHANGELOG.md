@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Diplômes, jurys et parcours de scolarité (18 décembre)
+- Le registre vérifie le diplôme du PV et conserve le titulaire après annulation. Le suivi réutilise une demande historique déjà rattachée. Les soldes indisponibles sont signalés à la réinscription.
 - La scolarité peut reprendre une archive ou préparer une session de jury, imprimer le projet de PV et joindre la pièce signée. La direction vérifie les décisions et renvoie les écarts en correction.
 - Chaque établissement peut publier ses modèles de PV et d’attestations. Les originaux sont archivés et leur QR indique si le document est valide, annulé ou remplacé.
 - Les étudiants peuvent demander et télécharger leurs propres attestations et consulter leurs bulletins publiés.

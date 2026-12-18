@@ -150,6 +150,14 @@ class EmissionDiplomeTest extends TestCase
         $annuler = route('esbtp.diplomes.annuler', $piece);
         $this->postJson($annuler, [])->assertJsonValidationErrors('motif');
         $this->postJson($annuler, $motif)->assertOk();
+        $this->agent->givePermissionTo(Permission::findOrCreate('diplomes.create', 'web'));
+        $this->putJson(route('esbtp.diplomes.update', $this->dossier), [
+            'revision' => $this->dossier->fresh()->revision,
+            'matricule' => ESBTPEtudiant::factory()->create()->matricule,
+            'diplome' => 'Licence de gestion', 'decision' => 'admis', 'date_jury' => '2025-08-20',
+            'annee' => '2024-2025', 'motif' => 'Remplacement du bénéficiaire',
+        ])->assertUnprocessable()->assertJsonValidationErrors('matricule');
+        $this->assertSame($this->dossier->etudiant_id, $this->dossier->fresh()->etudiant_id);
         $this->get($qr)->assertOk()->assertSee('Attestation annulée');
         $this->get(route('esbtp.diplomes.download', $piece))->assertStatus(409);
         $this->postJson(route('esbtp.diplomes.emettre', [$this->dossier, 'authenticite']))->assertJsonValidationErrors('attestation');

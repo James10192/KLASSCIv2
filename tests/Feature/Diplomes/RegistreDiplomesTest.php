@@ -92,7 +92,11 @@ class RegistreDiplomesTest extends TestCase
         $this->get(route('esbtp.diplomes.justificatif', $ligne))->assertOk();
         $this->get(route('esbtp.diplomes.show', $ligne))->assertOk()->assertSee('Décision validée');
         $this->get(route('esbtp.diplomes.index', ['statut' => 'pret']))->assertOk()->assertSee($this->eleve->matricule);
+        $this->eleve->update(['nom' => 'NOUVEAU NOM']);
+        $this->get(route('esbtp.diplomes.show', $ligne))->assertOk()->assertSee('DUPRÉ')->assertSee('diffère de l’identité validée');
         Storage::disk('local')->put($ligne->preuve, 'modifié');
+        $this->get(route('esbtp.diplomes.index', ['q' => $this->eleve->matricule]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->assertSee('Justificatif ou validation à vérifier')->assertDontSee('Prêt à émettre');
         $this->assertFalse($ligne->eligible());
         $this->get(route('esbtp.diplomes.justificatif', $ligne))->assertNotFound();
     }
@@ -129,7 +133,7 @@ class RegistreDiplomesTest extends TestCase
         $this->get(route('esbtp.diplomes.sessions.create', $contexte))->assertOk();
         $this->post(route('esbtp.diplomes.sessions.store'), $contexte + [
             'reference' => 'PV-001', 'promotion' => 'Promotion 2025', 'type_jury' => 'Ordinaire',
-            'diplome' => 'Licence', 'date_jury' => '2025-06-30',
+            'diplome' => 'Licence', 'specialite' => 'Génie civil', 'date_jury' => '2025-06-30',
         ])->assertSessionHasNoErrors();
         $session = SessionJury::sole();
         $this->get(route('esbtp.diplomes.sessions.show', $session))
@@ -146,6 +150,10 @@ class RegistreDiplomesTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $pdf->getContent());
         $this->post(route('esbtp.diplomes.sessions.scan', $session), ['preuve' => $this->preuve()])->assertSessionHasNoErrors();
         $this->post(route('esbtp.diplomes.sessions.scan', $session), ['preuve' => $this->preuve()])->assertSessionHasErrors('preuve');
+        foreach (['diplome' => 'Master', 'specialite' => 'Commerce'] as $champ => $valeur) {
+            $this->postJson(route('esbtp.diplomes.store'), [$champ => $valeur, 'session_id' => $session->id] + $this->saisie())
+                ->assertUnprocessable()->assertJsonValidationErrors($champ);
+        }
         $this->post(route('esbtp.diplomes.store'), $this->saisie() + ['session_id' => $session->id])->assertSessionHasNoErrors();
         $ligne = DossierDiplome::sole();
         $this->actingAs($this->direction);

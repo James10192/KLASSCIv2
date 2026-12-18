@@ -5,11 +5,11 @@
         @php
             $dernier = $dossier->attestations->sortByDesc('id')->first();
             $motif = $dernier ? ($dernier->statut === 'valide' ? 'Original existant' : 'Réémission individuelle requise') : $dossier->blocage();
-            if (!$motif && !$dossier->eligible()) $motif = 'Justificatif ou validation à vérifier';
         @endphp
         <div class="dip-line">
             <label>@unless($motif)<input type="checkbox" name="selection[]" value="{{ $dossier->id }}">@endunless
-                {{ $dossier->matricule }} · {{ $dossier->etudiant?->nom_complet }} · {{ $dossier->diplome }}
+                {{ $dossier->matricule }} · {{ $dossier->identiteAffichee() }} · {{ $dossier->diplome }}
+                @if($dossier->identiteModifiee())<span class="dip-alert">Identité modifiée depuis la validation</span>@endif
             </label>
             <a href="{{ route('esbtp.diplomes.show',$dossier) }}">N° {{ $dossier->id }}</a>
             <span class="dip-badge">{{ $motif ? 'Exclu · '.$motif : 'Prêt à émettre' }}</span>

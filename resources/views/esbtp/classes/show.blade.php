@@ -670,9 +670,9 @@
                     </div>
                 </div>
                 <div class="cs-hero-actions">
-                    @can('diplomes.create')
+                    @if(auth()->user()->can('diplomes.view') && auth()->user()->can('diplomes.create'))
                         <a class="cs-btn--glass" href="{{ route('esbtp.diplomes.sessions.create', ['classe_id' => $classe->id]) }}"><i class="fas fa-gavel"></i> Préparer un PV de jury</a>
-                    @endcan
+                    @endif
                     @if(auth()->user()->can('classes.liste_appel.view') || auth()->user()->can('classes.liste_appel.export') || auth()->user()->can('classes.liste_complete.view') || auth()->user()->can('classes.liste_complete.export'))
                         <div class="dropdown">
                             <button type="button" class="cs-btn--glass" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Documents de cette classe">

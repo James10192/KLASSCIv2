@@ -43,8 +43,18 @@ final class SaisieDiplome
                         throw ValidationException::withMessages(['preuve' => 'Le PV signé se dépose sur la session.']);
                     }
 
+                    if ($session && $session->diplome !== $data['diplome']) {
+                        throw ValidationException::withMessages(['diplome' => 'Le diplôme doit correspondre à celui du PV.']);
+                    }
+                    if (filled($session?->specialite) && $session->specialite !== ($data['specialite'] ?? null)) {
+                        throw ValidationException::withMessages(['specialite' => 'La spécialité doit correspondre à celle du PV.']);
+                    }
+
                     $matricule = trim($data['matricule']);
                     $etudiant = self::identifier($matricule);
+                    if ($existant && $dossier->etudiant_id !== $etudiant?->id && $dossier->attestations()->exists()) {
+                        throw ValidationException::withMessages(['matricule' => 'Une attestation a déjà été émise. Créez un dossier distinct pour un autre étudiant.']);
+                    }
                     if ($session?->classe_id && $etudiant && ! CandidatsJury::inscriptions($session)->where('etudiant_id', $etudiant->id)->exists()) {
                         throw ValidationException::withMessages(['matricule' => 'Ce matricule ne fait pas partie de la promotion sélectionnée.']);
                     }

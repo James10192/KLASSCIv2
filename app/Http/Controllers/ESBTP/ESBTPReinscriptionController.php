@@ -1018,9 +1018,8 @@ class ESBTPReinscriptionController extends Controller
                 
                 if (!$etudiant || !is_object($etudiant)) return false;
                 
-                // Calculer le solde si pas déjà fait
-                if (!isset($etudiant->solde_restant)) {
-                    $this->calculerSoldeEtudiant($item);
+                if (! $etudiant->solde_disponible) {
+                    return false;
                 }
                 
                 if ($request->statut_paiement === 'solde') {

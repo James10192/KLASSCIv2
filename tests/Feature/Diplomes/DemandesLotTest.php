@@ -85,6 +85,10 @@ class DemandesLotTest extends TestCase
         $this->assertSame($ligne->id, $demande->dossier_id);
         $this->actingAs($this->eleve)->get(route('esbtp.diplomes.mes'), ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertOk()->assertSee('En vérification')->assertSee('Archives retrouvées')->assertDontSee('PV-PRIVE-X7');
+        $ligne->update(['statut' => 'valide', 'decision' => 'admis']);
+        $this->post($demander, ['type' => 'authenticite', 'dossier_id' => $ligne->id])
+            ->assertSessionHas('message', 'Cette demande figure déjà dans votre suivi.');
+        $this->assertSame($demande->id, DemandeDiplome::sole()->id);
         $this->assertSame(0, AttestationDiplome::count());
     }
 

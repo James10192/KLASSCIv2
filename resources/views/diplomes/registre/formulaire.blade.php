@@ -38,8 +38,8 @@
             <label class="dip-field">Page du PV{{ $session ? ' (requise pour validation)' : ' si connue' }}
                 <input type="number" name="page_pv" min="1" max="99999" value="{{ old('page_pv', $dossier->page_pv) }}">
             </label>
-            <label class="dip-field">Diplôme<input name="diplome" required maxlength="190" value="{{ old('diplome', $dossier->diplome ?? $session?->diplome) }}"></label>
-            <label class="dip-field">Spécialité éventuelle<input name="specialite" maxlength="190" value="{{ old('specialite', $dossier->exists ? $dossier->specialite : $session?->specialite) }}"></label>
+            <label class="dip-field">Diplôme<input name="diplome" required maxlength="190" @readonly($session) value="{{ $session?->diplome ?? old('diplome', $dossier->diplome) }}"></label>
+            <label class="dip-field">Spécialité éventuelle<input name="specialite" maxlength="190" @readonly(filled($session?->specialite)) value="{{ $session?->specialite ?: old('specialite', $dossier->specialite) }}"></label>
             <label class="dip-field">Mention éventuelle<input name="mention" maxlength="120" value="{{ old('mention', $dossier->mention) }}"></label>
         </div>
         @unless($session)

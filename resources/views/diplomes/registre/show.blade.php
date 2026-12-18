@@ -12,7 +12,8 @@
     @include('diplomes.retour')
     <section class="dip-card">
         <div class="dip-line">
-            <h2>{{ $dossier->etudiant?->nom_complet ?: 'Identité à vérifier' }}</h2>
+            <h2>{{ $dossier->identiteAffichee() }}</h2>
+                @if($dossier->identiteModifiee())<p class="dip-alert">La fiche étudiant diffère de l’identité validée affichée.</p>@endif
             <span class="dip-badge">{{ ['valide'=>'Validé','a_verifier'=>'À vérifier','correction'=>'En correction'][$dossier->statut] }}</span>
         </div>
         @if($motif = $dossier->blocage())<p class="dip-alert">{{ $motif }}</p>@endif
@@ -68,7 +69,7 @@
             </section>
         @endif
     @endcan
-    @include('diplomes.emission.actions', ['dossier' => $dossier])
+    @include('diplomes.emission.actions', ['dossier' => $dossier, 'blocage' => $motif])
     <section class="dip-card">
         <h2>Historique du dossier</h2>
         <div data-dip-results id="dip-journal">@include('diplomes.registre.historique')</div>

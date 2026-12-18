@@ -88,10 +88,40 @@ class DossierDiplome extends Model
         ], JSON_THROW_ON_ERROR), config('app.key'));
     }
 
+    public function concordeAvecSession(): bool
+    {
+        return ! $this->session_id || ($this->session && $this->session->diplome === $this->diplome
+            && (blank($this->session->specialite) || $this->session->specialite === $this->specialite));
+    }
+
+    public function identiteAffichee(): string
+    {
+        if ($this->statut === 'valide') {
+            return trim(($this->donnees_approuvees['nom'] ?? '').' '.($this->donnees_approuvees['prenoms'] ?? '')) ?: 'Identité à vérifier';
+        }
+
+        return $this->etudiant?->nom_complet ?: 'Identité à vérifier';
+    }
+
+    public function identiteModifiee(): bool
+    {
+        if ($this->statut !== 'valide') {
+            return false;
+        }
+        foreach (['nom', 'prenoms', 'matricule'] as $champ) {
+            if (($this->donnees_approuvees[$champ] ?? '') !== ($this->etudiant?->$champ ?? '')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function blocage(): ?string
     {
         return match (true) {
-            $this->statut === 'correction' => $this->motif_retour,
+            $this->statut === 'correction' => $this->motif_retour ?: 'Correction demandée par la direction.',
+            ! $this->concordeAvecSession() => 'Diplôme ou spécialité incompatible avec le PV.',
             ! $this->etudiant_id => 'Matricule introuvable ou ambigu. Corriger l’identité.',
             $this->date_jury->isAfter(today()) => 'La date du jury n’est pas encore passée.',
             $this->decision === 'en_attente' => 'Décision du jury à renseigner.',
@@ -99,6 +129,7 @@ class DossierDiplome extends Model
             $this->session_id && ! $this->page_pv => 'Page du PV à indiquer.',
             $this->statut !== 'valide' => 'Comparaison et validation par la direction requises.',
             $this->decision !== 'admis' => 'Décision du jury sans admission.',
+            ! $this->eligible() => 'Justificatif ou validation à vérifier.',
             default => null,
         };
     }
@@ -110,6 +141,7 @@ class DossierDiplome extends Model
 
         return $this->instance === ModeleDiplome::instance()
             && $this->statut === 'valide' && $this->decision === 'admis'
+            && $this->concordeAvecSession()
             && $this->date_jury->lte(today())
             && $this->etudiant_id && $this->approved_by && $this->approved_at
             && ! in_array($this->approved_by, [$this->created_by, $this->updated_by, $this->session?->depose_par])

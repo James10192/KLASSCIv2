@@ -36,7 +36,7 @@
             </label>
             <label class="dip-field">File de traitement
                 <select name="statut">
-                    @foreach(['' => 'Tous les dossiers', 'pret' => 'Prêts à émettre', 'a_verifier' => 'À vérifier', 'correction' => 'En correction', 'non_admis' => 'Sans admission'] as $code => $libelle)
+                    @foreach(['' => 'Tous les dossiers', 'pret' => 'Admissions validées', 'a_verifier' => 'À vérifier', 'correction' => 'En correction', 'non_admis' => 'Sans admission'] as $code => $libelle)
                         <option value="{{ $code }}" @selected(request('statut') === $code)>{{ $libelle }}</option>
                     @endforeach
                 </select>

@@ -29,7 +29,6 @@ class StoreInscriptionRequest extends FormRequest
             'date_naissance' => 'required|date',
             'lieu_naissance' => 'nullable|string|max:100',
             'nationalite' => 'nullable|string|max:191',
-            'affectation_status' => 'sometimes|required|in:affecté,réaffecté,non_affecté',
             'telephone' => 'required|string|max:20',
             'email_personnel' => ['nullable', 'email', 'max:100', new \App\Rules\EmailJoignable],
             'ville' => 'nullable|string|max:100',

@@ -26,13 +26,18 @@ final class DemandesController extends Controller
     public function mes(Request $request)
     {
         $etudiant = $this->etudiant($request);
-        $dossiers = DossierDiplome::where('etudiant_id', $etudiant->id)->where('statut', 'valide')
-            ->where('decision', 'admis')->with('attestations')->latest('id')->get();
         $demandes = DemandeDiplome::where('etudiant_id', $etudiant->id)
             ->with('dossier.attestations')->latest('id')->cursorPaginate(12);
         $personnel = false;
 
-        return view($request->ajax() ? 'diplomes.suivi' : 'diplomes.mes', compact('dossiers', 'demandes', 'personnel'));
+        if ($request->ajax()) {
+            return view('diplomes.suivi', compact('demandes', 'personnel'));
+        }
+
+        $dossiers = DossierDiplome::where('etudiant_id', $etudiant->id)->where('statut', 'valide')
+            ->where('decision', 'admis')->with('attestations')->latest('id')->get();
+
+        return view('diplomes.mes', compact('dossiers', 'demandes', 'personnel'));
     }
 
     public function store(Request $request)
@@ -51,7 +56,12 @@ final class DemandesController extends Controller
 
         $objet = $dossier ? $dossier->diplome : trim($data['objet']);
         $cle = hash('sha256', implode('|', [ModeleDiplome::instance(), $etudiant->id, $data['type'], $dossier?->id ?: 'historique:'.mb_strtolower($objet)]));
-        $demande = DemandeDiplome::firstOrCreate(['cle' => $cle], [
+        // Une demande historique conserve sa clé initiale après rattachement.
+        $identite = $dossier
+            ? ['etudiant_id' => $etudiant->id, 'type' => $data['type'], 'dossier_id' => $dossier->id]
+            : ['cle' => $cle];
+        $demande = DemandeDiplome::firstOrCreate($identite, [
+            'cle' => $cle,
             'etudiant_id' => $etudiant->id, 'dossier_id' => $dossier?->id,
             'type' => $data['type'], 'objet' => $objet,
         ]);
