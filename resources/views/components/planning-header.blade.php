@@ -224,7 +224,7 @@
         </div>
         <div class="ph-info-item">
             <i class="fas fa-circle" style="font-size:.45rem; color:{{ optional($anneeSelectionnee)->is_current ? '#6ee7b7' : '#94a3b8' }};"></i>
-            {{ optional($anneeSelectionnee)->is_current ? 'Année en cours' : 'Année archivée' }}
+            {{ $anneeSelectionnee->is_current ? 'Année courante' : ($anneeSelectionnee->is_active ? 'Année active' : 'Année inactive') }}
         </div>
         <div class="ph-info-item">
             <i class="fas fa-chalkboard-teacher"></i>

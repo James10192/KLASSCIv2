@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\EmploiTemps\AnneeDuPlanning;
 use App\Domain\EmploiTemps\ConflitsDUnCreneau;
 use App\Domain\EmploiTemps\HeureDeSeance;
 use App\Domain\EmploiTemps\JourDeLaSemaine;
@@ -27,11 +28,7 @@ use Illuminate\Support\Facades\DB;
 
 class ESBTPEmploiTempsController extends Controller
 {
-    // Constructor without authorizeResource
-    public function __construct()
-    {
-        // No policy-based authorization
-    }
+    public function __construct(private readonly AnneeDuPlanning $planning = new AnneeDuPlanning()) {}
 
     /**
      * Affiche la liste des emplois du temps.
@@ -42,19 +39,18 @@ class ESBTPEmploiTempsController extends Controller
     {
         // No policy-based authorization
         // Récupérer l'année universitaire courante d'abord
-        $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        $anneeEnCours = $this->planning->selection($request);
 
-        // Filtrer les emplois du temps par année courante
+        // Le filtre appartient à la page, sans changement de l’année administrative.
         $emploisTempsQuery = ESBTPEmploiTemps::with([
             'classe.filiere',
             'classe.niveau',
             'seances:id,emploi_temps_id,heure_debut,heure_fin',
             'updatedBy:id,name',
+            'annee',
         ])->withCount('seances');
 
-        if ($anneeEnCours) {
-            $emploisTempsQuery->where('annee_universitaire_id', $anneeEnCours->id);
-        }
+        $emploisTempsQuery->where('annee_universitaire_id', $anneeEnCours?->id ?? 0);
 
         // Appliquer les filtres depuis l'URL
         // Filtrage par filière
@@ -139,9 +135,7 @@ class ESBTPEmploiTempsController extends Controller
 
         // Séances de l'année courante uniquement (bug précédent : count app-wide)
         $totalSeances = ESBTPSeanceCours::whereHas('emploiTemps', function ($q) use ($anneeEnCours) {
-            if ($anneeEnCours) {
-                $q->where('annee_universitaire_id', $anneeEnCours->id);
-            }
+            $q->where('annee_universitaire_id', $anneeEnCours?->id ?? 0);
         })->count();
 
         // Emplois du temps de l'année en cours (déjà filtrés)
@@ -194,9 +188,7 @@ class ESBTPEmploiTempsController extends Controller
             ->whereNotNull('date_debut')
             ->whereNotNull('date_fin');
 
-        if ($annee) {
-            $query->where('annee_universitaire_id', $annee->id);
-        }
+        $query->where('annee_universitaire_id', $annee?->id ?? 0);
 
         $rows = $query->select('date_debut', 'date_fin', 'classe_id')->get();
 
@@ -275,40 +267,23 @@ class ESBTPEmploiTempsController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function create()
+    public function create(Request $request)
     {
         // Récupérer les classes avec relations pour optimiser
-        $classes = ESBTPClasse::with(['filiere', 'niveau', 'anneeUniversitaire'])
+        $classes = ESBTPClasse::with(['filiere', 'niveau'])
             ->orderBy('name')
             ->get();
 
         // Récupérer les années universitaires
-        $annees = ESBTPAnneeUniversitaire::orderBy('name', 'desc')->get();
+        $annees = ESBTPAnneeUniversitaire::where('is_active', true)->orderBy('name', 'desc')->get();
 
         // Générer les dates de la semaine courante
         $semaineCourante = ESBTPEmploiTemps::genererSemaineCourante();
 
         // Récupérer l'année universitaire courante
-        $anneeCourante = ESBTPAnneeUniversitaire::where('is_current', 1)->first();
-        $anneeAcademique = $anneeCourante ? $anneeCourante->name : 'Aucune année active';
+        $anneeSelectionnee = $this->planning->selection($request);
 
-        // Initialiser les données de planification
-        $planificationData = [];
-
-        // Si on a une classe sélectionnée (via paramètres GET ou session)
-        $classeSelectionnee = request('classe_id') ? ESBTPClasse::find(request('classe_id')) : null;
-
-        // Utiliser seulement l'année courante (pas de choix possible)
-        $anneeSelectionnee = $anneeCourante;
-
-        if ($classeSelectionnee && $anneeSelectionnee) {
-            $semestre = request('semestre') ?: null;
-            $planificationData = $this->getPlanificationDataForClasse($classeSelectionnee, $anneeSelectionnee, $semestre);
-        }
-
-        return view('esbtp.emploi-temps.create', compact(
-            'classes', 'annees', 'semaineCourante', 'planificationData', 'classeSelectionnee', 'anneeCourante', 'anneeSelectionnee', 'anneeAcademique'
-        ));
+        return view('esbtp.emploi-temps.create', compact('classes', 'annees', 'semaineCourante', 'anneeSelectionnee'));
     }
 
     /**
@@ -759,7 +734,7 @@ class ESBTPEmploiTempsController extends Controller
         $validated = $request->validate([
             'titre' => 'required|string|max:255',
             'classe_id' => 'required|exists:esbtp_classes,id',
-            'annee_universitaire_id' => 'required|exists:esbtp_annee_universitaires,id',
+            'annee_universitaire_id' => 'required|integer|min:1',
             'semestre' => 'required|string|max:50',
             'date_debut' => 'required|date',
             'date_fin' => 'required|date|after_or_equal:date_debut',
@@ -768,6 +743,7 @@ class ESBTPEmploiTempsController extends Controller
         // Vérifier que la période ne dépasse pas 5 jours
         $dateDebut = \Carbon\Carbon::parse($validated['date_debut']);
         $dateFin = \Carbon\Carbon::parse($validated['date_fin']);
+        $this->planning->verifierPeriode(ESBTPAnneeUniversitaire::find($validated['annee_universitaire_id']), $dateDebut, $dateFin);
         $diffJours = $dateDebut->diffInDays($dateFin);
 
         if ($diffJours > 5) {
@@ -785,8 +761,8 @@ class ESBTPEmploiTempsController extends Controller
         $emploiTemps->date_debut = $validated['date_debut'];
         $emploiTemps->date_fin = $validated['date_fin'];
         $emploiTemps->created_by = Auth::id();
-        $emploiTemps->is_active = $request->has('is_active');
-        $emploiTemps->is_current = $request->has('is_current');
+        $emploiTemps->is_active = $request->boolean('is_active');
+        $emploiTemps->is_current = $request->boolean('is_current');
 
         // Sauvegarder l'emploi du temps
         $emploiTemps->save();
@@ -796,6 +772,7 @@ class ESBTPEmploiTempsController extends Controller
             // Désactiver tous les autres emplois du temps pour cette classe
             ESBTPEmploiTemps::where('id', '!=', $emploiTemps->id)
                 ->where('classe_id', $emploiTemps->classe_id)
+                ->where('annee_universitaire_id', $emploiTemps->annee_universitaire_id)
                 ->update([
                     'is_active' => false,
                     'is_current' => false,
@@ -1223,13 +1200,14 @@ class ESBTPEmploiTempsController extends Controller
             'date_fin' => 'required|date|after:date_debut',
         ]);
 
+        $this->planning->verifierPeriode($emploi_temp->annee, $validated['date_debut'], $validated['date_fin']);
         $validated['updated_by'] = Auth::id();
-        $validated['is_active'] = $request->has('is_active');
-        $validated['is_current'] = $request->has('is_current');
+        $validated['is_active'] = $request->boolean('is_active');
+        $validated['is_current'] = $request->boolean('is_current') || ($emploi_temp->is_current && $validated['is_active']);
 
         // Vérifier si l'emploi du temps est activé ou défini comme courant
-        $isBeingActivated = $request->has('is_active') && ! $emploi_temp->is_active;
-        $isBeingSetCurrent = $request->has('is_current') && ! $emploi_temp->is_current;
+        $isBeingActivated = $request->boolean('is_active') && (! $emploi_temp->is_active || (int) $validated['classe_id'] !== (int) $emploi_temp->classe_id);
+        $isBeingSetCurrent = $request->boolean('is_current') && ! $emploi_temp->is_current;
 
         // Mettre à jour l'emploi du temps
         $emploi_temp->update($validated);
@@ -1239,6 +1217,7 @@ class ESBTPEmploiTempsController extends Controller
             // Désactiver tous les autres emplois du temps pour cette classe
             ESBTPEmploiTemps::where('id', '!=', $emploi_temp->id)
                 ->where('classe_id', $emploi_temp->classe_id)
+                ->where('annee_universitaire_id', $emploi_temp->annee_universitaire_id)
                 ->update([
                     'is_active' => false,
                     'is_current' => false,
@@ -1301,7 +1280,7 @@ class ESBTPEmploiTempsController extends Controller
         // Supprimer l'emploi du temps (les séances associées seront supprimées par l'événement de modèle)
         $emploi_temp->delete();
 
-        return redirect()->route('esbtp.emploi-temps.index')
+        return redirect()->route('esbtp.emploi-temps.index', ['annee_universitaire_id' => $emploi_temp->annee_universitaire_id])
             ->with('success', 'Emploi du temps supprimé avec succès.');
     }
 
@@ -1318,13 +1297,12 @@ class ESBTPEmploiTempsController extends Controller
             return redirect()->route('dashboard')->with('error', 'Profil étudiant non trouvé.');
         }
 
-        // Récupérer l'inscription active de l'étudiant pour l'année en cours
-        $inscription = $etudiant->inscriptions()
+        $annee = ESBTPAnneeUniversitaire::getCurrent();
+        $inscription = $annee ? $etudiant->inscriptions()
             ->where('status', 'active')
-            ->whereHas('anneeUniversitaire', function ($query) {
-                $query->where('is_current', true);
-            })
-            ->first();
+            ->where('annee_universitaire_id', $annee->id)
+            ->whereNotNull('classe_id')
+            ->first() : null;
 
         if (! $inscription) {
             return view('etudiants.emploi-temps', [
@@ -1335,7 +1313,7 @@ class ESBTPEmploiTempsController extends Controller
             ])->with('warning', 'Aucune inscription active trouvée pour l\'année en cours.');
         }
 
-        $emploiTemps = $this->emploiTempsActifDeLaClasse($inscription->classe_id);
+        $emploiTemps = $this->planning->actifDeLaClasse($inscription->classe_id, $inscription->annee_universitaire_id);
 
         if (! $emploiTemps) {
             return view('etudiants.emploi-temps', [
@@ -1380,28 +1358,10 @@ class ESBTPEmploiTempsController extends Controller
         return view('etudiants.emploi-temps', compact('etudiant', 'emploiTemps', 'inscription', 'seancesGroupees'));
     }
 
-    /**
-     * L'emploi du temps que voit un étudiant de cette classe.
-     *
-     * `is_active` OU `is_current` : les deux colonnes coexistent et ont été
-     * peuplées séparément selon l'époque, donc exiger les deux masquerait des
-     * emplois du temps bien en service. Le plus récent gagne.
-     */
-    private function emploiTempsActifDeLaClasse(int $classeId): ?ESBTPEmploiTemps
-    {
-        return ESBTPEmploiTemps::where('classe_id', $classeId)
-            ->where(function ($query) {
-                $query->where('is_active', true)
-                    ->orWhere('is_current', true);
-            })
-            ->orderBy('created_at', 'desc')
-            ->first();
-    }
-
     public function setAsCurrent($id)
     {
         $emploiTemps = ESBTPEmploiTemps::findOrFail($id);
-        // No policy-based authorization
+        $this->planning->verifierPeriode($emploiTemps->annee, $emploiTemps->date_debut, $emploiTemps->date_fin);
 
         ESBTPEmploiTemps::setAsCurrent($id);
 
@@ -1410,9 +1370,8 @@ class ESBTPEmploiTempsController extends Controller
 
     public function getCurrentForClass($classeId)
     {
-        $emploiTemps = ESBTPEmploiTemps::where('classe_id', $classeId)
-            ->where('is_current', true)
-            ->first();
+        $annee = ESBTPAnneeUniversitaire::getCurrent();
+        $emploiTemps = $annee ? $this->planning->actifDeLaClasse($classeId, $annee->id, courantSeulement: true) : null;
 
         if (! $emploiTemps) {
             return response()->json(['message' => 'Aucun emploi du temps actuel trouvé pour cette classe.'], 404);
@@ -1557,6 +1516,10 @@ class ESBTPEmploiTempsController extends Controller
     public function storeSession(\App\Http\Requests\StoreSeanceCoursRequest $request, ESBTPEmploiTemps $emploi_temp)
     {
         $validated = $request->validated();
+
+        if ((int) $validated['annee_universitaire_id'] !== (int) $emploi_temp->annee_universitaire_id) {
+            return back()->withInput()->withErrors(['annee_universitaire_id' => 'Choisissez la même année que l’emploi du temps.']);
+        }
 
         $validated['emploi_temps_id'] = $emploi_temp->id;
 
@@ -1712,52 +1675,27 @@ class ESBTPEmploiTempsController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function activateAll()
+    public function activateAll(Request $request)
     {
         if (! auth()->user()->can('timetables.edit')) {
             abort(403, 'Unauthorized action.');
         }
 
+        $annee = $this->planning->selection($request);
+        if (! $annee?->is_active || ! $annee->start_date || ! $annee->end_date) {
+            return back()->with('error', 'Choisissez une année universitaire active et datée.');
+        }
+
         try {
-            // Get counts before update
-            $totalTimetables = ESBTPEmploiTemps::count();
-            $activeTimetables = ESBTPEmploiTemps::where('is_active', true)->count();
-            $currentTimetables = ESBTPEmploiTemps::where('is_current', true)->count();
+            $nombre = $this->planning->activerLesPlusRecents($annee);
 
-            // First, set all timetables to inactive and not current
-            DB::table('esbtp_emploi_temps')->update([
-                'is_active' => false,
-                'is_current' => false,
-            ]);
-
-            // For each class, find the most recent timetable and set it as active and current
-            $classes = ESBTPClasse::all();
-            foreach ($classes as $classe) {
-                // Find the most recent timetable for this class
-                $mostRecentTimetable = ESBTPEmploiTemps::where('classe_id', $classe->id)
-                    ->orderBy('created_at', 'desc')
-                    ->first();
-
-                if ($mostRecentTimetable) {
-                    // Set the most recent one to active and current
-                    $mostRecentTimetable->update([
-                        'is_active' => true,
-                        'is_current' => true,
-                    ]);
-                }
-            }
-
-            // Log the action
-            \Log::info('Activated most recent timetables for each class', [
+            \Log::info('Activation des emplois du temps par classe', [
                 'user_id' => auth()->id(),
-                'total_timetables' => $totalTimetables,
-                'active_timetables_before' => $activeTimetables,
-                'current_timetables_before' => $currentTimetables,
-                'active_timetables_after' => ESBTPEmploiTemps::where('is_active', true)->count(),
-                'current_timetables_after' => ESBTPEmploiTemps::where('is_current', true)->count(),
+                'annee_universitaire_id' => $annee->id,
+                'classes' => $nombre,
             ]);
 
-            return redirect()->route('esbtp.emploi-temps.index')
+            return redirect()->route('esbtp.emploi-temps.index', ['annee_universitaire_id' => $annee->id])
                 ->with('success', 'Les emplois du temps les plus récents pour chaque classe ont été activés avec succès.');
         } catch (\Exception $e) {
             return redirect()->route('esbtp.emploi-temps.index')
@@ -1780,7 +1718,7 @@ class ESBTPEmploiTempsController extends Controller
         try {
             $emploiTemps = ESBTPEmploiTemps::findOrFail($id);
 
-            // Use the model's setAsCurrent method
+            $this->planning->verifierPeriode($emploiTemps->annee, $emploiTemps->date_debut, $emploiTemps->date_fin);
             $result = ESBTPEmploiTemps::setAsCurrent($id);
 
             if ($result) {
@@ -1990,7 +1928,7 @@ class ESBTPEmploiTempsController extends Controller
         \Log::info('Refresh emplois temps AJAX', ['champs' => array_keys($request->all())]);
 
         // Récupérer l'année universitaire courante
-        $anneeUniversitaire = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        $anneeUniversitaire = $this->planning->selection($request);
 
         if (! $anneeUniversitaire) {
             return response()->json([
@@ -2004,6 +1942,8 @@ class ESBTPEmploiTempsController extends Controller
             'classe.filiere',
             'classe.niveau',
             'annee',
+            'updatedBy:id,name',
+            'seances:id,emploi_temps_id,heure_debut,heure_fin',
         ])->where('annee_universitaire_id', $anneeUniversitaire->id);
 
         // Filtrage par filière
@@ -2091,7 +2031,7 @@ class ESBTPEmploiTempsController extends Controller
             'modes.*' => 'in:empty,duplicate',
         ]);
 
-        $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        $anneeEnCours = $this->planning->selection($request);
         if (! $anneeEnCours) {
             return redirect()->back()->with('error', "Aucune année universitaire active n'est définie.");
         }
@@ -2124,6 +2064,7 @@ class ESBTPEmploiTempsController extends Controller
                 $classe = $item['class'];
                 $targetStart = $item['target_start'];
                 $targetEnd = $item['target_end'];
+                $this->planning->verifierPeriode($anneeEnCours, $targetStart, $targetEnd);
                 $source = $item['source'];
 
                 $mode = $validated['modes'][$classeId] ?? ($source ? 'duplicate' : 'empty');
@@ -2203,6 +2144,10 @@ class ESBTPEmploiTempsController extends Controller
             }
 
             DB::commit();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            return back()->with('error', $e->getMessage());
         } catch (\Throwable $e) {
             DB::rollBack();
             \Log::error('Erreur génération rapide emplois du temps', [
@@ -2241,7 +2186,7 @@ class ESBTPEmploiTempsController extends Controller
             'modes.*' => 'in:empty,duplicate',
         ]);
 
-        $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        $anneeEnCours = $this->planning->selection($request);
         if (! $anneeEnCours) {
             return response()->json([
                 'success' => false,
@@ -2323,7 +2268,7 @@ class ESBTPEmploiTempsController extends Controller
             'target_semaine' => ['required', 'string', 'regex:/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?\|\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$/', 'different:source_semaine'],
         ]);
 
-        $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        $anneeEnCours = $this->planning->selection($request);
         if (! $anneeEnCours) {
             return redirect()->back()->with('error', "Aucune année universitaire active n'est définie.");
         }
@@ -2338,6 +2283,11 @@ class ESBTPEmploiTempsController extends Controller
             return redirect()->back()->with('error', 'Dates cibles invalides.');
         }
 
+        try {
+            $this->planning->verifierPeriode($anneeEnCours, $targetStartCarbon, $targetEndCarbon);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return back()->with('error', $e->getMessage());
+        }
         $sources = ESBTPEmploiTemps::with(['seances.teacher.availabilities', 'seances.matiere'])
             ->where('annee_universitaire_id', $anneeEnCours->id)
             ->whereDate('date_debut', $sourceStart)
@@ -2432,7 +2382,7 @@ class ESBTPEmploiTempsController extends Controller
 
         if ($createdCount === 0) {
             return redirect()
-                ->to(route('esbtp.emploi-temps.index', ['semaine' => $validated['target_semaine']]))
+                ->to(route('esbtp.emploi-temps.index', ['annee_universitaire_id' => $anneeEnCours->id, 'semaine' => $validated['target_semaine']]))
                 ->with('info', "Aucun nouvel emploi du temps créé ({$skippedCount} classe(s) déjà présente(s) sur la semaine cible).");
         }
 
@@ -2445,7 +2395,7 @@ class ESBTPEmploiTempsController extends Controller
         }
 
         return redirect()
-            ->to(route('esbtp.emploi-temps.index', ['semaine' => $validated['target_semaine']]))
+            ->to(route('esbtp.emploi-temps.index', ['annee_universitaire_id' => $anneeEnCours->id, 'semaine' => $validated['target_semaine']]))
             ->with('success', $message);
     }
 

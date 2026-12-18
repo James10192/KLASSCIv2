@@ -20,6 +20,7 @@ class StoreInscriptionRequest extends FormRequest
             'submission_token' => 'nullable|uuid',
             'classe_id' => 'required|exists:esbtp_classes,id',
             'annee_universitaire_id' => 'nullable|exists:esbtp_annee_universitaires,id',
+            'affectation_status' => ['sometimes', 'required', 'in:affecté,réaffecté,non_affecté'],
             'is_sous_reserve' => 'nullable|boolean',
             'condition_reserve' => 'nullable|string|max:255',
             'nom' => 'required|string|max:100',

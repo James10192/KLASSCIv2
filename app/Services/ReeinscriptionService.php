@@ -509,11 +509,10 @@ class ReeinscriptionService
             // vient de juger, et dont le reste dû part en reliquat. La dernière
             // inscription active (`latest()`) pouvait être une autre — celle de
             // l'année visée elle-même, quand la réinscription est rejouée.
-            $inscriptionActuelle = $eligibilite['inscription']
-                ?? $etudiant->inscriptions()->where('status', 'active')->latest()->first();
+            $inscriptionActuelle = $eligibilite['inscription'];
 
             if (!$inscriptionActuelle) {
-                throw new \App\Exceptions\ReinscriptionRefuseeException("Aucune inscription active trouvée pour cet étudiant");
+                throw new \App\Exceptions\ReinscriptionRefuseeException("Aucune inscription active finalisée pour cet étudiant. Finalisez le dossier précédent avant la réinscription.");
             }
 
             // Le statut d'affectation suit l'etudiant d'une annee sur l'autre : le

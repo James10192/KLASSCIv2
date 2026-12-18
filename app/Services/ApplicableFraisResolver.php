@@ -86,17 +86,31 @@ class ApplicableFraisResolver
         ));
     }
 
+    /** Même diagnostic pour l'aperçu et la décision, sans traiter le catalogue comme un barème. */
+    public static function erreurBareme(string $nom, bool $configure, ?float $montant): ?string
+    {
+        return match (true) {
+            ! $configure => "Barème manquant pour « {$nom} ».",
+            $montant === null => "Montant non défini pour « {$nom} » avec ce statut d’affectation.",
+            $montant < 0 => "Montant négatif invalide pour « {$nom} ».",
+            default => null,
+        };
+    }
+
     public function resolveMandatoryFeesForInscription(ESBTPInscription $inscription, ?string $affectationStatus = null): Collection
     {
         $scope = $this->scopeResolver->resolveForInscription($inscription);
         $status = $affectationStatus ?? $inscription->affectation_status ?? ESBTPInscription::DEFAULT_AFFECTATION_STATUS;
 
-        return ESBTPFraisCategory::active()
+        $categories = ESBTPFraisCategory::active()
             ->mandatory()
             ->ordered()
-            ->get()
-            ->map(function (ESBTPFraisCategory $category) use ($scope) {
-                $configuration = ESBTPFraisConfiguration::getApplicableForScope($category->id, $scope);
+            ->get();
+        $configurations = ESBTPFraisConfiguration::getApplicableForCategories($categories->pluck('id'), $scope);
+
+        return $categories
+            ->map(function (ESBTPFraisCategory $category) use ($configurations) {
+                $configuration = $configurations->get($category->id);
 
                 return [
                     'category' => $category,
@@ -119,6 +133,7 @@ class ApplicableFraisResolver
                     'category' => $category,
                     'configuration' => $configuration,
                     'audience' => $row['audience'],
+                    'bareme_error' => self::erreurBareme($category->name, $configuration !== null, $amount),
                     'amount' => (float) $amount,
                     'description' => $category->name,
                     'type' => 'mandatory',

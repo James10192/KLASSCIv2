@@ -237,13 +237,14 @@
                       class="et-duplicate-empty__form"
                       onsubmit="return confirm('Dupliquer {{ $previousWeekPlanningCount }} emploi(s) du temps vers la semaine cible ?\n\nLes séances avec conflits enseignant seront ignorées. Les classes déjà planifiées ne seront pas écrasées.')">
                     @csrf
+                    <input type="hidden" name="annee_universitaire_id" value="{{ $anneeUniversitaireCourante?->id ?? request('annee_universitaire_id') }}">
                     <input type="hidden" name="source_semaine" value="{{ $previousWeekValue }}">
                     <input type="hidden" name="target_semaine" value="{{ $requestedWeek }}">
                     <button type="submit" class="et-duplicate-empty__btn">
                         <i class="fas fa-wand-magic-sparkles"></i>
                         Dupliquer pour cette semaine
                     </button>
-                    <a href="{{ route('esbtp.emploi-temps.create') }}" class="et-duplicate-empty__link">
+                    <a href="{{ route('esbtp.emploi-temps.create', ['annee_universitaire_id' => $anneeUniversitaireCourante?->id ?? request('annee_universitaire_id')]) }}" class="et-duplicate-empty__link">
                         Ou créer manuellement →
                     </a>
                 </form>
@@ -255,7 +256,7 @@
                 <i class="fas fa-calendar-times fa-4x text-muted mb-4"></i>
                 <h5 class="text-muted mb-2">Aucun emploi du temps trouvé</h5>
                 <p class="text-muted mb-4">Créez votre premier emploi du temps pour commencer.</p>
-                <a href="{{ route('esbtp.emploi-temps.create') }}" class="btn btn-primary">
+                <a href="{{ route('esbtp.emploi-temps.create', ['annee_universitaire_id' => $anneeUniversitaireCourante?->id ?? request('annee_universitaire_id')]) }}" class="btn btn-primary">
                     <i class="fas fa-plus me-2"></i>Créer un emploi du temps
                 </a>
             </div>

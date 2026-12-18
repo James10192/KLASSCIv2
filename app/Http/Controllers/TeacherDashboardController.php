@@ -576,23 +576,26 @@ class TeacherDashboardController extends Controller
     {
         $user = Auth::user();
         $userId = $user->id;
-        $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+        $anneeEnCours = ESBTPAnneeUniversitaire::anneeCourante();
+        $mesEvaluations = static function ($query) use ($userId, $anneeEnCours) {
+            if (! $anneeEnCours) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            return $query->where('annee_universitaire_id', $anneeEnCours->id)
+                ->where(fn ($owner) => $owner->where('enseignant_id', $userId)->orWhere('created_by', $userId));
+        };
 
         // Récupérer les évaluations assignées à cet enseignant
-        $evaluations = ESBTPEvaluation::where(function ($query) use ($userId) {
-            $query->where('enseignant_id', $userId)
-                ->orWhere('created_by', $userId);
-        })
+        $evaluations = ESBTPEvaluation::where($mesEvaluations)
             ->with(['matiere', 'classe'])
             ->withCount('notes')
             ->orderBy('date_evaluation', 'desc')
             ->paginate(10);
 
         // Récupérer les dernières notes saisies par cet enseignant
-        $recentGrades = ESBTPNote::whereHas('evaluation', function ($query) use ($userId) {
-            $query->where('enseignant_id', $userId)
-                ->orWhere('created_by', $userId);
-        })
+        $recentGrades = ESBTPNote::whereHas('evaluation', $mesEvaluations)
+            ->where('created_by', $userId)
             ->with(['etudiant', 'evaluation.matiere'])
             ->orderBy('created_at', 'desc')
             ->take(10)
@@ -606,13 +609,9 @@ class TeacherDashboardController extends Controller
         $user = Auth::user();
         $this->ensureTeacherCanManageEvaluation($user, $evaluation);
 
-        $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
-        $etudiants = ESBTPEtudiant::whereHas('inscriptions', function ($query) use ($evaluation, $anneeEnCours) {
+        $etudiants = ESBTPEtudiant::whereHas('inscriptions', function ($query) use ($evaluation) {
             $query->where('classe_id', $evaluation->classe_id)
-                ->where('status', 'active');
-            if ($anneeEnCours) {
-                $query->where('annee_universitaire_id', $anneeEnCours->id);
-            }
+                ->occupeUnePlace($evaluation->annee_universitaire_id);
         })
             ->whereDoesntHave('notes', function ($query) use ($evaluation) {
                 $query->where('evaluation_id', $evaluation->id);
@@ -661,14 +660,10 @@ class TeacherDashboardController extends Controller
             ], 422);
         }
 
-        $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
         $etudiant = ESBTPEtudiant::where('id', $request->etudiant_id)
-            ->whereHas('inscriptions', function ($query) use ($evaluation, $anneeEnCours) {
+            ->whereHas('inscriptions', function ($query) use ($evaluation) {
                 $query->where('classe_id', $evaluation->classe_id)
-                    ->where('status', 'active');
-                if ($anneeEnCours) {
-                    $query->where('annee_universitaire_id', $anneeEnCours->id);
-                }
+                    ->occupeUnePlace($evaluation->annee_universitaire_id);
             })
             ->first();
 
@@ -730,6 +725,7 @@ class TeacherDashboardController extends Controller
 
     private function ensureTeacherCanManageEvaluation($user, ESBTPEvaluation $evaluation): void
     {
+        abort_unless($evaluation->annee_universitaire_id, 422, "L’année de cette évaluation doit être renseignée.");
         if ($user->can('identity.teach') && $user->can('notes.manage_own')) {
             $isOwner = $evaluation->enseignant_id === $user->id || $evaluation->created_by === $user->id;
             if (! $isOwner) {

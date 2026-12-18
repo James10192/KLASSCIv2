@@ -1331,7 +1331,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                 </div>
                 <div style="flex:1;">
                     <div style="font-weight:700; color:#92400e; font-size:.95rem; margin-bottom:4px;">
-                        Inscription pour une année future
+                        Inscription hors année courante
                     </div>
                     <div style="color:#78350f; font-size:.85rem; line-height:1.5; margin-bottom:8px;">
                         Cette inscription concerne l'année <strong>{{ $inscription->anneeUniversitaire->name }}</strong> qui n'est pas encore l'année courante.

@@ -774,7 +774,7 @@
                 </div>
 
                 <div class="ets-hero-actions">
-                    <a href="{{ route('esbtp.emploi-temps.index') }}" class="ets-btn ets-btn--glass">
+                    <a href="{{ route('esbtp.emploi-temps.index', ['annee_universitaire_id' => $emploiTemps->annee_universitaire_id]) }}" class="ets-btn ets-btn--glass">
                         <i class="fas fa-arrow-left"></i> Retour
                     </a>
                     @can('timetables.create')

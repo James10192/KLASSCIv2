@@ -40,7 +40,7 @@ class AcademicPilotageController extends Controller
     public function index(Request $request): View
     {
         $year = $this->selectedYear($request);
-        $classes = $this->classOptions($year?->id, $this->actorScope->dashboardClassIds($request->user(), $year?->id));
+        $classes = $this->classOptions($this->actorScope->dashboardClassIds($request->user(), $year?->id));
 
         return view('esbtp.pilotage-academique.index', [
             'annees' => $this->yearOptions(),
@@ -284,7 +284,7 @@ class AcademicPilotageController extends Controller
     {
         $query = $this->scopeClasses($this->sheetQuery($yearId, $period, $system, $classId), $classIds);
         if ($actorOnly) {
-            $this->scopeActorSheets($query, $actor);
+            $this->scopeActorSheets($query, $actor, $yearId);
         }
 
         $sheets = $query
@@ -313,12 +313,12 @@ class AcademicPilotageController extends Controller
         return $this->gradeSheetSummary->collection($sheets, $actor);
     }
 
-    private function scopeActorSheets(Builder $query, User $actor): void
+    private function scopeActorSheets(Builder $query, User $actor, ?int $yearId): void
     {
         $teacherId = $actor->teacherProfile?->getKey();
         $actorColumns = ['assigned_processor_id', 'submitted_by', 'received_by', 'entered_by', 'controlled_by', 'validated_by'];
 
-        $query->where(function (Builder $scope) use ($actor, $actorColumns, $teacherId): void {
+        $query->where(function (Builder $scope) use ($actor, $actorColumns, $teacherId, $yearId): void {
             foreach ($actorColumns as $index => $column) {
                 $index === 0
                     ? $scope->where($column, $actor->id)
@@ -326,6 +326,9 @@ class AcademicPilotageController extends Controller
             }
             $scope->when($teacherId, fn (Builder $builder) => $builder->orWhere('teacher_id', $teacherId));
             $scope->orWhereHas('evaluation', fn (Builder $evaluation) => $evaluation->where('enseignant_id', $actor->id));
+            if ($yearId && $actor->can('academic_sheets.view_own') && $actor->can('academic_sheets.enter')) {
+                $scope->orWhereIn('classe_id', $this->actorScope->gradeEntryClasses($actor, $yearId));
+            }
         });
     }
 
@@ -383,11 +386,7 @@ class AcademicPilotageController extends Controller
             return ESBTPAnneeUniversitaire::query()->find($request->integer('year_id'));
         }
 
-        return ESBTPAnneeUniversitaire::query()
-            ->where('is_current', true)
-            ->orWhere('is_active', true)
-            ->latest('annee_debut')
-            ->first();
+        return ESBTPAnneeUniversitaire::anneeCourante();
     }
 
     private function yearOptions(): Collection
@@ -398,14 +397,12 @@ class AcademicPilotageController extends Controller
             ->get(['id', 'name', 'annee_debut', 'annee_fin', 'start_date', 'end_date']);
     }
 
-    private function classOptions(?int $yearId, ?Collection $classIds = null): Collection
+    // Une affectation peut précéder la première inscription finalisée de la classe.
+    private function classOptions(?Collection $classIds): Collection
     {
         return ESBTPClasse::query()
             ->without(['filiere', 'niveau', 'annee'])
             ->where('is_active', true)
-            ->when($yearId, fn ($query) => $query->whereHas('inscriptions', fn ($inscriptions) => $inscriptions
-                ->where('annee_universitaire_id', $yearId)
-                ->where('status', 'active')))
             ->when($classIds !== null, fn ($query) => $query->whereIn('id', $classIds))
             ->orderBy('name')
             ->get(['id', 'name', 'code']);

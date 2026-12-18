@@ -520,7 +520,7 @@
                             <div class="d-flex align-items-start">
                                 <i class="fas fa-exclamation-triangle me-3 mt-1" style="color: #f59e0b; font-size: 1.2rem;"></i>
                                 <div class="flex-grow-1">
-                                    <strong style="color: #92400e;"><i class="fas fa-clock me-1"></i> Inscription pour une année future</strong>
+                                    <strong style="color: #92400e;"><i class="fas fa-clock me-1"></i> Inscription hors année courante</strong>
                                     <p class="mb-2 mt-1" style="color: #78350f; font-size: 13px;">
                                         Cette inscription concerne une année universitaire qui n'est pas l'année courante.
                                         Vous pouvez la marquer comme "sous réserve" (ex: en attente du Baccalauréat).
@@ -1550,49 +1550,21 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // =============================================
-    // SAUVEGARDE / RESTAURATION DONNÉES FORMULAIRE
-    // =============================================
-    function saveFormData() {
-        const formData = {};
-        const form = document.getElementById('inscriptionForm');
-        form.querySelectorAll('input[type="text"], input[type="email"], input[type="tel"], input[type="date"], select, textarea')
-            .forEach(input => {
-                if (input.name && input.value) formData[input.name] = input.value;
-            });
-        const photoInput = document.querySelector('input[name="photo"]');
-        if (photoInput && photoInput.files.length > 0) {
-            formData['photo_filename'] = photoInput.files[0].name;
-        }
-        return formData;
-    }
-
-    function restoreFormData(formData) {
-        Object.keys(formData).forEach(name => {
-            const input = document.querySelector(`[name="${name}"]`);
-            if (input && name !== 'photo_filename') input.value = formData[name];
-        });
-        if (formData['photo_filename']) {
-            const photoInput = document.querySelector('input[name="photo"]');
-            if (photoInput && photoInput.files.length === 0) {
-                const infoDiv = document.createElement('div');
-                infoDiv.className = 'alert-kl alert-kl-info mt-2';
-                infoDiv.innerHTML = `<i class="fas fa-info-circle"></i><span>Photo précédemment sélectionnée : ${formData['photo_filename']}. Veuillez la resélectionner si nécessaire.</span>`;
-                photoInput.parentNode.appendChild(infoDiv);
-            }
-        }
-    }
-
-    // =============================================
+    // Seul le bloc des frais est remplacé. Restaurer le formulaire entier
+    // écraserait les saisies faites pendant la requête.
+    let fraisRequest;
     // CHARGEMENT FRAIS PAR CLASSE
     // =============================================
     document.addEventListener('change', function(e) {
         if (e.target.id === 'classe_id' || e.target.id === 'statut_etablissement' || e.target.id === 'annee_universitaire_id') {
-            if (isLoadingFrais) return;
+            fraisRequest?.abort();
+            const request = fraisRequest = new AbortController();
+            document.getElementById('resumeFrais')?.replaceChildren();
             const classeId = document.getElementById('classe_id')?.value;
             const fraisContainer = document.getElementById('fraisContainer');
             if (classeId && fraisContainer) {
                 isLoadingFrais = true;
-                const savedData = saveFormData();
+                const signal = request.signal;
                 fraisContainer.innerHTML = `
                     <div class="text-center py-5">
                         <div class="spinner-border text-primary" role="status" style="width:2rem;height:2rem;">
@@ -1609,23 +1581,24 @@ document.addEventListener('DOMContentLoaded', function() {
                     fraisQuery.set('statut_etablissement', statutEtablissement);
                 }
                 fetch(`/esbtp/inscriptions/frais-by-classe/${classeId}?${fraisQuery.toString()}`, {
+                    signal,
                     method: 'GET',
                     headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                 })
                 .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
                 .then(data => {
+                    if (signal.aborted) return;
                     if (data.success) {
                         updateFraisContainer(data.frais, data.has_unconfigured_fees, data.configure_url);
                         updateResumeFrais();
-                        setTimeout(() => restoreFormData(savedData), 100);
                     } else {
                         fraisContainer.innerHTML = `<div class="alert-kl alert-kl-danger"><i class="fas fa-exclamation-triangle"></i><span>Erreur lors du chargement des frais : ${data.message}</span></div>`;
                     }
                     isLoadingFrais = false;
                 })
                 .catch(err => {
+                    if (signal.aborted) return;
                     fraisContainer.innerHTML = `<div class="alert-kl alert-kl-danger"><i class="fas fa-exclamation-triangle"></i><span>Erreur lors du chargement des frais. Veuillez réessayer.</span></div>`;
-                    setTimeout(() => restoreFormData(savedData), 100);
                     isLoadingFrais = false;
                 });
             } else if (fraisContainer) {
@@ -1665,7 +1638,21 @@ document.addEventListener('DOMContentLoaded', function() {
 
         let html = '';
 
-        if (hasUnconfiguredFees) {
+        const erreurs = fraisData.filter(f => f.is_mandatory && f.bareme_error);
+        if (erreurs.length) {
+            const liste = document.createElement('ul');
+            erreurs.forEach(f => {
+                const item = document.createElement('li');
+                item.textContent = f.bareme_error;
+                liste.appendChild(item);
+            });
+            html += `<div role="alert" data-bareme-incomplet class="alert-kl alert-kl-warning mb-4"><div>
+                <strong>Validation sans paiement bloquée</strong>
+                ${liste.outerHTML}
+                Les montants du catalogue ne prouvent pas une gratuité. Vérifiez l’année, la classe et le statut d’affectation, puis faites compléter le barème avant validation.
+                <a href="${configureUrl}" target="_blank" rel="noopener">Configurer les frais</a>
+            </div></div>`;
+        } else if (hasUnconfiguredFees) {
             html += `
                 <div class="alert-kl alert-kl-warning mb-4">
                     <i class="fas fa-exclamation-triangle"></i>
@@ -1756,7 +1743,9 @@ document.addEventListener('DOMContentLoaded', function() {
         const icon = typeIcons[categoryType] || (isMandatory ? 'star' : 'plus-circle');
 
         let configBadge = '';
-        if (configurationType === 'variant' || configurationType === 'configuration') {
+        if (frais.bareme_error) {
+            configBadge = '<div class="alert-kl alert-kl-warning mb-3">Barème à compléter. Montant indicatif uniquement.</div>';
+        } else if (configurationType === 'variant' || configurationType === 'configuration') {
             configBadge = `<div class="alert-kl alert-kl-success mb-3" style="font-size:12px;padding:8px 12px;"><i class="fas fa-check-circle"></i><span>Tarif configuré pour cette classe</span></div>`;
         } else if (configurationType === 'rule') {
             configBadge = `<div class="alert-kl alert-kl-info mb-3" style="font-size:12px;padding:8px 12px;"><i class="fas fa-cog"></i><span>Tarif configuré par règle de classe</span></div>`;
@@ -1968,7 +1957,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         if (resumeHTML) {
             resumeHTML += `<hr><div class="d-flex justify-content-between fw-bold" style="font-size:14px;">
-                <span>Total</span>
+                <span>${document.querySelector('#fraisContainer [data-bareme-incomplet]') ? 'Total indicatif' : 'Total'}</span>
                 <span style="color:var(--kl-primary);">${window.hideEnrollmentAmounts ? selectedOptions.length + ' formule(s)' : ((totalAmount || 0).toLocaleString() + ' FCFA')}</span>
             </div>`;
             resumeContainer.innerHTML = resumeHTML;
@@ -2129,7 +2118,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function initClasseAffectationState() {
         const affectationSelect = document.getElementById('affectation_status');
-        if (affectationSelect && affectationSelect.value) updateAffectationInfo();
+        if (affectationSelect?.value) return updateAffectationInfo();
         const classeSelect = document.getElementById('classe_id');
         if (classeSelect && classeSelect.value) loadFraisForClasse();
     }
