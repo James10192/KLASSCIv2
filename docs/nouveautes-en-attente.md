@@ -14,6 +14,7 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-18 · codex/qualification-diplomes · Présences · Les anciennes bases acceptent les nouveaux retards sans modifier les présences déjà saisies.
 - 2026-12-18 · codex/qualification-diplomes · Le registre signale les écarts avec le PV et l’identité validée. La réinscription distingue un solde indisponible d’un dossier soldé. Les cartes de notes excluent les rattachements inactifs sans évaluation.
 - 2026-12-18 · codex/qualification-diplomes · Diplômes et jurys · La scolarité prépare les PV et reprend les archives. La direction vérifie les décisions avant émission des attestations. Les étudiants suivent leurs demandes et téléchargent leurs originaux vérifiables par QR.
 - 2026-12-18 · codex/qualification-diplomes · Inscriptions et résultats · La scolarité retrouve les frais applicables et les soldes par souscription. Les décisions sans résultats restent à vérifier. Les étudiants consultent leurs bulletins publiés.
