@@ -312,7 +312,7 @@
                 <p class="header-subtitle">Créer un nouvel emploi du temps pour vos classes</p>
             </div>
             <div class="header-actions">
-                <a href="{{ route('esbtp.emploi-temps.index') }}" class="btn-acasi secondary">
+                <a href="{{ route('esbtp.emploi-temps.index', ['annee_universitaire_id' => $anneeSelectionnee?->id]) }}" class="btn-acasi secondary">
                     <i class="fas fa-arrow-left"></i>Retour à la liste
                 </a>
             </div>
@@ -335,34 +335,6 @@
                 </div>
             </div>
         @endif
-
-        <!-- Information année académique courante -->
-        <div class="card-moderne mb-lg">
-            <div class="p-lg">
-                <div class="section-title mb-md">
-                    <i class="fas fa-calendar me-2"></i>Contexte d'affichage
-                </div>
-                <div style="display: flex; gap: var(--space-md); align-items: end;">
-                    <div style="flex: 1; max-width: 300px;">
-                        <label for="annee_academique" style="display: block; margin-bottom: var(--space-sm); font-weight: 600; font-size: var(--text-small); text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-secondary);">Année Académique Courante</label>
-                        <select name="annee_academique" id="annee_academique" class="year-selector" style="width: 100%; background-color: #f8f9fa; cursor: not-allowed;" disabled>
-                            <option value="{{ $anneeAcademique }}" selected>
-                                {{ $anneeAcademique }} (Année en cours)
-                            </option>
-                        </select>
-                    </div>
-                    <button type="button" class="btn-acasi secondary" onclick="showYearChangeInfo()" title="Comment changer d'année ?">
-                        <i class="fas fa-info-circle"></i>Changer d'année
-                    </button>
-                </div>
-                <div class="mt-3">
-                    <small class="text-muted">
-                        <i class="fas fa-info-circle me-1"></i>
-                        Les emplois du temps sont créés pour l'année académique en cours uniquement.
-                    </small>
-                </div>
-            </div>
-        </div>
 
         <form action="{{ route('esbtp.emploi-temps.store') }}" method="POST">
             @csrf
@@ -404,26 +376,21 @@
                                 @enderror
                             </div>
 
-                            @if($anneeCourante)
-                            <input type="hidden" name="annee_universitaire_id" value="{{ $anneeCourante->id }}">
                             <div class="form-group">
-                                <label class="form-label">Année universitaire <span class="text-danger">*</span></label>
-                                <div class="form-input-locked">
-                                    <i class="fas fa-lock me-2"></i>
-                                    {{ $anneeCourante->name }} (Année courante - Verrouillée)
-                                </div>
-                                <small class="form-help">L'année universitaire est automatiquement définie sur l'année en cours.</small>
+                                <label class="form-label" for="annee_universitaire_id">Année universitaire <span class="text-danger">*</span></label>
+                                <select class="form-select" id="annee_universitaire_id" name="annee_universitaire_id" required>
+                                    <option value="">Sélectionner une année</option>
+                                    @foreach($annees as $annee)
+                                        <option value="{{ $annee->id }}" @selected(old('annee_universitaire_id', $anneeSelectionnee?->id) == $annee->id)>
+                                            {{ $annee->name }} · {{ $annee->start_date?->format('d/m/Y') }} – {{ $annee->end_date?->format('d/m/Y') }}{{ $annee->is_current ? ' (en cours)' : '' }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <small class="form-help">Ce choix concerne uniquement cet emploi du temps. Vérifiez les dates de la semaine.</small>
+                                @error('annee_universitaire_id')
+                                    <div class="form-error">{{ $message }}</div>
+                                @enderror
                             </div>
-                            @else
-                            <div class="form-group">
-                                <label class="form-label">Année universitaire <span class="text-danger">*</span></label>
-                                <div class="form-input error">
-                                    <i class="fas fa-exclamation-triangle me-2"></i>
-                                    Aucune année universitaire active trouvée
-                                </div>
-                                <div class="form-error">Veuillez activer une année universitaire dans les paramètres.</div>
-                            </div>
-                            @endif
 
                             <div class="form-group">
                                 <label for="semestre" class="form-label">Période <span class="text-danger">*</span></label>
@@ -503,13 +470,13 @@
                         <div class="form-grid">
                             <div class="form-group">
                                 <div class="form-checkbox">
-                                    <input type="checkbox" id="is_active" name="is_active" value="1" {{ old('is_active', '1') == '1' ? 'checked' : '' }}>
+                                    <input type="checkbox" id="is_active" name="is_active" value="1" {{ old('is_active', '0') == '1' ? 'checked' : '' }}>
                                     <label for="is_active">Emploi du temps actif</label>
                                 </div>
                                 <small class="form-help">
                                     <i class="fas fa-info-circle me-1"></i>
-                                    Un seul emploi du temps peut être actif par classe à la fois. Si vous activez cet emploi du temps,
-                                    les autres seront automatiquement désactivés.
+                                    Un seul emploi du temps peut être actif par classe et par année. Si vous activez cet emploi du temps,
+                                    les autres de cette classe et de cette année seront désactivés.
                                 </small>
                             </div>
                         </div>
@@ -528,7 +495,7 @@
 
                 <!-- Actions -->
                 <div class="form-actions">
-                    <button type="button" class="btn-acasi secondary" onclick="window.location.href='{{ route('esbtp.emploi-temps.index') }}'">
+                    <button type="button" class="btn-acasi secondary" onclick="window.location.href='{{ route('esbtp.emploi-temps.index', ['annee_universitaire_id' => $anneeSelectionnee?->id]) }}'">
                         <i class="fas fa-times"></i>Annuler
                     </button>
                     <button type="submit" class="btn-acasi primary">
@@ -576,67 +543,3 @@ $(document).ready(function() {
 });
 </script>
 @endsection
-
-<!-- Modal pour les instructions de changement d'année -->
-<div class="modal fade" id="yearChangeModal" tabindex="-1" role="dialog" aria-labelledby="yearChangeModalLabel" aria-hidden="true">
-    <div class="modal-dialog" role="document">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="yearChangeModalLabel">Comment changer l'année académique ?</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="background: none; border: none; font-size: 1.5rem; font-weight: bold; color: #999; cursor: pointer;">
-                    <span aria-hidden="true">&times;</span>
-                </button>
-            </div>
-            <div class="modal-body">
-                <p><strong>Pour consulter les données d'une autre année :</strong></p>
-                <ol style="padding-left: 20px; line-height: 1.6; margin: 15px 0;">
-                    <li><strong>Aller dans</strong> : Menu → Années Universitaires</li>
-                    <li><strong>Trouver l'année souhaitée</strong> (ex: 2023-2024)</li>
-                    <li><strong>Cliquer sur "Activer"</strong> pour la définir comme année courante</li>
-                    <li><strong>Revenir ici</strong> : L'emploi du temps sera créé pour la nouvelle année courante</li>
-                </ol>
-                <hr style="margin: 15px 0;">
-                <p style="color: #6b7280; font-size: 14px;">
-                    <i class="fas fa-info-circle"></i>
-                    <strong>Note :</strong> Seule une année peut être "courante" à la fois.
-                    Changer l'année courante affecte la création des emplois du temps.
-                </p>
-                <div style="background: #f3f4f6; padding: 12px; border-radius: 6px; margin-top: 15px;">
-                    <strong>Exemple :</strong><br>
-                    • Année courante = 2024-2025 → Créer des emplois du temps pour 2024-2025<br>
-                    • Année courante = 2023-2024 → Créer des emplois du temps pour 2023-2024
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal" onclick="$('#yearChangeModal').modal('hide');">Fermer</button>
-                @can('annees.view')
-                <a href="{{ route('esbtp.annees-universitaires.index') }}" target="_blank" class="btn btn-primary">
-                    <i class="fas fa-external-link-alt"></i> Aller aux Années
-                </a>
-                @endcan
-            </div>
-        </div>
-    </div>
-</div>
-
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
-
-<script>
-function showYearChangeInfo() {
-    $('#yearChangeModal').modal('show');
-}
-
-// Gérer la fermeture de la modal d'info année
-$(document).ready(function() {
-    // Gérer la fermeture avec le bouton X
-    $('#yearChangeModal .close[data-dismiss="modal"]').on('click', function() {
-        $('#yearChangeModal').modal('hide');
-    });
-
-    // Gérer la fermeture avec le bouton Fermer
-    $('#yearChangeModal button[data-dismiss="modal"]').on('click', function() {
-        $('#yearChangeModal').modal('hide');
-    });
-});
-</script>

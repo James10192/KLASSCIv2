@@ -1751,6 +1751,7 @@
             return this.statusFilter !== 'all' || this.searchQuery.trim() !== '';
         }
     }">
+        <div id="edtYearContext" data-today="{{ $semaineCouranteValue }}">
         <!-- Header premium -->
         <div class="emploi-temps-header">
             <div class="et-header-inner">
@@ -1773,7 +1774,7 @@
                         </button>
                     @endif
                     @can('timetables.create')
-                        <a href="{{ route('esbtp.emploi-temps.create') }}" class="et-header-btn et-header-btn--primary">
+                        <a data-edt-create href="{{ route('esbtp.emploi-temps.create', ['annee_universitaire_id' => $anneeUniversitaireCourante?->id]) }}" class="et-header-btn et-header-btn--primary">
                             <i class="fas fa-plus-circle"></i> Nouveau
                         </a>
                     @endcan
@@ -1790,7 +1791,7 @@
                 <div>
                     <strong>Année universitaire échue :</strong>
                     {{ $anneeCourante->name }} s'est terminée le {{ $anneeEndDate->format('d/m/Y') }}.
-                    Pensez à activer la nouvelle année courante.
+                    Vous pouvez choisir une autre année dans les filtres.
                 </div>
             </div>
         @endif
@@ -1908,6 +1909,7 @@
             </div>
         @endif
 
+        </div>
         <!-- Alerts -->
         @if (session('success'))
             <div class="alert alert-success alert-dismissible fade show mb-lg" role="alert">
@@ -2068,26 +2070,14 @@
                         </select>
 
                         <div class="mb-3">
-                            <div style="display: flex; align-items: center; gap: var(--space-sm); margin-bottom: 8px;">
-                                <label for="annee_id" class="form-label mb-0" style="font-weight: 600; font-size: var(--text-small); text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-secondary);">Année Universitaire Courante</label>
-                                <button type="button" class="btn btn-sm" data-bs-toggle="modal" data-bs-target="#yearChangeModal" style="background: rgba(6, 182, 212, 0.12); color: var(--accent-blue); border: 1px solid rgba(6, 182, 212, 0.35); border-radius: 999px; padding: 2px 10px; font-weight: 600;">
-                                    <i class="fas fa-info-circle me-1"></i>Changer d'année
-                                </button>
-                            </div>
-                            {{-- Lecture seule : la liste désactivée n'était jamais envoyée. --}}
-                            <div id="annee_id" class="form-control" style="background-color: #f8f9fa;" aria-readonly="true">
-                                @if(isset($anneeUniversitaireCourante))
-                                    {{ $anneeUniversitaireCourante->name }} (Année en cours)
-                                @else
-                                    Aucune année active
-                                @endif
-                            </div>
-                            <div class="mt-2">
-                                <small class="text-muted">
-                                    <i class="fas fa-info-circle me-1"></i>
-                                    Les emplois du temps sont filtrés par l'année courante.
-                                </small>
-                            </div>
+                            <label for="annee_id" class="form-label">Année universitaire</label>
+                            <select id="annee_id" class="form-select" name="annee_universitaire_id" required>
+                                <option value="" disabled @selected(! $anneeUniversitaireCourante)>Sélectionner une année</option>
+                                @foreach($annees as $annee)
+                                    <option value="{{ $annee->id }}" @selected($anneeUniversitaireCourante?->id == $annee->id)>{{ $annee->name }}{{ $annee->is_current ? ' (en cours)' : '' }}</option>
+                                @endforeach
+                            </select>
+                            <small class="text-muted">Ce filtre ne modifie pas l’année de l’établissement.</small>
                         </div>
 
                         <div class="mb-3">
@@ -2103,7 +2093,7 @@
                         </div>
 
                             <div class="d-grid gap-2">
-                                <button type="button" id="applyFiltersBtn" class="btn-acasi primary">
+                                <button type="submit" id="applyFiltersBtn" class="btn-acasi primary">
                                     <i class="fas fa-search me-2"></i>Appliquer les filtres
                                 </button>
                                 <a href="{{ route('esbtp.emploi-temps.index') }}" class="btn-acasi secondary">
@@ -2124,7 +2114,7 @@
                     <div class="card-body">
                         <div class="d-grid gap-2">
                             @can('timetables.create')
-                            <a href="{{ route('esbtp.emploi-temps.create') }}" class="btn-acasi success">
+                            <a data-edt-create href="{{ route('esbtp.emploi-temps.create', ['annee_universitaire_id' => $anneeUniversitaireCourante?->id]) }}" class="btn-acasi success">
                                 <i class="fas fa-plus-circle me-2"></i>Créer emploi du temps
                             </a>
                             @endcan
@@ -2189,7 +2179,7 @@
                         </div>
                         <p class="text-muted mb-0">Lancez la génération rapide ou créez manuellement la semaine.</p>
                         <img src="{{ asset('assets/guides/timetable/step-4-generate.png') }}" alt="Génération emploi du temps">
-                        <a class="tips-step-action" href="{{ route('esbtp.emploi-temps.create') }}">
+                        <a class="tips-step-action" data-edt-create href="{{ route('esbtp.emploi-temps.create', ['annee_universitaire_id' => $anneeUniversitaireCourante?->id]) }}">
                             <i class="fas fa-calendar-plus"></i>Créer l’emploi du temps
                         </a>
                     </div>
@@ -2323,51 +2313,12 @@
 @endif
 @endsection
 
-<!-- Modal pour les instructions de changement d'année -->
-<div class="modal fade" id="yearChangeModal" tabindex="-1" role="dialog" aria-labelledby="yearChangeModalLabel" aria-hidden="true">
-    <div class="modal-dialog" role="document">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="yearChangeModalLabel">Comment changer l'année universitaire ?</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <p><strong>Pour consulter les données d'une autre année :</strong></p>
-                <ol style="padding-left: 20px; line-height: 1.6; margin: 15px 0;">
-                    <li><strong>Aller dans</strong> : Menu → Années Universitaires</li>
-                    <li><strong>Trouver l'année souhaitée</strong> (ex: 2023-2024)</li>
-                    <li><strong>Cliquer sur "Activer"</strong> pour la définir comme année courante</li>
-                    <li><strong>Revenir ici</strong> : Les emplois du temps affichés se mettront à jour automatiquement</li>
-                </ol>
-                <hr style="margin: 15px 0;">
-                <p style="color: #6b7280; font-size: 14px;">
-                    <i class="fas fa-info-circle"></i>
-                    <strong>Note :</strong> Seule une année peut être "courante" à la fois.
-                    Changer l'année courante affecte l'affichage des emplois du temps dans toute l'application.
-                </p>
-                <div style="background: #f3f4f6; padding: 12px; border-radius: 6px; margin-top: 15px;">
-                    <strong>Exemple :</strong><br>
-                    • Année courante = 2024-2025 → Voir les emplois du temps de 2024-2025<br>
-                    • Année courante = 2023-2024 → Voir les emplois du temps de 2023-2024
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
-                @can('annees.view')
-                <a href="{{ route('esbtp.annees-universitaires.index') }}" target="_blank" class="btn btn-primary">
-                    <i class="fas fa-external-link-alt"></i> Aller aux Années
-                </a>
-                @endcan
-            </div>
-        </div>
-    </div>
-</div>
-
 @if(!empty($timetableShortcut) && ($timetableShortcut['show'] ?? false) && (auth()->user()->hasAnyPermission(['admin.access', 'identity.school_manager']) || auth()->user()->can('timetables.create')))
 <div class="modal fade" id="quickGenerateModal" tabindex="-1" aria-labelledby="quickGenerateModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <form method="POST" action="{{ route('esbtp.emploi-temps.quick-generate') }}">
+                <input type="hidden" name="annee_universitaire_id" value="{{ $anneeUniversitaireCourante?->id }}">
                 @csrf
                 <div class="modal-header">
                     <h5 class="modal-title" id="quickGenerateModalLabel">
@@ -2501,7 +2452,9 @@
 
 @push('scripts')
 <script>
-document.addEventListener('DOMContentLoaded', function () {
+document.addEventListener('edt:year', initEdtBulk);
+document.addEventListener('DOMContentLoaded', initEdtBulk);
+function initEdtBulk() {
     const bulkEditModal = document.getElementById('bulkEditModal');
     if (!bulkEditModal) {
         return;
@@ -2563,7 +2516,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     updateState();
-});
+}
 </script>
 @endpush
 
@@ -2685,6 +2638,8 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         // Seul le dernier filtre sélectionné peut remplacer les trois vues.
+        const yearSelect = document.getElementById('annee_id');
+        let displayedYear = yearSelect.value;
         let refreshSequence = 0;
         let refreshController = null;
         function fetchEmploisTempsData() {
@@ -2694,19 +2649,21 @@ document.addEventListener('DOMContentLoaded', function () {
             const form = document.getElementById('filterForm');
             const formData = new FormData(form);
             const params = new URLSearchParams(formData);
+            const yearChanged = yearSelect.value !== displayedYear;
+            if (yearChanged) params.set('semaine', '');
 
             debugLog('🔄 Fetching emplois temps with params:', Object.fromEntries(params));
 
             // Show loading overlay
             showOverlay();
 
-            const targetUrl = `{{ route("esbtp.emploi-temps.refresh") }}?${params.toString()}`;
+            const targetUrl = yearChanged ? form.action + "?" + params.toString() : `{{ route("esbtp.emploi-temps.refresh") }}?${params.toString()}`;
 
             fetch(targetUrl, {
                 method: 'GET',
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest',
-                    'Accept': 'application/json'
+                    'Accept': yearChanged ? 'text/html' : 'application/json'
                 },
                 credentials: 'same-origin',
                 signal: refreshController ? refreshController.signal : undefined
@@ -2715,7 +2672,21 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (!response.ok) {
                     throw new Error('Erreur lors du chargement des emplois du temps.');
                 }
-                return response.json();
+                if (!yearChanged) return response.json();
+                // Réutiliser le rendu de l’index pour les semaines et les dialogues liés à l’année.
+                return response.text().then(html => {
+                    const page = new DOMParser().parseFromString(html, 'text/html');
+                    const byId = id => page.getElementById(id);
+                    if (byId('annee_id')?.value !== params.get('annee_universitaire_id')) {
+                        throw new Error('Année indisponible.');
+                    }
+                    return {
+                        success: true, page,
+                        html_cards: byId('cardsContainer').innerHTML,
+                        html_compact: byId('compactContainer').innerHTML,
+                        html_table: byId('tableBody').innerHTML
+                    };
+                });
             })
             .then(data => {
                 if (sequence !== refreshSequence) return;
@@ -2724,6 +2695,24 @@ document.addEventListener('DOMContentLoaded', function () {
                     const hasDataTable = typeof $ !== 'undefined' && typeof $.fn.dataTable !== 'undefined';
                     if (hasDataTable && $.fn.dataTable.isDataTable('#emploiTempsTable')) {
                         $('#emploiTempsTable').DataTable().destroy();
+                    }
+                    if (data.page) {
+                        for (const id of ['edtYearContext', 'bulkEditModal', 'weekPickerModal', 'quickGenerateModal', 'quickGenerateConfirmModal', 'quickGenerateHelpModal']) {
+                            const old = document.getElementById(id);
+                            const next = data.page.getElementById(id);
+                            if (old?.classList.contains('modal')) window.bootstrap?.Modal.getInstance(old)?.dispose();
+                            if (old && next) old.replaceWith(next);
+                            else if (next) document.body.append(next);
+                            else old?.remove();
+                        }
+                        document.getElementById('semaine').innerHTML = data.page.getElementById('semaine').innerHTML;
+                        displayedYear = params.get('annee_universitaire_id');
+                        document.querySelectorAll('[data-edt-create]').forEach(link => {
+                            const url = new URL(link.href);
+                            url.searchParams.set('annee_universitaire_id', displayedYear);
+                            link.href = url.href;
+                        });
+                        document.dispatchEvent(new Event('edt:year'));
                     }
                     // Update cards container
                     document.getElementById('cardsContainer').innerHTML = data.html_cards;
@@ -2760,6 +2749,7 @@ document.addEventListener('DOMContentLoaded', function () {
             })
             .catch(error => {
                 if (sequence !== refreshSequence || error.name === 'AbortError') return;
+                yearSelect.value = displayedYear;
                 debugError('❌ Fetch error:', error);
                 if (typeof window.klassciToast === 'function') {
                     window.klassciToast('error', 'Erreur de connexion au serveur : ' + error.message);
@@ -2839,7 +2829,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
 @push('scripts')
 <script>
-(function () {
+document.addEventListener('edt:year', initEdtWeeks);
+initEdtWeeks();
+function initEdtWeeks() {
     const weekSelect = document.getElementById('semaine');
     if (!weekSelect) { return; }
 
@@ -2911,7 +2903,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
     if (todayBtn) {
-        const todayValue = @json($semaineCouranteValue ?? null);
+        const todayValue = document.getElementById('edtYearContext').dataset.today;
         todayBtn.addEventListener('click', () => { if (todayValue) { setWeek(todayValue); } });
     }
     if (allBtn) {
@@ -2956,6 +2948,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     syncActiveState(weekSelect.value);
-})();
+}
 </script>
 @endpush

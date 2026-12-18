@@ -6,13 +6,56 @@ use App\Domain\AcademicPilotage\DTO\AcademicActorScopeResolution;
 use App\Domain\AcademicPilotage\Enums\AcademicResponsibility;
 use App\Domain\AcademicPilotage\Models\AcademicActorAssignment;
 use App\Domain\AcademicPilotage\Models\GradeSheet;
+use App\Models\ESBTPClasse;
 use App\Models\ESBTPEvaluation;
+use App\Models\ESBTPSeanceCours;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class AcademicActorScopeService
 {
+    /** Une responsabilité porte sur une classe et une année, jamais sur les séances. */
+    public function gradeEntryClasses(User $actor, int $yearId): Builder
+    {
+        return AcademicActorAssignment::query()
+            ->select('classe_id')
+            ->where('user_id', $actor->getKey())
+            ->where('annee_universitaire_id', $yearId)
+            ->where('is_active', true)
+            ->where('responsibility', AcademicResponsibility::GRADE_ENTRY->value);
+    }
+
+    /** Une délégation de saisie ouvre les fiches, pas la grille générale ni ses exports. */
+    public function gradeEntryClassOptions(User $actor, ?int $yearId): Collection
+    {
+        if (! $yearId || ! $actor->can('module.academic_pilotage.access')
+            || ! $actor->can('academic_pilotage.view') || ! $actor->can('academic_sheets.view_own')
+            || ! $actor->can('academic_sheets.enter')) {
+            return collect();
+        }
+
+        return ESBTPClasse::query()->without(['filiere', 'niveau', 'annee'])
+            ->whereIn('id', $this->gradeEntryClasses($actor, $yearId))
+            ->orderBy('name')->get(['id', 'name', 'systeme_academique']);
+    }
+
+    public function restrictToScheduledClasses(Builder $classes, User $actor, ?int $yearId): void
+    {
+        if (! $yearId || ! ($teacherId = $actor->teacherProfile?->getKey())) {
+            $classes->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $classes->whereIn('id', ESBTPSeanceCours::query()
+            ->join('esbtp_emploi_temps', 'esbtp_seance_cours.emploi_temps_id', '=', 'esbtp_emploi_temps.id')
+            ->where('esbtp_seance_cours.teacher_id', $teacherId)
+            ->where('esbtp_emploi_temps.annee_universitaire_id', $yearId)
+            ->select('esbtp_seance_cours.classe_id'));
+    }
+
     public function hasGlobalScope(User $user): bool
     {
         return $user->can('academic_pilotage.view_all')

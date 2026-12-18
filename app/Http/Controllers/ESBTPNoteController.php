@@ -10,6 +10,7 @@ use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPBulletin;
 use App\Domain\Academique\CoherenceSystemeAcademique;
 use App\Domain\AcademicPilotage\Exceptions\AcademicPilotageException;
+use App\Domain\AcademicPilotage\Services\AcademicActorScopeService;
 use App\Domain\AcademicPilotage\Services\AcademicPeriodNormalizer;
 use App\Domain\Notes\SaisieGroupeeDeNotes;
 use App\Models\ESBTPClasse;
@@ -109,10 +110,9 @@ class ESBTPNoteController extends Controller
     public function index(Request $request)
     {
         // is_current reste le défaut ; l'URL ne change que cet écran et ses appels AJAX.
-        $anneeCourante = ESBTPAnneeUniversitaire::where('is_current', 1)->first();
         $anneeSelectionnee = $request->filled('annee_universitaire_id')
             ? ESBTPAnneeUniversitaire::findOrFail((int) $request->input('annee_universitaire_id'))
-            : $anneeCourante;
+            : ESBTPAnneeUniversitaire::anneeCourante();
         $anneeAcademique = $anneeSelectionnee ? $anneeSelectionnee->name : 'Aucune année active';
         $anneeSelectionneeId = $anneeSelectionnee?->id;
         $anneesUniversitaires = ESBTPAnneeUniversitaire::orderByDesc('id')->get();
@@ -137,25 +137,12 @@ class ESBTPNoteController extends Controller
 
         // Enseignant : ne voir que les classes où il a des séances dans l'emploi du temps
         $user = Auth::user();
-        if ($user && $user->can('identity.teach') && ! $user->can('identity.coordinate')) {
-            $teacher = $user->teacherProfile;
-            if ($teacher && $anneeSelectionnee) {
-                $classeIds = ESBTPSeanceCours::query()
-                    ->join('esbtp_emploi_temps', 'esbtp_seance_cours.emploi_temps_id', '=', 'esbtp_emploi_temps.id')
-                    ->where('esbtp_seance_cours.teacher_id', $teacher->id)
-                    ->where('esbtp_emploi_temps.annee_universitaire_id', $anneeSelectionnee->id)
-                    ->distinct()
-                    ->pluck('esbtp_seance_cours.classe_id');
-                $classesQuery->whereIn('id', $classeIds);
-            } elseif ($teacher) {
-                $classeIds = ESBTPSeanceCours::where('teacher_id', $teacher->id)
-                    ->distinct()->pluck('classe_id');
-                $classesQuery->whereIn('id', $classeIds);
-            } else {
-                // Aucun profil enseignant exploitable : ne pas exposer toutes
-                // les classes de l'établissement par défaut.
-                $classesQuery->whereRaw('1 = 0');
-            }
+        $enseignantRestreint = $user && $user->can('identity.teach') && ! $user->can('identity.coordinate');
+        $affectationsSaisie = collect();
+        if ($enseignantRestreint) {
+            $scope = app(AcademicActorScopeService::class);
+            $affectationsSaisie = $scope->gradeEntryClassOptions($user, $anneeSelectionneeId);
+            $scope->restrictToScheduledClasses($classesQuery, $user, $anneeSelectionneeId);
         }
 
         if ($request->filled('search')) {
@@ -327,12 +314,16 @@ class ESBTPNoteController extends Controller
                 'hero_stats' => $heroStats,
                 'annee_name' => $anneeAcademique,
                 'annee_id' => $anneeSelectionneeId,
+                'affectations_html' => view('esbtp.notes.partials.affectations-saisie', compact('affectationsSaisie', 'anneeSelectionneeId', 'anneeAcademique'))->render(),
             ]);
         }
 
         if ($isAjax) {
             // For AJAX requests, use the old system
-            $query = ESBTPNote::whereHas('evaluation', function ($q) use ($anneeSelectionnee) {
+            $query = ESBTPNote::whereHas('evaluation', function ($q) use ($anneeSelectionnee, $enseignantRestreint, $classeIds) {
+                if ($enseignantRestreint) {
+                    $q->whereIn('classe_id', $classeIds);
+                }
                 if ($anneeSelectionnee) {
                     $q->where('annee_universitaire_id', $anneeSelectionnee->id);
                 }
@@ -363,7 +354,9 @@ class ESBTPNoteController extends Controller
             $notes = $query->latest()->paginate(50);
 
             // Get filter options
-            $classes = ESBTPClasse::where('is_active', true)->orderBy('name')->get();
+            if (! $enseignantRestreint) {
+                $classes = ESBTPClasse::where('is_active', true)->orderBy('name')->get();
+            }
             $matieres = ESBTPMatiere::whereNull('unite_enseignement_id') // BTS only : exclure les ECUE LMD
             ->orderBy('name')->get();
             $filieres = ESBTPFiliere::orderBy('name')->get();
@@ -375,11 +368,11 @@ class ESBTPNoteController extends Controller
                 ? collect()
                 : User::whereHas('roles', fn ($q) => $q->whereIn('name', ['teacher', 'enseignant']))->orderBy('name')->get();
 
-            return view('esbtp.notes.index', compact('notes', 'classes', 'allClasses', 'matieres', 'anneeAcademique', 'anneeSelectionneeId', 'anneesUniversitaires', 'filieres', 'niveaux', 'classStatsById', 'heroStats', 'semesterWeights', 'evaluationTypes', 'enseignants'));
+            return view('esbtp.notes.index', compact('notes', 'classes', 'allClasses', 'matieres', 'anneeAcademique', 'anneeSelectionneeId', 'anneesUniversitaires', 'filieres', 'niveaux', 'classStatsById', 'heroStats', 'semesterWeights', 'evaluationTypes', 'enseignants', 'affectationsSaisie'));
         }
 
         // Get filter options for dropdowns (if needed)
-        $allClasses = ESBTPClasse::where('is_active', true)->orderBy('name')->get();
+        $allClasses = $enseignantRestreint ? $classes : ESBTPClasse::where('is_active', true)->orderBy('name')->get();
         $matieres = ESBTPMatiere::whereNull('unite_enseignement_id') // BTS only : exclure les ECUE LMD
             ->orderBy('name')->get();
 
@@ -392,6 +385,7 @@ class ESBTPNoteController extends Controller
             : User::whereHas('roles', fn ($q) => $q->whereIn('name', ['teacher', 'enseignant']))->orderBy('name')->get();
 
         return view('esbtp.notes.index', compact(
+            'affectationsSaisie',
             'classes',
             'allClasses',
             'matieres',

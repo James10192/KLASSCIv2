@@ -1,6 +1,8 @@
 @push('scripts')
 <script>
-document.addEventListener('DOMContentLoaded', function () {
+document.addEventListener('edt:year', initQuickGenerateEdt);
+document.addEventListener('DOMContentLoaded', initQuickGenerateEdt);
+function initQuickGenerateEdt() {
     const quickGenerateModal = document.getElementById('quickGenerateModal');
     if (!quickGenerateModal) {
         return;
@@ -130,6 +132,6 @@ document.addEventListener('DOMContentLoaded', function () {
             quickGenerateForm.submit();
         });
     }
-});
+}
 </script>
 @endpush

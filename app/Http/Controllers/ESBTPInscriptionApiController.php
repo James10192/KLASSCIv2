@@ -70,17 +70,6 @@ class ESBTPInscriptionApiController extends Controller
             $request->input("annee_universitaire_id");
         $formationId = $request->input("formation_id");
 
-        // Ajouter des logs pour debug
-        \Illuminate\Support\Facades\Log::info(
-            "Récupération des classes (Inscription)",
-            [
-                "filiere_id" => $filiereId,
-                "niveau_id" => $niveauId,
-                "annee_id" => $anneeId,
-                "formation_id" => $formationId,
-            ],
-        );
-
         $query = ESBTPClasse::select(
             "esbtp_classes.*",
             "f.name as filiere_name",
@@ -116,34 +105,23 @@ class ESBTPInscriptionApiController extends Controller
             $query->where("esbtp_classes.niveau_etude_id", $niveauId);
         }
 
-        if ($anneeId) {
-            $query->where("esbtp_classes.annee_universitaire_id", $anneeId);
-        }
-
         if ($formationId) {
             $query->where("esbtp_classes.formation_id", $formationId);
         }
 
-        // Log pour vérifier la requête SQL générée
-        \Illuminate\Support\Facades\Log::info(
-            "Requête SQL pour les classes (Inscription)",
-            [
-                "sql" => $query->toSql(),
-                "bindings" => $query->getBindings(),
-            ],
-        );
-
-        // Annee des places : celle choisie dans le formulaire (annee_places),
-        // sinon la courante. Distincte du filtre annee_id ci-dessus.
-        $anneePlaces = $request->integer('annee_places');
-        $anneeCourante = ($anneePlaces ? \App\Models\ESBTPAnneeUniversitaire::find($anneePlaces) : null)
-            ?? \App\Models\ESBTPAnneeUniversitaire::where('is_current', true)->first();
-
-        // Une requete pour toutes les classes, la regle de ESBTPClasse.
-        $prises = $anneeCourante ? ESBTPClasse::placesPrisesParClasse($anneeCourante->id) : collect();
-        $classes = $query->get()->map(function ($classe) use ($prises) {
-            $classe->places_disponibles = max(0, ($classe->places_totales ?? 0) - (int) ($prises[$classe->id] ?? 0));
-            return $classe;
+        // Les classes sont universelles. Seules les places dépendent de l'année.
+        $anneePlaces = $request->input('annee_places') ?: $anneeId;
+        if ($anneePlaces !== null && $anneePlaces !== '') {
+            validator(['annee_places' => $anneePlaces], [
+                'annee_places' => 'integer|min:1|exists:esbtp_annee_universitaires,id',
+            ])->validate();
+        }
+        $prises = ESBTPClasse::placesPrisesParClasse((int) $anneePlaces ?: null);
+        $classes = $query->get()->map(function (ESBTPClasse $classe) use ($prises) {
+            // Sur le modèle, l'accesseur recalcule la disponibilité de l'année courante.
+            $ligne = $classe->toArray();
+            $ligne['places_disponibles'] = max(0, (int) $classe->places_totales - ($prises[$classe->id] ?? 0));
+            return $ligne;
         });
 
         return response()->json($classes);
@@ -292,13 +270,17 @@ class ESBTPInscriptionApiController extends Controller
             $scope['annee_universitaire_id'] = $validated['annee_universitaire_id']
                 ?? ESBTPAnneeUniversitaire::anneeCourante()?->id;
 
+            $configurations = ESBTPFraisConfiguration::getApplicableForCategories($allCategories->modelKeys(), $scope);
+            $optionsClasse = \App\Models\ESBTPFraisOption::classBased()
+                ->whereIn('configuration_id', $configurations->pluck('id'))
+                ->active()->ordered()->get()->groupBy('configuration_id');
+            $facultatives = $allCategories->where('is_mandatory', false);
+            $facultatives->load(['options.assignments.filiere', 'options.assignments.niveau']);
+
             foreach ($allCategories as $category) {
                 // L'audience est une propriété de la combinaison académique,
                 // pas du catalogue de frais partagé entre tous les niveaux.
-                $configuration = ESBTPFraisConfiguration::getApplicableForScope(
-                    $category->id,
-                    $scope,
-                );
+                $configuration = $configurations->get($category->id);
                 if (! $fraisAudience->categoryAppliesToStudent(
                     $category,
                     $statutEtablissement,
@@ -307,75 +289,25 @@ class ESBTPInscriptionApiController extends Controller
                     continue;
                 }
 
-                \Log::info("Traitement catégorie", [
-                    "category_id" => $category->id,
-                    "category_name" => $category->name,
-                    "category_type" => $category->category_type,
-                    "is_mandatory" => $category->is_mandatory,
-                ]);
-
                 $defaultAmount = $category->default_amount;
-                $isConfigured = false;
-                $configurationType = "default";
+                $configurationType = 'default';
                 $options = collect();
-
+                $erreurBareme = null;
                 if ($category->is_mandatory) {
-                    // FRAIS OBLIGATOIRES : Recherche configuration par classe
-
-
                     if ($configuration) {
-                        $defaultAmount = $configuration->getMontantByStatus(
-                            $affectationStatus,
-                        );
-                        $isConfigured = true;
-                        $configurationType = "configuration";
-                        \Log::info(
-                            "Configuration trouvée pour catégorie {$category->name}",
-                            [
-                                "affectation_status" => $affectationStatus,
-                                "amount" => $defaultAmount,
-                            ],
-                        );
+                        $defaultAmount = $configuration->getMontantByStatus($affectationStatus);
+                        $configurationType = 'configuration';
+                        $options = $optionsClasse->get($configuration->id, collect())
+                            ->where('frais_category_id', $category->id)->values();
                     }
-
-                    // 2. Chercher des variants/options class-based pour cette catégorie
-                    $classBasedOptions = \App\Models\ESBTPFraisOption::classBased()
-                        ->forFraisCategory($category->id)
-                        ->active()
-                        ->ordered()
-                        ->get();
-
-                    if ($classBasedOptions->count() > 0) {
-                        $options = $classBasedOptions;
-                        $isConfigured = true;
-                        if ($configurationType === "default") {
-                            $configurationType = "class_variants";
-                        }
-                        \Log::info(
-                            "Options class-based trouvées pour {$category->name}",
-                            ["count" => $classBasedOptions->count()],
-                        );
-                    }
+                    $erreurBareme = $fraisAudience::erreurBareme($category->name, $configuration !== null, $defaultAmount);
+                    $isConfigured = $erreurBareme === null;
                 } else {
-                    // SERVICES OPTIONNELS : Utiliser EXACTEMENT la même logique qu'optional-config
-                    $categoryWithOptions = ESBTPFraisCategory::with([
-                        "options.assignments.filiere",
-                        "options.assignments.niveau",
-                    ])
-                        ->where("id", $category->id)
-                        ->first();
-
-                    if (
-                        $categoryWithOptions &&
-                        $categoryWithOptions->options->count() > 0
-                    ) {
-                        $options = $categoryWithOptions->options;
-                        $isConfigured = true;
-                        $configurationType = "global_options";
-                        \Log::info(
-                            "Options trouvées pour {$category->name} (logique optional-config)",
-                            ["count" => $options->count()],
-                        );
+                    $options = $category->options;
+                    $category->unsetRelation('options');
+                    $isConfigured = $options->isNotEmpty();
+                    if ($isConfigured) {
+                        $configurationType = 'global_options';
                     }
                 }
 
@@ -389,7 +321,8 @@ class ESBTPInscriptionApiController extends Controller
                 $fraisData[] = [
                     "category" => $category,
                     "default_amount" => $defaultAmount,
-                    "configured_amount" => $defaultAmount,
+                    "configured_amount" => $erreurBareme === null ? $defaultAmount : null,
+                    "bareme_error" => $erreurBareme,
                     "variants" => $options, // Compatibilité avec interface existante
                     "options" => $options,
                     "is_mandatory" => $category->is_mandatory,
@@ -407,8 +340,10 @@ class ESBTPInscriptionApiController extends Controller
                 "has_unconfigured_fees" => $hasUnconfiguredFees,
             ]);
 
-            if (app(EnrollmentAmountVisibility::class)->hideAmounts(auth()->user())) {
+            $hideAmounts = app(EnrollmentAmountVisibility::class)->hideAmounts(auth()->user());
+            if ($hideAmounts) {
                 $fraisData = array_map(static function (array $item): array {
+                    $item["category"]->makeHidden(['default_amount']);
                     $item["default_amount"] = null;
                     $item["configured_amount"] = null;
                     $item["category_default_amount"] = null;
@@ -435,7 +370,7 @@ class ESBTPInscriptionApiController extends Controller
                 "frais" => $fraisData,
                 "has_unconfigured_fees" => $hasUnconfiguredFees,
                 "configure_url" => route("esbtp.frais.configure"),
-                "hide_amounts" => app(EnrollmentAmountVisibility::class)->hideAmounts(auth()->user()),
+                "hide_amounts" => $hideAmounts,
             ]);
         } catch (\Exception $e) {
             \Log::error("Erreur getFraisByClasse: " . $e->getMessage(), [

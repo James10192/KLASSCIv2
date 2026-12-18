@@ -215,9 +215,9 @@ class ESBTPEmploiTemps extends Model
     public static function setAsCurrent($id)
     {
         // Récupérer la classe de l'emploi du temps
-        $classeId = self::where('id', $id)->value('classe_id');
+        $emploi = self::find($id, ['classe_id', 'annee_universitaire_id']);
 
-        if (!$classeId) {
+        if (! $emploi?->classe_id || ! $emploi->annee_universitaire_id) {
             \Log::error('Impossible de définir l\'emploi du temps comme actuel: classe non trouvée', [
                 'emploi_temps_id' => $id
             ]);
@@ -225,7 +225,8 @@ class ESBTPEmploiTemps extends Model
         }
 
         // Désactiver tous les autres emplois du temps pour cette classe
-        self::where('classe_id', $classeId)
+        self::where('classe_id', $emploi->classe_id)
+            ->where('annee_universitaire_id', $emploi->annee_universitaire_id)
             ->where('id', '!=', $id)
             ->update([
                 'is_current' => false,

@@ -503,15 +503,12 @@ class ESBTPInscriptionController extends Controller
                 $photoFilename,
             );
 
-            $affectationStatus = $request->input(
-                "affectation_status",
-                ESBTPInscription::DEFAULT_AFFECTATION_STATUS,
-            );
-
             $inscriptionData = $this->inscriptionService->prepareInscriptionData(
                 $classe,
                 $request->validated(),
             );
+            // Le dossier et ses souscriptions utilisent le même statut validé.
+            $affectationStatus = $inscriptionData['affectation_status'];
 
             if ($creationRequestKey !== null) {
                 $inscriptionData['creation_request_key'] = $creationRequestKey;

@@ -593,7 +593,7 @@ tr[data-inscription-id] > td { transition: background .15s ease; }
                         <p>Consultez et gérez toutes les inscriptions de l'établissement</p>
                         <span class="ii-hero-chip">
                             <i class="fas fa-calendar-alt"></i>
-                            Année {{ $anneeEnCours->name ?? 'non définie' }}
+                            Année <span id="ii-annee-affichee" data-courante="{{ $anneeEnCours->name ?? 'non définie' }}">{{ $annees->firstWhere('id', request('annee'))?->name ?? $anneeEnCours->name ?? 'non définie' }}</span>
                         </span>
                     </div>
                 </div>
@@ -691,8 +691,8 @@ tr[data-inscription-id] > td { transition: background .15s ease; }
                                             data-preview="{{ route('esbtp.inscriptions.frais-manquants.preview') }}"
                                             data-apply="{{ route('esbtp.inscriptions.frais-manquants.apply') }}"
                                             data-scope="annee"
-                                            @if(request('annee') || ($anneeEnCours?->id))
-                                                data-annee-id="{{ request('annee') ?: $anneeEnCours?->id }}"
+                                            @if($anneeEnCours?->id)
+                                                data-annee-id="{{ $anneeEnCours->id }}"
                                             @endif>
                                         <i class="fas fa-calendar-alt"></i>Sur toute l'année
                                     </button>

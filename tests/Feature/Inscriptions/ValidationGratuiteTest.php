@@ -572,7 +572,7 @@ class ValidationGratuiteTest extends TestCase
      * Régression de création : l'ancienne sauvegarde ignorait systématiquement
      * les frais obligatoires à 0 FCFA, malgré un barème BTS/LMD explicite.
      */
-    private function genererLaSouscriptionAbsente(): ESBTPFraisSubscription
+    private function genererLaSouscriptionAbsente(): ?ESBTPFraisSubscription
     {
         // Reproduire une nouvelle inscription, avant toute souscription.
         // Suppression SQL ciblée pour ne pas dépendre du soft-delete du modèle.
@@ -590,7 +590,7 @@ class ValidationGratuiteTest extends TestCase
 
         return ESBTPFraisSubscription::where('inscription_id', $this->inscription->id)
             ->where('frais_category_id', $this->categorie->id)
-            ->firstOrFail();
+            ->first();
     }
 
 
@@ -697,8 +697,7 @@ class ValidationGratuiteTest extends TestCase
     {
         $this->app->forgetInstance(ApplicableFraisResolver::class);
         $this->categorie->update(['default_amount' => 0]);
-        $souscription = $this->genererLaSouscriptionAbsente();
-        $this->assertSame(0.0, (float) $souscription->amount);
+        $this->assertNull($this->genererLaSouscriptionAbsente());
 
         $this->getJson(route('esbtp.inscriptions.validation-preview', $this->inscription))
             ->assertOk()->assertJsonPath('eligible', false);
@@ -826,6 +825,45 @@ class ValidationGratuiteTest extends TestCase
         ])->assertOk()->assertJsonPath('stats.validees_direct', 1);
         $this->assertSame('active', $this->inscription->fresh()->status);
         $this->assertSame(0, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
+    }
+
+    private function apercuFraisObligatoire(): array
+    {
+        $requete = \Illuminate\Http\Request::create('/', 'GET', [
+            'annee_universitaire_id' => $this->inscription->annee_universitaire_id,
+            'affectation_status' => 'affecté',
+        ]);
+        $reponse = app(\App\Http\Controllers\ESBTPInscriptionApiController::class)
+            ->getFraisByClasse($this->inscription->classe_id, $requete);
+        $this->assertSame(200, $reponse->getStatusCode());
+
+        return collect($reponse->getData(true)['frais'])->firstWhere('category.id', $this->categorie->id);
+    }
+
+    public function test_apercu_frais_signale_le_catalogue_positif_et_nomme_les_deux_baremes_absents(): void
+    {
+        $this->app->forgetInstance(ApplicableFraisResolver::class);
+        $autre = ESBTPFraisCategory::factory()->create([
+            'is_active' => true, 'is_mandatory' => true, 'default_amount' => 0,
+        ]);
+        $ligne = $this->apercuFraisObligatoire();
+        $this->assertSame([], app(\App\Services\ESBTPInscriptionService::class)->generateFeesForInscription($this->inscription));
+        $this->assertFalse($ligne['is_configured']);
+        $this->assertNull($ligne['configured_amount']);
+        $this->assertStringContainsString($this->categorie->name, $ligne['bareme_error']);
+        $decision = app(ExonerationInscription::class)->examiner($this->inscription);
+        $this->assertFalse($decision['eligible']);
+        $this->assertStringContainsString($ligne['bareme_error'], $decision['message']);
+        $this->assertStringContainsString($autre->name, $decision['message']);
+    }
+
+    public function test_apercu_frais_accepte_le_zero_annuel_lmd(): void
+    {
+        $this->baremeReel('LMD', 0);
+        $ligne = $this->apercuFraisObligatoire();
+        $this->assertSame(0.0, app(\App\Services\ESBTPInscriptionService::class)->generateFeesForInscription($this->inscription)[0]['amount']);
+        $this->assertTrue($ligne['is_configured']);
+        $this->assertNull($ligne['bareme_error']);
     }
 
     public function test_absence_de_configuration_ne_se_transforme_pas_en_gratuite_meme_par_defaut_zero(): void

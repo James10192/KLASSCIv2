@@ -609,7 +609,7 @@ class ESBTPInscriptionService
      * @param string $affectationStatus Statut d'affectation pour le calcul des frais
      * @return array Liste des frais générés
      */
-    public function generateFeesForInscription(ESBTPInscription $inscription, array $selectedOptionals = [], string $affectationStatus = ESBTPInscription::DEFAULT_AFFECTATION_STATUS)
+    public function generateFeesForInscription(ESBTPInscription $inscription, array $selectedOptionals = [], ?string $affectationStatus = null)
     {
         $generatedFees = [];
         
@@ -617,7 +617,7 @@ class ESBTPInscriptionService
             $resolver = app(\App\Services\ApplicableFraisResolver::class);
             $mandatoryFees = $resolver->resolveMandatoryFeesForInscription($inscription, $affectationStatus);
 
-            foreach ($mandatoryFees as $fee) {
+            foreach ($mandatoryFees->whereNull('bareme_error') as $fee) {
                 $generatedFees[] = [
                     'id' => 'mandatory_' . $fee['category']->id,
                     'category_id' => $fee['category']->id,
@@ -663,98 +663,6 @@ class ESBTPInscriptionService
                 ];
             }
 
-            $this->createOptionalFeeSubscriptions($inscription, $selectedOptionals);
-
-            return $generatedFees;
-
-            // 1. Charger la classe de l'inscription
-            $classe = $inscription->classe;
-            if (!$classe) {
-                Log::warning('Classe non trouvée pour l\'inscription', ['inscription_id' => $inscription->id]);
-                return [];
-            }
-
-            // 2. Générer les frais obligatoires
-            $mandatoryCategories = \App\Models\ESBTPFraisCategory::where('is_mandatory', true)
-                ->where('is_active', true)
-                ->get();
-
-            foreach ($mandatoryCategories as $category) {
-                // Chercher une configuration spécifique pour cette classe
-                $configuration = \App\Models\ESBTPFraisConfiguration::where('frais_category_id', $category->id)
-                    ->where('filiere_id', $classe->filiere_id)
-                    ->where('niveau_id', $classe->niveau_etude_id)
-                    ->where('is_active', true)
-                    ->first();
-
-                // Utiliser getMontantByStatus pour prendre en compte le statut d'affectation
-                $amount = $configuration ? $configuration->getMontantByStatus($affectationStatus) : $category->default_amount;
-
-                $generatedFees[] = [
-                    'id' => 'mandatory_' . $category->id,
-                    'category_id' => $category->id,
-                    'description' => $category->name,
-                    'amount' => $amount,
-                    'type' => 'mandatory',
-                    'configuration_id' => $configuration ? $configuration->id : null
-                ];
-            }
-
-            // 3. Traiter les frais optionnels sélectionnés
-            foreach ($selectedOptionals as $categoryId => $optionData) {
-                if (empty($optionData['variant_id']) || $optionData['variant_id'] === 'none') {
-                    continue; // Pas d'option sélectionnée pour cette catégorie
-                }
-
-                $category = \App\Models\ESBTPFraisCategory::find($categoryId);
-                if (!$category) {
-                    Log::warning('Catégorie de frais non trouvée', ['category_id' => $categoryId]);
-                    continue;
-                }
-
-                // IMPORTANT: Skip les catégories obligatoires car elles sont déjà générées automatiquement
-                if ($category->is_mandatory) {
-                    Log::warning('Catégorie obligatoire ignorée dans selectedOptionals', [
-                        'category_id' => $categoryId,
-                        'category_name' => $category->name,
-                        'message' => 'Les frais obligatoires sont générés automatiquement et ne doivent pas être dans selectedOptionals'
-                    ]);
-                    continue;
-                }
-
-                if ($optionData['variant_id'] === 'default') {
-                    // Option par défaut - utiliser le montant configuré ou par défaut
-                    $configuration = \App\Models\ESBTPFraisConfiguration::where('frais_category_id', $categoryId)
-                        ->where('filiere_id', $classe->filiere_id)
-                        ->where('niveau_id', $classe->niveau_etude_id)
-                        ->where('is_active', true)
-                        ->first();
-
-                    $amount = $configuration ? $configuration->amount : $category->default_amount;
-                    $description = $category->name . ' (standard)';
-                } else {
-                    // Option spécifique
-                    $option = \App\Models\ESBTPFraisOption::find($optionData['variant_id']);
-                    if (!$option) {
-                        Log::warning('Option de frais non trouvée', ['option_id' => $optionData['variant_id']]);
-                        continue;
-                    }
-
-                    $amount = $option->additional_amount ?: $option->amount;
-                    $description = $category->name . ' - ' . $option->name;
-                }
-
-                $generatedFees[] = [
-                    'id' => 'optional_' . $categoryId . '_' . $optionData['variant_id'],
-                    'category_id' => $categoryId,
-                    'description' => $description,
-                    'amount' => $amount,
-                    'type' => 'optional',
-                    'option_id' => $optionData['variant_id'] !== 'default' ? $optionData['variant_id'] : null
-                ];
-            }
-
-            // 4. Créer les souscriptions pour les frais optionnels
             $this->createOptionalFeeSubscriptions($inscription, $selectedOptionals);
 
             return $generatedFees;
@@ -1499,7 +1407,7 @@ class ESBTPInscriptionService
     public function regenererFraisInscription(ESBTPInscription $inscription): void
     {
         $resolver = app(\App\Services\ApplicableFraisResolver::class);
-        $fees = $resolver->resolveMandatoryFeesForInscription($inscription);
+        $fees = $resolver->resolveMandatoryFeesForInscription($inscription)->whereNull('bareme_error');
         $affectationStatus = $inscription->affectation_status ?? ESBTPInscription::DEFAULT_AFFECTATION_STATUS;
 
         foreach ($fees as $fee) {

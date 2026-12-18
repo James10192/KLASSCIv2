@@ -98,6 +98,19 @@ class QuestionRedoublantALaCreationTest extends TestCase
         $this->assertSame('Redouble sa 1re année, venu du lycée de Bouaké', $inscription->redoublant_motif);
     }
 
+    public function test_le_statut_mesrs_choisi_est_conserve_pour_chaque_dossier(): void
+    {
+        $this->actingAs($this->agent);
+        foreach (['non_affecté', 'réaffecté', 'affecté'] as $statut) {
+            $data = $this->nouvelEleve(['affectation_status' => $statut]);
+            $this->postJson(route('esbtp.inscriptions.store'), $data)->assertOk()->assertJsonPath('ok', true);
+            $this->assertSame($statut, ESBTPInscription::where('classe_id', $data['classe_id'])->sole()->affectation_status);
+        }
+        $this->postJson(route('esbtp.inscriptions.store'), $this->nouvelEleve(['affectation_status' => 'inconnu']))
+            ->assertUnprocessable()->assertJsonValidationErrors('affectation_status');
+        $this->assertSame(3, ESBTPInscription::count());
+    }
+
     public function test_repondre_non_confirme_la_proposition(): void
     {
         $this->actingAs($this->agent)->postJson(route('esbtp.inscriptions.store'), $this->nouvelEleve(['redoublant' => '0']))
@@ -166,7 +179,13 @@ class QuestionRedoublantALaCreationTest extends TestCase
             ->getJson(route('esbtp.reinscription-demandes.proposition', ['demande' => $demande, 'annee' => $this->annee->id]))
             ->assertOk()->assertJsonPath('niveau_avant', $this->niveau->id);
 
-        // « Oui » est la proposition : aucun motif n'est demande.
+        $this->actingAs($this->agent)->postJson(route('esbtp.reinscription-demandes.convertir', $demande), [
+            'classe_id' => $this->classe('1A BTS attente')->id, 'decision' => 'redoublement', 'redoublant' => '1',
+        ])->assertStatus(422)->assertSee('Finalisez');
+        $this->assertSame('en_attente', $demande->fresh()->statut);
+        ESBTPInscription::where('etudiant_id', $demande->etudiant_id)->update(['workflow_step' => 'etudiant_cree']);
+
+        // Une fois le dossier finalisé, la proposition reste valable sans motif.
         $this->actingAs($this->agent)->postJson(route('esbtp.reinscription-demandes.convertir', $demande), [
             'classe_id' => $this->classe('1A BTS bis')->id, 'decision' => 'redoublement', 'redoublant' => '1',
         ])->assertOk();

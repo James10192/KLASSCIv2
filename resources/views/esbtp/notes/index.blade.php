@@ -84,6 +84,10 @@
         </div>
     </div>
 
+    <div id="nm-affectations" aria-live="polite">
+        @include('esbtp.notes.partials.affectations-saisie')
+    </div>
+
     {{-- Flash messages --}}
     @foreach(['success' => 'check-circle', 'error' => 'exclamation-circle', 'info' => 'info-circle'] as $type => $icon)
         @if(session($type))
@@ -794,6 +798,7 @@ $(document).ready(function() {
             if (sequence !== nmClassesRequestSeq) return;
 
             const yearChanged = selectedYear !== nmAcademicYearId;
+            document.getElementById('nm-affectations').innerHTML = data.affectations_html ?? '';
             if (yearChanged) {
                 nmFlushAutosave();
                 nmAbortGridRequests();

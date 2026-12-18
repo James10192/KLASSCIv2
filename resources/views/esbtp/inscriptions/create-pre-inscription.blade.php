@@ -433,6 +433,16 @@
 
                         {{-- Frais list --}}
                         <div x-show="!loadingFrais && frais.length > 0" style="display:none;">
+                            <div role="alert" class="alert alert-warning" x-show="frais.some(f => f.bareme_error)">
+                                <strong>Prospect · validation sans paiement bloquée</strong>
+                                <ul>
+                                    <template x-for="f in frais.filter(f => f.bareme_error)" :key="f.category.id">
+                                        <li x-text="f.bareme_error"></li>
+                                    </template>
+                                </ul>
+                                Vérifiez le statut d’affectation et faites compléter le barème avant validation.
+                                Un montant du catalogue ne justifie pas une gratuité.
+                            </div>
 
                             {{-- Mandatory --}}
                             <template x-if="fraisMandatory.length > 0">
@@ -788,6 +798,7 @@ function preInscription() {
             this.step = 2;
 
             const parametres = new URLSearchParams({ affectation_status: this.affectation_status });
+            parametres.set('statut_etablissement', this.etudiantExistant ? 'ancien' : 'nouveau');
             fetch(`/esbtp/inscriptions/frais-by-classe/${this.classe_id}?${parametres.toString()}`, {
                 method: 'GET',
                 headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }

@@ -141,7 +141,7 @@
             <div class="py-5">
                 <i class="fas fa-calendar-times fa-3x text-muted mb-3"></i>
                 <p class="mb-0">Aucun emploi du temps n'a été créé.</p>
-                <a href="{{ route('esbtp.emploi-temps.create') }}" class="btn-acasi primary mt-3">
+                <a href="{{ route('esbtp.emploi-temps.create', ['annee_universitaire_id' => $anneeUniversitaireCourante?->id ?? request('annee_universitaire_id')]) }}" class="btn-acasi primary mt-3">
                     <i class="fas fa-plus-circle me-1"></i>Créer un emploi du temps
                 </a>
             </div>

@@ -37,10 +37,6 @@ final class ExonerationInscription
             ->lockForUpdate()
             ->get();
 
-        if ($souscriptions->isEmpty()) {
-            return $refus('Aucune souscription active : les frais doivent être configurés et vérifiés.');
-        }
-
         // Le resolver lit le barème effectif (LMD : parcours/niveau, BTS :
         // filière/niveau, avec priorité à l'année de l'inscription).
         // NE JAMAIS déduire la présence du barème du seul montant calculé :
@@ -48,21 +44,31 @@ final class ExonerationInscription
         $categories = $souscriptions->pluck('frais_category_id')->map(fn ($id) => (int) $id)->all();
         $montantsNormaux = [];
         $gratuiteConfiguree = false;
-        foreach ($this->bareme->resolveMandatoryFeesForInscription($inscription) as $frais) {
-            if (! $frais['configuration']) {
-                return $refus('Barème manquant : un frais obligatoire ne possède pas de configuration applicable.');
+        $obligatoires = $this->bareme->resolveMandatoryFeesForInscription($inscription);
+        $erreurs = [];
+        foreach ($obligatoires as $frais) {
+            $erreur = ApplicableFraisResolver::erreurBareme(
+                $frais['category']->name,
+                $frais['configuration'] !== null,
+                $frais['configuration']?->getMontantByStatus(
+                    $inscription->affectation_status ?? ESBTPInscription::DEFAULT_AFFECTATION_STATUS,
+                ),
+            );
+            if ($erreur !== null) {
+                $erreurs[] = $erreur;
             }
-            if ($frais['configuration']->getMontantByStatus(
-                $inscription->affectation_status ?? ESBTPInscription::DEFAULT_AFFECTATION_STATUS,
-            ) === null) {
-                return $refus('Montant non défini dans le barème applicable pour ce statut d’affectation.');
-            }
-            if ((float) $frais['amount'] < 0) {
-                return $refus('Montant négatif invalide dans le barème applicable.');
-            }
+        }
+        if ($erreurs) {
+            return $refus(implode(' ', $erreurs));
+        }
+        if ($souscriptions->isEmpty()) {
+            return $refus('Aucune souscription active : les frais doivent être configurés et vérifiés.');
+        }
+
+        foreach ($obligatoires as $frais) {
             $categoryId = (int) $frais['category']->id;
             if (! in_array($categoryId, $categories, true)) {
-                return $refus('Un frais obligatoire est absent des souscriptions. Complétez les frais avant validation.');
+                return $refus("Frais obligatoire absent des souscriptions : « {$frais['category']->name} ». Complétez les frais avant validation.");
             }
             $montantsNormaux[$categoryId] = (float) $frais['amount'];
             $gratuiteConfiguree = $gratuiteConfiguree || $montantsNormaux[$categoryId] === 0.0;

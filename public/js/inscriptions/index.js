@@ -166,12 +166,16 @@
         });
     }
 
+    let listeEnCours;
     function fetchResults(url, options = {}) {
         if (!url) return Promise.resolve();
+        listeEnCours?.abort();
+        const requete = listeEnCours = new AbortController();
         setLoading(true);
         // Loading visual sur KPIs
         document.querySelectorAll('#ii-kpis .ii-kpi').forEach(k => k.style.opacity = '.6');
         return fetch(url, {
+            signal: requete.signal,
             headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
             credentials: 'same-origin',
         })
@@ -180,7 +184,14 @@
                 return response.json();
             })
             .then((data) => {
+                if (requete.signal.aborted) return;
                 resultsContainer.innerHTML = data.html;
+                const annee = document.getElementById('annee');
+                const titre = document.getElementById('ii-annee-affichee');
+                if (annee && titre) {
+                    annee.value = new URL(data.url || url, location.href).searchParams.get('annee') || '';
+                    titre.textContent = annee.value ? annee.selectedOptions[0].textContent : titre.dataset.courante;
+                }
                 // Le serveur remet deux dates a l'envers a l'endroit avant de
                 // filtrer. Sans ce report, les champs et les pastilles gardaient
                 // l'ordre saisi au-dessus d'une liste juste : l'ecran affirmait
@@ -205,10 +216,12 @@
                 }
             })
             .catch((err) => {
+                if (requete.signal.aborted) return;
                 debugError('[inscriptions] fetchResults error:', err);
                 showToast('Impossible de charger les inscriptions. Veuillez réessayer.', 'error');
             })
             .finally(() => {
+                if (requete.signal.aborted) return;
                 setLoading(false);
                 document.querySelectorAll('#ii-kpis .ii-kpi').forEach(k => k.style.opacity = '');
             });

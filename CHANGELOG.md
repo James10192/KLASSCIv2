@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Préparation de la rentrée (18 décembre)
+- Les places disponibles et les emplois du temps suivent l’année choisie. Les enseignants voient leurs affectations de saisie même avant le premier cours. L’inscription conserve le statut d’affectation choisi et signale les barèmes obligatoires manquants.
+
 ### Suivi des classes et résultats (17 décembre)
 - Les cartes Classes et Notes affichent l’année consultée. Les effectifs et les résultats utilisent les inscriptions validées par défaut. Sans bulletin, les cartes Notes distinguent la moyenne provisoire des évaluations. Les autres inscriptions restent consultables sur demande.
 

@@ -311,6 +311,14 @@ class DemandesInscriptionTest extends TestCase
         $this->assertTrue(collect($courante)->firstWhere('id', $classe->id)['complete']);
         $this->assertSame(1, collect($autre)->firstWhere('id', $classe->id)['places_libres']);
 
+        // Le sélecteur et la vérification après sélection doivent utiliser la même année.
+        foreach ([[$this->annee, 0], [$suivante, 1]] as [$annee, $attendu]) {
+            $liste = $this->actingAs($this->agent)->getJson(route('esbtp.inscriptions.getClasses', [
+                'annee_places' => $annee->id,
+            ]))->assertOk()->json();
+            $this->assertSame($attendu, collect($liste)->firstWhere('id', $classe->id)['places_disponibles']);
+        }
+
         $this->actingAs($this->agent)->getJson(route('esbtp.classes.available-places', ['id' => $classe->id, 'annee_universitaire_id' => $suivante->id]))
             ->assertOk()->assertJsonPath('available_places', 1);
 
