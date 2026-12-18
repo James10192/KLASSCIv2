@@ -8,6 +8,7 @@
     'searchable' => false,
     'placeholderIsFirstOption' => true,
     'nativeClass' => null,
+    'nativeFallback' => false,
     'disabled' => false,
 ])
 
@@ -111,8 +112,11 @@
             x-ref="native"
             @if($name) name="{{ $name }}" @endif
             @if($disabled) disabled @endif
-            aria-hidden="true"
-            tabindex="-1">
+            @if($nativeFallback)
+                x-bind:aria-hidden="'true'" x-bind:tabindex="-1"
+            @else
+                aria-hidden="true" tabindex="-1"
+            @endif>
         @if($placeholderIsFirstOption)
             <option value="" data-placeholder="1">{{ $placeholder }}</option>
         @endif

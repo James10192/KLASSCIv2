@@ -11,8 +11,8 @@
     .emploi-temps-header {
         background: linear-gradient(135deg, var(--primary) 0%, #5e91de 100%);
         border-radius: var(--radius-medium);
-        padding: var(--space-lg);
-        margin-bottom: var(--space-lg);
+        padding: 12px 16px;
+        margin-bottom: 8px;
         color: white;
         position: relative;
         overflow: hidden;
@@ -26,6 +26,14 @@
         border-radius: 50%;
         pointer-events: none;
     }
+    .et-year { display: grid; gap: 2px; max-width: 100%; color: var(--text-primary); }
+    .et-year small { color: white; font-size: .75rem; }
+    #filterForm .au-select, .et-year .au-select { width: 100%; }
+    #edtYearContext .et-week-nav { padding: 8px 12px; margin-bottom: 4px; }
+    #edtYearContext .et-week-rail { padding-bottom: 6px; margin-bottom: 8px; }
+    #edtIndicateurs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+    #edtIndicateurs > div { margin: 0; }
+    #edtIndicateurs .et-alert-strip { flex: 1 1 320px; }
     .et-header-inner {
         display: flex;
         align-items: center;
@@ -1752,6 +1760,10 @@
             return this.statusFilter !== 'all' || this.searchQuery.trim() !== '';
         }
     }">
+        <noscript><style>
+    :is(#filterForm, .et-year) .au-select-trigger { display: none; }
+    :is(#filterForm, .et-year) .au-select-native { position: static; width: 100%; height: auto; opacity: 1; pointer-events: auto; clip: auto; }
+</style></noscript>
         <div id="edtYearContext" data-today="{{ $semaineCouranteValue }}">
         <!-- Header premium -->
         <div class="emploi-temps-header">
@@ -1764,6 +1776,14 @@
                         <h1>Gestion des emplois du temps</h1>
                         <p class="et-subtitle">{{ $anneeUniversitaireCourante->name ?? 'Aucune année active' }} · {{ $totalClassesTenant ?? 0 }} classes au total</p>
                     </div>
+                </div>
+                <div class="et-year">
+                    <label for="annee_id" class="visually-hidden">Année universitaire</label>
+                    <x-au-select :native-fallback="true" id="annee_id" form="filterForm" name="annee_universitaire_id" required
+                        label="Année universitaire" placeholder="Sélectionner une année"
+                        :placeholder-is-first-option="!$anneeUniversitaireCourante"
+                        :value="$anneeUniversitaireCourante?->id" :options="$annees->pluck('name', 'id')" />
+                    <small>Filtre sans effet sur l’année de l’établissement</small>
                 </div>
                 <div class="et-header-actions">
                     <button type="button" class="timetable-tips-btn" data-bs-toggle="modal" data-bs-target="#timetableTipsModal">
@@ -1787,12 +1807,12 @@
             $anneeEndDate = $anneeCourante?->end_date ? \Carbon\Carbon::parse($anneeCourante->end_date) : null;
         @endphp
         @if($anneeCourante && $anneeEndDate && $anneeEndDate->isPast())
-            <div class="alert alert-warning d-flex align-items-start gap-2 mt-3" role="alert">
+            <div class="alert alert-warning d-flex align-items-start gap-2 py-2 mb-2" role="alert">
                 <i class="fas fa-exclamation-triangle mt-1"></i>
                 <div>
                     <strong>Année universitaire échue :</strong>
                     {{ $anneeCourante->name }} s'est terminée le {{ $anneeEndDate->format('d/m/Y') }}.
-                    Vous pouvez choisir une autre année dans les filtres.
+                    Choisissez une autre année en haut de page.
                 </div>
             </div>
         @endif
@@ -1985,38 +2005,20 @@
                     <form action="{{ route('esbtp.emploi-temps.index') }}" method="GET" id="filterForm">
                         <div class="mb-3">
                             <label for="filiere_id" class="form-label">Filière</label>
-                            <select class="form-select select2" id="filiere_id" name="filiere_id">
-                                <option value="">Toutes les filières</option>
-                                @foreach($filieres as $filiere)
-                                    <option value="{{ $filiere->id }}" {{ request('filiere_id') == $filiere->id ? 'selected' : '' }}>
-                                        {{ $filiere->name }}
-                                    </option>
-                                @endforeach
-                            </select>
+                            <x-au-select :native-fallback="true" id="filiere_id" name="filiere_id" label="Filière" :searchable="true"
+                                placeholder="Toutes les filières" :value="request('filiere_id')" :options="$filieres->pluck('name', 'id')" />
                         </div>
 
                         <div class="mb-3">
                             <label for="niveau_id" class="form-label">Niveau d'études</label>
-                            <select class="form-select select2" id="niveau_id" name="niveau_id">
-                                <option value="">Tous les niveaux</option>
-                                @foreach($niveaux as $niveau)
-                                    <option value="{{ $niveau->id }}" {{ request('niveau_id') == $niveau->id ? 'selected' : '' }}>
-                                        {{ $niveau->name }}
-                                    </option>
-                                @endforeach
-                            </select>
+                            <x-au-select :native-fallback="true" id="niveau_id" name="niveau_id" label="Niveau d’études" :searchable="true"
+                                placeholder="Tous les niveaux" :value="request('niveau_id')" :options="$niveaux->pluck('name', 'id')" />
                         </div>
 
                         <div class="mb-3">
                             <label for="classe_id" class="form-label">Classe</label>
-                            <select class="form-select select2" id="classe_id" name="classe_id">
-                                <option value="">Toutes les classes</option>
-                                @foreach($classes as $classe)
-                                    <option value="{{ $classe->id }}" {{ request('classe_id') == $classe->id ? 'selected' : '' }}>
-                                        {{ $classe->name }}
-                                    </option>
-                                @endforeach
-                            </select>
+                            <x-au-select :native-fallback="true" id="classe_id" name="classe_id" label="Classe" :searchable="true"
+                                placeholder="Toutes les classes" :value="request('classe_id')" :options="$classes->pluck('name', 'id')" />
                         </div>
 
                         {{-- Semaine : piloté par le navigateur au-dessus, select caché pour compat AJAX --}}
@@ -2030,31 +2032,20 @@
                         </select>
 
                         <div class="mb-3">
-                            <label for="annee_id" class="form-label">Année universitaire</label>
-                            <select id="annee_id" class="form-select" name="annee_universitaire_id" required>
-                                <option value="" disabled @selected(! $anneeUniversitaireCourante)>Sélectionner une année</option>
-                                @foreach($annees as $annee)
-                                    <option value="{{ $annee->id }}" @selected($anneeUniversitaireCourante?->id == $annee->id)>{{ $annee->name }}{{ $annee->is_current ? ' (en cours)' : '' }}</option>
-                                @endforeach
-                            </select>
-                            <small class="text-muted">Ce filtre ne modifie pas l’année de l’établissement.</small>
-                        </div>
-
-                        <div class="mb-3">
                             <label for="is_active" class="form-label">Activation</label>
-                            <x-au-select id="is_active" name="is_active" :value="request('is_active')" placeholder="Tous"
+                            <x-au-select :native-fallback="true" id="is_active" name="is_active" :value="request('is_active')" placeholder="Tous"
                                 :options="['1' => 'Actif', '0' => 'Inactif']" />
                         </div>
 
                         <div class="mb-3">
                             <label for="is_current" class="form-label">Désigné comme courant</label>
-                            <x-au-select id="is_current" name="is_current" :value="request('is_current')" placeholder="Tous"
+                            <x-au-select :native-fallback="true" id="is_current" name="is_current" :value="request('is_current')" placeholder="Tous"
                                 :options="['1' => 'Courant uniquement', '0' => 'Non courant']" />
                         </div>
 
                         <div class="mb-3">
                             <label for="period_status" class="form-label">Période</label>
-                            <x-au-select id="period_status" name="period_status" :value="request('period_status')" placeholder="Toutes les périodes"
+                            <x-au-select :native-fallback="true" id="period_status" name="period_status" :value="request('period_status')" placeholder="Toutes les périodes"
                                 :options="['current' => 'En cours', 'upcoming' => 'À venir', 'expired' => 'Expirés']" />
                         </div>
 
@@ -2542,7 +2533,7 @@ function initEdtBulk() {
         }
 
         // Seul le dernier filtre sélectionné peut remplacer les trois vues.
-        const yearSelect = document.getElementById('annee_id');
+        let yearSelect = document.getElementById('annee_id');
         let displayedYear = yearSelect.value;
         let refreshSequence = 0;
         let refreshController = null;
@@ -2610,6 +2601,7 @@ function initEdtBulk() {
                             else old?.remove();
                         }
                         document.getElementById('semaine').innerHTML = data.page.getElementById('semaine').innerHTML;
+                        yearSelect = document.getElementById('annee_id');
                         displayedYear = params.get('annee_universitaire_id');
                         document.querySelectorAll('[data-edt-create]').forEach(link => {
                             const url = new URL(link.href);
@@ -2663,6 +2655,7 @@ function initEdtBulk() {
             .catch(error => {
                 if (sequence !== refreshSequence || error.name === 'AbortError') return;
                 yearSelect.value = displayedYear;
+                yearSelect.dispatchEvent(new Event('change', { bubbles: false }));
                 debugError('❌ Fetch error:', error);
                 if (typeof window.klassciToast === 'function') {
                     window.klassciToast('error', 'Erreur de connexion au serveur : ' + error.message);
@@ -2690,26 +2683,10 @@ function initEdtBulk() {
             if (overlay) overlay.remove();
         }
 
-        // Initialize Select2 AFTER defining event listeners
-        if (typeof $ !== 'undefined' && typeof $.fn.select2 !== 'undefined') {
-            $('.select2').select2({
-                theme: 'bootstrap-5',
-                width: '100%',
-                placeholder: 'Sélectionner une option',
-                allowClear: true
-            });
-        }
-
-        // Get all filter elements (same pattern as classes.index)
         const form = document.getElementById('filterForm');
-        const filterInputs = form.querySelectorAll('select');
-
-        // Add change listeners to ALL select elements (Select2 will trigger 'change' event on original element)
-        filterInputs.forEach(function(input) {
-            input.addEventListener('change', function() {
-                debugLog('🔄 Filter changed:', this.id || this.name, '=', this.value);
-                fetchEmploisTempsData();
-            });
+        // Le sélecteur d’année est remplacé avec l’en-tête à chaque changement d’année.
+        document.addEventListener('change', event => {
+            if (event.target.matches('select') && event.target.form === form) fetchEmploisTempsData();
         });
 
         // Event listener for "Appliquer les filtres" button

@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Rapports pédagogiques et emplois du temps (18 décembre)
+- Choisissez l’année en haut des emplois du temps et recherchez une classe, un niveau ou une filière. Les rapports pédagogiques regroupent les effectifs dans l’en-tête pour laisser plus de place aux points à surveiller.
 - Le rapport explique le passage des dossiers actifs aux inscriptions validées, distingue les étudiants uniques et détaille les évaluations par classe sur l’année choisie. Les listes de plannings distinguent activation et période calendaire.
 
 ### Disponibilités des enseignants (18 décembre)
