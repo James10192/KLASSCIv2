@@ -52,10 +52,16 @@ class AddSessionLmdTest extends TestCase
             'addSession (legacy partial) doit utiliser MatiereTreeBuilder service'
         );
 
-        // Verifier que whereHas('filieres') BTS-only a ete supprime du flow principal
+        // La branche BTS du contrôleur conserve sa requête. Seul le chemin de
+        // l'ajout de séance doit déléguer le choix de la maquette.
+        $method = $reflection->getMethod('addSessionLegacyPartial');
+        $partial = implode('', array_slice(file($reflection->getFileName()),
+            $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
+        $this->assertStringContainsString('$this->planificationDuPlanning($emploi_temp)', $partial);
+        $this->assertStringContainsString('->buildForSession($planning)', $source);
         $this->assertStringNotContainsString(
             "ESBTPMatiere::where('is_active', true)",
-            $source,
+            $partial,
             'Logique BTS-only whereHas filieres+niveaux supprimee de addSession (PR3)'
         );
     }

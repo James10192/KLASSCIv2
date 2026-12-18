@@ -12,7 +12,7 @@ use Tests\TestCase;
  * Avant ce PR : `ESBTPSeanceCoursController::edit()` ligne 828 appelait
  * `getPlanificationDataForClasse()` SANS override LMD → 0 matières pour LMD.
  *
- * Après ce PR : applique `MatiereTreeBuilder::buildForPlanning()` quand classe LMD.
+ * Après ce PR : applique `MatiereTreeBuilder::buildForSession()` quand classe LMD.
  *
  * @see App\Http\Controllers\ESBTPSeanceCoursController::edit() line ~828
  * @see docs/MASTER-PLAN-emploi-temps-lmd-unification.md PR3
@@ -34,10 +34,10 @@ class EditLmdTest extends TestCase
         // Vérifier que les 2 appels (create + edit) appliquent l'override LMD
         $matchCount = substr_count(
             $source,
-            "buildForPlanning(\$planificationData, \$emploiTemps->classe)"
+            "buildForSession(\$emploiTemps)"
         );
         $this->assertGreaterThanOrEqual(2, $matchCount,
-            'buildForPlanning doit etre appele dans create() ET edit() (au moins 2 occurrences)'
+            'buildForSession doit etre appele dans create() ET edit() (au moins 2 occurrences)'
         );
     }
 
@@ -51,7 +51,11 @@ class EditLmdTest extends TestCase
         $updateSource = substr($source, $updatePos, 2500);
 
         $this->assertStringContainsString('type_seance', $updateSource);
-        $this->assertStringContainsString('isCompatibleWithTopType', $updateSource);
+        $this->assertStringContainsString('reglesDeModification($topType)', $updateSource);
+        $rules = $reflection->getMethod('reglesDeModification');
+        $lines = file($reflection->getFileName());
+        $rulesSource = implode('', array_slice($lines, $rules->getStartLine() - 1, $rules->getEndLine() - $rules->getStartLine() + 1));
+        $this->assertStringContainsString('isCompatibleWithTopType($type)', $rulesSource);
         $this->assertStringContainsString("merge(['type' => \$seancesCour->type])", $updateSource);
     }
 }

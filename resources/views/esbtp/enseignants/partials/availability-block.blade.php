@@ -189,7 +189,7 @@
             const slot = document.getElementById(slotId);
             const statuses = ['unavailable', 'available', 'preferred'];
             const currentStatus = statuses.find(s => slot.classList.contains(s));
-            const startHour = 8 + parseInt(slot.dataset.timeIndex);
+            const startHour = Number(slot.dataset.hour);
             changedSlots.push({
                 day: parseInt(slot.dataset.day),
                 startTime: String(startHour).padStart(2, '0') + ':00',

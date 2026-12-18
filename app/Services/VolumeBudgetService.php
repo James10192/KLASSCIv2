@@ -30,14 +30,14 @@ class VolumeBudgetService
         int $anneeId
     ): array {
         $filiereId  = $this->resolveFiliereId($classe);
-        $matiereIds = $this->matiereIdsForNiveauSemestre($filiereId, $niveauId, $semestre);
+        $planifies = $this->loadPlanifies($filiereId, $niveauId, $semestre, $anneeId);
+        $matiereIds = array_keys($planifies);
 
-        if ($matiereIds->isEmpty()) {
+        if (! $matiereIds) {
             return [];
         }
 
-        $planifies  = $this->loadPlanifies($filiereId, $niveauId, $semestre, $matiereIds->all());
-        $realises   = $this->loadRealises($classe->id, $anneeId, $matiereIds->all());
+        $realises   = $this->loadRealises($classe->id, $anneeId, $matiereIds);
 
         $result = [];
         foreach ($matiereIds as $matiereId) {
@@ -62,14 +62,14 @@ class VolumeBudgetService
      */
     public function forFiliere(int $filiereId, int $niveauId, int $semestre, int $anneeId): array
     {
-        $matiereIds = $this->matiereIdsForNiveauSemestre($filiereId, $niveauId, $semestre);
+        $planifies = $this->loadPlanifies($filiereId, $niveauId, $semestre, $anneeId);
+        $matiereIds = array_keys($planifies);
 
-        if ($matiereIds->isEmpty()) {
+        if (! $matiereIds) {
             return [];
         }
 
-        $planifies = $this->loadPlanifies($filiereId, $niveauId, $semestre, $matiereIds->all());
-        $realises  = $this->loadRealisesForFiliere($filiereId, $anneeId, $matiereIds->all());
+        $realises  = $this->loadRealisesForFiliere($filiereId, $niveauId, $anneeId, $matiereIds);
 
         $result = [];
         foreach ($matiereIds as $matiereId) {
@@ -97,25 +97,15 @@ class VolumeBudgetService
         return $classe->filiere_id;
     }
 
-    private function matiereIdsForNiveauSemestre(int $filiereId, int $niveauId, int $semestre)
-    {
-        return ESBTPPlanificationAcademique::query()
-            ->where('filiere_id', $filiereId)
-            ->where('niveau_etude_id', $niveauId)
-            ->where('semestre', $semestre)
-            ->whereNotNull('matiere_id')
-            ->pluck('matiere_id')
-            ->unique();
-    }
-
     /** Load planned volumes indexed by matiere_id. */
-    private function loadPlanifies(int $filiereId, int $niveauId, int $semestre, array $matiereIds): array
+    private function loadPlanifies(int $filiereId, int $niveauId, int $semestre, int $anneeId): array
     {
         return ESBTPPlanificationAcademique::query()
             ->where('filiere_id', $filiereId)
             ->where('niveau_etude_id', $niveauId)
             ->where('semestre', $semestre)
-            ->whereIn('matiere_id', $matiereIds)
+            ->where('annee_universitaire_id', $anneeId)
+            ->whereNotNull('matiere_id')
             ->get(['matiere_id', 'volume_horaire_cm', 'volume_horaire_td', 'volume_horaire_tp'])
             ->keyBy('matiere_id')
             ->map(fn ($p) => [
@@ -162,9 +152,10 @@ class VolumeBudgetService
      *
      * @return array<int, array<string, float>>
      */
-    private function loadRealisesForFiliere(int $filiereId, int $anneeId, array $matiereIds): array
+    private function loadRealisesForFiliere(int $filiereId, int $niveauId, int $anneeId, array $matiereIds): array
     {
         $classeIds = ESBTPClasse::query()
+            ->where('niveau_etude_id', $niveauId)
             ->whereHas('parcours', fn ($q) => $q->where('filiere_id', $filiereId))
             ->pluck('id');
 

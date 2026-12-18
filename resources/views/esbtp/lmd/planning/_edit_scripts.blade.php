@@ -61,6 +61,9 @@
 
     window.lpeSavePlanification = async function (ecueId, payload, contextOverride) {
         const ctx = contextOverride || buildContextParams();
+        if (!ctx.annee_universitaire_id || document.querySelector('[data-lpe-context]')?.classList.contains('lp-loading')) {
+            throw new Error('Sélectionnez une année et attendez le chargement du planning.');
+        }
         const url = updateUrlTpl.replace('__ID__', ecueId);
         const resp = await fetch(url, {
             method: 'PATCH',
@@ -125,7 +128,12 @@
                 if (String(newVal) === String(this.originalValue) || (newVal === null && this.originalValue === '')) { this.editing = false; return; }
                 this.editing = false; this.saving = true;
                 try {
+                    const generation = window._lpvGeneration;
                     const { planification: planif, created } = await window.lpeSavePlanification(this.ecueId, { [this.field]: newVal });
+                    if (generation !== window._lpvGeneration) return;
+                    if (['volume_horaire_cm', 'volume_horaire_td', 'volume_horaire_tp'].includes(this.field)) {
+                        window.dispatchEvent(new CustomEvent('lpv:changed'));
+                    }
                     this.value = planif[this.field] ?? ''; this.originalValue = this.value;
                     this.$el.classList.add('lpe-cell--saved'); setTimeout(() => this.$el.classList.remove('lpe-cell--saved'), 700);
                     if (created) window.lpeShowToast('Planification creee', 'success');

@@ -4,9 +4,11 @@ namespace App\Services\LMD;
 
 use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPClasse;
+use App\Models\ESBTPEmploiTemps;
 use App\Models\ESBTPMatiere;
 use App\Models\ESBTPPlanificationAcademique;
 use App\Models\ESBTPTeacher;
+use App\Services\LMDBulletinService;
 use App\Services\VolumeBudgetService;
 use Illuminate\Support\Collection;
 
@@ -236,7 +238,6 @@ class MatiereTreeBuilder
             $totalPlanifie = (float) ($row['volume_horaire_total'] ?? 0);
             return [
                 'matiere' => $row['matiere'],
-                'planification_id' => null,
                 'volume_horaire_total' => $totalPlanifie,
                 'volume_horaire_total_formatted' => $fmt($totalPlanifie),
                 'heures_restantes' => $totalPlanifie,
@@ -292,6 +293,82 @@ class MatiereTreeBuilder
         // Boucle sur les 2 semestres LMD du niveau pour merger les volumes.
         $volumeBudget = $this->loadVolumeBudget($classe, $annee);
 
+        return $this->formatVolumeBudget($planificationData, $lmdMatieres, $volumeBudget);
+    }
+
+    /** Même maquette que la résolution d’enseignant. Le semestre du planning est relatif au niveau. */
+    public function buildForSession(ESBTPEmploiTemps $planning): array
+    {
+        $classe = $planning->classe;
+        $anneeId = (int) $planning->annee_universitaire_id;
+        $semestres = array_values($classe->getSemestresLMD());
+        $periode = $planning->periodeDEvaluation();
+        if ($periode !== null) {
+            $semestres = array_slice($semestres, $periode === 'semestre1' ? 0 : 1, 1);
+        }
+
+        $ecues = collect();
+        $plans = collect();
+        $budget = [];
+        $bulletins = app(LMDBulletinService::class);
+        $volumes = app(VolumeBudgetService::class);
+        $parcoursId = $classe->parcours_id ? (int) $classe->parcours_id : null;
+        $filiereId = $classe->parcours?->filiere_id ?: $classe->filiere_id;
+
+        foreach ($semestres as $semestre) {
+            $ids = [];
+            foreach ($bulletins->getUEsForSemestre($classe, $semestre) as $ue) {
+                foreach ($ue->getEcuesEffectifs($parcoursId) as $ecue) {
+                    $ids[] = $ecue->id;
+                    if (! $ecues->has($ecue->id)) {
+                        $ecues->put($ecue->id, $ecue->setRelation('uniteEnseignement', $ue));
+                    }
+                }
+            }
+            if (! $ids || ! $anneeId || ! $filiereId || ! $classe->niveau_etude_id) {
+                continue;
+            }
+            $plans = $plans->concat(ESBTPPlanificationAcademique::query()
+                ->where('annee_universitaire_id', $anneeId)
+                ->where('filiere_id', $filiereId)
+                ->where('niveau_etude_id', $classe->niveau_etude_id)
+                ->where('semestre', $semestre)
+                ->where('is_active', true)
+                ->whereIn('matiere_id', $ids)
+                ->with('teachers:id,user_id')->get());
+            // Le réalisé est annuel par ECUE, même quand il apparaît aux deux semestres.
+            $budget += $volumes->forClasse($classe, $classe->niveau_etude_id, $semestre, $anneeId);
+        }
+
+        $pool = $plans->flatMap(fn ($line) => $line->poolUserIds())->unique();
+        $teachers = $pool->isEmpty() ? collect() : ESBTPTeacher::with(['user', 'availabilities'])
+            ->whereIn('user_id', $pool)->get()->keyBy('user_id');
+        $bySubject = $plans->groupBy('matiere_id');
+        $rows = $ecues->map(function ($ecue) use ($bySubject, $teachers) {
+            $lines = $bySubject->get($ecue->id, collect());
+
+            return [
+                'matiere' => $ecue,
+                'planification_id' => $lines->first()?->id,
+                'volume_horaire_total' => $lines->sum('volume_horaire_total'),
+                'cm' => $lines->sum('volume_horaire_cm'),
+                'td' => $lines->sum('volume_horaire_td'),
+                'tp' => $lines->sum('volume_horaire_tp'),
+                'enseignants' => $teachers->only($lines->flatMap(fn ($line) => $line->poolUserIds())->all())->values(),
+            ];
+        })->values();
+
+        $result = $this->formatVolumeBudget([], $rows, $budget);
+        if ($rows->isEmpty()) {
+            $result['planifications_configurees'] = false;
+            $result['message_configuration'] = 'Aucun ECUE dans la maquette de cette classe pour la période choisie.';
+        }
+
+        return $result;
+    }
+
+    private function formatVolumeBudget(array $planificationData, Collection $lmdMatieres, array $volumeBudget): array
+    {
         $fmt = fn ($n) => rtrim(rtrim(number_format((float) $n, 1, ',', ''), '0'), ',').'h';
         $matieresPlanifiees = $lmdMatieres->map(function ($row) use ($volumeBudget, $fmt) {
             $mid = $row['matiere']->id;
@@ -302,14 +379,13 @@ class MatiereTreeBuilder
                 + ($b['td']['realise'] ?? 0)
                 + ($b['tp']['realise'] ?? 0)
             );
-            $heuresRestantes = max(0, $totalPlanifie - $totalRealise);
+            $heuresRestantes = max(0.0, $totalPlanifie - $totalRealise);
             $pct = $totalPlanifie > 0
                 ? min(100, (int) round($totalRealise / $totalPlanifie * 100))
                 : 0;
 
             return [
                 'matiere' => $row['matiere'],
-                'planification_id' => null,
                 'volume_horaire_total' => $totalPlanifie,
                 'volume_horaire_total_formatted' => $fmt($totalPlanifie),
                 'heures_restantes' => $heuresRestantes,

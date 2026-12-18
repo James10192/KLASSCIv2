@@ -127,7 +127,7 @@
             </div>
             <div class="lpx-hero-actions">
                 {{-- Bouton AJOUTER UN EXAMEN — redirige vers seances-cours/create avec type_seance pré-rempli --}}
-                <a href="{{ route('esbtp.seances-cours.create') }}?type_seance=EXAMEN"
+                <a href="{{ route('esbtp.seances-cours.create', ['type_seance' => 'EXAMEN', 'annee_universitaire_id' => $filters['annee_id'] ?? null]) }}"
                    class="lpx-btn lpx-btn--white">
                     <i class="fas fa-plus"></i>
                     Programmer un examen

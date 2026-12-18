@@ -369,7 +369,7 @@
                                class="btn btn-warning btn-sm">
                                 <i class="fas fa-cog me-1"></i>Configurer Domaine / Mention / Parcours
                             </a>
-                            <a href="{{ route('esbtp.lmd.planning.index') }}"
+                            <a href="{{ route('esbtp.lmd.planning.index', ['annee_universitaire_id' => $emploiTemps->annee_universitaire_id, 'parcours_id' => $emploiTemps->classe->parcours_id, 'niveau_id' => $emploiTemps->classe->niveau_etude_id]) }}"
                                target="_blank"
                                class="btn btn-outline-warning btn-sm">
                                 <i class="fas fa-graduation-cap me-1"></i>Aller au Planning LMD
@@ -641,7 +641,7 @@
                                                     <strong>Mode LMD — gestion enseignants via Planning LMD</strong>
                                                     <div class="small text-muted mt-1">
                                                         Les enseignants ECUE sont attribués depuis la page
-                                                        <a href="{{ route('esbtp.lmd.planning.index') }}" target="_blank" class="fw-semibold">Planning LMD</a>
+                                                        <a href="{{ route('esbtp.lmd.planning.index', ['annee_universitaire_id' => $emploiTemps->annee_universitaire_id, 'parcours_id' => $emploiTemps->classe->parcours_id, 'niveau_id' => $emploiTemps->classe->niveau_etude_id]) }}" target="_blank" class="fw-semibold">Planning LMD</a>
                                                         (responsable d'UE + enseignant par ECUE).
                                                     </div>
                                                 </div>

@@ -41,7 +41,7 @@
             <h1><i class="fas fa-calendar-plus me-2"></i>Choisir un emploi du temps</h1>
             <p>Sélectionnez la classe pour laquelle vous voulez ajouter une séance · Année <strong>{{ $annee->display_name ?? '—' }}</strong></p>
         </div>
-        <a href="{{ route('esbtp.emploi-temps.index') }}"
+        <a href="{{ route('esbtp.emploi-temps.index', ['annee_universitaire_id' => $annee?->id]) }}"
            style="padding:.55rem 1rem; border-radius:10px; background:rgba(255,255,255,.15); color:#fff; border:1px solid rgba(255,255,255,.2); text-decoration:none; font-weight:600; font-size:.82rem;">
             <i class="fas fa-arrow-left me-1"></i>Tous les emplois du temps
         </a>
@@ -53,7 +53,7 @@
         <i class="fas fa-calendar-xmark"></i>
         <h3 style="font-size:1.1rem; color:#1e293b; margin:0 0 .5rem;">Aucun emploi du temps actif</h3>
         <p style="margin:0;">Créez d'abord un emploi du temps pour une classe.</p>
-        <a href="{{ route('esbtp.emploi-temps.create') }}" style="margin-top:1rem; display:inline-block; padding:.55rem 1.2rem; background:#0453cb; color:#fff; border-radius:9px; text-decoration:none; font-weight:600;">
+        <a href="{{ route('esbtp.emploi-temps.create', ['annee_universitaire_id' => $annee?->id]) }}" style="margin-top:1rem; display:inline-block; padding:.55rem 1.2rem; background:#0453cb; color:#fff; border-radius:9px; text-decoration:none; font-weight:600;">
             <i class="fas fa-plus me-1"></i>Nouvel emploi du temps
         </a>
     </div>
@@ -83,7 +83,7 @@
                 $isLmd = ($classe->systeme_academique ?? '') === 'LMD'
                     || in_array($classe->niveau->type ?? '', \App\Models\ESBTPNiveauEtude::CYCLES_LMD, true);
             @endphp
-            <a href="{{ route('esbtp.seances-cours.create', ['emploi_temps_id' => $edt->id]) }}" class="scep2-card"
+            <a href="{{ route('esbtp.seances-cours.create', ['emploi_temps_id' => $edt->id] + $contexte) }}" class="scep2-card"
                data-cherche="{{ \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii(($classe->name ?? '').' '.($classe->filiere->name ?? '').' '.($classe->niveau->name ?? ''))) }}"
                data-classe="{{ $edt->classe_id }}"
                data-debut="{{ $edt->date_debut ? \Carbon\Carbon::parse($edt->date_debut)->toDateString() : '' }}"
