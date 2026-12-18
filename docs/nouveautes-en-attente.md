@@ -38,3 +38,5 @@ Les 100 lignes présentes à c04fe06e sont regroupées en 20 annonces par métie
 - Suivi des classes et résultats · Les cartes Classes et Notes affichent l’année consultée. Les effectifs et les résultats utilisent les inscriptions validées par défaut. Sans bulletin, les cartes Notes distinguent la moyenne provisoire des évaluations. Les autres inscriptions restent consultables sur demande.
 
 - Choisissez l’année en haut des emplois du temps et recherchez une classe, un niveau ou une filière. Les rapports pédagogiques regroupent les effectifs dans l’en-tête pour laisser plus de place aux points à surveiller.
+
+- Le registre garde les filtres synchronisés quand vous changez d’année ou de système. Les présences regroupent les deux anciens codes de retard. La liste des séances distingue le résultat filtré des conflits de tout l’établissement.

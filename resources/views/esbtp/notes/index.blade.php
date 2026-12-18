@@ -112,7 +112,7 @@
             <div class="nm-filter-grid">
                 <div class="nm-filter-group">
                     <label for="annee_universitaire_id">Année universitaire</label>
-                    <x-au-select name="annee_universitaire_id" id="annee_universitaire_id"
+                    <x-au-select label="Année universitaire" name="annee_universitaire_id" id="annee_universitaire_id"
                         :value="$anneeSelectionneeId" icon="fa-calendar" :searchable="false"
                         :placeholder-is-first-option="false"
                         :options="$anneesUniversitaires->mapWithKeys(fn($a) => [$a->id => $a->name.($a->is_current ? ' · courante' : '')])->toArray()" />

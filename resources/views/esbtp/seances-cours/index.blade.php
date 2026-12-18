@@ -12,7 +12,7 @@
 .sdc-hero {
     background: linear-gradient(135deg, #0a3d8f 0%, #0453cb 40%, #3b7ddb 100%);
     border-radius: 18px;
-    padding: 2rem 2.5rem 1.5rem;
+    padding: 1rem 1.25rem;
     color: #fff;
     margin-bottom: 1.25rem;
     box-shadow: 0 8px 30px rgba(4,83,203,.18);
@@ -47,23 +47,6 @@
     border-color: rgba(255,255,255,.2);
 }
 .sdc-btn--glass:hover { background: rgba(255,255,255,.25); color: #fff; }
-
-.sdc-kpis { display: flex; gap: .75rem; margin-top: 1.5rem; flex-wrap: wrap; }
-.sdc-kpi {
-    flex: 1; min-width: 150px;
-    background: rgba(255,255,255,.1);
-    border: 1px solid rgba(255,255,255,.15);
-    border-radius: 12px; padding: .9rem 1rem;
-    display: flex; align-items: center; gap: .75rem;
-}
-.sdc-kpi-icon {
-    width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
-    background: rgba(255,255,255,.14);
-    display: flex; align-items: center; justify-content: center;
-    font-size: .8rem; color: #fff;
-}
-.sdc-kpi-value { font-size: 1.35rem; font-weight: 700; color: #fff; line-height: 1; }
-.sdc-kpi-label { font-size: .72rem; color: rgba(255,255,255,.65); margin-top: .2rem; }
 
 .sdc-card {
     background: #fff; border: 1px solid #e2e8f0; border-radius: 14px;
@@ -189,9 +172,8 @@
     .sdc-grid2 { grid-template-columns: 1fr; }
 }
 @media (max-width: 768px) {
-    .sdc-hero { padding: 1.5rem 1.25rem 1.25rem; }
+    .sdc-hero { padding: 1rem; }
     .sdc-hero h1 { font-size: 1.2rem; }
-    .sdc-kpi { min-width: 100%; }
     .sdc-field { flex: 1 1 100%; }
 }
 </style>
@@ -211,7 +193,7 @@
                 <div class="sdc-hero-icon"><i class="fas fa-calendar-day"></i></div>
                 <div>
                     <h1>Séances de cours</h1>
-                    <p>Toutes les séances, tous emplois du temps confondus — et les conflits d'horaire déjà enregistrés.</p>
+                    <p>Établissement · {{ $emploisTemps->count() }} emplois du temps · {{ $enseignants->count() }} enseignants référencés</p>
                 </div>
             </div>
             <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
@@ -224,36 +206,7 @@
             </div>
         </div>
 
-        <div class="sdc-kpis">
-            <div class="sdc-kpi">
-                <div class="sdc-kpi-icon"><i class="fas fa-list"></i></div>
-                <div>
-                    <div class="sdc-kpi-value">{{ $seancesCours->total() }}</div>
-                    <div class="sdc-kpi-label">Séances listées</div>
-                </div>
-            </div>
-            <div class="sdc-kpi">
-                <div class="sdc-kpi-icon"><i class="fas fa-triangle-exclamation"></i></div>
-                <div>
-                    <div class="sdc-kpi-value">{{ count($conflits) }}</div>
-                    <div class="sdc-kpi-label">Conflits d'horaire</div>
-                </div>
-            </div>
-            <div class="sdc-kpi">
-                <div class="sdc-kpi-icon"><i class="fas fa-table"></i></div>
-                <div>
-                    <div class="sdc-kpi-value">{{ $emploisTemps->count() }}</div>
-                    <div class="sdc-kpi-label">Emplois du temps</div>
-                </div>
-            </div>
-            <div class="sdc-kpi">
-                <div class="sdc-kpi-icon"><i class="fas fa-chalkboard-user"></i></div>
-                <div>
-                    <div class="sdc-kpi-value">{{ $enseignants->count() }}</div>
-                    <div class="sdc-kpi-label">Enseignants au planning</div>
-                </div>
-            </div>
-        </div>
+
     </div>
 
     @if (session('success'))
@@ -354,7 +307,7 @@
         <div class="sdc-card-head">
             <div class="sdc-card-icon"><i class="fas fa-list"></i></div>
             <div>
-                <p class="sdc-card-title">Les séances</p>
+                <p class="sdc-card-title">Séances correspondant aux filtres</p>
                 <p class="sdc-card-sub">{{ $seancesCours->total() }} séance(s)</p>
             </div>
         </div>
@@ -400,16 +353,12 @@
             <div class="sdc-card-head">
                 <div class="sdc-card-icon"><i class="fas fa-triangle-exclamation"></i></div>
                 <div>
-                    <p class="sdc-card-title">Conflits d'horaire</p>
-                    <p class="sdc-card-sub">Ceux déjà enregistrés — la saisie, elle, refuse d'en créer de nouveaux.</p>
+                    <p class="sdc-card-title">Conflits d’horaire · {{ count($conflits) }}</p>
+                    <p class="sdc-card-sub">Toutes les séances actives de l’établissement, indépendamment des filtres.</p>
                 </div>
             </div>
             <div class="sdc-card-body">
                 @if(count($conflits) > 0)
-                    <div class="sdc-alert sdc-alert--warn">
-                        <i class="fas fa-triangle-exclamation" style="margin-top:.15rem;"></i>
-                        <div><strong>{{ count($conflits) }}</strong> conflit(s) détecté(s) sur les séances enregistrées.</div>
-                    </div>
                     <div class="sdc-conflits">
                         @foreach($conflits as $conflit)
                             <div class="sdc-conflit">
