@@ -12,6 +12,8 @@
         th { background: #0453cb; color: #fff; width: 60%; }
         td { font-weight: 700; }
         .note { margin-top: 18px; font-size: 9pt; color: #64748b; }
+        .rp-detail { font-size: 9pt; } h2 { font-size: 12pt; color: #0453cb; page-break-after: avoid; }
+        .rp-table th { width: auto; } .rp-table td, .rp-table th { padding: 4px; } tr { page-break-inside: avoid; }
     </style>
 </head>
 <body>
@@ -21,14 +23,19 @@
         @if(!empty($report['annee'])) · Année {{ $report['annee'] }} @endif
         · Généré le {{ now()->format('d/m/Y') }}
     </div>
+    @if($report['annee_id'])
     <table>
-        <tr><th>Inscrits valides</th><td>{{ $report['inscrits_valides'] }}</td></tr>
+        <tr><th>Inscriptions validées</th><td>{{ $report['inscrits_valides'] }}</td></tr>
         <tr><th>Classes</th><td>{{ $report['classes'] }}</td></tr>
         <tr><th>Enseignants</th><td>{{ $report['enseignants'] }}</td></tr>
-        <tr><th>Emplois du temps manquants</th><td>{{ $report['edt_manquants'] }}</td></tr>
-        <tr><th>Étudiants non soldés</th><td>{{ $report['etudiants_non_soldes'] }}</td></tr>
-        <tr><th>Notes manquantes</th><td>{{ $report['notes_manquantes'] }}</td></tr>
+        <tr><th>Classes sans planning annuel</th><td>{{ $report['edt_manquants'] }}</td></tr>
+        @if($report['avec_solde'])
+        <tr><th>Étudiants avec solde restant</th><td>{{ $report['etudiants_non_soldes'] ?? 'Indisponible' }}</td></tr>
+        @endif
+        <tr><th>Évaluations sans saisie</th><td>{{ $report['notes_manquantes'] }}</td></tr>
     </table>
+    @endif
+    @include('esbtp.rapports.rapprochement')
     <p class="note">Ce rapport est pédagogique. Il affiche des effectifs, jamais de montants.</p>
 </body>
 </html>

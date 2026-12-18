@@ -1,45 +1,14 @@
-@if(!empty($timetableShortcut) && ($timetableShortcut['show'] ?? false))
-    <tr class="table-shortcut-row">
-        <td colspan="8">
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <div>
-                    <strong><i class="fas fa-calendar-exclamation me-2"></i>Raccourci emplois du temps</strong>
-                    <div class="text-muted small">
-                        @if($timetableShortcut['missing'] > 0)
-                            {{ $timetableShortcut['missing'] }} classe(s) sans emploi du temps
-                        @endif
-                        @if($timetableShortcut['expired'] > 0)
-                            {{ $timetableShortcut['missing'] > 0 ? ' • ' : '' }}{{ $timetableShortcut['expired'] }} expiré(s)
-                        @endif
-                        @if($timetableShortcut['expiring_soon'] > 0)
-                            {{ ($timetableShortcut['missing'] > 0 || $timetableShortcut['expired'] > 0) ? ' • ' : '' }}{{ $timetableShortcut['expiring_soon'] }} expire(nt) bientôt
-                        @endif
-                    </div>
-                    <button type="button" class="btn btn-link btn-sm p-0 mt-1" data-bs-toggle="modal" data-bs-target="#quickGenerateHelpModal">
-                        <i class="fas fa-info-circle me-1"></i>Voir le fonctionnement
-                    </button>
-                </div>
-                @if(auth()->user()->hasAnyPermission(['admin.access', 'identity.school_manager']) || auth()->user()->can('timetables.create'))
-                    <button type="button" class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#quickGenerateModal">
-                        <i class="fas fa-bolt me-1"></i>Créer maintenant
-                    </button>
-                @endif
-            </div>
-        </td>
-    </tr>
-@endif
-
 @forelse($emploisTemps as $emploiTemps)
     @php
-        $today = \Carbon\Carbon::today();
-        $startDate = $emploiTemps->date_debut ? \Carbon\Carbon::parse($emploiTemps->date_debut) : null;
-        $endDate = $emploiTemps->date_fin ? \Carbon\Carbon::parse($emploiTemps->date_fin) : null;
-        $isExpired = $endDate && $endDate->lt($today);
-        $isUpcoming = $startDate && $startDate->gt($today);
-        $isCurrentPeriod = $startDate && $endDate && $today->between($startDate, $endDate);
-        $isExpiringSoon = $endDate && $endDate->gte($today) && $endDate->diffInDays($today) <= 3;
+        $startDate = $emploiTemps->date_debut;
+        $endDate = $emploiTemps->date_fin;
+        $period = $emploiTemps->statutPeriode();
+        $cardStatus = $emploiTemps->is_active ? 'active' : 'inactive';
+        $isExpiringSoon = $period === 'current' && $endDate->lte(today()->addDays(3));
     @endphp
-    <tr>
+    <tr data-status="{{ $cardStatus }}" data-period="{{ $period }}"
+        data-search="{{ strtolower(trim(($emploiTemps->classe->name ?? '').' '.($emploiTemps->classe->filiere->name ?? '').' '.($emploiTemps->classe->niveau->name ?? ''))) }}"
+        x-show="matchesCard($el.dataset)">
         <td class="col-classe">{{ $emploiTemps->classe->name ?? 'Non définie' }}</td>
         <td class="col-filiere">{{ $emploiTemps->classe->filiere->name ?? 'Non définie' }}</td>
         <td class="col-niveau">{{ $emploiTemps->classe->niveau->name ?? 'Non défini' }}</td>
@@ -64,16 +33,9 @@
             @endif
         </td>
         <td class="col-statut">
-            @if($isExpired)
-                <span class="badge-moderne danger">Expiré</span>
-            @elseif($isCurrentPeriod)
-                <span class="badge-moderne success">Actif</span>
-            @elseif($isUpcoming)
-                <span class="badge-moderne secondary">Inactif</span>
-            @else
-                <span class="badge-moderne secondary">Inactif</span>
-            @endif
-            @if($isExpiringSoon && !$isExpired)
+            <span class="badge-moderne {{ $emploiTemps->is_active ? 'success' : 'secondary' }}">{{ $emploiTemps->is_active ? 'Actif' : 'Inactif' }}</span>
+            <span class="badge-moderne {{ $period === 'expired' ? 'danger' : 'primary' }}">{{ $emploiTemps->libellePeriode($period) }}</span>
+            @if($isExpiringSoon)
                 <span class="badge-moderne warning">Expire bientôt</span>
             @endif
         </td>
@@ -140,7 +102,7 @@
         <td colspan="8" class="text-center">
             <div class="py-5">
                 <i class="fas fa-calendar-times fa-3x text-muted mb-3"></i>
-                <p class="mb-0">Aucun emploi du temps n'a été créé.</p>
+                <p class="mb-0">Aucun emploi du temps ne correspond à cette sélection.</p>
                 <a href="{{ route('esbtp.emploi-temps.create', ['annee_universitaire_id' => $anneeUniversitaireCourante?->id ?? request('annee_universitaire_id')]) }}" class="btn-acasi primary mt-3">
                     <i class="fas fa-plus-circle me-1"></i>Créer un emploi du temps
                 </a>

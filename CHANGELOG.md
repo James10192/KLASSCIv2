@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Rapports pédagogiques et emplois du temps (18 décembre)
+- Le rapport explique le passage des dossiers actifs aux inscriptions validées, distingue les étudiants uniques et détaille les évaluations par classe sur l’année choisie. Les listes de plannings distinguent activation et période calendaire.
+
 ### Disponibilités des enseignants (18 décembre)
 - La modification rapide enregistre l’heure affichée dans la grille, y compris quand les cours commencent à 7 h.
 

@@ -147,7 +147,7 @@
         @can('finance.unpaid_count.view')
             <div class="de-kpi">
                 <span class="de-kpi-icon"><i class="fas fa-user-clock"></i></span>
-                <span class="de-kpi-value" data-kpi="unpaidStudentsCount">{{ $unpaidStudentsCount ?? 0 }}</span>
+                <span class="de-kpi-value" data-kpi="unpaidStudentsCount">{{ $unpaidStudentsCount ?? '—' }}</span>
                 <span class="de-kpi-label">Étudiants non soldés</span>
                 <span class="de-kpi-hint">Effectif seul, aucun montant</span>
             </div>
@@ -431,7 +431,7 @@ function deRefreshData() {
         var health = data.academicHealth || {};
         var kpiMap = {
             pendingInscriptionsCount: data.pendingInscriptionsCount,
-            unpaidStudentsCount: data.unpaidStudentsCount,
+            unpaidStudentsCount: data.unpaidStudentsCount ?? '—',
             totalStudents: data.totalStudents,
             evaluationsSansNotesCount: data.evaluationsSansNotesCount,
             attendanceRate: ((data.attendanceStats || {}).attendance_rate || 0) + '%',

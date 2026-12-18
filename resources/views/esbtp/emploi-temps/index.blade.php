@@ -638,7 +638,7 @@
         background: rgba(4,83,203,0.03);
     }
 
-    .table-shortcut-row td {
+    .table-shortcut-row {
         background: rgba(245, 158, 11, 0.06);
         border-bottom: 1px dashed rgba(245, 158, 11, 0.3);
     }
@@ -1355,6 +1355,7 @@
         font-weight: 700;
         line-height: 1.4;
     }
+    .et-card__badge--muted, .et-row__badge--muted { background: #e2e8f0; color: #475569; }
     .et-card__badge i { font-size: .65rem; }
     .et-card__badge--danger  { background: #fee2e2; color: #b91c1c; }
     .et-card__badge--success { background: rgba(16,185,129,.14); color: #047857; }
@@ -1733,17 +1734,17 @@
 @section('content')
 <div class="dashboard-acasi">
     <div class="main-content" x-data="{
-        statusFilter: '{{ request('status_chip', 'all') }}',
+        statusFilter: '{{ in_array(request('status_chip'), ['active', 'inactive', 'expired'], true) ? request('status_chip') : 'all' }}',
         searchQuery: '',
-        matchesCard(status, haystack) {
-            if (this.statusFilter !== 'all' && this.statusFilter !== status) return false;
+        matchesCard({ status, period, search: haystack }) {
+            if (this.statusFilter !== 'all' && this.statusFilter !== status && this.statusFilter !== period) return false;
             const q = this.searchQuery.trim().toLowerCase();
             return q === '' || (haystack || '').includes(q);
         },
         get visibleCardsCount() {
             let n = 0;
             document.querySelectorAll('.et-card[data-status]').forEach(el => {
-                if (this.matchesCard(el.dataset.status, el.dataset.search)) n++;
+                if (this.matchesCard(el.dataset)) n++;
             });
             return n;
         },
@@ -1796,50 +1797,8 @@
             </div>
         @endif
 
-        {{-- Alert strip conditionnelle : visible uniquement si des EDT sont expirés --}}
-        @if(($edtExpiresCount ?? 0) > 0)
-            <div class="et-alert-strip" role="alert">
-                <div class="et-alert-strip__icon"><i class="fas fa-circle-exclamation"></i></div>
-                <div class="et-alert-strip__body">
-                    <strong>{{ $edtExpiresCount }}</strong> emploi{{ $edtExpiresCount > 1 ? 's' : '' }} du temps expiré{{ $edtExpiresCount > 1 ? 's' : '' }}
-                    <span class="et-alert-strip__hint">— à renouveler pour éviter toute rupture de planning</span>
-                </div>
-                <button type="button" class="et-alert-strip__action" @click="statusFilter = 'expired'; document.getElementById('emploisListAnchor')?.scrollIntoView({behavior:'smooth', block:'start'})">
-                    Voir les expirés
-                    <i class="fas fa-arrow-right"></i>
-                </button>
-            </div>
-        @endif
-
-        {{-- Chips filtrantes (Alpine) : filtrage client-side des cards par statut --}}
-        <div class="et-chips-bar">
-            <button type="button" class="et-chip" :class="{ 'is-active': statusFilter === 'all' }" @click="statusFilter = 'all'">
-                <span class="et-chip__label">Tout</span>
-                <span class="et-chip__count">{{ $emploisTemps->count() }}</span>
-            </button>
-            <button type="button" class="et-chip" :class="{ 'is-active': statusFilter === 'active' }" @click="statusFilter = 'active'">
-                <span class="et-chip__dot et-chip__dot--success"></span>
-                <span class="et-chip__label">Actif</span>
-                <span class="et-chip__count">{{ $emploisTempsActifsCount }}</span>
-            </button>
-            <button type="button" class="et-chip" :class="{ 'is-active': statusFilter === 'expired' }" @click="statusFilter = 'expired'">
-                <span class="et-chip__dot et-chip__dot--danger"></span>
-                <span class="et-chip__label">Expiré</span>
-                <span class="et-chip__count">{{ $edtExpiresCount ?? 0 }}</span>
-            </button>
-            <div class="et-chips-separator"></div>
-            @can('timetables.create')
-            @if(($classesSansEdtCount ?? 0) > 0)
-                <button type="button"
-                        class="et-chip et-chip--link"
-                        data-bs-toggle="modal"
-                        data-bs-target="#quickGenerateModal">
-                    <span class="et-chip__dot et-chip__dot--muted"></span>
-                    <span class="et-chip__label">{{ $classesSansEdtCount }} classe{{ $classesSansEdtCount > 1 ? 's' : '' }} sans emploi du temps</span>
-                    <i class="fas fa-arrow-right"></i>
-                </button>
-            @endif
-            @endcan
+        <div id="edtIndicateurs" aria-live="polite">
+            @include('esbtp.emploi-temps.partials.indicateurs')
         </div>
 
         <!-- Navigateur de semaine -->
@@ -1989,6 +1948,7 @@
 
                         <!-- Vue tableau (masquée par défaut) -->
                         <div id="tableContainer" class="table-container" style="display: none;">
+                            <div id="edtTableShortcut">@include('esbtp.emploi-temps.partials.raccourci-table')</div>
                             <div class="table-responsive">
                             <table class="table table-moderne datatable" id="emploiTempsTable" width="100%" cellspacing="0">
                             <thead>
@@ -2081,15 +2041,21 @@
                         </div>
 
                         <div class="mb-3">
-                            <label for="is_current" class="form-label">Emploi du temps courant</label>
+                            <label for="is_active" class="form-label">Activation</label>
+                            <x-au-select id="is_active" name="is_active" :value="request('is_active')" placeholder="Tous"
+                                :options="['1' => 'Actif', '0' => 'Inactif']" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="is_current" class="form-label">Désigné comme courant</label>
                             <x-au-select id="is_current" name="is_current" :value="request('is_current')" placeholder="Tous"
                                 :options="['1' => 'Courant uniquement', '0' => 'Non courant']" />
                         </div>
 
                         <div class="mb-3">
-                            <label for="period_status" class="form-label">Statut automatique</label>
-                            <x-au-select id="period_status" name="period_status" :value="request('period_status')" placeholder="Tous les statuts"
-                                :options="['current' => 'Actifs (période en cours)', 'upcoming' => 'Inactifs (période à venir)', 'expired' => 'Expirés']" />
+                            <label for="period_status" class="form-label">Période</label>
+                            <x-au-select id="period_status" name="period_status" :value="request('period_status')" placeholder="Toutes les périodes"
+                                :options="['current' => 'En cours', 'upcoming' => 'À venir', 'expired' => 'Expirés']" />
                         </div>
 
                             <div class="d-grid gap-2">
@@ -2193,70 +2159,7 @@
     </div>
 </div>
 
-<div class="modal fade" id="bulkEditModal" tabindex="-1" aria-labelledby="bulkEditModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content">
-            <form method="GET" action="{{ route('esbtp.emploi-temps.bulk-edit') }}" id="bulk-edit-form">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="bulkEditModalLabel">
-                        <i class="fas fa-layer-group me-2"></i>Modifier rapidement les séances
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="text-muted">Sélectionnez les classes avec un emploi du temps actif à modifier.</p>
-
-                    {{-- Barre de recherche --}}
-                    <div class="mb-3">
-                        <input type="text" id="bulk-edit-search" class="form-control" placeholder="Rechercher une classe...">
-                    </div>
-
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="bulk-edit-select-all">
-                            <label class="form-check-label" for="bulk-edit-select-all">Tout sélectionner</label>
-                        </div>
-                        <span class="badge bg-light text-dark" id="bulk-edit-count">{{ $emploisTempsActifs->count() }} actif(s)</span>
-                    </div>
-
-                    @if($emploisTempsActifs->isEmpty())
-                        <div class="alert alert-warning mb-0">
-                            Aucun emploi du temps actif n'est disponible pour la modification rapide.
-                        </div>
-                    @else
-                        <div class="list-group" style="max-height: 400px; overflow-y: auto;">
-                            @foreach($emploisTempsActifs as $emploiTemps)
-                                <label class="list-group-item d-flex align-items-center gap-3 bulk-edit-item"
-                                       data-name="{{ strtolower($emploiTemps->classe->name ?? '') }}"
-                                       data-titre="{{ strtolower($emploiTemps->titre ?? '') }}">
-                                    <input class="form-check-input bulk-edit-checkbox" type="checkbox" name="ids[]" value="{{ $emploiTemps->id }}">
-                                    <div class="flex-grow-1">
-                                        <div class="fw-semibold">{{ $emploiTemps->classe->name ?? 'Classe non définie' }}</div>
-                                        <div class="small text-muted">
-                                            {{ $emploiTemps->titre ?? 'Emploi du temps' }}
-                                            @if($emploiTemps->date_debut && $emploiTemps->date_fin)
-                                                · {{ \Carbon\Carbon::parse($emploiTemps->date_debut)->format('d/m/Y') }} → {{ \Carbon\Carbon::parse($emploiTemps->date_fin)->format('d/m/Y') }}
-                                            @endif
-                                        </div>
-                                    </div>
-                                    @if($emploiTemps->is_current)
-                                        <span class="badge bg-success">Actuel</span>
-                                    @endif
-                                </label>
-                            @endforeach
-                        </div>
-                    @endif
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-                    <button type="submit" class="btn btn-primary" id="bulk-edit-submit" {{ $emploisTempsActifs->isEmpty() ? 'disabled' : '' }}>
-                        <i class="fas fa-arrow-right me-1"></i>Ouvrir les emplois du temps
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
+@include('esbtp.emploi-temps.partials.modification-rapide')
 
 @if($semainesList->isNotEmpty())
 <div class="modal fade et-week-modal" id="weekPickerModal" tabindex="-1" aria-hidden="true">
@@ -2625,6 +2528,7 @@ function initEdtBulk() {
         
         // Initialize DataTable (seulement quand nécessaire)
         function initializeDataTable() {
+            if (document.querySelector('#tableBody td[colspan]')) return;
             const table = $('#emploiTempsTable').DataTable({
                 language: {
                     url: '//cdn.datatables.net/plug-ins/1.10.24/i18n/French.json'
@@ -2697,7 +2601,7 @@ function initEdtBulk() {
                         $('#emploiTempsTable').DataTable().destroy();
                     }
                     if (data.page) {
-                        for (const id of ['edtYearContext', 'bulkEditModal', 'weekPickerModal', 'quickGenerateModal', 'quickGenerateConfirmModal', 'quickGenerateHelpModal']) {
+                        for (const id of ['edtYearContext', 'edtTableShortcut', 'bulkEditModal', 'weekPickerModal', 'quickGenerateModal', 'quickGenerateConfirmModal', 'quickGenerateHelpModal']) {
                             const old = document.getElementById(id);
                             const next = data.page.getElementById(id);
                             if (old?.classList.contains('modal')) window.bootstrap?.Modal.getInstance(old)?.dispose();
@@ -2713,6 +2617,15 @@ function initEdtBulk() {
                             link.href = url.href;
                         });
                         document.dispatchEvent(new Event('edt:year'));
+                    }
+                    if (data.html_indicateurs !== undefined) {
+                        document.getElementById('edtIndicateurs').innerHTML = data.html_indicateurs;
+                    }
+                    if (data.html_bulk !== undefined) {
+                        const modal = document.getElementById('bulkEditModal');
+                        window.bootstrap?.Modal.getInstance(modal)?.dispose();
+                        modal.outerHTML = data.html_bulk;
+                        initEdtBulk();
                     }
                     // Update cards container
                     document.getElementById('cardsContainer').innerHTML = data.html_cards;

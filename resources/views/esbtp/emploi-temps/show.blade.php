@@ -742,7 +742,7 @@
                             {{ $emploiTemps->annee->name ?? 'Année' }}
                         </p>
                         <div class="ets-hero-chips">
-                            @if($emploiTemps->is_active ?? true)
+                            @if($emploiTemps->is_active)
                                 <span class="ets-hero-chip ets-hero-chip--success">
                                     <i class="fas fa-circle"></i> Actif
                                 </span>
@@ -751,9 +751,10 @@
                                     <i class="fas fa-circle"></i> Inactif
                                 </span>
                             @endif
+                            <span class="ets-hero-chip">{{ $emploiTemps->libellePeriode() }}</span>
                             @if($emploiTemps->is_current ?? false)
                                 <span class="ets-hero-chip">
-                                    <i class="fas fa-star"></i> Courant
+                                    <i class="fas fa-star"></i> Désigné courant
                                 </span>
                             @endif
                             @if(isset($emploiTemps->semestre) && in_array($emploiTemps->semestre, ['Semestre 1', 'Semestre 2'], true))

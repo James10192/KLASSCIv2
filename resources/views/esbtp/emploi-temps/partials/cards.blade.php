@@ -39,16 +39,12 @@
 
 @forelse($emploisTemps as $emploiTemps)
     @php
-        $today = \Carbon\Carbon::today();
-        $startDate = $emploiTemps->date_debut ? \Carbon\Carbon::parse($emploiTemps->date_debut) : null;
-        $endDate = $emploiTemps->date_fin ? \Carbon\Carbon::parse($emploiTemps->date_fin) : null;
-        $isExpired = $endDate && $endDate->lt($today);
-        $isUpcoming = $startDate && $startDate->gt($today);
-        $isCurrentPeriod = $startDate && $endDate && $today->between($startDate, $endDate);
-        $isExpiringSoon = $endDate && $endDate->gte($today) && $endDate->diffInDays($today) <= 3;
+        $startDate = $emploiTemps->date_debut;
+        $endDate = $emploiTemps->date_fin;
+        $period = $emploiTemps->statutPeriode();
+        $cardStatus = $emploiTemps->is_active ? 'active' : 'inactive';
+        $isExpiringSoon = $period === 'current' && $endDate->lte(today()->addDays(3));
 
-        // Statut pour les chips (aligne sur statusFilter côté Alpine)
-        $cardStatus = $isExpired ? 'expired' : ($isCurrentPeriod ? 'active' : 'upcoming');
 
         // Couleur stripe stable par filière (hash monochrome bleu)
         $filiereName = $emploiTemps->classe->filiere->name ?? '—';
@@ -76,10 +72,9 @@
     @endphp
 
     <div class="et-card et-card--{{ $cardStatus }}"
-         data-status="{{ $cardStatus }}"
+         data-status="{{ $cardStatus }}" data-period="{{ $period }}"
          data-search="{{ $searchHaystack }}"
-         x-show="(statusFilter === 'all' || statusFilter === '{{ $cardStatus }}')
-                 && (searchQuery.trim() === '' || $el.dataset.search.includes(searchQuery.toLowerCase()))"
+         x-show="matchesCard($el.dataset)"
          x-transition.opacity>
 
         <span class="et-card__stripe" style="background: {{ $stripeColor }};" aria-hidden="true"></span>
@@ -95,20 +90,13 @@
                     </div>
                 </div>
                 <div class="et-card__badges">
-                    @if($isExpired)
-                        <span class="et-card__badge et-card__badge--danger">
-                            <i class="fas fa-circle-exclamation"></i>Expiré
-                        </span>
-                    @elseif($isCurrentPeriod)
-                        <span class="et-card__badge et-card__badge--success">
-                            <i class="fas fa-circle-check"></i>Actif
-                        </span>
-                    @elseif($isUpcoming)
-                        <span class="et-card__badge et-card__badge--info">
-                            <i class="fas fa-calendar"></i>À venir
-                        </span>
-                    @endif
-                    @if($isExpiringSoon && !$isExpired)
+                    <span class="et-card__badge et-card__badge--{{ $emploiTemps->is_active ? 'success' : 'muted' }}">
+                        {{ $emploiTemps->is_active ? 'Actif' : 'Inactif' }}
+                    </span>
+                    <span class="et-card__badge et-card__badge--{{ $period === 'expired' ? 'danger' : 'info' }}">
+                        {{ $emploiTemps->libellePeriode($period) }}
+                    </span>
+                    @if($isExpiringSoon)
                         <span class="et-card__badge et-card__badge--warning">
                             <i class="fas fa-clock"></i>Expire bientôt
                         </span>
