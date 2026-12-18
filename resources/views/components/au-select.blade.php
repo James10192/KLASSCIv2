@@ -8,6 +8,7 @@
     'searchable' => false,
     'placeholderIsFirstOption' => true,
     'nativeClass' => null,
+    'nativeFallback' => false,
     'disabled' => false,
 ])
 
@@ -88,7 +89,7 @@
         @endif
 
         <ul class="au-select-options">
-            <template x-for="(opt, idx) in filteredOptions" :key="opt.placeholder ? '__placeholder__' : (opt.value + '|' + opt.label)">
+            <template x-for="(opt, idx) in {{ $nativeFallback && $searchable && $normalized->count() > 100 ? '(open ? filteredOptions : [])' : 'filteredOptions' }}" :key="opt.placeholder ? '__placeholder__' : (opt.value + '|' + opt.label)">
                 <li class="au-select-option"
                     :class="{ 'au-select-option--active': opt.value === currentValue, 'au-select-option--focused': idx === focusedIndex, 'au-select-option--placeholder': opt.placeholder }"
                     @mouseenter="focusedIndex = idx"
@@ -111,8 +112,11 @@
             x-ref="native"
             @if($name) name="{{ $name }}" @endif
             @if($disabled) disabled @endif
-            aria-hidden="true"
-            tabindex="-1">
+            @if($nativeFallback)
+                x-bind:aria-hidden="'true'" x-bind:tabindex="-1"
+            @else
+                aria-hidden="true" tabindex="-1"
+            @endif>
         @if($placeholderIsFirstOption)
             <option value="" data-placeholder="1">{{ $placeholder }}</option>
         @endif

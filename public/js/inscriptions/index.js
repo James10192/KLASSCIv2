@@ -116,6 +116,12 @@
 
     function getFormURL(form, extraParams = {}) {
         const formData = new FormData(form);
+        if (formData.get('systeme') === 'LMD') {
+            formData.delete('filiere');
+        } else {
+            formData.delete('mention');
+            formData.delete('parcours');
+        }
         for (const [key, value] of Object.entries(extraParams)) {
             formData.set(key, value);
         }
@@ -190,6 +196,7 @@
                 const titre = document.getElementById('ii-annee-affichee');
                 if (annee && titre) {
                     annee.value = new URL(data.url || url, location.href).searchParams.get('annee') || '';
+                    syncFilterLabel(annee);
                     titre.textContent = annee.value ? annee.selectedOptions[0].textContent : titre.dataset.courante;
                 }
                 // Le serveur remet deux dates a l'envers a l'endroit avant de
@@ -227,6 +234,12 @@
             });
     }
 
+    // Les changements programmatiques (KPI, retrait, remise à zéro) ne passent pas par le menu.
+    // Relire la valeur une fois sans relancer la requête de filtrage.
+    function syncFilterLabel(select) {
+        select.dispatchEvent(new CustomEvent('change', { detail: { syncOnly: true } }));
+    }
+
     function submitFilterForm() {
         if (!form) return;
         fetchResults(getFormURL(form), { pushState: true });
@@ -249,7 +262,9 @@
         });
 
         selects.forEach((select) => {
-            select.addEventListener('change', submitFilterForm);
+            select.addEventListener('change', (event) => {
+                if (!event.detail?.syncOnly) submitFilterForm();
+            });
         });
 
         // Les bornes de periode sont des <input type="date"> : elles ne passent
@@ -266,6 +281,17 @@
             });
         }
 
+        // Le changement de mention peut aussi vider le parcours. Attendre la fin
+        // de la cascade pour ne soumettre que la nouvelle combinaison.
+        let lmdRefresh;
+        for (const picker of form.querySelectorAll('input[name="mention"], input[name="parcours"]')) {
+            picker.addEventListener('change', () => {
+                clearTimeout(lmdRefresh);
+                if (form.elements.systeme.value === 'LMD') {
+                    lmdRefresh = setTimeout(submitFilterForm, 0);
+                }
+            });
+        }
         const resetBtn = document.getElementById('reset-filters-btn');
         if (resetBtn) {
             resetBtn.addEventListener('click', () => {
@@ -280,6 +306,13 @@
                 // TROISIEME vue, plus large que celle qu'on avait en arrivant.
                 const statut = form.querySelector('select[name="status"]');
                 if (statut) statut.value = 'active';
+                selects.forEach(syncFilterLabel);
+                clearTimeout(lmdRefresh);
+                for (const picker of form.querySelectorAll('input[name="mention"], input[name="parcours"]')) {
+                    const root = picker.closest('[x-data]');
+                    if (root && window.Alpine) window.Alpine.$data(root).reset();
+                    picker.value = '';
+                }
 
                 document.getElementById('sort-input').value = 'created_at';
                 document.getElementById('dir-input').value = 'desc';
@@ -308,6 +341,7 @@
             // Reclick KPI actif = reset vers "all"
             const currentStatus = new URL(window.location.href).searchParams.get('status') || 'active';
             statusSelect.value = filter === currentStatus ? 'all' : filter;
+            syncFilterLabel(statusSelect);
             submitFilterForm();
         });
     });
@@ -340,6 +374,7 @@
             classe: 'Classe',
         };
         Object.keys(filterLabels).forEach((key) => {
+            if (key === 'filiere' && form.elements.systeme.value === 'LMD') return;
             const sel = form.querySelector(`#${key}`);
             if (!sel || !sel.value || (key === 'status' && sel.value === 'active')) return;
             if (key === 'annee' && !sel.value) return;
@@ -364,6 +399,7 @@
                 } else {
                     chip.input.value = '';
                 }
+                if (chip.input.tagName === 'SELECT') syncFilterLabel(chip.input);
                 submitFilterForm();
             });
             container.appendChild(el);

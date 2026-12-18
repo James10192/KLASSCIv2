@@ -9,17 +9,18 @@
     .att-kpi-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: var(--space-lg);
-        margin-bottom: var(--space-xl);
+        gap: 12px;
+        margin-bottom: 16px;
     }
 
     .att-kpi-card {
         background: #fff;
         border-radius: var(--radius-large);
-        padding: 1.5rem;
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
+        padding: 16px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 6px;
         border: 1px solid rgba(0,0,0,0.06);
         box-shadow: 0 2px 12px rgba(0,0,0,0.06);
         position: relative;
@@ -46,7 +47,8 @@
     .att-kpi-card.kpi-blue::after   { background: #0453cb; }
 
     .att-kpi-icon {
-        width: 48px; height: 48px;
+        grid-column: 2; grid-row: 1 / 3;
+        width: 32px; height: 32px;
         border-radius: 12px;
         display: flex; align-items: center; justify-content: center;
         font-size: 1.25rem; color: #fff;
@@ -64,10 +66,11 @@
     }
 
     .att-kpi-value {
-        font-size: 2.4rem; font-weight: 800; line-height: 1;
+        font-size: 1.8rem; font-weight: 800; line-height: 1;
         color: var(--text-primary);
     }
 
+    .att-kpi-meta, .att-kpi-bar { grid-column: 1 / -1; flex-wrap: wrap; }
     .att-kpi-meta {
         font-size: 0.8rem; color: var(--text-secondary);
         display: flex; align-items: center; gap: 0.4rem;
@@ -393,6 +396,7 @@
         margin-bottom: var(--space-xl);
     }
 
+    .att-filters-card .au-select { width: 100%; }
     .att-filters-card .form-label {
         font-size: 0.78rem; font-weight: 700;
         text-transform: uppercase; letter-spacing: 0.4px;
@@ -556,7 +560,7 @@
         <div class="dashboard-header">
             <div class="header-left">
                 <h1><i class="fas fa-users-class me-2"></i>Gestion des Présences</h1>
-                <p class="header-subtitle">Suivi et analyse des présences étudiantes en temps réel</p>
+                <p class="header-subtitle">Présences étudiantes · {{ $anneeLabel }}</p>
             </div>
             <div class="header-actions">
                 <a href="{{ route('esbtp.attendances.create') }}" class="btn-acasi primary me-2">
@@ -601,7 +605,7 @@
 
             <div class="att-kpi-card kpi-orange">
                 <div class="att-kpi-icon"><i class="fas fa-clock"></i></div>
-                <div class="att-kpi-label">Retards</div>
+                <div class="att-kpi-label">Retards inclus</div>
                 <div class="att-kpi-value">{{ $stats['retard'] ?? 0 }}</div>
                 <div class="att-kpi-meta">
                     <i class="fas fa-percentage" style="font-size:.7rem;"></i>{{ $rPct }}% du total
@@ -620,6 +624,105 @@
             </div>
         </div>
 
+        {{-- ── Filtres ──────────────────────────────────────────── --}}
+        <noscript><style>
+            .att-filters-card .au-select-trigger { display: none; }
+            .att-filters-card .au-select-native { position: static; width: 100%; height: auto; opacity: 1; pointer-events: auto; clip: auto; }
+        </style></noscript>
+        <div class="att-filters-card">
+
+            <form id="att-query" action="{{ route('esbtp.attendances.index') }}" method="GET">
+                <div class="row g-3">
+                    <div class="col-md-2 col-sm-4 col-6">
+                        <label for="classe_id" class="form-label">Classe</label>
+                        <x-au-select :native-fallback="true" id="classe_id" name="classe_id" label="Classe"
+                            placeholder="Toutes les classes" :value="request('classe_id')" :searchable="true"
+                            :options="$classes->pluck('name', 'id')" />
+                    </div>
+                    <div class="col-md-2 col-sm-4 col-6">
+                        <label for="matiere_id" class="form-label">Matière</label>
+                        <x-au-select :native-fallback="true" id="matiere_id" name="matiere_id" label="Matière"
+                            placeholder="Toutes les matières" :value="request('matiere_id')" :searchable="true"
+                            :options="$matieres->pluck('name', 'id')" />
+                    </div>
+                    <div class="col-md-2 col-sm-4 col-6">
+                        <label for="etudiant_id" class="form-label">Étudiant</label>
+                        <x-au-select :native-fallback="true" id="etudiant_id" name="etudiant_id" label="Étudiant"
+                            placeholder="Tous les étudiants" :value="request('etudiant_id')" :searchable="true"
+                            :options="$etudiants->pluck('nom_complet', 'id')" />
+                    </div>
+                    <div class="col-md-2 col-sm-4 col-6">
+                        <label for="date_debut" class="form-label">Date début</label>
+                        <input type="date" class="form-control form-control-sm" id="date_debut" name="date_debut" value="{{ request('date_debut') }}">
+                    </div>
+                    <div class="col-md-2 col-sm-4 col-6">
+                        <label for="date_fin" class="form-label">Date fin</label>
+                        <input type="date" class="form-control form-control-sm" id="date_fin" name="date_fin" value="{{ request('date_fin') }}">
+                    </div>
+                    <div class="col-md-2 col-sm-4 col-6">
+                        <label for="statut" class="form-label">Statut</label>
+                        <x-au-select :native-fallback="true" id="statut" name="statut" label="Statut"
+                            placeholder="Tous les statuts" :value="request('statut') === 'late' ? 'retard' : request('statut')"
+                            :options="['present' => 'Présent', 'absent' => 'Absent', 'retard' => 'Retard', 'excuse' => 'Excusé']" />
+                    </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem;">
+                    <button type="submit" class="btn-acasi primary">
+                        <i class="fas fa-search"></i>Filtrer
+                    </button>
+                    <a href="{{ route('esbtp.attendances.index') }}" class="btn-acasi secondary" data-att-reset>
+                        <i class="fas fa-redo"></i>Réinitialiser
+                    </a>
+                    <a href="#att-analysis" class="btn-acasi secondary">Suivi et statistiques</a>
+                </div>
+                <div role="status" data-att-status></div>
+            </form>
+        </div>
+
+        {{-- ── Table ────────────────────────────────────────────── --}}
+        <div class="att-table-card">
+            <div class="att-card-header">
+                <h6 class="att-card-title">
+                    <i class="fas fa-table"></i>Liste des Présences
+                </h6>
+                <span style="background:rgba(4,83,203,.08);color:#0453cb;padding:.2rem .6rem;border-radius:20px;font-size:.78rem;font-weight:700;">
+                    {{ $attendances->total() }} enregistrements
+                </span>
+            </div>
+            <div class="table-responsive">
+                <table class="att-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Étudiant</th>
+                            <th>Classe</th>
+                            <th>Matière</th>
+                            <th>Statut</th>
+                            <th>Enseignant</th>
+                            <th style="text-align:center;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="att-tbody">
+                        @forelse($attendances as $attendance)
+                        @include('esbtp.attendances._ligne')
+                        @empty
+                        <tr>
+                            <td colspan="7">
+                                <div class="att-empty">
+                                    <div class="att-empty-icon"><i class="fas fa-user-times"></i></div>
+                                    <p style="font-weight:700;color:var(--text-primary);">Aucune présence à afficher</p>
+                                    <p style="font-size:.82rem;">Vérifiez la période et les filtres sélectionnés.</p>
+                                </div>
+                            </td>
+                        </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <x-liste-infinie :paginateur="$attendances" cible="#att-tbody" libelle="présences" />
+        </div>
+
+        <div id="att-analysis" tabindex="-1"></div>
         {{-- ── Section Coordinateur ────────────────────────────── --}}
         @if(auth()->user() && auth()->user()->can('identity.coordinate') && $coordinatorStats)
         <div class="coord-section">
@@ -756,7 +859,7 @@
                 <div class="att-chart-card h-100">
                     <div class="att-card-header">
                         <h6 class="att-card-title">
-                            <i class="fas fa-chart-line"></i>Tendance des 7 Derniers Jours
+                            <i class="fas fa-chart-line"></i>Établissement · 7 derniers jours, hors filtres
                         </h6>
                         <div style="display:flex;gap:.75rem;font-size:.75rem;flex-wrap:wrap;color:var(--text-secondary);">
                             <span style="display:flex;align-items:center;gap:.3rem;"><span style="width:10px;height:3px;background:#10b981;border-radius:2px;display:inline-block;"></span>Présences</span>
@@ -934,113 +1037,6 @@
         </div>
         @endif
 
-        {{-- ── Filtres ──────────────────────────────────────────── --}}
-        <div class="att-filters-card">
-            <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:1rem;">
-                <i class="fas fa-filter" style="color:#0453cb;"></i>
-                <span style="font-weight:700;font-size:.95rem;color:var(--text-primary);">Filtres de Recherche</span>
-            </div>
-            <form action="{{ route('esbtp.attendances.index') }}" method="GET">
-                <div class="row g-3">
-                    <div class="col-md-2 col-sm-4 col-6">
-                        <label for="classe_id" class="form-label">Classe</label>
-                        <select name="classe_id" id="classe_id" class="form-select form-select-sm">
-                            <option value="">Toutes les classes</option>
-                            @foreach($classes as $classe)
-                                <option value="{{ $classe->id }}" {{ request('classe_id') == $classe->id ? 'selected' : '' }}>{{ $classe->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-2 col-sm-4 col-6">
-                        <label for="matiere_id" class="form-label">Matière</label>
-                        <select name="matiere_id" id="matiere_id" class="form-select form-select-sm">
-                            <option value="">Toutes les matières</option>
-                            @foreach($matieres as $matiere)
-                                <option value="{{ $matiere->id }}" {{ request('matiere_id') == $matiere->id ? 'selected' : '' }}>{{ $matiere->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-2 col-sm-4 col-6">
-                        <label for="etudiant_id" class="form-label">Étudiant</label>
-                        <select name="etudiant_id" id="etudiant_id" class="form-select form-select-sm">
-                            <option value="">Tous les étudiants</option>
-                            @foreach($etudiants as $etudiant)
-                                <option value="{{ $etudiant->id }}" {{ request('etudiant_id') == $etudiant->id ? 'selected' : '' }}>{{ $etudiant->nom_complet }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-2 col-sm-4 col-6">
-                        <label for="date_debut" class="form-label">Date début</label>
-                        <input type="date" class="form-control form-control-sm" id="date_debut" name="date_debut" value="{{ request('date_debut') }}">
-                    </div>
-                    <div class="col-md-2 col-sm-4 col-6">
-                        <label for="date_fin" class="form-label">Date fin</label>
-                        <input type="date" class="form-control form-control-sm" id="date_fin" name="date_fin" value="{{ request('date_fin') }}">
-                    </div>
-                    <div class="col-md-2 col-sm-4 col-6">
-                        <label for="statut" class="form-label">Statut</label>
-                        <select name="statut" id="statut" class="form-select form-select-sm">
-                            <option value="">Tous les statuts</option>
-                            <option value="present" {{ request('statut') == 'present' ? 'selected' : '' }}>Présent</option>
-                            <option value="absent"  {{ request('statut') == 'absent'  ? 'selected' : '' }}>Absent</option>
-                            <option value="retard"  {{ request('statut') == 'retard'  ? 'selected' : '' }}>Retard</option>
-                            <option value="excuse"  {{ request('statut') == 'excuse'  ? 'selected' : '' }}>Excusé</option>
-                        </select>
-                    </div>
-                </div>
-                <div style="display:flex;gap:.5rem;margin-top:1rem;">
-                    <button type="submit" class="btn-acasi primary">
-                        <i class="fas fa-search"></i>Filtrer
-                    </button>
-                    <a href="{{ route('esbtp.attendances.index') }}" class="btn-acasi secondary">
-                        <i class="fas fa-redo"></i>Réinitialiser
-                    </a>
-                </div>
-            </form>
-        </div>
-
-        {{-- ── Table ────────────────────────────────────────────── --}}
-        <div class="att-table-card">
-            <div class="att-card-header">
-                <h6 class="att-card-title">
-                    <i class="fas fa-table"></i>Liste des Présences
-                </h6>
-                <span style="background:rgba(4,83,203,.08);color:#0453cb;padding:.2rem .6rem;border-radius:20px;font-size:.78rem;font-weight:700;">
-                    {{ $attendances->total() }} enregistrements
-                </span>
-            </div>
-            <div class="table-responsive">
-                <table class="att-table">
-                    <thead>
-                        <tr>
-                            <th>Date</th>
-                            <th>Étudiant</th>
-                            <th>Classe</th>
-                            <th>Matière</th>
-                            <th>Statut</th>
-                            <th>Enseignant</th>
-                            <th style="text-align:center;">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody id="att-tbody">
-                        @forelse($attendances as $attendance)
-                        @include('esbtp.attendances._ligne')
-                        @empty
-                        <tr>
-                            <td colspan="7">
-                                <div class="att-empty">
-                                    <div class="att-empty-icon"><i class="fas fa-user-times"></i></div>
-                                    <p style="font-weight:700;color:var(--text-primary);">Aucune présence enregistrée</p>
-                                    <p style="font-size:.82rem;">Commencez par marquer les présences des étudiants</p>
-                                </div>
-                            </td>
-                        </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-            <x-liste-infinie :paginateur="$attendances" cible="#att-tbody" libelle="présences" />
-        </div>
 
     </div>
 </div>
@@ -1048,6 +1044,53 @@
 @endsection
 
 @push('scripts')
+<script>
+(() => {
+    let pending;
+    async function refresh(url, form) {
+        pending?.abort();
+        const current = pending = new AbortController();
+        const initial = new URLSearchParams(new FormData(form)).toString();
+        const status = form.querySelector('[data-att-status]');
+        status.textContent = 'Chargement des présences…';
+        form.setAttribute('aria-busy', 'true');
+        try {
+            const response = await fetch(url, { signal: current.signal, headers: { Accept: 'text/html' } });
+            if (!response.ok || response.redirected) throw new Error();
+            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            if (pending !== current) return;
+            if (new URLSearchParams(new FormData(form)).toString() !== initial) {
+                status.textContent = 'Filtres modifiés. Relancez la recherche.';
+                return;
+            }
+            const parts = ['.att-kpi-grid', '.att-filters-card', '.att-table-card']
+                .map(selector => [document.querySelector(selector), page.querySelector(selector)]);
+            if (parts.some(([old, next]) => !old || !next)) throw new Error();
+            parts.forEach(([old, next]) => old.replaceWith(next));
+            history.replaceState(null, '', url);
+            document.querySelector('#att-query button[type="submit"]').focus({ preventScroll: true });
+        } catch {
+            if (pending === current) status.textContent = 'Liste inchangée. Le chargement a échoué. Réessayez.';
+        } finally {
+            if (pending === current) form.removeAttribute('aria-busy');
+        }
+    }
+    document.addEventListener('submit', event => {
+        const form = event.target;
+        if (form.id !== 'att-query') return;
+        event.preventDefault();
+        const url = new URL(form.action);
+        url.search = new URLSearchParams(new FormData(form));
+        refresh(url, form);
+    });
+    document.addEventListener('click', event => {
+        const reset = event.target.closest('[data-att-reset]');
+        if (!reset || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        refresh(reset.href, reset.closest('form'));
+    });
+})();
+</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
 <script>
 // Graphique des tendances

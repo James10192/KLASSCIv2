@@ -160,6 +160,23 @@ final class AnneeDuPlanningTest extends TestCase
         $this->assertSame(1, DB::table('esbtp_annee_universitaires')->where('is_current', true)->value('id'));
     }
 
+    public function test_filtre_annee_accessible_sans_alpine_et_rattache_au_formulaire(): void
+    {
+        $html = \Illuminate\Support\Facades\Blade::render(<<<'BLADE'
+            <x-au-select :native-fallback="true" id="annee_id" form="filterForm"
+                name="annee_universitaire_id" :options="[1 => '2025-2026', 2 => '2026-2027']"
+                :value="2" :placeholder-is-first-option="false" required />
+            BLADE);
+        $document = new \DOMDocument();
+        @$document->loadHTML($html);
+        $select = $document->getElementById('annee_id');
+        $this->assertNotNull($select);
+        $this->assertSame('filterForm', $select->getAttribute('form'));
+        $this->assertFalse($select->hasAttribute('aria-hidden'));
+        $this->assertFalse($select->hasAttribute('tabindex'));
+        $this->assertSame('2', (new \DOMXPath($document))->evaluate('string(//option[@selected]/@value)'));
+    }
+
     public function test_vues_de_l_annee_compilables(): void
     {
         foreach (['create', 'index', 'show', 'partials.cards', 'partials.table-rows', 'partials._quick-generate-script'] as $vue) {
