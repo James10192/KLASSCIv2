@@ -75,7 +75,7 @@ class PresencesSansRequeteParLigneTest extends TestCase
         // Seize presences des le depart : la page (15 lignes) est pleine dans les
         // deux mesures, seul le nombre de classes change.
         $this->classeAvecPresences(array_fill(0, 8, 'present'));
-        $this->classeAvecPresences(array_merge(array_fill(0, 7, 'absent'), ['late']));
+        $this->classeAvecPresences(array_merge(array_fill(0, 7, 'absent'), ['retard']));
         $this->requetes(route('esbtp.attendances.index')); // caches de permissions et reglages
         $avecDeux = $this->requetes(route('esbtp.attendances.index'));
 
@@ -89,19 +89,24 @@ class PresencesSansRequeteParLigneTest extends TestCase
 
     public function test_le_filtre_retard_retrouve_les_lignes_du_compteur(): void
     {
-        $this->classeAvecPresences(['present', 'late', 'absent']);
-        $reponse = $this->actingAs($this->utilisateur)
-            ->get(route('esbtp.attendances.index', ['statut' => 'retard']))
-            ->assertOk();
+        $this->classeAvecPresences(['present', 'retard', 'absent']);
+        // Les schémas stricts n'acceptent que retard en écriture. Les deux
+        // libellés de filtre doivent ramener les mêmes dossiers.
+        foreach (['retard', 'late'] as $statut) {
+            $reponse = $this->actingAs($this->utilisateur)
+                ->get(route('esbtp.attendances.index', ['statut' => $statut]))
+                ->assertOk();
 
-        $this->assertSame(1, $reponse->viewData('attendances')->total());
-        $this->assertSame(1, $reponse->viewData('stats')['retard']);
-        $this->assertSame($this->annee->display_name, $reponse->viewData('anneeLabel'));
+            $this->assertSame(1, $reponse->viewData('attendances')->total());
+            $this->assertSame(1, $reponse->viewData('stats')['retard']);
+            $this->assertSame($this->annee->display_name, $reponse->viewData('anneeLabel'));
+            $reponse->assertSee('value="retard" selected', false);
+        }
     }
 
     public function test_les_statistiques_par_classe_restent_justes(): void
     {
-        $a = $this->classeAvecPresences(['present', 'present', 'absent', 'late']);
+        $a = $this->classeAvecPresences(['present', 'present', 'absent', 'retard']);
         $b = $this->classeAvecPresences(['excuse']);
         // Une presence de l'annee precedente ne compte pas.
         $autreAnnee = ESBTPAnneeUniversitaire::factory()->create(['is_current' => false]);

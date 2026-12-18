@@ -109,7 +109,7 @@ class ESBTPAttendanceController extends Controller
         }
 
         if ($request->filled('statut')) {
-            // La saisie actuelle écrit late, les anciennes lignes conservent retard.
+            // Les deux codes de retard existent selon les versions du schéma.
             $statut = $request->input('statut');
             if (in_array($statut, ['late', 'retard'], true)) {
                 $query->whereIn('statut', ['late', 'retard']);
