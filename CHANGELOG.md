@@ -16,6 +16,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 - Choisissez le semestre du bilan pédagogique. Les évaluations passées et les saisies manquantes se lisent par classe pour ce semestre, à l’écran et dans le PDF. Les indicateurs annuels sont regroupés à part.
 
 ### Inscriptions, présences et séances (18 décembre)
+- Sur téléphone, les six filtres des inscriptions restent lisibles sur deux colonnes.
 - Le registre garde les filtres synchronisés quand vous changez d’année ou de système. Les présences regroupent les deux anciens codes de retard. La liste des séances distingue le résultat filtré des conflits de tout l’établissement.
 
 ### Rapports pédagogiques et emplois du temps (18 décembre)
