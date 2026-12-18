@@ -2,58 +2,88 @@
 
 namespace App\Services;
 
+use App\Domain\Students\StudentCountService;
 use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPClasse;
 use App\Models\ESBTPEmploiTemps;
 use App\Models\ESBTPEvaluation;
 use App\Models\ESBTPInscription;
-use App\Models\ESBTPTeacher;
+use App\Models\ESBTPNote;
+use App\Models\ESBTPSeanceCours;
 
 class AcademicPilotageReportService
 {
-    public function __construct(private readonly UnpaidStudentCountService $unpaidStudents)
+    public function __construct(
+        private readonly UnpaidStudentCountService $unpaidStudents,
+        private readonly StudentCountService $students,
+    ) {}
+
+    public function build(string $kind, ?int $anneeId = null, bool $avecSolde = true): array
     {
-    }
-
-    public function build(string $kind): array
-    {
-        $annee = ESBTPAnneeUniversitaire::query()->where('is_current', true)->first();
-        $anneeId = $annee?->id;
-
-        $inscrits = ESBTPInscription::query()
-            ->when($anneeId, fn ($q) => $q->where('annee_universitaire_id', $anneeId))
-            ->where('status', 'active')
-            ->count();
-
-        $classes = ESBTPClasse::query()->where('is_active', true)->count();
-        $enseignants = ESBTPTeacher::query()->count();
-        $edtManquants = 0;
-        if ($anneeId) {
-            $classesAvecEdt = ESBTPEmploiTemps::query()
-                ->where('annee_universitaire_id', $anneeId)
-                ->pluck('classe_id')
-                ->unique();
-            $edtManquants = ESBTPClasse::query()
-                ->where('is_active', true)
-                ->whereNotIn('id', $classesAvecEdt)
-                ->count();
+        $annee = $anneeId === null
+            ? ESBTPAnneeUniversitaire::where('is_current', true)->first()
+            : ESBTPAnneeUniversitaire::findOrFail($anneeId);
+        $base = ['kind' => $kind, 'annee' => $annee?->name, 'annee_id' => $annee?->id];
+        if (! $annee) {
+            return $base + ['detail' => []] + array_fill_keys([
+                'inscrits_valides', 'actifs', 'non_finalises', 'etudiants_distincts', 'classes',
+                'enseignants', 'edt_manquants', 'etudiants_non_soldes', 'notes_manquantes', 'evaluations',
+            ], null);
         }
 
-        $notesManquantes = ESBTPEvaluation::query()
-            ->when($anneeId, fn ($q) => $q->whereHas('classe', fn ($inner) => $inner->where('annee_universitaire_id', $anneeId)))
-            ->whereDate('date_evaluation', '<', today())
-            ->whereDoesntHave('notes')
-            ->count();
+        $id = (int) $annee->id;
+        $actifs = ESBTPInscription::actives()->where('annee_universitaire_id', $id)->selectRaw('COUNT(*)');
+        $inscrits = $this->students->requeteInscrits($id);
+        $totaux = (clone $inscrits)->toBase()
+            ->selectSub($actifs, 'actifs')
+            ->selectRaw('COUNT(*) AS dossiers, COUNT(DISTINCT etudiant_id) AS personnes, COUNT(DISTINCT classe_id) AS classes')
+            ->first();
+        $effectifs = $inscrits->toBase()->selectRaw('classe_id, COUNT(*) AS dossiers')
+            ->groupBy('classe_id')->pluck('dossiers', 'classe_id');
+        $plannings = ESBTPEmploiTemps::where('annee_universitaire_id', $id);
+        $planifiees = (clone $plannings)->whereNotNull('classe_id')->distinct()->pluck('classe_id');
+        $enseignants = ESBTPSeanceCours::whereIn('emploi_temps_id', $plannings->select('id'))
+            ->where(fn ($q) => $q->whereNull('annee_universitaire_id')->orWhere('annee_universitaire_id', $id))
+            ->distinct()->count('teacher_id');
 
-        $payload = [
-            'kind' => $kind,
-            'annee' => $annee?->name,
-            'inscrits_valides' => $inscrits,
-            'classes' => $classes,
+        // Une évaluation partiellement saisie ne compte pas comme vide.
+        $avecNote = ESBTPNote::select('evaluation_id')->whereColumn('evaluation_id', 'esbtp_evaluations.id');
+        $evaluations = ESBTPEvaluation::where('annee_universitaire_id', $id)
+            ->where('date_evaluation', '<', today())
+            ->whereNotIn('status', [ESBTPEvaluation::STATUS_DRAFT, ESBTPEvaluation::STATUS_CANCELLED])
+            ->selectRaw('classe_id, COUNT(*) AS total')
+            ->selectRaw('SUM(CASE WHEN EXISTS ('.$avecNote->toBase()->toSql().') THEN 0 ELSE 1 END) AS vides',
+                $avecNote->toBase()->getBindings())
+            ->groupBy('classe_id')->toBase()->get()->keyBy('classe_id');
+
+        $detail = [];
+        if ($kind === 'annuel') {
+            $ids = $effectifs->keys()->merge($evaluations->keys())->unique()->filter();
+            $noms = ESBTPClasse::whereIn('id', $ids)->pluck('name', 'id');
+            foreach ($ids as $classeId) {
+                $ligne = $evaluations->get($classeId);
+                $detail[] = [
+                    'classe' => $noms->get($classeId) ?? 'Classe archivée #'.$classeId,
+                    'inscriptions' => (int) $effectifs->get($classeId, 0),
+                    'evaluations' => (int) ($ligne->total ?? 0),
+                    'vides' => (int) ($ligne->vides ?? 0),
+                ];
+            }
+            $detail = collect($detail)->sortBy('classe', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
+        }
+
+        $payload = $base + [
+            'inscrits_valides' => (int) $totaux->dossiers,
+            'actifs' => (int) $totaux->actifs,
+            'non_finalises' => (int) $totaux->actifs - (int) $totaux->dossiers,
+            'etudiants_distincts' => (int) $totaux->personnes,
+            'classes' => (int) $totaux->classes,
             'enseignants' => $enseignants,
-            'edt_manquants' => $edtManquants,
-            'etudiants_non_soldes' => $this->unpaidStudents->count($anneeId),
-            'notes_manquantes' => $notesManquantes,
+            'edt_manquants' => $effectifs->keys()->filter()->diff($planifiees)->count(),
+            'etudiants_non_soldes' => $avecSolde ? $this->unpaidStudents->count($id) : null,
+            'notes_manquantes' => (int) $evaluations->sum('vides'),
+            'evaluations' => (int) $evaluations->sum('total'),
+            'detail' => $detail,
         ];
 
         $this->assertNoAmounts($payload);
@@ -63,10 +93,12 @@ class AcademicPilotageReportService
 
     private function assertNoAmounts(array $payload): void
     {
-        $encoded = strtolower(json_encode($payload, JSON_UNESCAPED_UNICODE) ?: '');
-        foreach (['montant', 'fcfa', 'amount', 'totalencaisse'] as $needle) {
-            if (str_contains($encoded, $needle)) {
+        foreach ($payload as $key => $value) {
+            if (preg_match('/montant|fcfa|amount|totalencaisse/i', (string) $key)) {
                 throw new \RuntimeException('Academic reports must not expose financial amounts.');
+            }
+            if (is_array($value)) {
+                $this->assertNoAmounts($value);
             }
         }
     }

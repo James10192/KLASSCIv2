@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Helpers\SettingsHelper;
+use App\Models\ESBTPAnneeUniversitaire;
 use App\Services\AcademicPilotageReportService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
@@ -52,8 +53,18 @@ class AcademicPilotageReportController extends Controller
         return view('esbtp.rapports.academique', [
             'title' => $title,
             'kind' => $kind,
-            'report' => $this->reports->build($kind),
+            'report' => $this->rapport($kind),
+            'annees' => ESBTPAnneeUniversitaire::orderByDesc('start_date')->get(['id', 'name']),
         ]);
+    }
+
+    private function rapport(string $kind): array
+    {
+        $params = request()->validate(['annee' => 'sometimes|required|integer|min:1']);
+        $avecSolde = auth()->user()->can('finance.unpaid_count.view');
+
+        return $this->reports->build($kind, isset($params['annee']) ? (int) $params['annee'] : null, $avecSolde)
+            + ['avec_solde' => $avecSolde];
     }
 
     public function rentreePdfPreview(): Response
@@ -83,7 +94,7 @@ class AcademicPilotageReportController extends Controller
         $pdf = Pdf::loadView('esbtp.rapports.academique-pdf', [
             'title' => $title,
             'kind' => $kind,
-            'report' => $this->reports->build($kind),
+            'report' => $this->rapport($kind),
             'school' => SettingsHelper::getSchoolInfo(),
         ])->setPaper('a4', 'portrait');
 

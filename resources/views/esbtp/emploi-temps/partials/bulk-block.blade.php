@@ -14,13 +14,8 @@
                 </div>
             </div>
             <div class="d-flex align-items-center gap-2">
-                @if($emploiTemps->is_current)
-                    <span class="badge bg-success">Actuel</span>
-                @elseif($emploiTemps->is_active)
-                    <span class="badge bg-info">Actif</span>
-                @else
-                    <span class="badge bg-secondary">Inactif</span>
-                @endif
+                <span class="badge {{ $emploiTemps->is_active ? 'bg-success' : 'bg-secondary' }}">{{ $emploiTemps->is_active ? 'Actif' : 'Inactif' }}</span>
+                <span class="badge bg-info">{{ $emploiTemps->libellePeriode() }}</span>
                 <a href="{{ route('esbtp.emploi-temps.show', ['emploi_temp' => $emploiTemps->id]) }}" class="btn btn-sm btn-outline-primary" target="_blank">
                     <i class="fas fa-external-link-alt me-1"></i>Ouvrir
                 </a>

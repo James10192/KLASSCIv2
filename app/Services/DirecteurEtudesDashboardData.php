@@ -42,7 +42,7 @@ class DirecteurEtudesDashboardData
                 'attendance_rate' => 0,
             ],
             'pendingInscriptionsCount' => 0,
-            'unpaidStudentsCount' => 0,
+            'unpaidStudentsCount' => null,
             'academicHealth' => [
                 'academic_score' => null,
                 'operational_score' => null,
@@ -176,7 +176,7 @@ class DirecteurEtudesDashboardData
                 $data['unpaidStudentsCount'] = app(UnpaidStudentCountService::class)->count($anneeEnCours?->id);
             }
         } catch (\Throwable $e) {
-            // Keep the unpaid count at zero when finance tables are unavailable.
+            report($e);
         }
 
         return $data;

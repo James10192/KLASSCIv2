@@ -30,17 +30,8 @@ class ESBTPEmploiTempsController extends Controller
 {
     public function __construct(private readonly AnneeDuPlanning $planning = new AnneeDuPlanning()) {}
 
-    /**
-     * Affiche la liste des emplois du temps.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index(Request $request)
+    private function listeFiltree(Request $request, ?ESBTPAnneeUniversitaire $anneeEnCours): \Illuminate\Database\Eloquent\Collection
     {
-        // No policy-based authorization
-        // Récupérer l'année universitaire courante d'abord
-        $anneeEnCours = $this->planning->selection($request);
-
         // Le filtre appartient à la page, sans changement de l’année administrative.
         $emploisTempsQuery = ESBTPEmploiTemps::with([
             'classe.filiere',
@@ -48,7 +39,7 @@ class ESBTPEmploiTempsController extends Controller
             'seances:id,emploi_temps_id,heure_debut,heure_fin',
             'updatedBy:id,name',
             'annee',
-        ])->withCount('seances');
+        ]);
 
         $emploisTempsQuery->where('annee_universitaire_id', $anneeEnCours?->id ?? 0);
 
@@ -72,27 +63,7 @@ class ESBTPEmploiTempsController extends Controller
             $emploisTempsQuery->where('classe_id', $request->classe_id);
         }
 
-        // Filtrage par période automatique (basée sur les dates)
-        if ($request->filled('period_status')) {
-            $today = Carbon::today();
-            if ($request->period_status === 'current') {
-                $emploisTempsQuery->whereDate('date_debut', '<=', $today)
-                    ->whereDate('date_fin', '>=', $today);
-            } elseif ($request->period_status === 'upcoming') {
-                $emploisTempsQuery->whereDate('date_debut', '>', $today);
-            } elseif ($request->period_status === 'expired') {
-                $emploisTempsQuery->whereDate('date_fin', '<', $today);
-            }
-        }
-
-        // Filtrage par emploi du temps courant
-        if ($request->filled('is_current')) {
-            if ($request->is_current === '1' || $request->is_current === 'true') {
-                $emploisTempsQuery->where('is_current', true);
-            } elseif ($request->is_current === '0' || $request->is_current === 'false') {
-                $emploisTempsQuery->where('is_current', false);
-            }
-        }
+        $emploisTempsQuery->filtrerStatuts($request->only('is_active', 'is_current', 'period_status'));
 
         // Filtrage par semaine (plage de dates au format "date_debut|date_fin")
         if ($request->filled('semaine')) {
@@ -103,9 +74,23 @@ class ESBTPEmploiTempsController extends Controller
             }
         }
 
-        $emploisTemps = $emploisTempsQuery->orderBy('date_debut', 'desc')
+        return $emploisTempsQuery->orderBy('date_debut', 'desc')
             ->orderBy('created_at', 'desc')
             ->get();
+    }
+
+    /**
+     * Affiche la liste des emplois du temps.
+     *
+     * @return \Illuminate\Http\Response
+     */
+    public function index(Request $request)
+    {
+        // No policy-based authorization
+        // Récupérer l'année universitaire courante d'abord
+        $anneeEnCours = $this->planning->selection($request);
+
+        $emploisTemps = $this->listeFiltree($request, $anneeEnCours);
 
         // Ajout des filières pour le filtre
         $filieres = ESBTPFiliere::where('is_active', true)->orderBy('name')->get();
@@ -119,35 +104,8 @@ class ESBTPEmploiTempsController extends Controller
         // Ajout des années universitaires pour le filtre
         $annees = ESBTPAnneeUniversitaire::orderBy('name', 'desc')->get();
 
-        // Statistiques
-        $totalEmploisTemps = $emploisTemps->count();
-        $today = Carbon::today();
-        $emploisTempsActifs = $emploisTemps->filter(function ($emploiTemps) use ($today) {
-            if (! $emploiTemps->date_debut || ! $emploiTemps->date_fin) {
-                return false;
-            }
-            $startDate = Carbon::parse($emploiTemps->date_debut);
-            $endDate = Carbon::parse($emploiTemps->date_fin);
-
-            return $today->between($startDate, $endDate);
-        });
-        $emploisTempsActifsCount = $emploisTempsActifs->count();
-
-        // Séances de l'année courante uniquement (bug précédent : count app-wide)
-        $totalSeances = ESBTPSeanceCours::whereHas('emploiTemps', function ($q) use ($anneeEnCours) {
-            $q->where('annee_universitaire_id', $anneeEnCours?->id ?? 0);
-        })->count();
-
-        // Emplois du temps de l'année en cours (déjà filtrés)
-        $emploisTempsAnneeEnCours = $emploisTemps->count();
-
-        // Compteurs pour les chips filtrantes (redesign v2)
-        $edtExpiresCount = $emploisTemps->filter(function ($et) use ($today) {
-            return $et->date_fin && Carbon::parse($et->date_fin)->lt($today);
-        })->count();
-        $totalClassesTenant = ESBTPClasse::where('is_active', true)->count();
-        $classesAvecEdtActifIds = $emploisTempsActifs->pluck('classe_id')->unique();
-        $classesSansEdtCount = max(0, $totalClassesTenant - $classesAvecEdtActifIds->count());
+        $emploisTempsActifs = $emploisTemps->where('is_active', true);
+        $totalClassesTenant = $classes->where('is_active', true)->count();
 
         // Passer l'année courante avec le bon nom pour la vue
         $anneeUniversitaireCourante = $anneeEnCours;
@@ -165,9 +123,9 @@ class ESBTPEmploiTempsController extends Controller
 
         return view('esbtp.emploi-temps.index', compact(
             'emploisTemps', 'filieres', 'niveaux', 'classes', 'annees', 'anneeUniversitaireCourante',
-            'totalEmploisTemps', 'emploisTempsActifsCount', 'totalSeances', 'emploisTempsAnneeEnCours', 'timetableShortcut',
+            'timetableShortcut',
             'emploisTempsActifs', 'totalSemaines', 'totalClassesPlanifiees', 'semaines', 'semaineCouranteValue',
-            'edtExpiresCount', 'totalClassesTenant', 'classesSansEdtCount',
+            'totalClassesTenant',
             'previousWeekValue', 'previousWeekPlanningCount'
         ));
     }
@@ -1892,80 +1850,20 @@ class ESBTPEmploiTempsController extends Controller
             ], 404);
         }
 
-        // Query de base
-        $query = ESBTPEmploiTemps::with([
-            'classe.filiere',
-            'classe.niveau',
-            'annee',
-            'updatedBy:id,name',
-            'seances:id,emploi_temps_id,heure_debut,heure_fin',
-        ])->where('annee_universitaire_id', $anneeUniversitaire->id);
-
-        // Filtrage par filière
-        if ($request->filled('filiere_id')) {
-            $query->whereHas('classe', function ($q) use ($request) {
-                $q->where('filiere_id', $request->filiere_id);
-            });
-        }
-
-        // Filtrage par niveau
-        if ($request->filled('niveau_id')) {
-            $query->whereHas('classe', function ($q) use ($request) {
-                $q->where('niveau_etude_id', $request->niveau_id);
-            });
-        }
-
-        // Filtrage par classe
-        if ($request->filled('classe_id')) {
-            $query->where('classe_id', $request->classe_id);
-        }
-
-        // Filtrage par période automatique (basée sur les dates)
-        if ($request->filled('period_status')) {
-            $today = Carbon::today();
-            if ($request->period_status === 'current') {
-                $query->whereDate('date_debut', '<=', $today)
-                    ->whereDate('date_fin', '>=', $today);
-            } elseif ($request->period_status === 'upcoming') {
-                $query->whereDate('date_debut', '>', $today);
-            } elseif ($request->period_status === 'expired') {
-                $query->whereDate('date_fin', '<', $today);
-            }
-        }
-
-        // Filtrage par emploi du temps courant
-        if ($request->filled('is_current')) {
-            if ($request->is_current === '1' || $request->is_current === 'true') {
-                $query->where('is_current', true);
-            } elseif ($request->is_current === '0' || $request->is_current === 'false') {
-                $query->where('is_current', false);
-            }
-        }
-
-        // Filtrage par semaine (plage de dates au format "date_debut|date_fin")
-        if ($request->filled('semaine')) {
-            $dates = explode('|', $request->semaine);
-            if (count($dates) === 2) {
-                $query->where('date_debut', $dates[0])
-                    ->where('date_fin', $dates[1]);
-            }
-        }
-
-        // Récupérer les résultats
-        $emploisTemps = $query->orderBy('date_debut', 'desc')
-            ->orderBy('created_at', 'desc')
-            ->get();
-
-        \Log::info('✅ Résultats trouvés', ['count' => $emploisTemps->count()]);
+        $emploisTemps = $this->listeFiltree($request, $anneeUniversitaire);
+        $emploisTempsActifs = $emploisTemps->where('is_active', true);
+        $anneeUniversitaireCourante = $anneeUniversitaire;
 
         // Render les partiels
         $timetableShortcut = app(TimetableShortcutService::class)->getShortcutSummary($anneeUniversitaire);
 
         return response()->json([
             'success' => true,
-            'html_cards' => view('esbtp.emploi-temps.partials.cards', compact('emploisTemps', 'timetableShortcut'))->render(),
+            'html_indicateurs' => view('esbtp.emploi-temps.partials.indicateurs', compact('emploisTemps', 'emploisTempsActifs', 'timetableShortcut'))->render(),
+            'html_bulk' => view('esbtp.emploi-temps.partials.modification-rapide', compact('emploisTempsActifs'))->render(),
+            'html_cards' => view('esbtp.emploi-temps.partials.cards', compact('emploisTemps', 'timetableShortcut', 'anneeUniversitaireCourante'))->render(),
             'html_compact' => view('esbtp.emploi-temps.partials.cards-compact', compact('emploisTemps'))->render(),
-            'html_table' => view('esbtp.emploi-temps.partials.table-rows', compact('emploisTemps', 'timetableShortcut'))->render(),
+            'html_table' => view('esbtp.emploi-temps.partials.table-rows', compact('emploisTemps', 'timetableShortcut', 'anneeUniversitaireCourante'))->render(),
             'count' => $emploisTemps->count(),
         ]);
     }

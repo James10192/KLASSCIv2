@@ -201,10 +201,55 @@ class ESBTPEmploiTemps extends Model
      */
     public function estEnCours()
     {
-        $now = now();
-        return $this->is_active
-            && $this->date_debut <= $now
-            && ($this->date_fin === null || $this->date_fin >= $now);
+        return $this->is_active && $this->statutPeriode() === 'current';
+    }
+
+    /** La période calendaire et l’activation manuelle sont indépendantes. */
+    public function statutPeriode(): string
+    {
+        $debut = $this->date_debut;
+        $fin = $this->date_fin;
+        if (! $debut || ! $fin || $debut->gt($fin)) {
+            return 'unknown';
+        }
+
+        $jour = today();
+
+        return $fin->lt($jour) ? 'expired' : ($debut->gt($jour) ? 'upcoming' : 'current');
+    }
+
+    public function libellePeriode(?string $periode = null): string
+    {
+        return match ($periode ?? $this->statutPeriode()) {
+            'current' => 'En cours',
+            'upcoming' => 'À venir',
+            'expired' => 'Expiré',
+            default => 'Dates à vérifier',
+        };
+    }
+
+    public function scopeFiltrerStatuts($query, array $filtres)
+    {
+        foreach (['is_active', 'is_current'] as $champ) {
+            $valeur = $filtres[$champ] ?? null;
+            if (in_array($valeur, ['1', '0', 'true', 'false', true, false, 1, 0], true)) {
+                $query->where($champ, filter_var($valeur, FILTER_VALIDATE_BOOLEAN));
+            }
+        }
+
+        $periode = $filtres['period_status'] ?? null;
+        if (! in_array($periode, ['current', 'upcoming', 'expired'], true)) {
+            return $query;
+        }
+
+        $jour = today()->toDateString();
+        $query->whereColumn('date_debut', '<=', 'date_fin');
+
+        return match ($periode) {
+            'current' => $query->where('date_debut', '<=', $jour)->where('date_fin', '>=', $jour),
+            'upcoming' => $query->where('date_debut', '>', $jour),
+            'expired' => $query->where('date_fin', '<', $jour),
+        };
     }
 
     public function scopeCurrent($query)
