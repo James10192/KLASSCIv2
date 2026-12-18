@@ -4,6 +4,7 @@ namespace Tests\Unit\Services;
 
 use App\Enums\JustificationStatus;
 use App\Models\ESBTPAttendance;
+use App\Models\User;
 use App\Services\AbsenceJustificationService;
 use App\Services\NotificationService;
 use PHPUnit\Framework\TestCase;
@@ -107,11 +108,12 @@ class AbsenceJustificationServiceTest extends TestCase
         return $abs;
     }
 
-    private function makeUserStub()
+    private function makeUserStub(): User
     {
         // Stub minimal : id seul, pas de DB
-        return new class {
-            public int $id = 1;
-        };
+        $user = new User();
+        $user->id = 1;
+
+        return $user;
     }
 }

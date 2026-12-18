@@ -30,9 +30,7 @@ class AuSelectFilterTest extends TestCase
         }
     }
 
-    /**
-     * @dataProvider correspondances
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('correspondances')]
     public function test_le_filtre_local_repond_comme_attendu(
         string $libelle,
         string $saisie,

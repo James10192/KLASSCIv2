@@ -543,6 +543,31 @@ class NotesExcelImportTest extends TestCase
         }
     }
 
+    public function test_la_carte_compte_les_matieres_directes_et_les_evaluations_sans_doublon(): void
+    {
+        $this->authUser();
+        $ctx = $this->buildContext();
+        $classe = $ctx['classe'];
+        $ctx['matiere']->update(['is_active' => true]);
+        $autre = ESBTPMatiere::factory()->create(['is_active' => true]);
+        $classe->matieres()->attach([$ctx['matiere']->id, $autre->id], ['is_active' => true]);
+
+        $url = route('esbtp.notes.index', [
+            'classes_ajax' => 1,
+            'search' => $classe->name,
+            'annee_universitaire_id' => $ctx['annee']->id,
+        ]);
+        $this->withHeader('X-Requested-With', 'XMLHttpRequest')->getJson($url)
+            ->assertOk()->assertJsonPath('hero_stats.total_matieres', 2)
+            ->assertJsonPath('hero_stats.total_configured', 1)
+            ->assertJsonPath('hero_stats.avg_completion', 50);
+
+        // Un changement de rattachement ne fait pas disparaître la matière évaluée.
+        $classe->matieres()->detach($ctx['matiere']->id);
+        $this->getJson($url)->assertOk()->assertJsonPath('hero_stats.total_matieres', 2)
+            ->assertJsonPath('hero_stats.total_configured', 1);
+    }
+
     public function test_carte_et_resultats_apres_import_sans_bulletin(): void
     {
         $this->authUser();

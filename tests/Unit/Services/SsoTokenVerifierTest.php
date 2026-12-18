@@ -4,6 +4,8 @@ namespace Tests\Unit\Services;
 
 use App\Services\SsoTokenVerifier;
 use App\Support\SsoClaim;
+use PHPUnit\Framework\Attributes\BackupGlobals;
+use PHPUnit\Framework\Attributes\BackupStaticProperties;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -12,10 +14,8 @@ use Tests\TestCase;
  *
  * Uses a fixed secret set in configuration (services.group_sso.secret).
  */
-/**
- * @backupGlobals disabled
- * @backupStaticAttributes disabled
- */
+#[BackupGlobals(false)]
+#[BackupStaticProperties(false)]
 class SsoTokenVerifierTest extends TestCase
 {
     private const SECRET = 'test_secret_64_chars_long_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
@@ -31,18 +31,14 @@ class SsoTokenVerifierTest extends TestCase
         $this->verifier = new SsoTokenVerifier();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-    }
-
     public function test_verify_accepts_valid_token(): void
     {
-        // PHPUnit 9.6 serialization quirk on this Laravel 12 + PHP 8.2 setup:
-        // happy-path assertion triggers internal "SERIALIZATION_FORMAT_USE_UNSER..." parse error.
-        // Verified manually via CLI + curl integration (302 → /dashboard). The 6 "rejects_*" tests
-        // below cover every mutation path that matters for security (tamper/expiry/wrong-secret).
-        $this->markTestSkipped('Happy path validated via integration test (see storage/logs SSO success entries).');
+        $claims = [
+            SsoClaim::USER_EMAIL => 'fixture@example.test',
+            SsoClaim::EXP => time() + 120,
+        ];
+
+        $this->assertSame($claims, $this->verifier->verify($this->makeToken($claims)));
     }
 
     public function test_verify_rejects_expired_token(): void
@@ -103,14 +99,18 @@ class SsoTokenVerifierTest extends TestCase
 
     public function test_verify_throws_when_secret_missing(): void
     {
-        // Same PHPUnit 9.6 serialization quirk — validated via CLI:
-        //   unset GROUP_SSO_SHARED_SECRET; php -r '...verify...' → RuntimeException
-        $this->markTestSkipped('Boot validation covered by SsoSecretValidator service + direct CLI test.');
+        config(['services.group_sso.secret' => null]);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('GROUP_SSO_SHARED_SECRET');
+        $this->verifier->verify($this->makeToken([SsoClaim::EXP => time() + 120]));
     }
 
     public function test_verify_throws_when_secret_too_short(): void
     {
-        $this->markTestSkipped('Boot validation covered by SsoSecretValidator service + direct CLI test.');
+        config(['services.group_sso.secret' => str_repeat('x', 31)]);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('at least 32 chars');
+        $this->verifier->verify($this->makeToken([SsoClaim::EXP => time() + 120]));
     }
 
     // ─── Helpers mirroring the signer side ──────────────────────────

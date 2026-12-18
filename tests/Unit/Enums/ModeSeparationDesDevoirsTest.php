@@ -3,6 +3,7 @@
 namespace Tests\Unit\Enums;
 
 use App\Enums\ModeSeparationDesDevoirs;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -35,7 +36,7 @@ class ModeSeparationDesDevoirsTest extends TestCase
         ];
     }
 
-    /** @dataProvider ecrituresLisibles */
+    #[DataProvider('ecrituresLisibles')]
     public function test_les_ecritures_connues_sont_lues(mixed $valeur, ModeSeparationDesDevoirs $attendu): void
     {
         $this->assertSame($attendu, ModeSeparationDesDevoirs::depuisReglage($valeur));
@@ -55,7 +56,7 @@ class ModeSeparationDesDevoirsTest extends TestCase
         ];
     }
 
-    /** @dataProvider ecrituresIllisibles */
+    #[DataProvider('ecrituresIllisibles')]
     public function test_une_ecriture_inconnue_rend_null_plutot_qu_un_mode_arbitraire(mixed $valeur): void
     {
         // Rendre un mode ici ferait le repli muet que cette branche corrige

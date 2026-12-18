@@ -519,7 +519,7 @@ class DemandesInscriptionTest extends TestCase
         $avant = ESBTPAnneeUniversitaire::factory()->create(['name' => '2025-2026', 'is_current' => false,
             'start_date' => '2025-09-01', 'end_date' => '2026-07-31']);
         $demande = $this->demande('OUATTARA');
-        \App\Models\ESBTPInscription::factory()->create([
+        $source = \App\Models\ESBTPInscription::factory()->create([
             'etudiant_id' => $demande->etudiant_id, 'classe_id' => $this->classe('1A BTS', 30)->id,
             'filiere_id' => $this->filiere->id, 'niveau_id' => $this->niveau->id,
             'annee_universitaire_id' => $avant->id, 'status' => 'active', 'affectation_status' => 'non_affecté',
@@ -529,6 +529,19 @@ class DemandesInscriptionTest extends TestCase
             ->getJson(route('esbtp.reinscription-demandes.proposition', ['demande' => $demande, 'annee' => $this->annee->id]))
             ->assertOk();
         $this->assertSame('non_affecté', $proposition->json('affectation_status'));
+        $this->assertNull($proposition->json('decision'), 'Sans résultats, la scolarité doit choisir la décision.');
+        foreach (['semestre1', 'semestre2'] as $periode) {
+            \App\Models\ESBTPBulletin::factory()->create([
+                'etudiant_id' => $demande->etudiant_id,
+                'classe_id' => $source->classe_id,
+                'annee_universitaire_id' => $avant->id,
+                'periode' => $periode,
+                'moyenne_generale' => 14.0,
+            ]);
+        }
+        $proposition = $this->getJson(route('esbtp.reinscription-demandes.proposition', [
+            'demande' => $demande, 'annee' => $this->annee->id,
+        ]))->assertOk();
         $this->assertContains($proposition->json('decision'), array_keys(ESBTPReinscriptionDemande::DECISIONS));
         $this->assertSame('2025-2026', $proposition->json('annee_quittee'));
 

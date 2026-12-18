@@ -30,7 +30,9 @@
         @endif
     </td>
     <td style="padding: 16px; text-align: center;">
-        @if($analyse['moyenne_generale'] >= 10)
+        @if(!is_numeric($analyse['moyenne_generale'] ?? null))
+            <span class="text-muted">Indisponible</span>
+        @elseif($analyse['moyenne_generale'] >= 10)
             <span class="badge success">
                 <i class="fas fa-check-circle"></i> {{ number_format($analyse['moyenne_generale'], 2) }}/20
             </span>
@@ -113,6 +115,12 @@
             </span>
         @else
         @switch($analyse['decision'] ?? '')
+            @case('valide')
+                <span class="badge success">Réinscription validée</span>
+                @break
+            @case('abandon')
+                <span class="badge warning">Abandon</span>
+                @break
             @case('passage')
                 <span class="badge success">
                     <i class="fas fa-arrow-up"></i> Passage

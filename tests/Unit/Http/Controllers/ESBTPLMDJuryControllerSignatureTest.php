@@ -6,6 +6,8 @@ namespace Tests\Unit\Http\Controllers;
 
 use App\Http\Controllers\ESBTPLMDJuryController;
 use App\Domain\OfficialDocuments\Services\LegacyJuryPvReconciliationService;
+use App\Domain\OfficialDocuments\Services\JuryPvRenderer;
+use App\Services\Security\SeparationOfDutiesService;
 use App\Domain\OfficialDocuments\Services\OfficialDocumentDownloadService;
 use App\Domain\OfficialDocuments\Services\OfficialDocumentService;
 use App\Services\JuryDeliberationService;
@@ -22,6 +24,8 @@ class ESBTPLMDJuryControllerSignatureTest extends TestCase
             $this->createMock(OfficialDocumentService::class),
             $this->createMock(OfficialDocumentDownloadService::class),
             $this->createMock(LegacyJuryPvReconciliationService::class),
+            $this->createMock(JuryPvRenderer::class),
+            new SeparationOfDutiesService(),
         );
         $method = new ReflectionMethod($controller, 'decodePngSignature');
         $method->setAccessible(true);

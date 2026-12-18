@@ -18,12 +18,15 @@ class ESBTPPDFServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    private int $anneeId;
+
     private ESBTPPDFService $pdfService;
     private $numberToWords;
 
     protected function setUp(): void
     {
         parent::setUp();
+        $this->anneeId = \App\Models\ESBTPAnneeUniversitaire::factory()->create()->id;
         $this->numberToWords = Mockery::mock(NumberToWords::class);
         $this->pdfService = new ESBTPPDFService($this->numberToWords);
     }
@@ -50,7 +53,7 @@ class ESBTPPDFServiceTest extends TestCase
             'etudiant_id' => $etudiant->id,
             'classe_id' => $classe->id,
             'periode' => 'semestre1',
-            'annee_universitaire_id' => 1,
+            'annee_universitaire_id' => $this->anneeId,
             'moyenne_generale' => 15.00,
             'rang' => 1,
             'mention' => 'Bien',
@@ -70,6 +73,7 @@ class ESBTPPDFServiceTest extends TestCase
         $pdf = $this->pdfService->genererBulletinPDF($bulletin);
 
         $this->assertInstanceOf(PDF::class, $pdf);
+        $this->assertStringStartsWith('%PDF-', $pdf->output());
     }
 
     public function test_generer_pv_deliberation_pdf()
@@ -84,14 +88,14 @@ class ESBTPPDFServiceTest extends TestCase
             'etudiant_id' => $etudiant1->id,
             'classe_id' => $classe->id,
             'periode' => 'semestre1',
-            'annee_universitaire_id' => 1
+            'annee_universitaire_id' => $this->anneeId
         ]);
 
         $bulletin2 = ESBTPBulletin::factory()->create([
             'etudiant_id' => $etudiant2->id,
             'classe_id' => $classe->id,
             'periode' => 'semestre1',
-            'annee_universitaire_id' => 1
+            'annee_universitaire_id' => $this->anneeId
         ]);
 
         ESBTPResultatMatiere::factory()->create([
@@ -105,9 +109,10 @@ class ESBTPPDFServiceTest extends TestCase
         ]);
 
         // Test de la génération du PDF
-        $pdf = $this->pdfService->genererPVDeliberationPDF($classe, 'semestre1', 1);
+        $pdf = $this->pdfService->genererPVDeliberationPDF($classe, 'semestre1', $this->anneeId);
 
         $this->assertInstanceOf(PDF::class, $pdf);
+        $this->assertStringStartsWith('%PDF-', $pdf->output());
     }
 
     public function test_generer_rapport_absences_pdf()
@@ -118,8 +123,9 @@ class ESBTPPDFServiceTest extends TestCase
         $matiere = ESBTPMatiere::factory()->create();
 
         // Test de la génération du PDF
-        $pdf = $this->pdfService->genererRapportAbsencesPDF($classe, 'semestre1', 1);
+        $pdf = $this->pdfService->genererRapportAbsencesPDF($classe, 'semestre1', $this->anneeId);
 
         $this->assertInstanceOf(PDF::class, $pdf);
+        $this->assertStringStartsWith('%PDF-', $pdf->output());
     }
 }

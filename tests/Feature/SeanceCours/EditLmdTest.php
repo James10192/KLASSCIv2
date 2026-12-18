@@ -19,7 +19,7 @@ use Tests\TestCase;
  */
 class EditLmdTest extends TestCase
 {
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function edit_method_applies_lmd_override(): void
     {
         $reflection = new \ReflectionClass(\App\Http\Controllers\ESBTPSeanceCoursController::class);
@@ -41,7 +41,7 @@ class EditLmdTest extends TestCase
         );
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function update_accepts_type_seance_within_the_frozen_top_type(): void
     {
         $reflection = new \ReflectionClass(\App\Http\Controllers\ESBTPSeanceCoursController::class);

@@ -10,7 +10,7 @@ use Tests\TestCase;
 
 class MailPulseTestNotificationServiceTest extends TestCase
 {
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function dry_run_returns_clear_shape_without_http_call(): void
     {
         config()->set('services.mailpulse.test_notification_email', 'parent@example.com');
@@ -33,7 +33,7 @@ class MailPulseTestNotificationServiceTest extends TestCase
         Http::assertNothingSent();
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function dry_run_can_target_sms_without_email(): void
     {
         config()->set('services.mailpulse.test_notification_email', '');
@@ -54,7 +54,7 @@ class MailPulseTestNotificationServiceTest extends TestCase
         Http::assertNothingSent();
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function real_sms_send_uses_sms_contact_preference_and_sms_payload_only(): void
     {
         config()->set('services.mailpulse.enabled', true);
@@ -98,7 +98,7 @@ class MailPulseTestNotificationServiceTest extends TestCase
             && in_array($request['channel'], ['email', 'whatsapp'], true));
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function real_both_send_keeps_sms_out_of_the_legacy_combined_channel(): void
     {
         config()->set('services.mailpulse.enabled', true);
@@ -137,7 +137,7 @@ class MailPulseTestNotificationServiceTest extends TestCase
             && $request['channel'] === 'sms');
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_requires_test_email_before_any_send(): void
     {
         config()->set('services.mailpulse.test_notification_email', '');
@@ -149,7 +149,7 @@ class MailPulseTestNotificationServiceTest extends TestCase
             ->send('payment_received', 'email', true);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_requires_test_phone_before_sms_send(): void
     {
         config()->set('services.mailpulse.test_notification_email', 'parent@example.com');

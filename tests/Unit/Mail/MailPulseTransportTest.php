@@ -6,6 +6,7 @@ use App\Jobs\MailPulse\RemettreCourrielMailPulse;
 use App\Mail\Transport\CorpsPourMailPulse;
 use App\Mail\Transport\MailPulseTransport;
 use Mockery;
+use PHPUnit\Framework\Attributes\Test;
 use Illuminate\Http\Client\Request;
 use Illuminate\Mail\Message;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -25,6 +26,7 @@ class MailPulseTransportTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Http::preventStrayRequests();
 
         config()->set('mail.default', 'mailpulse');
         config()->set('mail.from', ['address' => 'noreply@klassci.com', 'name' => 'École Test']);
@@ -56,7 +58,7 @@ class MailPulseTransportTest extends TestCase
         ], 202)]);
     }
 
-    /** @test */
+    #[Test]
     public function chaque_destinataire_recoit_son_message_avec_sujet_html_texte_et_expediteur(): void
     {
         $this->accepte();
@@ -92,7 +94,7 @@ class MailPulseTransportTest extends TestCase
         $this->assertCount(3, array_unique($cles), 'Chaque destinataire porte sa propre clé d\'idempotence.');
     }
 
-    /** @test */
+    #[Test]
     public function la_cle_d_idempotence_survit_a_une_reprise_et_change_avec_l_heure_ou_le_contenu(): void
     {
         $charge = [
@@ -111,7 +113,7 @@ class MailPulseTransportTest extends TestCase
         $this->assertNotSame(MailPulseTransport::cleIdempotence($charge, $t), MailPulseTransport::cleIdempotence($autre, $t));
     }
 
-    /** @test */
+    #[Test]
     public function deux_envois_du_meme_courriel_portent_la_meme_cle(): void
     {
         $this->accepte();
@@ -130,7 +132,7 @@ class MailPulseTransportTest extends TestCase
         $this->assertSame($cles[0], $cles[1], 'Message-ID change à chaque tentative ; la clé, non.');
     }
 
-    /** @test */
+    #[Test]
     public function au_dela_du_plafond_le_courriel_est_differe_sans_appeler_mailpulse_ni_attendre(): void
     {
         $this->accepte();
@@ -155,7 +157,7 @@ class MailPulseTransportTest extends TestCase
         $this->assertLessThan(5, microtime(true) - $debut, 'La cadence ne dort jamais.');
     }
 
-    /** @test */
+    #[Test]
     public function chaque_destinataire_retenu_a_son_propre_job(): void
     {
         $this->accepte();
@@ -175,7 +177,7 @@ class MailPulseTransportTest extends TestCase
         $this->assertSame(['b@example.com', 'c@example.com'], $retenus, 'Un job par destinataire : plus de courriel trop large pour le plafond.');
     }
 
-    /** @test */
+    #[Test]
     public function un_429_de_debit_differe_le_courriel_sans_erreur(): void
     {
         Http::fake([self::ENDPOINT => Http::response(['error' => 'Message rate limit exceeded'], 429)]);
@@ -185,13 +187,13 @@ class MailPulseTransportTest extends TestCase
         Mail::mailer('mailpulse')->raw('x', fn (Message $m) => $m->to('a@example.com')->subject('S'));
 
         Http::assertSentCount(1);
-        Queue::assertPushed(RemettreCourrielMailPulse::class, fn (RemettreCourrielMailPulse $job) => $job->delay->diffInSeconds(now()) >= 55);
+        Queue::assertPushed(RemettreCourrielMailPulse::class, fn (RemettreCourrielMailPulse $job) => now()->diffInSeconds($job->delay, false) >= 55);
         // Un 429 de débit n'est pas une panne : avertissement, pas erreur.
         Log::shouldHaveReceived('warning')->with('Courriel refusé par MailPulse', Mockery::type('array'))->once();
         Log::shouldNotHaveReceived('error');
     }
 
-    /** @test */
+    #[Test]
     public function le_delai_retry_after_de_mailpulse_est_respecte(): void
     {
         Http::fake([self::ENDPOINT => Http::response(['error' => 'Message rate limit exceeded'], 429, ['Retry-After' => '17'])]);
@@ -199,10 +201,10 @@ class MailPulseTransportTest extends TestCase
 
         Mail::mailer('mailpulse')->raw('x', fn (Message $m) => $m->to('a@example.com')->subject('S'));
 
-        Queue::assertPushed(RemettreCourrielMailPulse::class, fn (RemettreCourrielMailPulse $job) => abs($job->delay->diffInSeconds(now()) - 17) <= 1);
+        Queue::assertPushed(RemettreCourrielMailPulse::class, fn (RemettreCourrielMailPulse $job) => abs(now()->diffInSeconds($job->delay, false) - 17) <= 1);
     }
 
-    /** @test */
+    #[Test]
     public function mailpulse_indisponible_differe_le_courriel_au_lieu_de_le_perdre(): void
     {
         Http::fake([self::ENDPOINT => Http::response(['error' => 'down'], 503)]);
@@ -215,7 +217,7 @@ class MailPulseTransportTest extends TestCase
         Log::shouldNotHaveReceived('error');
     }
 
-    /** @test */
+    #[Test]
     public function sans_file_le_refus_de_debit_reste_un_echec_d_envoi(): void
     {
         $this->accepte();
@@ -236,7 +238,7 @@ class MailPulseTransportTest extends TestCase
         Queue::assertNothingPushed();
     }
 
-    /** @test */
+    #[Test]
     public function un_quota_mensuel_epuise_n_est_pas_differe(): void
     {
         Http::fake([self::ENDPOINT => Http::response(['error' => 'Monthly email quota exceeded'], 429)]);
@@ -252,7 +254,7 @@ class MailPulseTransportTest extends TestCase
         Queue::assertNothingPushed();
     }
 
-    /** @test */
+    #[Test]
     public function le_resserrage_garde_sauts_de_ligne_et_lignes_vides(): void
     {
         $html = "<div style=\"white-space:pre-line;\">Bonjour,\n\n  Votre demande est traitée.\nCordialement</div>";
@@ -263,7 +265,7 @@ class MailPulseTransportTest extends TestCase
         );
     }
 
-    /** @test */
+    #[Test]
     public function les_reglages_d_expediteur_mailpulse_priment_adresse_et_nom(): void
     {
         $this->accepte();
@@ -278,7 +280,7 @@ class MailPulseTransportTest extends TestCase
             && $r->data()['content']['text'] === 'Texte seul');
     }
 
-    /** @test */
+    #[Test]
     public function un_courriel_sans_version_texte_en_recoit_une_tiree_du_html_avec_ses_liens(): void
     {
         $this->accepte();
@@ -291,7 +293,7 @@ class MailPulseTransportTest extends TestCase
         Http::assertSent(fn (Request $r) => $r->data()['content']['text'] === "Votre code : 123\nConfirmer (https://x.test/v?a=1&b=2)");
     }
 
-    /** @test */
+    #[Test]
     public function une_image_integree_est_retiree_et_journalisee(): void
     {
         $this->accepte();
@@ -309,7 +311,7 @@ class MailPulseTransportTest extends TestCase
         @unlink($logo);
     }
 
-    /** @test */
+    #[Test]
     public function une_piece_jointe_est_refusee_sans_rien_envoyer(): void
     {
         Http::fake();
@@ -328,7 +330,7 @@ class MailPulseTransportTest extends TestCase
         Log::shouldHaveReceived('error')->once();
     }
 
-    /** @test */
+    #[Test]
     public function un_refus_definitif_de_mailpulse_leve_et_se_journalise(): void
     {
         Http::fake([self::ENDPOINT => Http::response(['error' => 'Invalid API key'], 401)]);
@@ -347,7 +349,7 @@ class MailPulseTransportTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function un_envoi_refuse_par_le_fournisseur_dans_un_202_leve_aussi(): void
     {
         Http::fake([self::ENDPOINT => Http::response([
@@ -361,7 +363,7 @@ class MailPulseTransportTest extends TestCase
         Mail::mailer('mailpulse')->raw('x', fn (Message $m) => $m->to('a@example.com')->subject('S'));
     }
 
-    /** @test */
+    #[Test]
     public function une_remise_a_confirmer_part_sans_exception_mais_se_journalise(): void
     {
         Http::fake([self::ENDPOINT => Http::response([
@@ -376,7 +378,7 @@ class MailPulseTransportTest extends TestCase
             && $ctx['etat'] === 'pending_reconciliation')->once();
     }
 
-    /** @test */
+    #[Test]
     public function mailpulse_desactive_n_est_jamais_un_succes(): void
     {
         Http::fake();
@@ -392,7 +394,7 @@ class MailPulseTransportTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function un_html_trop_lourd_part_en_texte_et_se_journalise(): void
     {
         $this->accepte();
@@ -407,7 +409,7 @@ class MailPulseTransportTest extends TestCase
         Log::shouldHaveReceived('warning')->withArgs(fn ($msg) => str_contains($msg, 'HTML trop volumineux'))->once();
     }
 
-    /** @test */
+    #[Test]
     public function le_canal_mail_des_notifications_passe_par_le_mailer_par_defaut(): void
     {
         $this->accepte();
@@ -429,7 +431,7 @@ class MailPulseTransportTest extends TestCase
             && str_contains($r->data()['content']['text'], 'Votre enfant était absent.'));
     }
 
-    /** @test */
+    #[Test]
     public function le_gabarit_commun_passe_par_l_url_du_logo_quand_mailpulse_est_le_mailer(): void
     {
         $logo = tempnam(sys_get_temp_dir(), 'logo');
@@ -446,7 +448,7 @@ class MailPulseTransportTest extends TestCase
         @unlink($logo);
     }
 
-    /** @test */
+    #[Test]
     public function l_envoi_d_un_pdf_par_courriel_n_est_ni_propose_ni_accepte_sous_mailpulse(): void
     {
         $rendu = fn () => \Illuminate\Support\Facades\Blade::render(
@@ -461,7 +463,7 @@ class MailPulseTransportTest extends TestCase
         app(\App\Services\ExportRenderer::class)->emailPdf($this->createMock(\App\Domain\Exports\ExportableReport::class), 'a@example.com');
     }
 
-    /** @test */
+    #[Test]
     public function sous_le_mailer_smtp_le_gabarit_commun_integre_toujours_le_logo(): void
     {
         config()->set('mail.default', 'smtp');

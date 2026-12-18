@@ -448,7 +448,7 @@
             </div>
             <div class="bulletins-hero-text">
                 <h1>Mes Bulletins</h1>
-                <p>Consultez et téléchargez vos bulletins de notes semestriels</p>
+                <p>Consultez vos bulletins de notes semestriels publiés</p>
             </div>
             <div class="bulletins-hero-badge">
                 <i class="fas fa-calendar-alt"></i>
@@ -651,6 +651,7 @@
                                 <i class="fas fa-eye"></i>
                                 Consulter
                             </a>
+                            @if($peutImprimer ?? false)
                             <a href="{{ route('esbtp.bulletins.preview-pdf', $bulletin->id) }}" class="btn-bulletin-download" target="_blank" style="background:#fff;color:#0453cb;border:1px solid #0453cb;" title="Aperçu PDF dans un nouvel onglet">
                                 <i class="fas fa-eye"></i>
                                 Aperçu
@@ -659,6 +660,7 @@
                                 <i class="fas fa-download"></i>
                                 Télécharger PDF
                             </a>
+                            @endif
                         </div>
                     </div>
                 </div>

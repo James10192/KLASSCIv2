@@ -387,7 +387,7 @@ class ESBTPInscriptionController extends Controller
         $key = $token ? hash('sha256', $request->user()->getAuthIdentifier().':'.$token) : null;
 
         if ($key && ($id = ESBTPInscription::where('creation_request_key', $key)->value('id'))) {
-            return redirect()->route('esbtp.inscriptions.show', $id);
+            return $this->traduireRedirection($request, redirect()->route('esbtp.inscriptions.show', $id));
         }
 
         return $this->traduireRedirection($request, $this->enregistrer($request, $duplicateDetector, $key));

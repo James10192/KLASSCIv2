@@ -79,7 +79,7 @@ final class AlignementDuDevoir
                 'date_evaluation' => $debut,
                 'coefficient' => $evaluation->coefficient ?? 1.0,
                 'bareme' => $evaluation->bareme ?? 20.0,
-                'duree_minutes' => max(1, $fin->diffInMinutes($debut)),
+                'duree_minutes' => max(1, $debut->diffInMinutes($fin)),
                 'enseignant_id' => null,
                 'updated_by' => Auth::id(),
             ]);
@@ -145,7 +145,7 @@ final class AlignementDuDevoir
             'date_evaluation' => $debut,
             'coefficient' => 1.0,
             'bareme' => 20.00,
-            'duree_minutes' => $fin->diffInMinutes($debut),
+            'duree_minutes' => $debut->diffInMinutes($fin),
             'periode' => $periode['periode'],
             'annee_universitaire_id' => $seance->annee_universitaire_id,
             'status' => 'draft',

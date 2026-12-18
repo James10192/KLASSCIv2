@@ -16,6 +16,14 @@ class EcheancierPaymentAllocationService
             return [];
         }
 
+        // Indexer les cibles après le tri pour conserver le même ordre au
+        // calcul, à l'affectation ciblée et à la restitution de l'échéancier.
+        usort($dueLines, static function (array $a, array $b): int {
+            $date = ($a['due_date'] ?? '9999-12-31') <=> ($b['due_date'] ?? '9999-12-31');
+
+            return $date ?: (string) ($a['line_key'] ?? '') <=> (string) ($b['line_key'] ?? '');
+        });
+
         // Étape 1 — pré-allouer les paiements TARGETED (target_due_line_key non null)
         // directement sur la tranche cible, avant tout pool catégorie. Permet à un
         // utilisateur qui paye explicitement la "tranche 3" de la voir affectée à la
@@ -43,7 +51,7 @@ class EcheancierPaymentAllocationService
                 $alloc = round(min($available, $amount), 2);
                 $preAllocated[$idx] += $alloc;
                 $surplus = round(max(0, $amount - $alloc), 2);
-                if ($surplus > 0.01) {
+                if ($surplus > 0) {
                     $pools[$catKey] = ($pools[$catKey] ?? 0.0) + $surplus;
                 }
                 continue;
@@ -52,20 +60,8 @@ class EcheancierPaymentAllocationService
             $pools[$catKey] = ($pools[$catKey] ?? 0.0) + $amount;
         }
 
-        // Index original préservé pour rendre les pré-allocations
-        $sortedIndexes = array_keys($dueLines);
-        usort($sortedIndexes, function ($a, $b) use ($dueLines) {
-            $aDate = (string) ($dueLines[$a]['due_date'] ?? '9999-12-31');
-            $bDate = (string) ($dueLines[$b]['due_date'] ?? '9999-12-31');
-            if ($aDate !== $bDate) {
-                return $aDate <=> $bDate;
-            }
-            return (string) ($dueLines[$a]['line_key'] ?? '') <=> (string) ($dueLines[$b]['line_key'] ?? '');
-        });
-
-        $allocated = array_fill(0, count($dueLines), null);
-        foreach ($sortedIndexes as $idx) {
-            $line = $dueLines[$idx];
+        $allocated = [];
+        foreach ($dueLines as $idx => $line) {
             $categoryKey = isset($line['category_id']) && $line['category_id'] !== null
                 ? (string) $line['category_id']
                 : 'global';
@@ -83,9 +79,9 @@ class EcheancierPaymentAllocationService
 
             $line['paid_amount'] = $paid;
             $line['remaining_amount'] = $remaining;
-            $allocated[$idx] = $line;
+            $allocated[] = $line;
         }
 
-        return array_values($allocated);
+        return $allocated;
     }
 }

@@ -10,7 +10,7 @@ use Tests\TestCase;
 
 class ParentChatbotE2EHarnessTest extends TestCase
 {
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_rejects_parent_chatbot_e2e_phones_that_are_not_active_test_recipients(): void
     {
         $this->configureSecrets();
@@ -26,7 +26,7 @@ class ParentChatbotE2EHarnessTest extends TestCase
         );
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_sends_the_inbound_test_through_the_signed_public_webhook(): void
     {
         $this->configureSecrets();

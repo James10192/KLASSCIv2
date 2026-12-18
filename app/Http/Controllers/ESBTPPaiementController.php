@@ -726,20 +726,16 @@ class ESBTPPaiementController extends Controller
 
         try {
             // La transaction et le verrou d'inscription sont déjà ouverts.
-            // Récupérer la catégorie de frais pour définir le motif
-            $fraisCategory = \App\Models\ESBTPFraisCategory::find($validated['frais_category_id']);
-
             // Générer un numéro de reçu
             $numeroRecu = ESBTPPaiement::genererNumeroRecu();
 
             // Créer le paiement
             $paiement = new ESBTPPaiement($validated);
             $paiement->annee_universitaire_id = $inscription->annee_universitaire_id;
-            $categoryName = mb_strtolower($fraisCategory->name ?? '');
+            $categoryName = mb_strtolower($paiement->appliquerMotifAutomatique($allocations));
             $paiement->type_paiement = str_contains($categoryName, 'inscription') ? 'inscription' : 'scolarite';
             $paiement->numero_recu = $numeroRecu;
             $paiement->status = 'en_attente';
-            $paiement->motif = $fraisCategory ? $fraisCategory->name : 'Paiement de frais';
             $paiement->created_by = Auth::id();
             if ($generique) {
                 app(\App\Services\Finances\RattachementPriseEnCharge::class)
@@ -1043,12 +1039,10 @@ class ESBTPPaiementController extends Controller
                     ->assertEspecesAutorisees($request->user(), $validated['mode_paiement'], $validated['date_paiement']);
             }
 
-            // Récupérer la catégorie de frais pour mettre à jour le motif automatiquement
-            $fraisCategory = \App\Models\ESBTPFraisCategory::find($validated['frais_category_id']);
-
             // Mettre à jour le paiement
             $montantAvant = (float) $paiement->montant;
             $categorieAvant = $paiement->frais_category_id;
+            $motifAutomatique = $paiement->motifEstAutomatique();
 
             $paiement->fill(\Illuminate\Support\Arr::except($validated, ['organisme_financeur_id']));
             if ($concerneFinanceur || $paiement->organisme_financeur_id !== null) {
@@ -1057,9 +1051,7 @@ class ESBTPPaiementController extends Controller
                     isset($validated['organisme_financeur_id']) ? (int) $validated['organisme_financeur_id'] : null
                 );
             }
-            $paiement->motif = $fraisCategory->name; // Synchroniser le motif avec la catégorie
             $paiement->updated_by = Auth::id();
-            $paiement->save();
 
             // L'imputation doit suivre le versement qu'elle decrit.
             //
@@ -1076,9 +1068,17 @@ class ESBTPPaiementController extends Controller
             $montantChange = abs((float) $paiement->montant - $montantAvant) > 0.009;
             $categorieChangee = (int) $paiement->frais_category_id !== (int) $categorieAvant;
 
+            $allocations = null;
             if (($montantChange || $categorieChangee) && $paiement->allocations()->exists()) {
                 $repartition = app(\App\Services\Frais\RepartitionDuVersement::class);
-                $repartition->remplacer($paiement, $repartition->reventiler($paiement));
+                $allocations = $repartition->reventiler($paiement);
+            }
+            if ($motifAutomatique && ($montantChange || $categorieChangee)) {
+                $paiement->appliquerMotifAutomatique($allocations ?? []);
+            }
+            $paiement->save();
+            if ($allocations !== null) {
+                $repartition->remplacer($paiement, $allocations);
             }
 
             DB::commit();
@@ -1159,7 +1159,7 @@ class ESBTPPaiementController extends Controller
     {
         $etudiant = ESBTPEtudiant::with(['user', 'inscriptions.anneeUniversitaire'])->findOrFail($etudiantId);
 
-        $paiements = ESBTPPaiement::with(['inscription.anneeUniversitaire'])
+        $paiements = ESBTPPaiement::with(['inscription.anneeUniversitaire', 'fraisCategory:id,name', 'allocations.fraisCategory:id,name'])
             ->where('etudiant_id', $etudiantId)
             ->orderBy('date_paiement', 'desc')
             ->get();
@@ -2065,18 +2065,7 @@ class ESBTPPaiementController extends Controller
         $userId = auth()->id();
         $createdBy = $paiement->created_by ?? null;
 
-        // Pas de created_by (legacy data pré-audit log) → pas de garde
-        if (!$createdBy) {
-            return null;
-        }
-
-        // Permission self_override (Gate::before couvre superAdmin/serviceTechnique)
-        if (auth()->user()?->can('paiements.validate.self_override')) {
-            return null;
-        }
-
-        // Auteur != validateur → OK (séparation respectée)
-        if ((int) $createdBy !== (int) $userId) {
+        if (ESBTPPaiement::respecteSeparationValidation(auth()->user(), $createdBy)) {
             return null;
         }
 

@@ -19,7 +19,9 @@ class AuSelectSetOptionsTest extends TestCase
         $source = file_get_contents(resource_path('views/esbtp/paiements/create.blade.php'));
 
         $this->assertStringContainsString('setOptions(', $source);
-        $this->assertStringContainsString("route('esbtp.api.caisse.inscriptions')", $source);
+        $this->assertStringContainsString("@include('esbtp.paiements.partials._caisse-inscription-picker')", $source);
+        $picker = file_get_contents(resource_path('views/esbtp/paiements/partials/_caisse-inscription-picker.blade.php'));
+        $this->assertStringContainsString("route('esbtp.api.caisse.inscriptions')", $picker);
         $this->assertStringContainsString('caisseInscriptionPicker', $source);
         $this->assertStringNotContainsString('new Option(', $source);
         $this->assertStringNotContainsString('$inscriptionSelect', $source);

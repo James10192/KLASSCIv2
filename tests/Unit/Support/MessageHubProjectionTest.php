@@ -8,7 +8,7 @@ use App\Models\User;
 use App\Support\Messages\MessageHubProjection;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class MessageHubProjectionTest extends TestCase
 {

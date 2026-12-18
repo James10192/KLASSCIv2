@@ -5,6 +5,7 @@ namespace Tests\Unit\Services\LMD;
 use App\Services\LMD\LmdAcademicRuleProfile;
 use App\Services\LMDBulletinService;
 use Illuminate\Support\Collection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 
@@ -90,7 +91,7 @@ class LMDBulletinServiceNotesEtPeriodesTest extends TestCase
         );
     }
 
-    /** @dataProvider semestresProvider */
+    #[DataProvider('semestresProvider')]
     public function test_le_numero_nu_du_semestre_reste_une_forme_acceptee(int $semestre): void
     {
         $variantes = $this->service()->getPeriodeVariants($semestre);

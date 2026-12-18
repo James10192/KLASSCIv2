@@ -515,7 +515,7 @@ class ESBTPEvaluationController extends Controller
                 'classe_id' => $request->classe_id,
                 'matiere_id' => $request->matiere_id,
                 'periode' => $request->periode ?? 'semestre1',
-                'is_published' => $request->has('is_published'),
+                'is_published' => $request->boolean('is_published'),
             ], $anneeUniversitaire->id, \Auth::id());
 
             // Auto-assigner l'enseignant si c'est un rôle enseignant qui crée l'évaluation

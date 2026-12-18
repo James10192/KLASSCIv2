@@ -253,8 +253,8 @@ class PhoneNormalizerTest extends TestCase
      * chaîne qui a la forme de l'E.164 sans en être une, donc un numéro
      * injoignable écrit en base sans que rien ne le signale.
      *
-     * @dataProvider indicatifsCommencantParZero
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('indicatifsCommencantParZero')]
     public function test_un_indicatif_commencant_par_zero_retombe_sur_le_defaut(string $reglage): void
     {
         PhoneNormalizer::definirResolveurReglages(

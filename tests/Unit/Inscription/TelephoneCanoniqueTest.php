@@ -116,8 +116,8 @@ class TelephoneCanoniqueTest extends TestCase
      * donnaient deux cles. Les refuser dit la verite au candidat au lieu de
      * lui laisser croire que sa candidature est identifiable.
      *
-     * @dataProvider horsPerimetre
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('horsPerimetre')]
     public function test_un_numero_hors_perimetre_est_refuse(string $saisie): void
     {
         $this->assertFalse($this->accepte($saisie), "« {$saisie} » ne doit pas etre accepte");

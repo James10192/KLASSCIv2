@@ -1,3 +1,6 @@
+@can('diplomes.view')
+    <li><a class="dropdown-item" href="{{ route('esbtp.diplomes.index', ['etudiant_id' => $etudiant->id]) }}"><i class="fas fa-graduation-cap fa-fw me-2"></i>Diplômes et attestations</a></li>
+@endcan
 @foreach([
     'certificat' => [$peutCertificat, 'Certificat de scolarité', 'certificat', 'certificates.print'],
     'attestation' => [$peutAttestation, 'Attestation de fréquentation', 'attestation-frequentation', 'attestations.print'],

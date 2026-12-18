@@ -53,9 +53,20 @@ class TableauDeBordSuperAdminContratTest extends TestCase
         $this->assertNotFalse($source, 'La vue dashboard/superadmin.blade.php est illisible.');
 
         preg_match_all('/\$([a-zA-Z_][a-zA-Z0-9_]*)/', $source, $trouvees);
-        preg_match_all('/\bas\s+\$([a-zA-Z_][a-zA-Z0-9_]*)/', $source, $boucles);
+        preg_match_all('/\bas\s+\$(\w+)(?:\s*=>\s*\$(\w+))?/', $source, $boucles);
+        preg_match_all('/\$(\w+)\s*=(?![=>])/', $source, $locales);
 
-        $lues = array_diff(array_unique($trouvees[1]), array_unique($boucles[1]));
+        // Les variables partagées sont fournies par le compositeur de vues,
+        // uniquement tant qu'il reste enregistré pour toutes les pages.
+        $racine = dirname(__DIR__, 4);
+        $provider = file_get_contents($racine.'/app/Providers/AppServiceProvider.php');
+        $partagees = [];
+        if (str_contains($provider, "View::composer('*', MobileShellComposer::class)")) {
+            $composer = file_get_contents($racine.'/app/View/Composers/MobileShellComposer.php');
+            preg_match_all('/\$view->with\(\'(\w+)\',/', $composer, $variables);
+            $partagees = $variables[1];
+        }
+        $lues = array_diff(array_unique($trouvees[1]), $boucles[1], $boucles[2], $locales[1], $partagees);
         sort($lues);
 
         return array_values($lues);

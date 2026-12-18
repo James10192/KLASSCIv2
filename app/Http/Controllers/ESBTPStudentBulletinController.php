@@ -107,7 +107,7 @@ class ESBTPStudentBulletinController extends Controller
         }
 
         // Récupérer le bulletin de l'étudiant
-        $bulletin = ESBTPBulletin::where('etudiant_id', $etudiant->id)
+        $bulletin = ESBTPBulletin::publiesPourEtudiant($etudiant->id)
             ->where('annee_universitaire_id', $anneeId);
 
         if ($periode) {
@@ -225,7 +225,7 @@ class ESBTPStudentBulletinController extends Controller
         }
 
         // 3. Récupérer les bulletins de l'année courante uniquement
-        $bulletins = ESBTPBulletin::where('etudiant_id', $etudiant->id)
+        $bulletins = ESBTPBulletin::publiesPourEtudiant($etudiant->id)
             ->where('annee_universitaire_id', $anneeCourante->id)
             ->with(['classe', 'anneeUniversitaire'])
             ->orderBy('created_at', 'desc')
@@ -256,7 +256,12 @@ class ESBTPStudentBulletinController extends Controller
             }
         }
 
-        return view('esbtp.bulletins.mon-bulletin', compact('bulletins', 'etudiant', 'anneeCourante', 'inscription'));
+        // Les routes PDF sont réservées au personnel disposant du droit d'impression.
+        $peutImprimer = $bulletins->isNotEmpty()
+            && $user->canAny(['admin.access', 'identity.direct_studies', 'identity.registrar', 'identity.registrar_clerk'])
+            && app(\App\Services\DocumentPrintGuard::class)->aDroitImpression($user, 'bulletin');
+
+        return view('esbtp.bulletins.mon-bulletin', compact('bulletins', 'etudiant', 'anneeCourante', 'inscription', 'peutImprimer'));
     }
 
     /**
@@ -272,8 +277,8 @@ class ESBTPStudentBulletinController extends Controller
         }
 
         // Récupérer le bulletin en s'assurant qu'il appartient à l'étudiant connecté
-        $bulletin = ESBTPBulletin::where('id', $bulletinId)
-            ->where('etudiant_id', $etudiant->id)
+        $bulletin = ESBTPBulletin::publiesPourEtudiant($etudiant->id)
+            ->whereKey($bulletinId)
             ->with(['classe', 'anneeUniversitaire'])
             ->first();
 

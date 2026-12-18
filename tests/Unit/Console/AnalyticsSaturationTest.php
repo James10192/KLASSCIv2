@@ -21,7 +21,7 @@ use ReflectionMethod;
  */
 class AnalyticsSaturationTest extends TestCase
 {
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function haut_et_moyen_reunis_saturent_meme_si_le_haut_seul_ne_sature_pas(): void
     {
         $eval = (new RiskSaturation(70.0, 90.0))->evaluer(['haut' => 60, 'moyen' => 40, 'bas' => 0], 100);
@@ -32,7 +32,7 @@ class AnalyticsSaturationTest extends TestCase
         $this->assertSame(100.0, $eval['total_pct']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function le_haut_seul_suffit_a_saturer(): void
     {
         $eval = (new RiskSaturation(70.0, 90.0))->evaluer(['haut' => 7, 'moyen' => 0, 'bas' => 3], 10);
@@ -41,7 +41,7 @@ class AnalyticsSaturationTest extends TestCase
         $this->assertSame(RiskSaturation::DECLENCHEUR_HAUT, $eval['declencheur']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function une_cohorte_repartie_ne_sature_pas(): void
     {
         $eval = (new RiskSaturation(70.0, 90.0))->evaluer(['haut' => 20, 'moyen' => 30, 'bas' => 50], 100);
@@ -52,7 +52,7 @@ class AnalyticsSaturationTest extends TestCase
         $this->assertSame(50.0, $eval['bas_pct']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function une_cohorte_vide_ne_sature_jamais(): void
     {
         $eval = (new RiskSaturation())->evaluer([], 0);
@@ -62,7 +62,7 @@ class AnalyticsSaturationTest extends TestCase
         $this->assertSame(0.0, $eval['total_pct']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function les_seuils_sont_ceux_passes_et_remontes_dans_le_resultat(): void
     {
         $eval = (new RiskSaturation(50.0, 60.0))->evaluer(['haut' => 30, 'moyen' => 30, 'bas' => 40], 100);
@@ -71,7 +71,7 @@ class AnalyticsSaturationTest extends TestCase
         $this->assertSame(['haut_pct' => 50.0, 'total_pct' => 60.0], $eval['seuils']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function les_surcharges_de_reglages_evitent_la_base(): void
     {
         $saturation = RiskSaturation::depuisReglages([
@@ -83,13 +83,13 @@ class AnalyticsSaturationTest extends TestCase
         $this->assertSame(80.0, $saturation->seuilTotalPct);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function la_constante_historique_du_predicteur_suit_le_seuil_haut(): void
     {
         $this->assertSame(RiskSaturation::DEFAULT_SEUIL_HAUT_PCT, DefaultRiskPredictor::SATURATION_TRIGGER_PCT);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function le_diagnostic_recommande_une_commande_qui_existe(): void
     {
         $recommandations = $this->recommandations([
@@ -107,7 +107,7 @@ class AnalyticsSaturationTest extends TestCase
         $this->assertSame('echeanciers:recompute', EcheanciersRecompute::NOM);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function une_cohorte_saturee_non_calibree_recommande_l_auto_calibration(): void
     {
         $recommandations = $this->recommandations([
@@ -128,7 +128,7 @@ class AnalyticsSaturationTest extends TestCase
         $this->assertStringContainsString('100.0 % de la cohorte en risque haut + moyen', $texte);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function une_saturation_sous_faible_couverture_est_signalee_comme_artefact(): void
     {
         $recommandations = $this->recommandations([
@@ -149,7 +149,7 @@ class AnalyticsSaturationTest extends TestCase
         $this->assertStringContainsString('artefact de la faible couverture', $texte);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function un_tenant_sain_n_a_rien_a_recommander(): void
     {
         $recommandations = $this->recommandations([

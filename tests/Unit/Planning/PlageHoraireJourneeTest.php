@@ -69,7 +69,7 @@ class PlageHoraireJourneeTest extends TestCase
         $this->assertSame(['debut' => 7, 'fin' => 21], (new PlageHoraireJournee())->pourLeNavigateur());
     }
 
-    /** @dataProvider reglagesIncoherents */
+    #[\PHPUnit\Framework\Attributes\DataProvider('reglagesIncoherents')]
     public function test_un_reglage_incoherent_retombe_sur_la_plage_par_defaut(mixed $debut, mixed $fin): void
     {
         $this->regler($debut, $fin);

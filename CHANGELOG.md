@@ -12,6 +12,12 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Diplômes, jurys et parcours de scolarité (18 décembre)
+- La scolarité peut reprendre une archive ou préparer une session de jury, imprimer le projet de PV et joindre la pièce signée. La direction vérifie les décisions et renvoie les écarts en correction.
+- Chaque établissement peut publier ses modèles de PV et d’attestations. Les originaux sont archivés et leur QR indique si le document est valide, annulé ou remplacé.
+- Les étudiants peuvent demander et télécharger leurs propres attestations et consulter leurs bulletins publiés.
+- Les écrans d’inscription et de réinscription distinguent les frais applicables, les soldes et les résultats à vérifier. Les reçus et le suivi des paiements tiennent compte des affectations.
+
 ### Rapports pédagogiques et emplois du temps (18 décembre)
 - Le rapport explique le passage des dossiers actifs aux inscriptions validées, distingue les étudiants uniques et détaille les évaluations par classe sur l’année choisie. Les listes de plannings distinguent activation et période calendaire.
 

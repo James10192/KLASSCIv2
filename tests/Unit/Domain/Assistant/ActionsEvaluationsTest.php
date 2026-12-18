@@ -44,7 +44,7 @@ class ActionsEvaluationsTest extends TestCase
         $this->assertNotContains('bareme', $schema['required'], 'Le barème est demandé par la proposition, pas imposé au schéma.');
     }
 
-    /** @dataProvider periodes */
+    #[\PHPUnit\Framework\Attributes\DataProvider('periodes')]
     public function test_la_periode_est_normalisee_ou_refusee(string $brute, ?string $attendue): void
     {
         $this->assertSame($attendue, CreerEvaluation::normaliserPeriode($brute));

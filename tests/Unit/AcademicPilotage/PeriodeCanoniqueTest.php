@@ -42,8 +42,8 @@ class PeriodeCanoniqueTest extends TestCase
      * donc, sur une classe de tronc commun, des bulletins generes pour les
      * mauvais etudiants.
      *
-     * @dataProvider ecrituresDuSecondSemestre
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('ecrituresDuSecondSemestre')]
     public function test_toutes_les_ecritures_du_second_semestre_donnent_2(string $periode): void
     {
         $this->assertSame(2, $this->semestreDeLaCohorte($periode));
@@ -62,7 +62,7 @@ class PeriodeCanoniqueTest extends TestCase
         ];
     }
 
-    /** @dataProvider ecrituresDuPremierSemestre */
+    #[\PHPUnit\Framework\Attributes\DataProvider('ecrituresDuPremierSemestre')]
     public function test_toutes_les_ecritures_du_premier_semestre_donnent_1(string $periode): void
     {
         $this->assertSame(1, $this->semestreDeLaCohorte($periode));

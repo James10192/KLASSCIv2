@@ -7,7 +7,6 @@ use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPMatiere;
 use App\Models\ESBTPClasse;
 use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
 
 class ESBTPAbsenceService
 {
@@ -20,12 +19,12 @@ class ESBTPAbsenceService
             return ESBTPAbsence::create([
                 'etudiant_id' => $data['etudiant_id'],
                 'matiere_id' => $data['matiere_id'],
-                'date_absence' => $data['date_absence'],
-                'nombre_heures' => $data['nombre_heures'],
+                'date' => $data['date_absence'],
+                'hours' => $data['nombre_heures'],
                 'motif' => $data['motif'] ?? null,
-                'est_justifiee' => $data['est_justifiee'] ?? false,
-                'justification' => $data['justification'] ?? null,
-                'date_justification' => $data['est_justifiee'] ? now() : null,
+                'justified' => $data['est_justifiee'] ?? false,
+                'justification_text' => $data['justification'] ?? null,
+                'justification_date' => ($data['est_justifiee'] ?? false) ? now() : null,
                 'periode' => $data['periode'],
                 'annee_universitaire_id' => $data['annee_universitaire_id'],
                 'created_by' => auth()->id()
@@ -40,9 +39,9 @@ class ESBTPAbsenceService
     {
         return DB::transaction(function () use ($absence, $justification) {
             $absence->update([
-                'est_justifiee' => true,
-                'justification' => $justification,
-                'date_justification' => now(),
+                'justified' => true,
+                'justification_text' => $justification,
+                'justification_date' => now(),
                 'updated_by' => auth()->id()
             ]);
             return $absence;
@@ -56,9 +55,9 @@ class ESBTPAbsenceService
     {
         return DB::transaction(function () use ($absence) {
             $absence->update([
-                'est_justifiee' => false,
-                'justification' => null,
-                'date_justification' => null,
+                'justified' => false,
+                'justification_text' => null,
+                'justification_date' => null,
                 'updated_by' => auth()->id()
             ]);
             return $absence;
@@ -70,15 +69,18 @@ class ESBTPAbsenceService
      */
     public function calculerTotalAbsences(ESBTPEtudiant $etudiant, $periode, $anneeUniversitaireId)
     {
-        $absences = ESBTPAbsence::where('etudiant_id', $etudiant->id)
+        $heures = ESBTPAbsence::where('etudiant_id', $etudiant->id)
             ->where('periode', $periode)
             ->where('annee_universitaire_id', $anneeUniversitaireId)
-            ->get();
+            ->selectRaw('SUM(hours) AS total, SUM(CASE WHEN justified THEN hours ELSE 0 END) AS justifiees')
+            ->toBase()->first();
+        $total = (float) $heures->total;
+        $justifiees = (float) $heures->justifiees;
 
         return [
-            'total' => $absences->sum('nombre_heures'),
-            'justifiees' => $absences->where('est_justifiee', true)->sum('nombre_heures'),
-            'non_justifiees' => $absences->where('est_justifiee', false)->sum('nombre_heures')
+            'total' => $total,
+            'justifiees' => $justifiees,
+            'non_justifiees' => round($total - $justifiees, 2),
         ];
     }
 
@@ -93,9 +95,9 @@ class ESBTPAbsenceService
             ->where('matiere_id', $matiere->id)
             ->where('periode', $periode)
             ->where('annee_universitaire_id', $anneeUniversitaireId)
-            ->sum('nombre_heures');
+            ->sum('hours');
 
-        if ($totalHeuresMatiere === 0) {
+        if ($totalHeuresMatiere <= 0) {
             return 0;
         }
 
@@ -108,8 +110,19 @@ class ESBTPAbsenceService
     public function genererRapportClasse(ESBTPClasse $classe, $periode, $anneeUniversitaireId)
     {
         $rapport = [];
-        $etudiants = $classe->etudiants;
+        $etudiants = $classe->etudiants()
+            ->where('esbtp_inscriptions.annee_universitaire_id', $anneeUniversitaireId)
+            ->where('esbtp_inscriptions.status', 'active')
+            ->get()->unique('id');
         $matieres = $classe->matieres;
+        $totaux = ESBTPAbsence::query()
+            ->whereIn('etudiant_id', $etudiants->modelKeys())
+            ->whereIn('matiere_id', $matieres->modelKeys())
+            ->where('periode', $periode)
+            ->where('annee_universitaire_id', $anneeUniversitaireId)
+            ->selectRaw('etudiant_id, matiere_id, SUM(hours) as total, SUM(CASE WHEN justified THEN hours ELSE 0 END) as justifiees')
+            ->groupBy('etudiant_id', 'matiere_id')
+            ->get()->keyBy(fn ($ligne) => $ligne->etudiant_id.'-'.$ligne->matiere_id);
 
         foreach ($etudiants as $etudiant) {
             $absencesEtudiant = [
@@ -122,21 +135,17 @@ class ESBTPAbsenceService
             ];
 
             foreach ($matieres as $matiere) {
-                $absencesMatiere = ESBTPAbsence::where('etudiant_id', $etudiant->id)
-                    ->where('matiere_id', $matiere->id)
-                    ->where('periode', $periode)
-                    ->where('annee_universitaire_id', $anneeUniversitaireId)
-                    ->get();
-
-                $totalMatiere = $absencesMatiere->sum('nombre_heures');
-                $justifieesMatiere = $absencesMatiere->where('est_justifiee', true)->sum('nombre_heures');
-                $nonJustifieesMatiere = $absencesMatiere->where('est_justifiee', false)->sum('nombre_heures');
+                $ligne = $totaux->get($etudiant->id.'-'.$matiere->id);
+                $totalMatiere = (float) ($ligne->total ?? 0);
+                $justifieesMatiere = (float) ($ligne->justifiees ?? 0);
+                $nonJustifieesMatiere = $totalMatiere - $justifieesMatiere;
+                $heures = $matiere->heures_cm + $matiere->heures_td + $matiere->heures_tp;
 
                 $absencesEtudiant['matieres'][$matiere->name] = [
                     'total' => $totalMatiere,
                     'justifiees' => $justifieesMatiere,
                     'non_justifiees' => $nonJustifieesMatiere,
-                    'pourcentage' => $this->calculerPourcentageAbsencesParMatiere($etudiant, $matiere, $periode, $anneeUniversitaireId)
+                    'pourcentage' => $heures > 0 ? round(100 * $totalMatiere / $heures, 2) : 0
                 ];
 
                 $absencesEtudiant['total_absences'] += $totalMatiere;

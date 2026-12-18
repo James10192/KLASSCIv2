@@ -4,7 +4,7 @@ namespace Tests\Unit\RendezVous;
 
 use App\Services\RendezVous\AffecteurDossiersRdv;
 use App\Services\RendezVous\CatalogueCreneaux;
-use App\Services\RendezVous\MessagerieRdv;
+use App\Services\RendezVous\FileConvocationsRdv;
 use App\Services\RendezVous\RendezVousReglages;
 use App\Services\RendezVous\ReservateurRdv;
 use Illuminate\Support\Facades\Cache;
@@ -56,7 +56,7 @@ class AffecteurDossiersRdvTest extends TestCase
             app(RendezVousReglages::class),
             $catalogue,
             Mockery::mock(ReservateurRdv::class),
-            Mockery::mock(MessagerieRdv::class),
+            Mockery::mock(FileConvocationsRdv::class),
         );
     }
 }

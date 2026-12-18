@@ -142,6 +142,12 @@
                         </span>
                     @else
                     @switch($analyse['decision'] ?? '')
+                        @case('valide')
+                            <span class="badge success">Réinscription validée</span>
+                            @break
+                        @case('abandon')
+                            <span class="badge warning">Abandon</span>
+                            @break
                         @case('passage')
                             <span class="badge success">
                                 <i class="fas fa-arrow-up"></i> Passage

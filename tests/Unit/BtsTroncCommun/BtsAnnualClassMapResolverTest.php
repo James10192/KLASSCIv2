@@ -20,7 +20,7 @@ class BtsAnnualClassMapResolverTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_returns_requested_classe_for_both_semesters_when_no_inscription(): void
     {
         $annee = ESBTPAnneeUniversitaire::factory()->create();
@@ -35,7 +35,7 @@ class BtsAnnualClassMapResolverTest extends TestCase
         $this->assertSame(4242, $map['semestre2_classe_id']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_resolves_pure_tronc_commun_to_same_classe_for_both_semesters(): void
     {
         [$annee, $niveau, $tcFiliere] = $this->makeAcademicContext();
@@ -72,7 +72,7 @@ class BtsAnnualClassMapResolverTest extends TestCase
         $this->assertSame($tcClasse->id, $map['semestre2_classe_id']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_resolves_phase_based_oriented_student_to_tc_then_spe(): void
     {
         [$inscription, $tcClasse, $specClasse] = $this->makePhaseBasedInscription();
@@ -86,7 +86,7 @@ class BtsAnnualClassMapResolverTest extends TestCase
         $this->assertSame($specClasse->id, $map['semestre2_classe_id']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_resolves_legacy_dual_inscription_origine_then_spe(): void
     {
         [$origine, $specialisation, $tcClasse, $specClasse] = $this->makeLegacyJourney();
@@ -101,7 +101,7 @@ class BtsAnnualClassMapResolverTest extends TestCase
         $this->assertSame($specClasse->id, $map['semestre2_classe_id']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_picks_the_classe_id_matching_inscription_when_re_enrolled_same_year(): void
     {
         [$annee, $niveau, $tcFiliere] = $this->makeAcademicContext();
@@ -145,7 +145,7 @@ class BtsAnnualClassMapResolverTest extends TestCase
         $this->assertSame($inscA->id, $mapA['inscription_id']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_propagates_source_model_from_journey(): void
     {
         [$inscription] = $this->makePhaseBasedInscription();
@@ -167,8 +167,8 @@ class BtsAnnualClassMapResolverTest extends TestCase
      * tronc commun paraissait vide -- zero de moyenne sur la page de resultats,
      * et un bulletin sans matieres, alors que les notes existaient bel et bien.
      *
-     * @test
      */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function il_lit_les_notes_quand_aucune_phase_ne_dit_ou_est_le_semestre(): void
     {
         [$inscription, $tcClasse, $specClasse] = $this->makeSansPhase();
@@ -187,8 +187,8 @@ class BtsAnnualClassMapResolverTest extends TestCase
      * Le repli est de dernier recours : sans note sur un semestre, rien ne
      * change par rapport a avant.
      *
-     * @test
      */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function un_semestre_sans_note_garde_la_classe_de_l_inscription(): void
     {
         [$inscription, $tcClasse, $specClasse] = $this->makeSansPhase();
@@ -207,8 +207,8 @@ class BtsAnnualClassMapResolverTest extends TestCase
      * l'inverse : sinon une correction de parcours serait ecrasee par
      * d'anciennes notes restees sur la mauvaise classe.
      *
-     * @test
      */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function une_phase_saisie_prime_sur_les_notes(): void
     {
         [$inscription, $tcClasse, $specClasse] = $this->makePhaseBasedInscription();
@@ -231,8 +231,8 @@ class BtsAnnualClassMapResolverTest extends TestCase
      * l'arbitre par defaut de la classe porteuse pour la population ordinaire
      * des six ecoles -- rangs, coefficients et absences compris.
      *
-     * @test
      */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function un_etudiant_ordinaire_sans_phase_ne_declenche_pas_le_repli(): void
     {
         [$annee, $niveau, $tcFiliere] = $this->makeAcademicContext();
@@ -264,8 +264,8 @@ class BtsAnnualClassMapResolverTest extends TestCase
      * une classe ou la generation ne comptera aucune note -- le zero que ce
      * correctif supprime, reintroduit ailleurs.
      *
-     * @test
      */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function une_evaluation_annulee_ne_vote_pas(): void
     {
         [$inscription, $tcClasse, $specClasse] = $this->makeSansPhase();
@@ -284,8 +284,8 @@ class BtsAnnualClassMapResolverTest extends TestCase
      * GROUP BY sans ordre rendait le rang d'un bulletin dependant de l'ordre de
      * retour de la base.
      *
-     * @test
      */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function a_egalite_la_classe_demandee_l_emporte(): void
     {
         [$inscription, $tcClasse, $specClasse] = $this->makeSansPhase();
@@ -305,8 +305,8 @@ class BtsAnnualClassMapResolverTest extends TestCase
      * meme valeur, et la page pouvait designer une autre classe que le bulletin
      * pour le meme semestre.
      *
-     * @test
      */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function la_porte_par_inscription_departage_sur_la_classe_demandee(): void
     {
         [$inscription, $tcClasse, $specClasse] = $this->makeSansPhase();
@@ -332,8 +332,8 @@ class BtsAnnualClassMapResolverTest extends TestCase
     /**
      * Les deux portes doivent rendre la meme carte pour le meme dossier.
      *
-     * @test
      */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function les_deux_portes_rendent_la_meme_carte(): void
     {
         [$inscription, $tcClasse, $specClasse] = $this->makeSansPhase();
@@ -360,8 +360,8 @@ class BtsAnnualClassMapResolverTest extends TestCase
      * sur une generation de classe, deja juste au regard de la limite
      * d'execution.
      *
-     * @test
      */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function le_parcours_est_memorise_puis_oublie_quand_une_phase_bouge(): void
     {
         [$inscription, $tcClasse] = $this->makePhaseBasedInscription();
@@ -415,7 +415,7 @@ class BtsAnnualClassMapResolverTest extends TestCase
      *
      * @return array{0: ESBTPInscription, 1: ESBTPClasse, 2: ESBTPClasse}
      */
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function le_repli_par_notes_est_groupe_et_reste_propre_a_chaque_etudiant(): void
     {
         [$premier, $tcClasse, $specClasse] = $this->makeSansPhase();

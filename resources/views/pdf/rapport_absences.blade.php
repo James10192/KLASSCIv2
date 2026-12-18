@@ -84,13 +84,13 @@
                 <th rowspan="2">N°</th>
                 <th rowspan="2">Nom et Prénoms</th>
                 <th rowspan="2">Matricule</th>
-                @foreach($rapport[0]['matieres'] as $matiere => $data)
+                @foreach(($rapport[0]['matieres'] ?? []) as $matiere => $data)
                     <th colspan="4">{{ $matiere }}</th>
                 @endforeach
                 <th colspan="3">Total</th>
             </tr>
             <tr>
-                @foreach($rapport[0]['matieres'] as $matiere => $data)
+                @foreach(($rapport[0]['matieres'] ?? []) as $matiere => $data)
                     <th>J</th>
                     <th>NJ</th>
                     <th>Tot</th>

@@ -306,6 +306,8 @@
     // Shell mobile actif : le DOM de bureau ci-dessous se cache sous 768px au
     // profit du partial _show-mobile (m-*). Shell coupe : rien ne change.
     $psShellMobile = ($mobileShellEnabled ?? false) && ($mobileProfile ?? null);
+    $validationDistincte = $paiement->status === 'en_attente'
+        && ! \App\Models\ESBTPPaiement::respecteSeparationValidation(auth()->user(), $paiement->created_by);
 @endphp
 @if($psShellMobile)
     @include('esbtp.paiements.partials._show-mobile', ['paiement' => $paiement])
@@ -392,6 +394,7 @@
 
                 @if($paiement->status === 'en_attente')
                 @can('paiements.validate')
+                @unless($validationDistincte)
                 <form id="ps-form-valider-{{ $paiement->id }}" action="{{ route('esbtp.paiements.valider', $paiement->id) }}" method="POST" style="margin:0">
                     @csrf
                     <button type="button"
@@ -403,6 +406,7 @@
                         <i class="fas fa-check"></i> Valider
                     </button>
                 </form>
+                @endunless
                 <button type="button" class="ps-btn danger" data-bs-toggle="modal" data-bs-target="#modalRejeter">
                     <i class="fas fa-times"></i> Rejeter
                 </button>
@@ -459,7 +463,7 @@
         <div class="ps-pending-icon"><i class="fas fa-hourglass-half"></i></div>
         <div class="ps-pending-text">
             <strong>Ce paiement est en attente de validation</strong>
-            <p>Il sera comptabilisé une fois validé par un administrateur.</p>
+                <p>{{ $validationDistincte ? 'Un autre agent habilité doit valider votre saisie.' : 'Ce paiement sera comptabilisé après validation.' }}</p>
         </div>
     </div>
     @endif
@@ -480,8 +484,15 @@
                     <div class="ps-info">
                         <span class="ps-info-lbl">Catégorie de frais</span>
                         <span class="ps-info-val">
-                            @if($paiement->fraisCategory)
-                                <span class="ps-badge blue"><i class="fas fa-tag"></i> {{ $paiement->fraisCategory->name }}</span>
+                            @php
+                                $fraisServis = $paiement->allocations->isNotEmpty()
+                                    ? $paiement->allocations->map(fn ($ligne) => $ligne->fraisCategory?->name ?? 'Frais supprimé')
+                                    : collect([$paiement->fraisCategory?->name])->filter();
+                            @endphp
+                            @if($fraisServis->isNotEmpty())
+                                @foreach($fraisServis as $nomFrais)
+                                    <span class="ps-badge blue"><i class="fas fa-tag"></i> {{ $nomFrais }}</span>
+                                @endforeach
                             @else
                                 <span class="ps-badge" style="background:#f1f5f9; color:var(--k-muted);">Non définie</span>
                             @endif
@@ -509,7 +520,7 @@
                     @if($paiement->motif)
                     <div class="ps-info">
                         <span class="ps-info-lbl">Motif</span>
-                        <span class="ps-info-val">{{ $paiement->motif }}</span>
+                        <span class="ps-info-val">{{ $paiement->motifAffiche() }}</span>
                     </div>
                     @endif
                     {{-- Lot 13 — Encaisseur (créateur du paiement) --}}

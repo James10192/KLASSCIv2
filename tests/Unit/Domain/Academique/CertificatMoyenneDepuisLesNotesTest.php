@@ -111,7 +111,9 @@ class CertificatMoyenneDepuisLesNotesTest extends TestCase
     {
         $inscription = new \App\Models\ESBTPInscription();
         $inscription->forceFill(['classe_id' => $classeId, 'annee_universitaire_id' => self::ANNEE]);
-        $inscription->setRelation('anneeUniversitaire', (object) ['id' => self::ANNEE, 'is_current' => $anneeEnCours, 'end_date' => $finAnnee]);
+        $annee = new \App\Models\ESBTPAnneeUniversitaire();
+        $annee->forceFill(['id' => self::ANNEE, 'is_current' => $anneeEnCours, 'end_date' => $finAnnee]);
+        $inscription->setRelation('anneeUniversitaire', $annee);
         $inscription->setRelation('classe', \App\Models\ESBTPClasse::find($classeId));
 
         $controleur = app(ESBTPEtudiantController::class);

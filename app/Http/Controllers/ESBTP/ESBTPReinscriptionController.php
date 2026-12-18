@@ -431,8 +431,6 @@ class ESBTPReinscriptionController extends Controller
                 $fraisNonSoldes = $this->calculerFraisNonSoldes($inscription);
             }
 
-            // Précharger tous les frais pour toutes les combinaisons classe/affectation
-            $fraisParClasse = $this->prechargerFraisPourToutesLesClasses($classesParDecision);
 
             // Récupérer les années universitaires futures pour la sélection
             $anneeUniversitairesFutures = $this->getAnneesUniversitairesFutures();
@@ -457,7 +455,6 @@ class ESBTPReinscriptionController extends Controller
             return view('esbtp.reinscription.create', compact(
                 'analyse',
                 'classesParDecision',
-                'fraisParClasse',
                 'anneeAcademique',
                 'fraisNonSoldes',
                 'hasDetteAReporter',
@@ -473,104 +470,6 @@ class ESBTPReinscriptionController extends Controller
         } catch (\Exception $e) {
             return back()->withErrors(['error' => 'Erreur lors de l\'analyse: ' . $e->getMessage()]);
         }
-    }
-
-    /**
-     * Précharger tous les frais pour toutes les classes et statuts d'affectation
-     */
-    private function prechargerFraisPourToutesLesClasses($classesParDecision)
-    {
-        $fraisParClasse = [];
-        $statutsAffectation = ['affecté', 'non-affecté', 'maintenant-affecté'];
-
-        // Pour chaque décision
-        foreach ($classesParDecision as $decision => $classes) {
-            if (!$classes || $classes->isEmpty()) {
-                continue;
-            }
-
-            // Pour chaque classe de cette décision
-            foreach ($classes as $classe) {
-                if (!$classe) continue;
-
-                // Pour chaque statut d'affectation
-                foreach ($statutsAffectation as $statut) {
-                    $classeKey = "{$classe->id}_{$statut}";
-
-                    try {
-                        // Utiliser la même logique que l'endpoint AJAX existant
-                        $frais = $this->getFraisForClasseEtAffectation($classe->id, $statut);
-                        $fraisParClasse[$classeKey] = $frais;
-                    } catch (\Exception $e) {
-                        // Si erreur, continuer avec les autres classes
-                        \Log::warning("Erreur préchargement frais classe {$classe->id} statut {$statut}: " . $e->getMessage());
-                        $fraisParClasse[$classeKey] = [];
-                    }
-                }
-            }
-        }
-
-        return $fraisParClasse;
-    }
-
-    /**
-     * Récupérer les frais pour une classe et un statut d'affectation donnés
-     */
-    private function getFraisForClasseEtAffectation($classeId, $statutAffectation = \App\Models\ESBTPInscription::DEFAULT_AFFECTATION_STATUS)
-    {
-        // Logique basée sur l'endpoint existant dans ESBTPInscriptionController
-        $classe = \App\Models\ESBTPClasse::with(['niveau', 'filiere'])->findOrFail($classeId);
-
-        // Récupérer les frais configurés pour cette filiere/niveau
-        $fraisConfigs = \App\Models\ESBTPFraisConfiguration::active()
-            ->where('filiere_id', $classe->filiere_id)
-            ->where('niveau_id', $classe->niveau_etude_id)
-            ->with(['fraisCategory'])
-            ->get();
-
-        $fraisData = [];
-
-        foreach ($fraisConfigs as $config) {
-            if (!$config->fraisCategory) continue;
-
-            // Convertir le format de statut d'affectation
-            $statusForConfig = $this->normaliserStatutAffectation($statutAffectation);
-
-            // Utiliser la méthode du modèle pour obtenir le montant
-            $montantCalcule = $config->getMontantByStatus($statusForConfig);
-
-            // Si le montant est 0, on peut ignorer ce frais pour ce statut
-            if ($montantCalcule <= 0) {
-                continue;
-            }
-
-            $fraisData[] = [
-                'category' => [
-                    'id' => $config->fraisCategory->id,
-                    'name' => $config->fraisCategory->name,
-                    'libelle' => $config->fraisCategory->libelle ?? $config->fraisCategory->name,
-                ],
-                'is_mandatory' => $config->fraisCategory->is_mandatory ?? true,
-                'default_amount' => $montantCalcule,
-                'configured_amount' => $montantCalcule,
-                'amount' => $montantCalcule,
-            ];
-        }
-
-        return $fraisData;
-    }
-
-    /**
-     * Normaliser le statut d'affectation pour correspondre au format du modèle
-     */
-    private function normaliserStatutAffectation($statutAffectation)
-    {
-        return match($statutAffectation) {
-            'affecté', 'affecte' => \App\Models\ESBTPInscription::DEFAULT_AFFECTATION_STATUS,
-            'non-affecté', 'non_affecte', 'non-affecte', 'non_affecté' => 'non_affecté',
-            'réaffecté', 'reaffecte', 'maintenant-affecté', 'maintenant_affecte' => 'réaffecté',
-            default => \App\Models\ESBTPInscription::DEFAULT_AFFECTATION_STATUS
-        };
     }
 
     /**
@@ -688,52 +587,47 @@ class ESBTPReinscriptionController extends Controller
         
         
         try {
-            switch ($category) {
-                case 'passages':
-                case 'rattrapages':
-                case 'redoublements':
-                    $resultats = $this->reinscriptionService->getEtudiantsParDecision($anneeAcademique);
-                    $analyses = collect($resultats[$category] ?? []);
-
-                    // CORRECTION: Garder les analyses complètes mais filtrer les étudiants null
-                    $etudiants = $analyses->filter(function($analyse) {
-                        return isset($analyse['etudiant']) && $analyse['etudiant'] !== null;
-                    });
-                    break;
-                    
-                case 'valides':
-                    $etudiants = $this->getEtudiantsValides($anneeCourante);
-                    break;
-                    
-                case 'abandons_annee':
-                    $etudiants = $this->getEtudiantsAbandons($anneeCourante, 'annee_scolaire');
-                    break;
-                    
-                case 'abandons_ecole':
-                    $etudiants = $this->getEtudiantsAbandons($anneeCourante, 'ecole');
-                    break;
-                    
-                case 'errors':
-                    $resultats = $this->reinscriptionService->getEtudiantsParDecision($anneeAcademique);
-                    $erreurs = collect($resultats['errors'] ?? []);
-
-                    // CORRECTION: Garder la structure erreur mais filtrer les étudiants null
-                    $etudiants = $erreurs->filter(function($erreur) {
-                        return isset($erreur['etudiant']) && $erreur['etudiant'] !== null;
-                    });
-                    break;
-                    
-                default:
-                    return response()->json(['error' => 'Catégorie inconnue'], 400);
+            $statuts = [
+                'passages' => 'passage', 'rattrapages' => 'rattrapage', 'redoublements' => 'redoublement',
+                'valides' => 'valide', 'abandons_annee' => 'abandon', 'abandons_ecole' => 'abandon',
+                'errors' => 'non_valide',
+            ];
+            if (! isset($statuts[$category])) {
+                return response()->json(['error' => 'Catégorie inconnue'], 400);
             }
-            
-            // Appliquer les filtres sur la collection d'étudiants
-            $initialCount = $etudiants instanceof Collection
-                ? $etudiants->count()
-                : (is_array($etudiants) ? count($etudiants) : 0);
 
+            // Une seule analyse de la promotion pour les quatre onglets académiques.
+            // Les pages suivantes ne demandent que les lignes de leur onglet.
+            $avecCompteurs = (int) $page === 1 && $request->boolean('avec_compteurs');
+            $compteurs = [];
+            $analyses = null;
+            $etudiants = collect();
+            $initialCount = 0;
             $soldesLus = [];
-            $etudiants = $this->applyFiltersToEtudiants($etudiants, $request, $soldesLus);
+            foreach ($statuts as $cle => $statut) {
+                if (! $avecCompteurs && $cle !== $category) {
+                    continue;
+                }
+                if ($request->filled('statut_reinscription') && $request->input('statut_reinscription') !== $statut) {
+                    $compteurs[$cle] = 0;
+                    continue;
+                }
+                $lignes = match ($cle) {
+                    'valides' => $this->getEtudiantsValides($anneeCourante),
+                    'abandons_annee' => $this->getEtudiantsAbandons($anneeCourante, 'annee_scolaire'),
+                    'abandons_ecole' => $this->getEtudiantsAbandons($anneeCourante, 'ecole'),
+                    default => collect(($analyses ??= $this->reinscriptionService->getEtudiantsParDecision($anneeAcademique))[$cle] ?? []),
+                };
+                $lignes = $lignes->filter(fn ($ligne) => isset($ligne['etudiant']));
+                $lus = [];
+                $selection = $this->applyFiltersToEtudiants($lignes, $request, $lus);
+                $compteurs[$cle] = $selection->count();
+                if ($cle === $category) {
+                    $etudiants = $selection;
+                    $initialCount = $lignes->count();
+                    $soldesLus = $lus;
+                }
+            }
 
             Log::info('Reinscription loadCategory after filters', [
                 'timestamp' => now()->toIso8601String(),
@@ -783,6 +677,7 @@ class ESBTPReinscriptionController extends Controller
             
             return response()->json([
                 'html' => $html,
+                'compteurs' => $compteurs,
                 'total' => $total,
                 'current_page' => $page,
                 'per_page' => $perPage,
@@ -809,15 +704,15 @@ class ESBTPReinscriptionController extends Controller
             ->when($anneeUniversitaire, function($query) use ($anneeUniversitaire) {
                 return $query->where('annee_universitaire_id', $anneeUniversitaire->id);
             })
-            ->with(['etudiant.paiements', 'classe.filiere', 'classe.niveau', 'anneeUniversitaire'])
+            ->with(['etudiant', 'classe.filiere', 'classe.niveau', 'anneeUniversitaire'])
             ->get()
             ->map(function($inscription) {
                 return [
                     'etudiant' => $inscription->etudiant,
                     'inscription' => $inscription,
                     'classe' => $inscription->classe,
-                    'decision' => 'Réinscription validée',
-                    'moyenne_generale' => 0,
+                    'decision' => $inscription->decision_reinscription ?: 'valide',
+                    'moyenne_generale' => null,
                     'matieres_echouees' => [],
                     'validated_at' => $inscription->created_at,
                     'validated_by' => $inscription->created_by ?? null,
@@ -842,11 +737,11 @@ class ESBTPReinscriptionController extends Controller
                     $query->where('annee_universitaire_id', $anneeUniversitaire->id);
                 }
             })
-            ->with(['paiements', 'inscriptions' => function($query) use ($anneeUniversitaire) {
+            ->with(['inscriptions' => function($query) use ($anneeUniversitaire) {
                 if ($anneeUniversitaire) {
                     $query->where('annee_universitaire_id', $anneeUniversitaire->id);
                 }
-                $query->with(['filiere', 'niveauEtude', 'classe']);
+                $query->with(['classe.filiere', 'classe.niveau']);
             }])
             ->get()
             ->map(function($etudiant) {
@@ -855,7 +750,7 @@ class ESBTPReinscriptionController extends Controller
                     'inscription' => $etudiant->inscriptions->first(),
                     'classe' => $etudiant->inscriptions->first()?->classe,
                     'decision' => 'abandon',
-                    'moyenne_generale' => 0,
+                    'moyenne_generale' => null,
                     'matieres_echouees' => [],
                 ];
             });
@@ -1053,9 +948,13 @@ class ESBTPReinscriptionController extends Controller
             $etudiants = $etudiants->values();
         }
 
-        if ($request->filled('search')) {
-            $search = $request->input('search');
-
+        $search = trim((string) $request->input('search', ''));
+        if (preg_match('/\d/u', $search)) {
+            // Les matricules voisins ne doivent pas être confondus par la recherche phonétique.
+            $etudiants = $etudiants->filter(fn ($item) =>
+                stripos((string) data_get($item, 'etudiant.matricule'), $search) !== false
+            )->values();
+        } elseif ($search !== '') {
             $etudiants = $this->matcher->match($search, $etudiants, function ($item) {
                 $etudiant = null;
 
@@ -1096,34 +995,14 @@ class ESBTPReinscriptionController extends Controller
             })->values();
         }
         
-        if ($request->filled('filiere_id')) {
-            $etudiants = $etudiants->filter(function($item) use ($request) {
-                $inscription = null;
-                if (is_array($item) && isset($item['inscription'])) {
-                    $inscription = $item['inscription'];
-                } elseif (is_array($item) && isset($item['etudiant'])) {
-                    $etudiant = $item['etudiant'];
-                    $inscription = $etudiant->inscriptions()->with(['filiere'])->first();
-                }
-                
-                return $inscription && $inscription->filiere_id == $request->filiere_id;
-            });
+        foreach (['filiere_id', 'niveau_id'] as $champ) {
+            if ($request->filled($champ)) {
+                $etudiants = $etudiants->filter(fn ($ligne) =>
+                    data_get($ligne, 'inscription.'.$champ) == $request->input($champ)
+                );
+            }
         }
-        
-        if ($request->filled('niveau_id')) {
-            $etudiants = $etudiants->filter(function($item) use ($request) {
-                $inscription = null;
-                if (is_array($item) && isset($item['inscription'])) {
-                    $inscription = $item['inscription'];
-                } elseif (is_array($item) && isset($item['etudiant'])) {
-                    $etudiant = $item['etudiant'];
-                    $inscription = $etudiant->inscriptions()->with(['niveau'])->first();
-                }
-                
-                return $inscription && $inscription->niveau_id == $request->niveau_id;
-            });
-        }
-        
+
         // Trier par situation financiere revele qui doit : meme porte que les montants.
         if ($request->filled('statut_paiement') && $request->user()->can('finances.etudiants.voir')) {
             // Le filtre porte sur toute la sélection, pas uniquement la page.

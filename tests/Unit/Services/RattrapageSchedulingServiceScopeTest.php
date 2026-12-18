@@ -127,9 +127,10 @@ class RattrapageSchedulingServiceScopeTest extends TestCase
     {
         $parent = $this->normalSession(['status' => 'completed']);
         $rattrapage = $this->rattrapageSession($parent);
-        $bulletin = $this->bulletin(101, 10, 20, 30, 1, ['is_published' => true]);
+        $bulletin = $this->bulletin(101, 10, 20, 30, 1);
         $this->activeEnrollment(101, 10, 20);
         $this->resultat($bulletin, 101, 501, 8.0, ['rattrapage_eligible' => true]);
+        $bulletin->update(['is_published' => true]);
 
         $this->expectException(LogicException::class);
 
@@ -277,6 +278,7 @@ class RattrapageSchedulingServiceScopeTest extends TestCase
             $table->decimal('note_rattrapage', 5, 2)->nullable();
             $table->decimal('note_finale', 5, 2)->nullable();
             $table->unsignedBigInteger('enseignant_id')->nullable();
+            $table->string('enseignant_snapshot_nom')->nullable();
             $table->boolean('rattrapage_eligible')->default(false);
             $table->boolean('rattrapage_inscrit')->default(false);
             $table->unsignedBigInteger('created_by')->nullable();
@@ -422,12 +424,18 @@ class RattrapageSchedulingServiceScopeTest extends TestCase
         float $moyenne,
         array $attributes = []
     ): ESBTPLMDResultatECUE {
-        return ESBTPLMDResultatECUE::query()->create(array_merge([
+        $values = array_merge([
             'bulletin_id' => $bulletin->id,
             'matiere_id' => $matiereId,
             'etudiant_id' => $studentId,
             'moyenne' => $moyenne,
-        ], $attributes));
+        ], $attributes);
+
+        // Le schéma minimal ne contient pas les affectations du semestre.
+        // Les scénarios de droits fournissent directement l'enseignant déjà résolu.
+        return isset($attributes['enseignant_id'])
+            ? ESBTPLMDResultatECUE::query()->createQuietly($values)
+            : ESBTPLMDResultatECUE::query()->create($values);
     }
 
     private function activeEnrollment(int $studentId, int $classId, int $yearId): void

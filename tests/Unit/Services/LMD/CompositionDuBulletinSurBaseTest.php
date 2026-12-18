@@ -55,6 +55,13 @@ class CompositionDuBulletinSurBaseTest extends TestCase
         config(['database.default' => self::CONNEXION]);
         DB::purge(self::CONNEXION);
 
+        // Le modèle ECUE vérifie le gel des résultats avant chaque écriture.
+        Schema::connection(self::CONNEXION)->create('esbtp_lmd_bulletins', function ($table): void {
+            $table->id();
+            $table->boolean('is_published')->default(false);
+            $table->softDeletes();
+        });
+
         // Les deux tables reproduites d'après leurs migrations, clés étrangères
         // en moins : les colonnes réelles plutôt qu'un sous-ensemble deviné —
         // les modèles renseignent d'eux-mêmes `created_by`/`updated_by`, et une
@@ -90,6 +97,7 @@ class CompositionDuBulletinSurBaseTest extends TestCase
             $table->unsignedInteger('credit')->default(0);
             $table->unsignedInteger('rang')->nullable();
             $table->unsignedBigInteger('enseignant_id')->nullable();
+            $table->string('enseignant_snapshot_nom')->nullable();
             $table->decimal('stat_min', 5, 2)->nullable();
             $table->decimal('stat_moy', 5, 2)->nullable();
             $table->decimal('stat_max', 5, 2)->nullable();

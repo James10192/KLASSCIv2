@@ -28,6 +28,7 @@ class SuppressionDeLaDerniereNoteTest extends TestCase
         parent::setUp();
 
         $this->monterLeSchemaDesMoyennes();
+        DB::table('esbtp_etudiants')->insert(['id' => 100]);
 
         DB::table('esbtp_classes')->insert(['id' => 10, 'name' => 'BTS1', 'systeme_academique' => 'BTS']);
         DB::table('esbtp_matieres')->insert(['id' => 5, 'name' => 'Maths', 'unite_enseignement_id' => null, 'is_active' => 1]);

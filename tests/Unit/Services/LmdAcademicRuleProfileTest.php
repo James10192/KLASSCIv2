@@ -3,6 +3,7 @@
 namespace Tests\Unit\Services;
 
 use App\Services\LMD\LmdAcademicRuleProfile;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class LmdAcademicRuleProfileTest extends TestCase
@@ -35,7 +36,7 @@ class LmdAcademicRuleProfileTest extends TestCase
         $this->assertSame(8.0, $configured->interUeCompensationMinimum());
     }
 
-    /** @dataProvider mentionProvider */
+    #[DataProvider('mentionProvider')]
     public function test_mentions_use_the_same_profile_for_bulletins_and_jurys(float $average, ?string $expected): void
     {
         $profile = new LmdAcademicRuleProfile(fn (string $key, mixed $default = null): mixed => $default);

@@ -59,11 +59,11 @@ final class ReclamationsDeNotes
         return $fin !== null && ! $fin->isPast();
     }
 
-    /** Les notes de l'eleve deja reclamees, en cles : un seul recours par note. */
+    /** @return array<int, StatutReclamationNote> Statut par note, un seul recours par note. */
     public function notesDejaReclamees(int $etudiantId): array
     {
         return ESBTPReclamationNote::withTrashed()->where('etudiant_id', $etudiantId)
-            ->pluck('note_id')->map(fn ($id) => (int) $id)->flip()->all();
+            ->pluck('statut', 'note_id')->all();
     }
 
     /**

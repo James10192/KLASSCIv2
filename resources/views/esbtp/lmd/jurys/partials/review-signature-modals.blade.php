@@ -1,4 +1,4 @@
-﻿<div class="juy-modal" x-show="reviewOpen" x-cloak @keydown.escape.window="closeReview()">
+<div class="juy-modal" x-show="reviewOpen" x-cloak @keydown.escape.window="closeReview()">
     <div class="juy-modal-body juy-review-body" role="dialog" aria-modal="true" aria-label="Revue du jury" @click.outside="closeReview()">
         <h2><i class="fas fa-shield-halved"></i> <span x-text="review.title"></span></h2>
         <p style="color:#475569;font-size:.9rem;line-height:1.55;" x-text="review.message"></p>
@@ -97,7 +97,7 @@
 </div>
 
 <div class="juy-modal" x-show="signatureOpen" x-cloak @keydown.escape.window="closeSignature()">
-    <div class="juy-modal-body" @click.outside="closeSignature()">
+    <div class="juy-modal-body" role="dialog" aria-modal="true" aria-label="Signer ma présence" @click.outside="closeSignature()">
         <h2><i class="fas fa-signature"></i> Signer ma présence</h2>
         <p style="color:#475569;font-size:.85rem;line-height:1.5;">
             Cette signature sera liée à votre compte, à la date, à l'adresse IP et à votre navigateur.

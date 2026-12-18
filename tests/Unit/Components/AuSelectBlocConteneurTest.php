@@ -39,10 +39,10 @@ class AuSelectBlocConteneurTest extends TestCase
     }
 
     /**
-     * @dataProvider styles
      *
      * @param  array<string, mixed>  $style
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('styles')]
     public function test_une_propriete_creatrice_de_bloc_conteneur_est_reconnue(
         array $style,
         bool $attendu,

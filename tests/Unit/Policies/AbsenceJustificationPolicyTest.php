@@ -28,12 +28,21 @@ class AbsenceJustificationPolicyTest extends TestCase
     // submit()
     // =====================================================================
 
-    public function test_admin_with_process_perm_can_submit_for_any_pending(): void
+    public function test_admin_with_process_perm_can_submit_for_an_unjustified_absence(): void
+    {
+        $admin = $this->makeUser(canProcess: true, canSubmitOwn: false, etudiantId: null);
+        $absence = $this->makeAbsence(etudiantId: 42, status: null);
+
+        $this->assertTrue($this->policy->submit($admin, $absence));
+    }
+
+    public function test_admin_cannot_resubmit_a_pending_justification(): void
     {
         $admin = $this->makeUser(canProcess: true, canSubmitOwn: false, etudiantId: null);
         $absence = $this->makeAbsence(etudiantId: 42, status: JustificationStatus::PENDING);
 
-        $this->assertTrue($this->policy->submit($admin, $absence));
+        $this->assertFalse($this->policy->submit($admin, $absence));
+        $this->assertTrue($this->policy->process($admin, $absence));
     }
 
     public function test_admin_cannot_submit_on_already_approved_absence(): void
@@ -177,7 +186,7 @@ class AbsenceJustificationPolicyTest extends TestCase
 
         $user = new class($perms) extends User {
             private array $_perms;
-            public function __construct(array $perms)
+            public function __construct(array $perms = [])
             {
                 parent::__construct();
                 $this->_perms = $perms;

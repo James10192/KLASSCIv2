@@ -34,6 +34,7 @@ class DuplicateReconciliationServiceTest extends TestCase
     {
         $this->assertSame('physique des materiaux', $this->service->normalizeName("  Physique   des Matériaux  "));
         $this->assertSame('resistance des materiaux', $this->service->normalizeName('Résistance des Matériaux (RDM)'));
+        $this->assertSame('physique td', $this->service->normalizeName('Physique (TD)'));
     }
 
     public function test_similarity_identical_names_is_100(): void

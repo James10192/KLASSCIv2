@@ -61,9 +61,7 @@ class StockagePhotoTest extends TestCase
         $this->assertStringEndsWith('.jpg', $chemin);
     }
 
-    /**
-     * @dataProvider formesHistoriques
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('formesHistoriques')]
     public function test_les_formes_historiques_restent_lisibles(string $stockeEnBase, string $ouEstLeFichier): void
     {
         Storage::disk('public')->put($ouEstLeFichier, 'donnees');
@@ -97,9 +95,7 @@ class StockagePhotoTest extends TestCase
         $this->assertNull($this->stockage->url('   '));
     }
 
-    /**
-     * @dataProvider valeursSansNomDeFichier
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('valeursSansNomDeFichier')]
     public function test_un_dossier_n_est_jamais_pris_pour_une_photo(string $valeur): void
     {
         // Le dossier existe : c'est precisement le piege. Storage::exists() rend

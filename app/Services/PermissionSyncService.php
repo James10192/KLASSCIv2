@@ -196,6 +196,8 @@ class PermissionSyncService
             'inscriptions.rdv.accueil',
             'documents.view',
             'documents.approve',
+            'diplomes.view', 'diplomes.create', 'diplomes.approve',
+            'diplomes.issue', 'diplomes.templates', 'diplomes.request_own',
             'documents.print',
             'notes.window.manage',
             // Réclamations de notes : l'élève conteste depuis son espace. Sans
@@ -207,6 +209,9 @@ class PermissionSyncService
             'inscriptions.redoublant.confirm',
             'paiements.create.mobile_money',
             'paiements.create.non_cash',
+            'comptabilite.suivi_classes.view',
+            'comptabilite.suivi_classes.view_details',
+            'comptabilite.suivi_classes.export',
             'finance.unpaid_count.view',
             'reports.academic.rentree',
             'reports.academic.trimestre',

@@ -19,9 +19,7 @@ class EmploiTempsLmdRoutesTest extends TestCase
         $this->routes = file_get_contents(__DIR__ . '/../../../routes/web.php');
     }
 
-    /**
-     * @dataProvider expectedRoutesProvider
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('expectedRoutesProvider')]
     public function test_route_name_is_registered(string $routeName): void
     {
         $this->assertStringContainsString(

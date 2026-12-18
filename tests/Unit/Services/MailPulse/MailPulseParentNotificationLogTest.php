@@ -118,7 +118,7 @@ class MailPulseParentNotificationLogTest extends TestCase
         parent::tearDown();
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_generates_a_stable_request_id_from_the_notification_identity(): void
     {
         $parent = new ESBTPParent(['id' => 15]);
@@ -140,7 +140,7 @@ class MailPulseParentNotificationLogTest extends TestCase
         $this->assertStringStartsWith('klassci-tenant-b-', $otherTenant);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_distinguishes_fee_reminder_occurrences(): void
     {
         $parent = new ESBTPParent();
@@ -159,7 +159,7 @@ class MailPulseParentNotificationLogTest extends TestCase
         $this->assertNotSame($first, $second);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_never_marks_a_suppressed_notification_as_sent_or_retryable(): void
     {
         $parent = new ESBTPParent();
@@ -189,7 +189,7 @@ class MailPulseParentNotificationLogTest extends TestCase
         $this->assertNull($fresh->retry_payload);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_encrypts_the_durable_retry_payload(): void
     {
         $parent = new ESBTPParent();
@@ -211,7 +211,7 @@ class MailPulseParentNotificationLogTest extends TestCase
         $this->assertStringNotContainsString('Bonjour', $fresh->message_preview);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_fails_closed_when_the_outbox_cannot_be_persisted(): void
     {
         Schema::drop('parent_notification_logs');
@@ -227,7 +227,7 @@ class MailPulseParentNotificationLogTest extends TestCase
         $this->assertFalse($skip);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_does_not_retry_a_monthly_quota_429_or_a_missing_mailpulse_configuration(): void
     {
         $service = app(MailPulseParentNotificationLog::class);
@@ -260,7 +260,7 @@ class MailPulseParentNotificationLogTest extends TestCase
         $this->assertSame('pending', $transient->fresh()->status);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_keeps_an_encrypted_payload_for_transient_failures(): void
     {
         $service = app(MailPulseParentNotificationLog::class);
@@ -277,7 +277,7 @@ class MailPulseParentNotificationLogTest extends TestCase
         }
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_deletes_the_payload_for_contractual_4xx_failures(): void
     {
         $log = $this->outboxLog('req-contractual-4xx');
@@ -289,7 +289,7 @@ class MailPulseParentNotificationLogTest extends TestCase
         $this->assertNull($fresh->next_attempt_at);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_prevents_a_second_worker_from_claiming_an_active_lease(): void
     {
         $log = $this->outboxLog('req-claimed', ['dispatch_lease_token' => 'other-worker', 'dispatch_lease_expires_at' => now()->addMinute()]);
@@ -302,7 +302,7 @@ class MailPulseParentNotificationLogTest extends TestCase
         $this->assertSame(1, $log->fresh()->attempt_count);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_cancels_a_phone_retry_when_chatbot_consent_was_stopped(): void
     {
         $this->createAllowedParent();
@@ -322,7 +322,7 @@ class MailPulseParentNotificationLogTest extends TestCase
         $this->assertNull($fresh->retry_payload);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_cancels_a_grade_retry_when_the_grade_is_depublished(): void
     {
         $this->createAllowedParent();
@@ -355,7 +355,7 @@ class MailPulseParentNotificationLogTest extends TestCase
         $this->assertSame('mailpulse_retry_suppressed_by_publication', $fresh->error_message);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_cancels_a_bulletin_retry_when_a_required_signature_is_removed(): void
     {
         $this->createAllowedParent();

@@ -36,7 +36,7 @@ use App\Models\ESBTPSystemSetting;
 use App\Models\ESBTPEtablissement;
 use App\Models\ESBTPPaiement;
 use App\Models\ESBTPFraisSubscription;
-use App\Models\ESBTPReliquatDetail;
+use App\Services\RelanceCalculationService;
 use App\Models\ESBTPInscriptionEcheancierSnapshot;
 use App\Models\ESBTPLMDResultatUE;
 use App\Enums\JustificationStatus;
@@ -1078,9 +1078,7 @@ class DashboardController extends Controller
     private function financesInscription(ESBTPInscription $inscription): array
     {
         $totalFrais = ESBTPFraisSubscription::dueAmountForInscription($inscription->id);
-        $totalReliquats = (float) ESBTPReliquatDetail::where('inscription_destination_id', $inscription->id)
-            ->actifs()
-            ->sum('solde_restant');
+        $totalReliquats = app(RelanceCalculationService::class)->reliquatAnterieur($inscription);
         $totalAttendu = $totalFrais + $totalReliquats;
         $totalPaye = ESBTPPaiement::netPaidForInscription((int) $inscription->id);
         $resteDu = max(0, $totalAttendu - $totalPaye);

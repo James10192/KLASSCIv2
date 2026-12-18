@@ -124,12 +124,23 @@ class ScolariteGuardsTest extends TestCase
         $settings = Mockery::mock(TenantScolariteSettings::class);
         $settings->shouldReceive('printRequiresApproval')->andReturn(false);
         $user = Mockery::mock(User::class);
-        $user->shouldReceive('can')->andReturn(true);
+        $user->shouldReceive('canAny')->once()->with(['documents.print', 'certificates.print'])->andReturn(true);
 
         $soldes = Mockery::mock(\App\Services\SoldeEtudiant::class);
         $guard = new DocumentPrintGuard($settings, $soldes);
 
         $this->assertTrue($guard->decide($user, 'certificat', 12)->allowed);
+    }
+
+    public function test_sans_droit_impression_le_certificat_reste_interdit_meme_sans_approbation(): void
+    {
+        $settings = Mockery::mock(TenantScolariteSettings::class);
+        $settings->shouldReceive('printRequiresApproval')->andReturn(false);
+        $user = Mockery::mock(User::class);
+        $user->shouldReceive('canAny')->once()->with(['documents.print', 'certificates.print'])->andReturn(false);
+        $guard = new DocumentPrintGuard($settings, Mockery::mock(\App\Services\SoldeEtudiant::class));
+
+        $this->assertFalse($guard->decide($user, 'certificat', 12)->allowed);
     }
 
     public function test_cashier_pre_enrollment_defaults_on(): void

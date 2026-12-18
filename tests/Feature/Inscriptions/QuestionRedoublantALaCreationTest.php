@@ -98,6 +98,26 @@ class QuestionRedoublantALaCreationTest extends TestCase
         $this->assertSame('Redouble sa 1re année, venu du lycée de Bouaké', $inscription->redoublant_motif);
     }
 
+    public function test_creation_conserve_nationalite_affectation_et_reserve_au_rejeu_ajax(): void
+    {
+        $data = $this->nouvelEleve([
+            'submission_token' => (string) \Illuminate\Support\Str::uuid(),
+            'nationalite' => 'Ivoirienne',
+            'affectation_status' => 'non_affecté',
+            'is_sous_reserve' => '1',
+            'condition_reserve' => 'Justificatif à fournir',
+        ]);
+        $this->actingAs($this->agent);
+        $first = $this->postJson(route('esbtp.inscriptions.store'), $data)->assertOk()->assertJsonPath('ok', true);
+        $this->postJson(route('esbtp.inscriptions.store'), $data)->assertOk()
+            ->assertJsonPath('ok', true)->assertJsonPath('redirect', $first->json('redirect'));
+        $inscription = ESBTPInscription::sole();
+        $this->assertSame('Ivoirienne', $inscription->etudiant->nationalite);
+        $this->assertSame('non_affecté', $inscription->affectation_status);
+        $this->assertTrue((bool) $inscription->is_sous_reserve);
+        $this->assertSame('Justificatif à fournir', $inscription->condition_reserve);
+    }
+
     public function test_le_statut_mesrs_choisi_est_conserve_pour_chaque_dossier(): void
     {
         $this->actingAs($this->agent);

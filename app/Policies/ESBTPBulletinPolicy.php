@@ -26,17 +26,18 @@ class ESBTPBulletinPolicy
     }
 
     /**
-     * Étudiant: uniquement ses propres bulletins.
+     * Étudiant : uniquement ses propres bulletins publiés.
      * Enseignant/secrétaire/coordinateur: tous les bulletins (via permission).
      */
     public function view(User $user, ESBTPBulletin $bulletin)
     {
-        if ($user->hasRole('etudiant')) {
-            return $bulletin->etudiant
-                && $bulletin->etudiant->user_id === $user->id;
+        if (! $user->hasRole('etudiant') && $user->can('bulletins.view')) {
+            return true;
         }
 
-        return $user->can('bulletins.view') || $user->can('bulletins.view_own');
+        return $bulletin->is_published
+            && $user->can('bulletins.view_own')
+            && (int) $bulletin->etudiant?->user_id === (int) $user->id;
     }
 
     /**

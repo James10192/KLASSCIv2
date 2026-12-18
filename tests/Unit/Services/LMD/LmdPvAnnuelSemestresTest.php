@@ -24,7 +24,7 @@ use Tests\TestCase;
  */
 class LmdPvAnnuelSemestresTest extends TestCase
 {
-    /** @dataProvider niveaux */
+    #[\PHPUnit\Framework\Attributes\DataProvider('niveaux')]
     public function test_les_semestres_suivent_le_niveau_de_la_classe(int $annee, array $attendu): void
     {
         $niveau = new ESBTPNiveauEtude();

@@ -9,7 +9,7 @@ use Tests\TestCase;
 
 class MailPulseClientTest extends TestCase
 {
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_maps_method_not_allowed_to_actionable_status(): void
     {
         config()->set('services.mailpulse.enabled', true);
@@ -39,7 +39,7 @@ class MailPulseClientTest extends TestCase
         $this->assertSame('Confirmez le vrai endpoint/méthode MailPulse pour ce canal.', $result->action);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_never_calls_mailpulse_without_api_key(): void
     {
         config()->set('services.mailpulse.enabled', true);
@@ -56,7 +56,7 @@ class MailPulseClientTest extends TestCase
         Http::assertNothingSent();
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_maps_array_provider_error_without_crashing(): void
     {
         config()->set('services.mailpulse.enabled', true);
@@ -90,7 +90,7 @@ class MailPulseClientTest extends TestCase
         $this->assertSame(422, $result->httpStatus);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_submits_an_sms_intent_with_the_supplied_idempotency_request_id(): void
     {
         config()->set('services.mailpulse.enabled', true);
@@ -121,7 +121,7 @@ class MailPulseClientTest extends TestCase
             && $request['recipient']['value'] === '+2250707123456');
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_reuses_the_same_idempotency_key_for_a_notification_retry(): void
     {
         config()->set('services.mailpulse.enabled', true);
@@ -156,7 +156,7 @@ class MailPulseClientTest extends TestCase
             && $request->data() === $payload);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_classifies_a_non_activated_whatsapp_recipient_for_sms_fallback(): void
     {
         config()->set('services.mailpulse.enabled', true);
@@ -189,7 +189,7 @@ class MailPulseClientTest extends TestCase
         $this->assertTrue($result->smsFallbackEligible);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_does_not_infer_whatsapp_delivery_or_sms_fallback_from_http_202(): void
     {
         config()->set('services.mailpulse.enabled', true);

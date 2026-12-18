@@ -1,0 +1,47 @@
+@extends('layouts.app')
+@section('title', 'Session de jury')
+@section('content')
+<main class="dip-wrap">
+    <a href="{{ route('esbtp.diplomes.sessions.index') }}">← Sessions et PV</a>
+    <div class="dip-line">
+        <h1>{{ $session->promotion }} · {{ $session->reference }}</h1>
+        <span class="dip-badge">{{ $session->preuve ? 'PV signé déposé' : 'Signature attendue' }}</span>
+    </div>
+    @include('diplomes.retour')
+    <section class="dip-card">
+        <h2>{{ $session->diplome }}{{ $session->specialite ? ' · '.$session->specialite : '' }}</h2>
+        <p>{{ $session->type_jury }} du {{ $session->date_jury->format('d/m/Y') }} · {{ $session->annee->display_name }} · {{ $session->classe?->name ?: 'Saisie par matricule' }}</p>
+        <div class="dip-actions">
+            <a class="dip-btn secondary" href="{{ route('esbtp.diplomes.index', ['session_id' => $session->id]) }}">Décisions ({{ $session->dossiers_count }})</a>
+            @can('diplomes.create')
+                <a class="dip-btn secondary" href="{{ route('esbtp.diplomes.sessions.imprimer', $session) }}" target="_blank" rel="noopener"><i class="fas fa-print"></i> Imprimer le projet de PV</a>
+                <a class="dip-btn" href="{{ route('esbtp.diplomes.create', ['session_id' => $session->id]) }}">Saisir par matricule</a>
+            @endcan
+            @if($session->preuve)
+                @canany(['diplomes.create','diplomes.approve'])
+                    <a class="dip-btn secondary" data-registre-preuve aria-controls="registre-apercu" aria-expanded="false" target="_blank" rel="noopener" href="{{ route('esbtp.diplomes.sessions.preuve', $session) }}">Consulter le PV signé</a>
+                @endcanany
+            @endif
+        </div>
+        @if(!$session->preuve)
+            @can('diplomes.create')
+                <hr>
+                <form method="post" action="{{ route('esbtp.diplomes.sessions.scan', $session) }}" enctype="multipart/form-data">
+                    @csrf
+                    <div class="dip-actions">
+                        <label class="dip-field">Scan définitif du PV signé
+                            <input required type="file" name="preuve" accept=".pdf,.jpg,.jpeg,.png">
+                        </label>
+                        <button class="dip-btn">Déposer le PV signé</button>
+                    </div>
+                    <small>PDF, JPG ou PNG privé, 12 Mo maximum. Ce dépôt unique sera commun à toutes les décisions de cette session.</small>
+                </form>
+            @endcan
+        @endif
+    </section>
+    @include('diplomes.registre.apercu')
+    <h2>Candidats et résultats</h2>
+    <p>Les moyennes des bulletins sont indicatives. Seule la décision du jury signée fait foi. Corrigez tout écart avant de soumettre à la direction.</p>
+    <div data-dip-results>@include('diplomes.registre.candidats')</div>
+</main>
+@endsection

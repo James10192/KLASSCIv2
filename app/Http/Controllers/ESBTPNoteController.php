@@ -195,44 +195,46 @@ class ESBTPNoteController extends Controller
         }
 
         $classeIds = $classes->pluck('id');
-        $filiereIds = $classes->pluck('filiere_id')->filter()->unique();
-        $niveauIds = $classes->pluck('niveau_etude_id')->filter()->unique();
-
-        $matieresTotals = collect();
-        if ($filiereIds->isNotEmpty() && $niveauIds->isNotEmpty()) {
-            $matiereCounts = DB::table('esbtp_matiere_filiere as mf')
-                ->join('esbtp_matiere_niveau as mn', 'mn.matiere_id', '=', 'mf.matiere_id')
-                ->join('esbtp_matieres as m', 'm.id', '=', 'mf.matiere_id')
-                ->whereIn('mf.filiere_id', $filiereIds)
-                ->whereIn('mn.niveau_etude_id', $niveauIds)
+        // Compter une seule fois chaque matière, même si elle est rattachée à la
+        // classe et au cursus. Une évaluation conservée reste visible si le
+        // catalogue change après la saisie.
+        $matieresParClasse = collect();
+        if ($classeIds->isNotEmpty()) {
+            $matieres = DB::table('esbtp_classe_matiere as cm')
+                ->join('esbtp_matieres as m', 'm.id', '=', 'cm.matiere_id')
+                ->whereIn('cm.classe_id', $classeIds)
+                ->where('cm.is_active', 1)
                 ->where('m.is_active', 1)
-                ->select('mf.filiere_id', 'mn.niveau_etude_id', DB::raw('count(distinct mf.matiere_id) as total'))
-                ->groupBy('mf.filiere_id', 'mn.niveau_etude_id')
-                ->get();
+                ->selectRaw('cm.classe_id, cm.matiere_id, 0 as evaluee')
+                ->unionAll(
+                    DB::table('esbtp_classes as c')
+                        ->join('esbtp_matiere_filiere as mf', 'mf.filiere_id', '=', 'c.filiere_id')
+                        ->join('esbtp_matiere_niveau as mn', function ($join) {
+                            $join->on('mn.matiere_id', '=', 'mf.matiere_id')
+                                ->on('mn.niveau_etude_id', '=', 'c.niveau_etude_id');
+                        })
+                        ->join('esbtp_matieres as m', 'm.id', '=', 'mf.matiere_id')
+                        ->whereIn('c.id', $classeIds)
+                        ->where('m.is_active', 1)
+                        ->selectRaw('c.id, mf.matiere_id, 0')
+                );
 
-            $matiereCountMap = [];
-            foreach ($matiereCounts as $row) {
-                $matiereCountMap[$row->filiere_id.'|'.$row->niveau_etude_id] = (int) $row->total;
+            if ($anneeSelectionnee) {
+                $matieres->unionAll(
+                    ESBTPEvaluation::query()->where('status', '!=', 'cancelled')
+                        ->where('annee_universitaire_id', $anneeSelectionnee->id)
+                        ->whereIn('classe_id', $classeIds)
+                        ->selectRaw('distinct classe_id, matiere_id, 1')
+                        ->toBase()
+                );
             }
 
-            foreach ($classes as $classe) {
-                if (! $classe->filiere_id || ! $classe->niveau_etude_id) {
-                    $matieresTotals[$classe->id] = 0;
-                    continue;
-                }
-                $key = $classe->filiere_id.'|'.$classe->niveau_etude_id;
-                $matieresTotals[$classe->id] = $matiereCountMap[$key] ?? 0;
-            }
-        }
-
-        $matieresConfigured = ($anneeSelectionnee && $classeIds->isNotEmpty())
-            ? ESBTPEvaluation::query()->where('status', '!=', 'cancelled')
-                ->select('classe_id', DB::raw('count(distinct matiere_id) as total'))
-                ->where('annee_universitaire_id', $anneeSelectionnee->id)
-                ->whereIn('classe_id', $classeIds)
+            $matieresParClasse = DB::query()->fromSub($matieres, 'matieres')
+                ->selectRaw('classe_id, count(distinct matiere_id) as total')
+                ->selectRaw('count(distinct case when evaluee = 1 then matiere_id end) as evaluees')
                 ->groupBy('classe_id')
-                ->pluck('total', 'classe_id')
-            : collect();
+                ->get()->keyBy('classe_id');
+        }
 
         $bulletinAverages = ($anneeSelectionnee && $classeIds->isNotEmpty())
             ? DB::table('esbtp_bulletins')
@@ -253,7 +255,7 @@ class ESBTPNoteController extends Controller
                 'total' => (int) $row->total,
             ];
         }
-        $aCompleter = $classeIds->filter(fn ($id) => isset($matieresConfigured[$id])
+        $aCompleter = $classeIds->filter(fn ($id) => ($matieresParClasse[$id]->evaluees ?? 0) > 0
             && ! isset($avgByClass[$id]['semestre1'], $avgByClass[$id]['semestre2']));
         $indicateurs = $anneeSelectionnee
             ? app(\App\Services\ESBTP\MoyennesEvaluationsParClasse::class)->lire($aCompleter->all(), $anneeSelectionnee->id)
@@ -261,9 +263,8 @@ class ESBTPNoteController extends Controller
 
         $classStatsById = [];
         foreach ($classes as $classe) {
-            $totalMatieres = (int) ($matieresTotals[$classe->id] ?? 0);
-            $configuredMatieresRaw = (int) ($matieresConfigured[$classe->id] ?? 0);
-            $configuredMatieres = $totalMatieres > 0 ? min($configuredMatieresRaw, $totalMatieres) : 0;
+            $totalMatieres = (int) ($matieresParClasse[$classe->id]->total ?? 0);
+            $configuredMatieres = (int) ($matieresParClasse[$classe->id]->evaluees ?? 0);
             $completion = $totalMatieres > 0 ? round(($configuredMatieres / $totalMatieres) * 100) : 0;
             $moyenneS1 = $avgByClass[$classe->id]['semestre1']['moyenne'] ?? null;
             $moyenneS2 = $avgByClass[$classe->id]['semestre2']['moyenne'] ?? null;
@@ -278,7 +279,7 @@ class ESBTPNoteController extends Controller
             $classStatsById[$classe->id] = [
                 'matieres_total' => $totalMatieres,
                 'matieres_configured' => $configuredMatieres,
-                'matieres_configured_raw' => $configuredMatieresRaw,
+                'matieres_configured_raw' => $configuredMatieres,
                 'completion' => $completion,
                 'moyenne_s1' => $moyenneS1 ?? $indicateurs[$classe->id]['semestre1'] ?? null,
                 'provisoire_s1' => $moyenneS1 === null && isset($indicateurs[$classe->id]['semestre1']),

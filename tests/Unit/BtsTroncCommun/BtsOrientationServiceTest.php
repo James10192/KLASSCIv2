@@ -18,7 +18,7 @@ class BtsOrientationServiceTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_orients_the_same_inscription_into_a_specialisation_phase(): void
     {
         $service = app(BtsOrientationService::class);
@@ -34,7 +34,7 @@ class BtsOrientationServiceTest extends TestCase
         $this->assertFalse((bool) $updated->phases->first()->is_active);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_removes_tronc_commun_phases_when_class_changes_to_non_tc(): void
     {
         $service = app(BtsOrientationService::class);
@@ -58,7 +58,7 @@ class BtsOrientationServiceTest extends TestCase
         $this->assertCount(0, $updated->phases);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_updates_the_initial_tc_phase_when_class_changes_to_another_tc_class(): void
     {
         $service = app(BtsOrientationService::class);
@@ -81,7 +81,7 @@ class BtsOrientationServiceTest extends TestCase
         $this->assertTrue((bool) $updated->phases->first()->is_active);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_blocks_regular_class_change_after_an_active_specialisation(): void
     {
         $service = app(BtsOrientationService::class);
@@ -100,7 +100,7 @@ class BtsOrientationServiceTest extends TestCase
         $service->syncAfterClassChange($specialised, $otherClasse);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_corrects_an_active_specialisation_from_its_original_tc_phase(): void
     {
         $service = app(BtsOrientationService::class);
@@ -147,7 +147,7 @@ class BtsOrientationServiceTest extends TestCase
         $this->assertFalse((bool) $corrected->phases->firstWhere('classe_id', $firstTargetClasse->id)->is_active);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_rejects_a_noop_specialisation_correction(): void
     {
         $service = app(BtsOrientationService::class);
@@ -163,7 +163,7 @@ class BtsOrientationServiceTest extends TestCase
         $service->correctOrientation($oriented, $targetClasse->id, 'Motif de correction.');
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_reports_an_active_phase_without_a_primary_class_pointer(): void
     {
         $service = app(BtsOrientationService::class);

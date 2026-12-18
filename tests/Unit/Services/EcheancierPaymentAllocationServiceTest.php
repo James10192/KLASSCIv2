@@ -35,6 +35,20 @@ class EcheancierPaymentAllocationServiceTest extends TestCase
         $this->assertSame(200.0, $allocated[2]['remaining_amount']);
     }
 
+    public function test_targeted_line_stays_selected_after_sorting_and_surplus_reaches_oldest_line(): void
+    {
+        $payment = $this->payment(1, 400.01);
+        $payment->target_due_line_key = 'second';
+        $allocated = (new EcheancierPaymentAllocationService())->allocate([
+            9 => $this->dueLine('second', 1, 400, '2026-06-01'),
+            4 => $this->dueLine('first', 1, 300, '2026-05-01'),
+        ], collect([$payment]));
+
+        $this->assertSame(['first', 'second'], array_column($allocated, 'line_key'));
+        $this->assertSame([0.01, 400.0], array_column($allocated, 'paid_amount'));
+        $this->assertSame([299.99, 0.0], array_column($allocated, 'remaining_amount'));
+    }
+
     public function test_it_keeps_global_payments_separate_from_categorized_fees(): void
     {
         $service = new EcheancierPaymentAllocationService();

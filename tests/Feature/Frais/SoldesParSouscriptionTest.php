@@ -139,6 +139,18 @@ class SoldesParSouscriptionTest extends TestCase
         $this->assertSame(50000.0, $soldes['categories'][(string) $inscription->id]['paid']);
         $this->assertSame(0.0, $soldes['categories'][(string) $inscription->id]['remaining']);
         $this->assertSame(170000.0, $soldes['total_remaining']);
+
+        $attente = $paiement->replicate(['recu_en_circulation']);
+        $attente->status = 'en_attente';
+        $attente->montant = 10000;
+        $attente->numero_recu = 'TEST-'.uniqid();
+        $attente->save();
+
+        $categorie = app(SoldesParSouscription::class)->pourInscription($this->inscription)['categories'][$scolarite->id];
+        $this->assertSame(30000.0, $categorie['validated_paid']);
+        $this->assertSame(10000.0, $categorie['pending']);
+        $this->assertSame(40000.0, $categorie['paid']);
+        $this->assertSame(160000.0, $categorie['remaining']);
     }
 
     public function test_un_depot_en_nature_n_entre_pas_dans_le_reste(): void

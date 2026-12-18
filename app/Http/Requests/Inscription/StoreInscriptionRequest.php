@@ -28,6 +28,8 @@ class StoreInscriptionRequest extends FormRequest
             'sexe' => 'required|in:M,F',
             'date_naissance' => 'required|date',
             'lieu_naissance' => 'nullable|string|max:100',
+            'nationalite' => 'nullable|string|max:191',
+            'affectation_status' => 'sometimes|required|in:affecté,réaffecté,non_affecté',
             'telephone' => 'required|string|max:20',
             'email_personnel' => ['nullable', 'email', 'max:100', new \App\Rules\EmailJoignable],
             'ville' => 'nullable|string|max:100',
@@ -99,6 +101,8 @@ class StoreInscriptionRequest extends FormRequest
     {
         $messages = [
             'classe_id.required' => 'Veuillez sélectionner une classe',
+            'affectation_status.required' => 'Sélectionnez le statut d’affectation.',
+            'affectation_status.in' => 'Choisissez Affecté, Réaffecté ou Non affecté.',
             'annee_universitaire_id.exists' => 'L\'année universitaire sélectionnée est invalide',
             'nom.required' => 'Le nom est obligatoire',
             'prenoms.required' => 'Le(s) prénom(s) est/sont obligatoire(s)',
