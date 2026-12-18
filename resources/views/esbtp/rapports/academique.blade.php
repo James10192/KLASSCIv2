@@ -9,6 +9,7 @@
 @section('content')
 @php
     $kind = $kind ?? ($report['kind'] ?? null);
+    $semestriel = $kind === 'trimestre';
     $pdfRoute = match($kind) {
         'rentree' => 'esbtp.rapports.rentree.pdf',
         'trimestre' => 'esbtp.rapports.trimestre.pdf',
@@ -38,7 +39,7 @@
             'value' => $report['etudiants_non_soldes'],
             'hint' => 'Effectif seul, aucun montant',
         ],
-        [
+        'notes' => [
             'icon' => 'fa-pen-clip',
             'label' => 'Évaluations sans saisie',
             'value' => $report['notes_manquantes'],
@@ -50,6 +51,13 @@
         unset($indicateurs['solde']);
     }
     $params = $report['annee_id'] ? ['annee' => $report['annee_id']] : [];
+    if ($semestriel) {
+        $params['periode'] = $report['periode'];
+        unset($indicateurs['notes']);
+        if (isset($indicateurs['solde'])) {
+            $indicateurs['solde']['hint'] = 'Solde de l’année, échéances à venir incluses';
+        }
+    }
     $aSurveiller = collect($indicateurs)->filter(fn ($i) => $i['value'] > 0);
 @endphp
 
@@ -62,8 +70,20 @@
     <x-role-hero
         :icon="$heroIcon"
         :title="$title"
-        :subtitle="'Effectifs et pilotage pédagogique'.($report['annee'] ? ' · '.$report['annee'] : '').'. Aucun montant n\'apparaît dans ce rapport.'"
-        :kpis="[
+        :subtitle="$semestriel ? $report['periode_label'].' · '.($report['annee'] ?? 'Année non sélectionnée') : 'Effectifs et pilotage pédagogique'.($report['annee'] ? ' · '.$report['annee'] : '').'. Aucun montant n\'apparaît dans ce rapport.'"
+        :kpis="$semestriel ? [
+            [
+                'icon' => 'fa-calendar-check',
+                'value' => $report['evaluations'] ?? '—',
+                'label' => 'Évaluations passées du semestre',
+            ],
+            [
+                'icon' => 'fa-pen-clip',
+                'value' => $report['notes_manquantes'] ?? '—',
+                'label' => 'Sans saisie ce semestre',
+                'tone' => $report['notes_manquantes'] > 0 ? 'alert' : null,
+            ],
+        ] : [
             [
                 'icon' => 'fa-user-graduate',
                 'value' => $report['inscrits_valides'],
@@ -103,11 +123,20 @@
         <x-au-select :native-fallback="true" id="rp-selection" name="annee" label="Année du rapport" required
             :value="$report['annee_id']" :placeholder-is-first-option="!$report['annee_id']"
             placeholder="Sélectionner une année" :options="$annees->pluck('name', 'id')" />
+        @if($semestriel)
+            <label for="rp-periode">Semestre</label>
+            <x-au-select :native-fallback="true" id="rp-periode" name="periode" label="Semestre" required
+                :value="$report['periode']" :placeholder-is-first-option="false" :options="$report['periodes']" />
+        @endif
         <button class="btn-acasi primary" type="submit">Afficher</button>
         <span role="status"></span>
     </form>
     @if($report['annee_id'])
-    @if($aSurveiller->isNotEmpty())
+    @if($semestriel)
+        @include('esbtp.rapports.suivi-semestre')
+        <h2 class="rp-year">Bilan annuel · {{ $report['annee'] }}</h2>
+        <p>{{ $report['inscrits_valides'] }} inscriptions validées · {{ $report['classes'] }} classes · {{ $report['enseignants'] }} enseignants</p>
+    @elseif($aSurveiller->isNotEmpty())
         <div class="rp-flag">
             <span class="rp-flag-icon"><i class="fas fa-triangle-exclamation"></i></span>
             <div>
@@ -166,7 +195,7 @@ document.addEventListener('submit', async function (event) {
         requestAnimationFrame(() => next.querySelector('.au-select-trigger')?.focus());
     } catch {
         form.reset();
-        form.querySelector('select').dispatchEvent(new Event('change'));
+        form.querySelectorAll('select').forEach(select => select.dispatchEvent(new Event('change')));
         form.querySelector('[role=status]').textContent = 'Rapport inchangé. Réessayez.';
     } finally {
         form.removeAttribute('aria-busy');
@@ -181,8 +210,9 @@ document.addEventListener('submit', async function (event) {
     /* Namespace rp-* : rapports de pilotage académique */
     #rp-annee .au-select { flex: 0 1 185px; }
     .rp-detail { margin-top: 12px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 14px; background: white; }
-    .rp-detail h2 { font-size: 1.1rem; color: #0453cb; }
+    .rp-year, .rp-detail h2 { font-size: 1.1rem; color: #0453cb; }
     .rp-detail p { line-height: 1.6; color: #475569; }
+    .rp-year { margin-top: 16px; }
     .rp-table { width: 100%; margin-bottom: 16px; }
     .rp-table th, .rp-table td { padding: 8px; border-bottom: 1px solid #e2e8f0; }
     @media print { #rp-annee { display: none !important; } .rp-detail .table-responsive { overflow: visible; } }
