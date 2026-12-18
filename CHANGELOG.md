@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Inscriptions, présences et séances (18 décembre)
+- Le registre garde les filtres synchronisés quand vous changez d’année ou de système. Les présences regroupent les deux anciens codes de retard. La liste des séances distingue le résultat filtré des conflits de tout l’établissement.
+
 ### Rapports pédagogiques et emplois du temps (18 décembre)
 - Choisissez l’année en haut des emplois du temps et recherchez une classe, un niveau ou une filière. Les rapports pédagogiques regroupent les effectifs dans l’en-tête pour laisser plus de place aux points à surveiller.
 - Le rapport explique le passage des dossiers actifs aux inscriptions validées, distingue les étudiants uniques et détaille les évaluations par classe sur l’année choisie. Les listes de plannings distinguent activation et période calendaire.

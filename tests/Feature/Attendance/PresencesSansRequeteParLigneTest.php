@@ -87,6 +87,18 @@ class PresencesSansRequeteParLigneTest extends TestCase
         $this->assertSame($avecDeux, $avecSix, "Presences : {$avecDeux} requetes pour 2 classes, {$avecSix} pour 6.");
     }
 
+    public function test_le_filtre_retard_retrouve_les_lignes_du_compteur(): void
+    {
+        $this->classeAvecPresences(['present', 'late', 'absent']);
+        $reponse = $this->actingAs($this->utilisateur)
+            ->get(route('esbtp.attendances.index', ['statut' => 'retard']))
+            ->assertOk();
+
+        $this->assertSame(1, $reponse->viewData('attendances')->total());
+        $this->assertSame(1, $reponse->viewData('stats')['retard']);
+        $this->assertSame($this->annee->display_name, $reponse->viewData('anneeLabel'));
+    }
+
     public function test_les_statistiques_par_classe_restent_justes(): void
     {
         $a = $this->classeAvecPresences(['present', 'present', 'absent', 'late']);

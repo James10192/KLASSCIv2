@@ -109,7 +109,13 @@ class ESBTPAttendanceController extends Controller
         }
 
         if ($request->filled('statut')) {
-            $query->where('statut', $request->statut);
+            // La saisie actuelle écrit late, les anciennes lignes conservent retard.
+            $statut = $request->input('statut');
+            if (in_array($statut, ['late', 'retard'], true)) {
+                $query->whereIn('statut', ['late', 'retard']);
+            } else {
+                $query->where('statut', $statut);
+            }
         }
 
         // Get student filter
@@ -160,7 +166,7 @@ class ESBTPAttendanceController extends Controller
         $statsRetardPercent = $filteredTotal > 0 ? round(($stats['retard'] / $filteredTotal) * 100) : 0;
         $statsExcusePercent = $filteredTotal > 0 ? round(($stats['excuse'] / $filteredTotal) * 100) : 0;
 
-        $anneeLabel = $anneeUniversitaire ? $anneeUniversitaire->libelle : 'Année en cours';
+        $anneeLabel = $anneeUniversitaire ? $anneeUniversitaire->display_name : 'Année en cours';
 
         // Calculate statistics by day for chart
         $statsParJour = [];

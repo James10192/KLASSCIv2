@@ -174,17 +174,8 @@
     border-color: var(--ii-primary);
     box-shadow: 0 0 0 3px rgba(4,83,203,.1);
 }
-.ii-filter-select {
-    padding: .6rem .9rem;
-    border: 1px solid var(--ii-border); border-radius: 10px;
-    font-size: .85rem; background: var(--ii-surface);
-    cursor: pointer; appearance: none;
-    color: var(--ii-text); transition: all .2s;
-    min-width: 140px;
-    background: var(--ii-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='%2364748b' d='M0 0l5 6 5-6z'/%3E%3C/svg%3E") no-repeat right .75rem center;
-    padding-right: 2rem;
-}
-.ii-filter-select:focus { outline: none; border-color: var(--ii-primary); box-shadow: 0 0 0 3px rgba(4,83,203,.1); }
+.ii-filter-select { flex: 1 1 150px; min-width: 140px; }
+.ii-filter-select .au-select { width: 100%; }
 
 /* Periode d'inscription : deux bornes qui se lisent comme un seul filtre. */
 .ii-filter-periode {
@@ -776,6 +767,10 @@ tr[data-inscription-id] > td { transition: background .15s ease; }
             </div>
         @endif
 
+        <noscript><style>
+            #inscriptions-filter-form .au-select-trigger { display: none; }
+            #inscriptions-filter-form .au-select-native { position: static; width: 100%; height: auto; opacity: 1; pointer-events: auto; clip: auto; }
+        </style></noscript>
         {{-- TOOLBAR --}}
         <form method="GET"
               action="{{ route('esbtp.inscriptions.index') }}"
@@ -804,21 +799,16 @@ tr[data-inscription-id] > td { transition: background .15s ease; }
                          public/js/inscriptions/index.js capte déjà tous les <select>.change
                          et fait du AJAX (submitFilterForm). Ajouter un .submit() forcerait
                          un reload page complète, ce qu'on veut éviter. --}}
-                    <select name="systeme" id="systeme" class="ii-filter-select" aria-label="Système académique"
-                            x-model="systeme">
-                        <option value="" @selected(!request('systeme'))>Tous systèmes</option>
-                        <option value="BTS" @selected(request('systeme') === 'BTS')>BTS</option>
-                        <option value="LMD" @selected(request('systeme') === 'LMD')>LMD</option>
-                    </select>
+                    <x-au-select class="ii-filter-select" :native-fallback="true" name="systeme" id="systeme" label="Système académique"
+                        placeholder="Tous systèmes" :value="$iiSysteme" x-model="systeme"
+                        :options="['BTS' => 'BTS', 'LMD' => 'LMD']" />
 
-                    {{-- BTS / Tous systèmes : select filière BTS classique --}}
-                    <select name="filiere" id="filiere" class="ii-filter-select" aria-label="Filière BTS"
-                            x-show="systeme !== 'LMD'" x-cloak>
-                        <option value="">Toutes les filières</option>
-                        @foreach($filieres as $fil)
-                            <option value="{{ $fil->id }}" @selected(request('filiere') == $fil->id)>{{ $fil->name }}</option>
-                        @endforeach
-                    </select>
+                    {{-- Le champ et son déclencheur disparaissent ensemble en LMD. --}}
+                    <div class="ii-filter-select" x-show="systeme !== 'LMD'">
+                        <x-au-select :native-fallback="true" name="filiere" id="filiere" label="Filière BTS"
+                        placeholder="Toutes les filières" :value="request('filiere')" :searchable="true"
+                        :options="$filieres->pluck('name', 'id')" />
+                    </div>
 
                     {{-- LMD : mention picker + parcours picker (premium au-mp / au-pp).
                          Pickers émettent des inputs hidden name="mention" / "parcours" lus côté backend. --}}
@@ -840,40 +830,26 @@ tr[data-inscription-id] > td { transition: background .15s ease; }
                     </div>
                 </div>
 
-                <select name="niveau" id="niveau" class="ii-filter-select" aria-label="Niveau">
-                    <option value="">Tous les niveaux</option>
-                    @foreach($niveaux as $niv)
-                        <option value="{{ $niv->id }}" @selected(request('niveau') == $niv->id)>{{ $niv->name }} ({{ $niv->type }})</option>
-                    @endforeach
-                </select>
+                <x-au-select class="ii-filter-select" :native-fallback="true" name="niveau" id="niveau" label="Niveau"
+                        placeholder="Tous les niveaux" :value="request('niveau')" :searchable="true"
+                        :options="$niveaux->mapWithKeys(fn($niveau) => [$niveau->id => $niveau->name.' ('.$niveau->type.')'])" />
 
-                <select name="annee" id="annee" class="ii-filter-select" aria-label="Année universitaire">
-                    <option value="">Année courante</option>
-                    @foreach($annees as $an)
-                        <option value="{{ $an->id }}" @selected(request('annee') == $an->id)>{{ $an->name }}</option>
-                    @endforeach
-                </select>
+                <x-au-select class="ii-filter-select" :native-fallback="true" name="annee" id="annee" label="Année universitaire"
+                        placeholder="Année courante" :value="request('annee')"
+                        :options="$annees->pluck('name', 'id')" />
 
-                <select name="status" id="status" class="ii-filter-select" aria-label="Statut">
-                    <option value="all" @selected(request('status','active') == 'all')>Tous statuts</option>
-                    <option value="active" @selected(request('status','active') == 'active')>Validées</option>
-                    <option value="non_validee" @selected(request('status') == 'non_validee')>Non validées ({{ $stats['non_validees'] ?? 0 }})</option>
-                    <option value="en_attente" @selected(request('status') == 'en_attente')>En attente</option>
-                    <option value="annulée" @selected(request('status') == 'annulée')>Annulées</option>
-                    <option value="terminée" @selected(request('status') == 'terminée')>Terminées</option>
-                </select>
+                <x-au-select class="ii-filter-select" :native-fallback="true" name="status" id="status" label="Statut"
+                        placeholder="Tous statuts" :value="request('status', 'active')" :placeholder-is-first-option="false"
+                        :options="['all' => 'Tous statuts', 'active' => 'Validées', 'non_validee' => 'Non validées', 'en_attente' => 'En attente', 'annulée' => 'Annulées', 'terminée' => 'Terminées']" />
 
                 @if(request('classe'))
                     {{-- Venu d'un lien (contrôle avant bulletins) : visible en pastille, retirable. --}}
                     <input type="hidden" name="classe" id="classe" value="{{ request('classe') }}"
                            data-label="{{ \App\Models\ESBTPClasse::whereKey(request('classe'))->value('name') ?? request('classe') }}">
                 @endif
-                <select name="redoublant" id="redoublant" class="ii-filter-select" aria-label="Redoublants">
-                    <option value="">Redoublants et autres</option>
-                    <option value="oui" @selected(request('redoublant') === 'oui')>Redoublants</option>
-                    <option value="non" @selected(request('redoublant') === 'non')>Non redoublants</option>
-                    <option value="a_confirmer" @selected(request('redoublant') === 'a_confirmer')>Statut redoublant à confirmer</option>
-                </select>
+                <x-au-select class="ii-filter-select" :native-fallback="true" name="redoublant" id="redoublant" label="Redoublants"
+                        placeholder="Redoublants et autres" :value="request('redoublant')"
+                        :options="['oui' => 'Redoublants', 'non' => 'Non redoublants', 'a_confirmer' => 'Statut redoublant à confirmer']" />
 
                 {{-- Periode : bornes sur la date d'inscription, incluses toutes les deux. --}}
                 <div class="ii-filter-periode">
@@ -898,10 +874,10 @@ tr[data-inscription-id] > td { transition: background .15s ease; }
                 <input type="hidden" name="per_page" id="per-page-input" value="{{ $perPage ?? 25 }}">
 
                 <button type="button" id="reset-filters-btn" class="ii-btn--ghost" title="Réinitialiser les filtres">
-                    <i class="fas fa-rotate-left"></i>Reset
+                    <i class="fas fa-rotate-left"></i>Réinitialiser
                 </button>
 
-                {{-- Submit caché pour permettre Enter dans l'input --}}
+                <noscript><button type="submit" class="ii-btn--ghost">Filtrer</button></noscript>
                 <button type="submit" style="display:none;" aria-hidden="true">Filtrer</button>
             </div>
 
@@ -910,33 +886,6 @@ tr[data-inscription-id] > td { transition: background .15s ease; }
                 <span class="ii-chips-active" id="ii-active-filters"></span>
             </div>
         </form>
-
-        {{-- Sync filtres LMD : les pickers premium (au-mp / au-pp) émettent des events
-             custom (mention:changed) et écrivent dans des inputs hidden. Le handler générique
-             de public/js/inscriptions/index.js ne capte que les <select> au change ; on relaie
-             manuellement vers submitFilterForm via le submit event du form. --}}
-        <script>
-        (function () {
-            var form = document.getElementById('inscriptions-filter-form');
-            if (!form) return;
-            var triggerSubmit = function () {
-                if (typeof form.requestSubmit === 'function') {
-                    form.requestSubmit();
-                } else {
-                    form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-                }
-            };
-            window.addEventListener('mention:changed', triggerSubmit);
-            // Le parcours picker n'a pas de custom event dédié — on watch les input events
-            // sur l'input hidden name="parcours" (Alpine peut écrire via .value mais aussi
-            // dispatcher input event selon implémentation).
-            document.addEventListener('input', function (ev) {
-                if (ev.target && (ev.target.name === 'parcours' || ev.target.name === 'mention')) {
-                    triggerSubmit();
-                }
-            });
-        })();
-        </script>
 
         {{-- RÉSULTATS --}}
         <div class="ii-results-card">
