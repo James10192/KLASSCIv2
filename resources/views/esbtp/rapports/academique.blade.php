@@ -24,60 +24,39 @@
         default => 'fa-chart-line',
     };
 
-    // Chaque indicateur porte un sens : « à surveiller » quand une valeur
-    // non nulle traduit un manque, neutre quand c'est un simple effectif.
+    // Les effectifs figurent déjà dans l’en-tête. Seuls les points de suivi ont une carte.
     $indicateurs = [
-        [
-            'icon' => 'fa-user-graduate',
-            'label' => 'Inscriptions validées',
-            'value' => $report['inscrits_valides'],
-            'hint' => 'Dossiers validés sur l\'année',
-            'watch' => false,
-        ],
-        [
-            'icon' => 'fa-chalkboard',
-            'label' => 'Classes',
-            'value' => $report['classes'],
-            'hint' => 'Avec inscription validée',
-            'watch' => false,
-        ],
-        [
-            'icon' => 'fa-user-tie',
-            'label' => 'Enseignants',
-            'value' => $report['enseignants'],
-            'hint' => 'Avec une séance planifiée',
-            'watch' => false,
-        ],
         [
             'icon' => 'fa-calendar-xmark',
             'label' => 'Classes sans planning annuel',
             'value' => $report['edt_manquants'],
             'hint' => 'Aucun planning enregistré',
-            'watch' => true,
         ],
-        [
+        'solde' => [
             'icon' => 'fa-user-clock',
             'label' => 'Étudiants avec solde restant',
             'value' => $report['etudiants_non_soldes'],
             'hint' => 'Effectif seul, aucun montant',
-            'watch' => true,
         ],
         [
             'icon' => 'fa-pen-clip',
             'label' => 'Évaluations sans saisie',
             'value' => $report['notes_manquantes'],
             'hint' => 'Évaluations passées sans aucune note',
-            'watch' => true,
         ],
     ];
 
     if (! $report['avec_solde']) {
-        unset($indicateurs[4]);
+        unset($indicateurs['solde']);
     }
     $params = $report['annee_id'] ? ['annee' => $report['annee_id']] : [];
-    $aSurveiller = collect($indicateurs)->filter(fn ($i) => $i['watch'] && $i['value'] > 0);
+    $aSurveiller = collect($indicateurs)->filter(fn ($i) => $i['value'] > 0);
 @endphp
 
+<noscript><style>
+    :is(#rp-annee) .au-select-trigger { display: none; }
+    :is(#rp-annee) .au-select-native { position: static; width: 100%; height: auto; opacity: 1; pointer-events: auto; clip: auto; }
+</style></noscript>
 <div class="main-content" id="rapport-pedagogique">
 
     <x-role-hero
@@ -121,12 +100,9 @@
 
     <form method="get" id="rp-annee" class="d-flex align-items-center gap-2 mb-3 flex-wrap">
         <label for="rp-selection">Année du rapport</label>
-        <select id="rp-selection" name="annee" class="form-select w-auto" required>
-            @if(! $report['annee_id'])<option value="">Sélectionner une année</option>@endif
-            @foreach($annees as $annee)
-                <option value="{{ $annee->id }}" @selected($annee->id == $report['annee_id'])>{{ $annee->name }}</option>
-            @endforeach
-        </select>
+        <x-au-select :native-fallback="true" id="rp-selection" name="annee" label="Année du rapport" required
+            :value="$report['annee_id']" :placeholder-is-first-option="!$report['annee_id']"
+            placeholder="Sélectionner une année" :options="$annees->pluck('name', 'id')" />
         <button class="btn-acasi primary" type="submit">Afficher</button>
         <span role="status"></span>
     </form>
@@ -147,7 +123,7 @@
 
     <div class="rp-grid">
         @foreach($indicateurs as $ind)
-            @php $alerte = $ind['watch'] && $ind['value'] > 0; @endphp
+            @php $alerte = $ind['value'] > 0; @endphp
             <div class="rp-card {{ $alerte ? 'rp-card--warn' : '' }}">
                 <div class="rp-card-icon"><i class="fas {{ $ind['icon'] }}"></i></div>
                 <div class="rp-card-value">{{ $ind['value'] ?? '—' }}</div>
@@ -157,7 +133,7 @@
                     <span class="rp-card-badge">À traiter</span>
                 @elseif($ind['value'] === null)
                     <span class="rp-card-badge">Indisponible</span>
-                @elseif($ind['watch'])
+                @else
                     <span class="rp-card-badge rp-card-badge--ok">Aucun cas</span>
                 @endif
             </div>
@@ -178,7 +154,7 @@ document.addEventListener('submit', async function (event) {
     const url = new URL(form.action);
     url.search = new URLSearchParams(new FormData(form));
     form.setAttribute('aria-busy', 'true');
-    form.querySelector('select').disabled = true;
+    form.querySelectorAll('button, select').forEach(control => control.disabled = true);
     form.querySelector('[role=status]').textContent = 'Calcul en cours…';
     try {
         const response = await fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}});
@@ -187,13 +163,14 @@ document.addEventListener('submit', async function (event) {
         if (!next) throw new Error();
         document.getElementById('rapport-pedagogique').replaceWith(next);
         history.replaceState(null, '', url);
-        document.getElementById('rp-selection').focus();
+        requestAnimationFrame(() => next.querySelector('.au-select-trigger')?.focus());
     } catch {
         form.reset();
+        form.querySelector('select').dispatchEvent(new Event('change'));
         form.querySelector('[role=status]').textContent = 'Rapport inchangé. Réessayez.';
     } finally {
         form.removeAttribute('aria-busy');
-        form.querySelector('select').disabled = false;
+        form.querySelectorAll('button, select').forEach(control => control.disabled = false);
     }
 });
 </script>
@@ -202,7 +179,8 @@ document.addEventListener('submit', async function (event) {
 @push('styles')
 <style>
     /* Namespace rp-* : rapports de pilotage académique */
-    .rp-detail { margin-top: 24px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 14px; background: white; }
+    #rp-annee .au-select { flex: 0 1 185px; }
+    .rp-detail { margin-top: 12px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 14px; background: white; }
     .rp-detail h2 { font-size: 1.1rem; color: #0453cb; }
     .rp-detail p { line-height: 1.6; color: #475569; }
     .rp-table { width: 100%; margin-bottom: 16px; }
@@ -223,11 +201,9 @@ document.addEventListener('submit', async function (event) {
     .rp-flag-title { font-size: .9rem; font-weight: 700; color: #1e293b; }
     .rp-flag-text { font-size: .8rem; color: #64748b; margin-top: .15rem; }
 
-    /* Six indicateurs : trois colonnes donnent deux rangs pleins, la grille
-       auto-fit laissait deux cartes seules sur le second rang. */
     .rp-grid {
         display: grid; gap: 1rem;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
     }
     @media (max-width: 1200px) {
         .rp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -235,14 +211,14 @@ document.addEventListener('submit', async function (event) {
     .rp-card {
         position: relative;
         background: #fff; border: 1px solid #e2e8f0; border-radius: 14px;
-        padding: 1.25rem 1.2rem;
+        padding: 12px 16px;
         box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
         transition: box-shadow .2s ease;
     }
     .rp-card:hover { box-shadow: 0 8px 24px rgba(4, 83, 203, .07); }
     .rp-card--warn { border-color: rgba(245, 158, 11, .35); background: rgba(245, 158, 11, .03); }
     .rp-card-icon {
-        width: 40px; height: 40px; border-radius: 10px; margin-bottom: .7rem;
+        width: 36px; height: 36px; border-radius: 10px; float: left; margin-right: 12px;
         background: rgba(4, 83, 203, .08); color: #0453cb;
         display: flex; align-items: center; justify-content: center; font-size: .92rem;
     }
