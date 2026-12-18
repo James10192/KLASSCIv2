@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Disponibilités des enseignants (18 décembre)
+- La modification rapide enregistre l’heure affichée dans la grille, y compris quand les cours commencent à 7 h.
+
 ### Planning LMD (18 décembre)
 - Depuis une séance, le Planning LMD reprend l’année de l’emploi du temps. Les matières proposées suivent la maquette du niveau et la période choisie. Les volumes planifiés sont calculés pour la même année.
 
