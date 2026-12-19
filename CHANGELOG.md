@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Affichage mobile et aide contextuelle
+
+Les bandeaux des rapports et des listes LMD sont plus compacts. Les sélecteurs distinguent le suivi des matières et des classes. L’aide du studio reprend les commandes visibles.
+
 ### Scolarité et diplômes · comparatifs de décembre
 
 Captures Chromium en CI sur données fictives. Le dépôt du procès-verbal signé actualise la fiche du jury sur place. Les CEV distinguent les simulations des pièces émises.

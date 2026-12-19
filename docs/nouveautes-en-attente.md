@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-19 · #2096 · Les bandeaux des rapports et des listes LMD occupent moins de place sur téléphone. L’aide des modèles ne propose la simulation du CEV que si elle est disponible.
+
 - 2026-12-19 · codex/fiabilite-emission · Les premières attestations LMD de dossiers distincts peuvent être émises simultanément.
 
 - 2026-12-19 · codex/validation-lmd · Circuit de validation des diplômes configurable par établissement et consultation des PDF émis.
