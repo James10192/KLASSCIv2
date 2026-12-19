@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-19 · codex/fiabilite-emission · Les premières attestations LMD de dossiers distincts peuvent être émises simultanément.
+
 - 2026-12-19 · codex/validation-lmd · Circuit de validation des diplômes configurable par établissement et consultation des PDF émis.
 
 - 2026-12-19 · codex/cev-identite · Identité de l’établissement sur la simulation CEV et en-tête des attestations rééquilibré.
