@@ -69,7 +69,7 @@
     };
     root.querySelector('[data-page-help-open]').onclick = () => {
         content.replaceChildren();
-        steps.forEach(describe);
+        steps.filter(([selector]) => root.querySelector(selector)?.getClientRects().length).forEach(describe);
         progress.hidden = prev.hidden = next.hidden = true;
         dialog.showModal();
         dialog.scrollTop = 0;

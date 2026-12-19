@@ -2,14 +2,14 @@ const fs = require('node:fs');
 const puppeteer = require('puppeteer-core');
 const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
 (async () => {
-    const pages={semestre:'rapports/semestre',annuel:'rapports/annuel',rentree:'rapports/rentree',registre:'diplomes',demandes:'diplomes/demandes',sessions:'diplomes/sessions',etudiant:'diplomes/mes-attestations'};
+    const pages={modeles:'diplomes/modeles',pv:'diplomes/modeles?type=pv',jury:JSON.parse(fs.readFileSync(dir+'/demo.json')).jury};
     for(const key in pages) pages[key]='/esbtp/'+pages[key];
     const browser = await puppeteer.launch({executablePath:CHROME_BIN});
     const report = [];
     try {
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
         for (const [name,path] of Object.entries(pages)) {
-            for (const width of [390,320]) {
+            for (const width of [390,1440]) {
                 const page = await browser.newPage();
                 const errors = [];
                 const item = {name,width,phase:PHASE,errors};
@@ -54,22 +54,18 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         await page.$eval('#inscriptions-filter-form',el=>window.scrollBy(0,el.getBoundingClientRect().top-96));
                         await new Promise(resolve=>setTimeout(resolve,650));
                     }
-                    const metrics=await page.evaluate(()=>{
-                        const hero=document.querySelector('.rdx-hero,.dip-hero');
-                        return [Math.round(hero.getBoundingClientRect().height),document.body.scrollWidth,...Array.from(hero.querySelectorAll('a,button'),el=>Math.round(el.getBoundingClientRect().height))];
-                    });
-                    console.log('BANDEAU',name,width,PHASE,metrics.join(','));
                     await page.screenshot({path:dir+'/doc-captures/'+name+'-'+width+'-'+(PHASE==='apres'?'apres':'avant')+'.png'});
-                    if(name==='modeles' && PHASE==='apres'){
+                    if(['modeles','pv'].includes(name) && PHASE==='apres'){
                         for(const [key,action] of [['help','aide'],['tour','guide']]){
                             await page.click('[data-page-'+key+'-open]');
                             await page.waitForSelector('#dm-guide[open]',{timeout:2500});
-                            await page.screenshot({path:dir+'/doc-captures/'+action+'-'+width+'-apres.png'});
+                            if (key==='help' && await page.evaluate(()=>document.querySelector('#dm-guide').innerText.includes('Tester le CEV') !== !!document.querySelector('#dm-view [name="simulation"]')?.getClientRects().length)) throw Error('Action CEV incohérente');
+                            await page.screenshot({path:dir+'/doc-captures/'+(name==='pv'?'pv-':'')+action+'-'+width+'-apres.png'});
                             await page.keyboard.press('Escape');
                             await page.waitForSelector('#dm-guide[open]',{hidden:true,timeout:2500});
                         }
                     }
-                } catch(e){console.error(name,item.status,e.message)}
+                } catch(e){console.error(name,item.status,e.message);process.exitCode=1}
                 finally{await page.close()}
             }
         }

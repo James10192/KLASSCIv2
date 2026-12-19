@@ -62,8 +62,8 @@
                 <div class="rp-filter">
                     <label>Classe ou matière <input type="search" placeholder="Rechercher…" data-rp-search></label>
                     <div class="rp-control">
-                    <label for="rp-mode">Suivi</label>
-                    <x-au-select id="rp-mode" data-rp-mode label="Suivi" value="all" :placeholder-is-first-option="false"
+                    <span>Suivi</span>
+                    <x-au-select data-rp-mode label="Suivi des matières" value="all" :placeholder-is-first-option="false"
                         :options=" ['all'=>'Toutes les matières', 'missing'=>'Sans saisie', 'partial'=>'À vérifier', 'low'=>'Moyenne sous 10/20', 'absent'=>'Avec absences']" />
                 </div>
                     <output aria-live="polite">{{ count($lignes) }} / {{ count($lignes) }}</output>

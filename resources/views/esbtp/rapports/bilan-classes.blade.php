@@ -75,8 +75,8 @@
         <div class="rp-filter">
             <label>Classe<input type="search" data-rp-search placeholder="Rechercher une classe"></label>
             <div class="rp-control">
-                    <label for="rp-mode">Suivi</label>
-                    <x-au-select id="rp-mode" data-rp-mode label="Suivi" value="all" :placeholder-is-first-option="false"
+                    <span>Suivi</span>
+                    <x-au-select data-rp-mode label="Suivi des classes" value="all" :placeholder-is-first-option="false"
                         :options=" ['all'=>'Toutes les classes', 'unplanned'=>'Sans planning ('.$report['edt_manquants'].')', 'unstaffed'=>'Sans enseignant ('.$sansProf.')']
                         + ($annuel ? ['missing'=>'Saisies manquantes', 'partial'=>'Saisies à vérifier', 'low'=>'Moyenne sous 10/20', 'absent'=>'Avec absences'] : [])" />
                 </div>
