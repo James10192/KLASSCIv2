@@ -216,4 +216,79 @@ final class RapportAcademiqueAnnuelTest extends TestCase
         $this->assertLessThanOrEqual($initial, count(DB::getQueryLog()));
         DB::disableQueryLog();
     }
+
+    public function test_semestre_isole_les_evaluations_bts_et_lmd_sans_changer_les_effectifs_annuels(): void
+    {
+        DB::statement('ALTER TABLE esbtp_evaluations ADD COLUMN periode TEXT');
+        DB::statement("UPDATE esbtp_evaluations SET periode = CASE id WHEN 1 THEN '1' WHEN 2 THEN 'semestre2' ELSE 'S5' END");
+        $service = app(AcademicPilotageReportService::class);
+        $s1 = $service->build('trimestre', 2, false);
+        $this->assertSame('semestre1', $s1['periode']);
+        $this->assertSame(['semestre1', 'semestre2', 'semestre5'], array_keys($s1['periodes']));
+        $this->assertSame(1, $s1['evaluations']);
+        $this->assertSame(1, $s1['notes_manquantes']);
+
+        $s2 = $service->build('trimestre', 2, false, 'semestre2');
+        $this->assertSame(1, $s2['evaluations']);
+        $this->assertSame(0, $s2['notes_manquantes']);
+        $this->assertSame(4, $s2['inscrits_valides']);
+        $this->assertNull($s2['etudiants_non_soldes']);
+
+        $s5 = $service->build('trimestre', 2, false, 'semestre5');
+        $this->assertSame('Semestre 5', $s5['periode_label']);
+        $this->assertSame(1, $s5['evaluations']);
+        $this->assertSame(1, $s5['notes_manquantes']);
+        $this->assertCount(1, $s5['detail']);
+        $this->assertSame(1, $s5['detail'][0]['vides']);
+        $this->assertSame(3, $service->build('annuel', 2, false)['evaluations']);
+        $this->assertSame(3, $service->build('rentree', 2, false)['evaluations']);
+    }
+
+    public function test_choix_vide_et_variantes_de_semestre_sans_requete_par_classe(): void
+    {
+        DB::statement('ALTER TABLE esbtp_evaluations ADD COLUMN periode TEXT');
+        DB::statement("UPDATE esbtp_evaluations SET periode = CASE id WHEN 1 THEN 'annuel' WHEN 2 THEN 'inconnu' ELSE 'Semestre 5' END");
+        $service = app(AcademicPilotageReportService::class);
+        $vide = $service->build('trimestre', 2, false, 'semestre6');
+        $this->assertSame('semestre6', $vide['periode']);
+        $this->assertSame('Semestre 6', $vide['periodes']['semestre6']);
+        $this->assertSame(0, $vide['evaluations']);
+        $this->assertSame([], $vide['detail']);
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $defaut = $service->build('trimestre', 2, false);
+        $budget = count(DB::getQueryLog());
+        $this->assertLessThanOrEqual(8, $budget);
+        $this->assertSame('semestre5', $defaut['periode']);
+        DB::table('esbtp_evaluations')->insert(array_map(fn ($i) => [
+            'annee_universitaire_id' => 2, 'classe_id' => $i, 'date_evaluation' => '2026-12-17',
+            'status' => 'completed', 'periode' => $i % 2 ? 'semester5' : 's5',
+        ], range(11, 60)));
+        DB::flushQueryLog();
+        $rapport = $service->build('trimestre', 2, false, 'semestre5');
+        $this->assertLessThanOrEqual($budget, count(DB::getQueryLog()));
+        DB::disableQueryLog();
+        $this->assertSame(51, $rapport['evaluations']);
+        $this->assertSame(51, array_sum(array_column($rapport['detail'], 'vides')));
+    }
+
+    public function test_le_pdf_precise_le_semestre_et_isole_le_bilan_annuel(): void
+    {
+        DB::statement('ALTER TABLE esbtp_evaluations ADD COLUMN periode TEXT');
+        DB::statement("UPDATE esbtp_evaluations SET periode = CASE id WHEN 1 THEN 'S5' ELSE 'semestre2' END");
+        $service = app(AcademicPilotageReportService::class);
+        foreach (['semestre5' => 'Semestre 5', 'semestre6' => 'Semestre 6'] as $periode => $label) {
+            $data = [
+                'report' => $service->build('trimestre', 2, false, $periode) + ['avec_solde' => false],
+                'title' => 'Rapport de fin de semestre',
+                'kind' => 'trimestre',
+            ];
+            $html = view('esbtp.rapports.academique-pdf', $data)->render();
+            $this->assertStringContainsString($label, $html);
+            $this->assertStringContainsString('Bilan annuel', $html);
+            $this->assertStringNotContainsString('solde restant', $html);
+            $this->assertSame($periode === 'semestre6', str_contains($html, 'Aucune évaluation passée'));
+            $this->assertStringStartsWith('%PDF', \Barryvdh\DomPDF\Facade\Pdf::loadHTML($html)->output());
+        }
+    }
 }

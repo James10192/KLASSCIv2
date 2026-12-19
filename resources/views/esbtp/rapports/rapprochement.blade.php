@@ -8,9 +8,11 @@
         @if($report['avec_solde'])
             <p>Le solde porte sur les souscriptions facturables des inscriptions validées, déduction faite des paiements validés nets d’avoirs. Les dépôts en nature sont exclus. Ce solde inclut les échéances à venir.</p>
         @endif
+        @if($kind !== 'trimestre')
         <h2>Suivi des évaluations</h2>
         <p>Sur {{ $report['evaluations'] }} évaluations passées de l’année, {{ $report['notes_manquantes'] }} n’ont aucune note non archivée.
             Les brouillons et annulations sont exclus. Une saisie partielle ne permet pas de conclure à la réussite des étudiants.</p>
+        @endif
         @if($kind === 'annuel' && count($report['detail']))
             <div class="table-responsive">
                 <table class="table-modern rp-table">

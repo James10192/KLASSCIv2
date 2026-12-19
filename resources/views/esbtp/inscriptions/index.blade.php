@@ -174,7 +174,7 @@
     border-color: var(--ii-primary);
     box-shadow: 0 0 0 3px rgba(4,83,203,.1);
 }
-.ii-filter-select { flex: 1 1 150px; min-width: 140px; }
+.ii-toolbar-row .ii-filter-select { flex: 1 1 150px; min-width: 140px; }
 .ii-filter-select .au-select { width: 100%; }
 
 /* Periode d'inscription : deux bornes qui se lisent comme un seul filtre. */
@@ -555,7 +555,9 @@ tr[data-inscription-id] > td { transition: background .15s ease; }
     .ii-hero-top { flex-direction: column; align-items: stretch; }
     .ii-hero-actions { justify-content: flex-start; }
     .ii-kpis { grid-template-columns: repeat(2, 1fr); }
-    .ii-filter-select { flex: 1 1 calc(50% - .3rem); min-width: 0; }
+    .ii-toolbar-row .ii-filter-select { flex: 1 1 calc(50% - .5rem); min-width: 0; }
+    .ii-toolbar-row .au-select-trigger { padding-inline: .6rem; gap: .35rem; }
+    .ii-toolbar-row .au-select-value { white-space: normal; overflow-wrap: anywhere; }
     .ii-search { flex: 1 1 100%; }
 }
 @media (max-width: 480px) {

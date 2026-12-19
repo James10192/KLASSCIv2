@@ -60,11 +60,19 @@ class AcademicPilotageReportController extends Controller
 
     private function rapport(string $kind): array
     {
-        $params = request()->validate(['annee' => 'sometimes|required|integer|min:1']);
+        $rules = ['annee' => 'sometimes|required|integer|min:1'];
+        if ($kind === 'trimestre') {
+            $rules['periode'] = ['sometimes', 'required', 'string', 'regex:/^semestre(?:[1-9]|1[0-4])$/D'];
+        }
+        $params = request()->validate($rules);
         $avecSolde = auth()->user()->can('finance.unpaid_count.view');
 
-        return $this->reports->build($kind, isset($params['annee']) ? (int) $params['annee'] : null, $avecSolde)
-            + ['avec_solde' => $avecSolde];
+        return $this->reports->build(
+            $kind,
+            isset($params['annee']) ? (int) $params['annee'] : null,
+            $avecSolde,
+            $params['periode'] ?? null,
+        ) + ['avec_solde' => $avecSolde];
     }
 
     public function rentreePdfPreview(): Response
@@ -91,14 +99,18 @@ class AcademicPilotageReportController extends Controller
     {
         abort_unless(auth()->user()?->can('reports.academic.'.$kind), 403);
 
+        $report = $this->rapport($kind);
         $pdf = Pdf::loadView('esbtp.rapports.academique-pdf', [
             'title' => $title,
             'kind' => $kind,
-            'report' => $this->rapport($kind),
+            'report' => $report,
             'school' => SettingsHelper::getSchoolInfo(),
         ])->setPaper('a4', 'portrait');
 
-        $filename = 'rapport-'.$kind.'-'.now()->format('Ymd').'.pdf';
+        $prefix = $kind === 'trimestre' && isset($report['periode'])
+            ? $report['periode'].'-annee-'.$report['annee_id']
+            : $kind;
+        $filename = 'rapport-'.$prefix.'-'.now()->format('Ymd').'.pdf';
 
         if (!$inline) {
             return $pdf->download($filename);

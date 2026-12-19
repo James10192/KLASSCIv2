@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Domain\AcademicPilotage\Services\AcademicPeriodNormalizer;
 use App\Domain\Students\StudentCountService;
 use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPClasse;
@@ -18,12 +19,17 @@ class AcademicPilotageReportService
         private readonly StudentCountService $students,
     ) {}
 
-    public function build(string $kind, ?int $anneeId = null, bool $avecSolde = true): array
+    public function build(string $kind, ?int $anneeId = null, bool $avecSolde = true, ?string $periode = null): array
     {
         $annee = $anneeId === null
             ? ESBTPAnneeUniversitaire::where('is_current', true)->first()
             : ESBTPAnneeUniversitaire::findOrFail($anneeId);
         $base = ['kind' => $kind, 'annee' => $annee?->name, 'annee_id' => $annee?->id];
+        $variantes = null;
+        if ($kind === 'trimestre') {
+            [$semestre, $variantes] = $this->semestre($annee?->id, $periode);
+            $base += $semestre;
+        }
         if (! $annee) {
             return $base + ['detail' => []] + array_fill_keys([
                 'inscrits_valides', 'actifs', 'non_finalises', 'etudiants_distincts', 'classes',
@@ -49,6 +55,7 @@ class AcademicPilotageReportService
         // Une évaluation partiellement saisie ne compte pas comme vide.
         $avecNote = ESBTPNote::select('evaluation_id')->whereColumn('evaluation_id', 'esbtp_evaluations.id');
         $evaluations = ESBTPEvaluation::where('annee_universitaire_id', $id)
+            ->when($variantes !== null, fn ($q) => $q->whereIn('periode', $variantes))
             ->where('date_evaluation', '<', today())
             ->whereNotIn('status', [ESBTPEvaluation::STATUS_DRAFT, ESBTPEvaluation::STATUS_CANCELLED])
             ->selectRaw('classe_id, COUNT(*) AS total')
@@ -57,8 +64,10 @@ class AcademicPilotageReportService
             ->groupBy('classe_id')->toBase()->get()->keyBy('classe_id');
 
         $detail = [];
-        if ($kind === 'annuel') {
-            $ids = $effectifs->keys()->merge($evaluations->keys())->unique()->filter();
+        if ($kind === 'annuel' || $kind === 'trimestre') {
+            $ids = $kind === 'annuel'
+                ? $effectifs->keys()->merge($evaluations->keys())->unique()->filter()
+                : $evaluations->keys();
             $noms = ESBTPClasse::whereIn('id', $ids)->pluck('name', 'id');
             foreach ($ids as $classeId) {
                 $ligne = $evaluations->get($classeId);
@@ -89,6 +98,57 @@ class AcademicPilotageReportService
         $this->assertNoAmounts($payload);
 
         return $payload;
+    }
+
+    // Les effectifs, plannings et soldes restent annuels. La période des évaluations
+    // est celle déclarée à la saisie, y compris pour un semestre supérieur à S2 en LMD.
+    private function semestre(?int $anneeId, ?string $periode): array
+    {
+        $normalizer = new AcademicPeriodNormalizer();
+        $choix = $periode === null ? null : $normalizer->semesterNumber($periode);
+        if ($periode !== null && $choix === null) {
+            throw new \InvalidArgumentException('Le bilan de semestre exige un semestre.');
+        }
+
+        $numeros = [1, 2];
+        $passes = [];
+        $alias = [];
+        if ($anneeId !== null) {
+            $dates = ESBTPEvaluation::where('annee_universitaire_id', $anneeId)
+                ->whereNotIn('status', [ESBTPEvaluation::STATUS_DRAFT, ESBTPEvaluation::STATUS_CANCELLED])
+                ->whereNotNull('periode')
+                ->selectRaw('periode, MIN(date_evaluation) AS premiere')
+                ->groupBy('periode')->toBase()->get();
+            $jour = today()->toDateString();
+            foreach ($dates as $ligne) {
+                try {
+                    $numero = $normalizer->semesterNumber($ligne->periode);
+                } catch (\InvalidArgumentException) {
+                    continue; // Une ancienne période libre ne détermine pas un semestre.
+                }
+                if ($numero === null) {
+                    continue;
+                }
+                $numeros[] = $numero;
+                $alias[$numero][] = $ligne->periode;
+                if ($ligne->premiere !== null && $ligne->premiere < $jour) {
+                    $passes[] = $numero;
+                }
+            }
+        }
+        $choix ??= $passes ? min($passes) : 1;
+        $numeros[] = $choix;
+        sort($numeros, SORT_NUMERIC);
+        $options = [];
+        foreach ($numeros as $numero) {
+            $options['semestre'.$numero] = 'Semestre '.$numero;
+        }
+        $cle = 'semestre'.$choix;
+
+        return [
+            ['periodes' => $options, 'periode' => $cle, 'periode_label' => $options[$cle]],
+            array_unique([...$normalizer->databaseVariants($cle), ...($alias[$choix] ?? [])]),
+        ];
     }
 
     private function assertNoAmounts(array $payload): void
