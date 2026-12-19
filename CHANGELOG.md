@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Documents LMD
+
+Le registre et les attestations rejoignent le menu LMD. Les aperçus PDF peuvent être agrandis et téléchargés. Les modèles de lettre et de certificat reprennent les proportions des documents fournis.
+
 ### Diplômes
 
 Deux présentations configurables pour les attestations de diplôme et d’authenticité, avec état civil facultatif, libellés personnalisés et CEV à gauche ou à droite relié au registre.

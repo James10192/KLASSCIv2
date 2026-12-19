@@ -3,7 +3,8 @@
     $auth = $type === 'authenticite';
     $lettre = $config['style'] === 'institutionnel';
     $portrait = $config['orientation'] === 'portrait';
-    $espace = $config['espacement'] * ($portrait ? 1 : .35);
+    $espace = $config['espacement'] * ($portrait ? ($lettre && !$auth ? .65 : 1) : .35);
+    $cevDroite = ($config['position_cev'] ?? 'gauche') === 'droite';
     $ecole = ($config['etablissement'] ?? null) ?: 'Établissement à préciser';
     $titre = mb_strtoupper($config['titre']);
     $dateFr = static function ($date) use ($lettre) {
@@ -20,20 +21,23 @@
 <title>{{ $config['titre'] }} — {{ $numero }}</title>
 <style>
 @page { margin: {{ $config['marge'] }}mm; }
-body { margin:0; font: {{ $config['taille'] }}pt "{{ $config['police'] }}"; color:{{ $config['encre'] }}; line-height:{{ $portrait ? 1.65 : 1.2 }}; word-wrap:break-word; }
+body { margin:0; font: {{ $config['taille'] }}pt "{{ $config['police'] }}"; color:{{ $config['encre'] }}; line-height:{{ $portrait ? 1.68 : 1.2 }}; word-wrap:break-word; }
 table { width:100%; table-layout:fixed; border-collapse:collapse; }
 td { text-align:center; vertical-align:middle; }
 header { border-bottom:.6pt solid; padding-bottom:3mm; }
-header strong { color:{{ $config['couleur'] }}; font-size:1.3em; line-height:1.18; }
+header td { height:{{ $portrait ? ($lettre ? 30 : 24) : 15 }}mm; }
+header strong { color:{{ $config['couleur'] }}; font-size:1.45em; line-height:1.18; }
 header img { max-width:26mm; max-height:24mm; }
-small { font-size:.78em; }
-.ref { color:{{ $config['couleur_reference'] }}; font-weight:bold; margin-top:{{ 2.5*$espace }}mm; }
-h1 { font-size:1.48em; text-align:center; margin:{{ 2*$espace }}mm 0 {{ ($lettre ? 3 : 2)*$espace }}mm; }
+small { font: .79em "DejaVu Serif"; line-height:1.3; }
+.ref { color:{{ $config['couleur_reference'] }}; font-weight:bold; margin-top:{{ ($lettre ? 2.5 : 3.4)*$espace }}mm; }
+h1 { font-size:1.55em; line-height:1.48; text-align:center; margin:{{ 2.4*$espace }}mm 0 {{ ($lettre ? 3.5 : 2)*$espace }}mm; }
+.corps { font-size:{{ $portrait ? '1.08em' : '1em' }}; }
+.mention { margin-top:{{ .55*$espace }}mm; }
 .resultat { text-align:center; font-weight:bold; margin:{{ $espace }}mm 0; }
-.signature { margin-top:{{ 3*$espace }}mm; }
-.signer { height:18mm; }
+.signature { margin-top:{{ ($lettre ? 3 : 2.3)*$espace }}mm; font-size:1em; }
+.signer { height:{{ $portrait ? ($lettre ? 22 : 18) : 16 }}mm; }
 .signer img { max-width:24mm; max-height:16mm; }
-.avis, footer { margin-top:{{ $espace }}mm; font-size:.8em; line-height:1.4; }
+.avis, footer { margin-top:{{ $espace }}mm; font-size:.8em; line-height:1.55; }
 footer { text-align:center; }
 .filigrane { position:fixed; top:43%; width:100%; transform:rotate(-27deg); font-size:44pt; font-weight:bold; color:#991b1b; opacity:.13; text-align:center; }
 </style>
@@ -48,18 +52,20 @@ footer { text-align:center; }
 </tr></table></header>
 <div class="ref">N° {{ $numero }}</div>
 <h1>{!! nl2br(e($lettre ? preg_replace('/^ATTESTATION +/', "ATTESTATION\n", $titre) : $titre)) !!}</h1>
-@include('esbtp.diplomes.modeles.corps-attestation')
+<div class="corps">
+    @include('esbtp.diplomes.modeles.corps-attestation')
+</div>
 <table class="signature"><tr>
-    @if(($config['position_cev'] ?? 'gauche') === 'gauche')
-            <td style="width:35mm">@include('esbtp.diplomes.modeles.cev')</td>
-        @endif
+    @unless($cevDroite)
+        <td style="width:35mm">@include('esbtp.diplomes.modeles.cev')</td>
+    @endunless
     @if(filled($config['cosignataire'] ?? null))
         <td>{{ $config['fonction_secondaire'] }}<div class="signer"></div><strong>{{ $config['cosignataire'] }}</strong></td>
-    @else
+    @elseif(!$cevDroite)
         <td style="width:18%"></td>
     @endif
     <td>
-        <div style="margin-bottom:{{ $espace }}mm">Fait @if(filled($config['ville'] ?? null))à {{ $config['ville'] }}, @endif le {{ $dateFr($donnees['date_emission'] ?? now()) }}</div>
+        <div style="margin-bottom:{{ ($lettre ? 1.15 : 1.6)*$espace }}mm">Fait @if(filled($config['ville'] ?? null))à {{ $config['ville'] }}, @endif le {{ $dateFr($donnees['date_emission'] ?? now()) }}</div>
         <span style="{{ $lettre ? 'font-weight:bold' : 'text-decoration:underline' }}">{{ $config['fonction'] ?? 'Fonction à préciser' }}</span>
         <div class="signer">
             @unless($brouillon)
@@ -70,10 +76,10 @@ footer { text-align:center; }
         </div>
         <strong>{{ $config['signataire'] ?? 'Signataire à préciser' }}</strong>
     </td>
-@if($type !== 'pv' && ($config['position_cev'] ?? 'gauche') === 'droite')
+    @if($cevDroite)
         <td style="width:35mm">@include('esbtp.diplomes.modeles.cev')</td>
     @endif
-    </tr></table>
+</tr></table>
 @if(filled($config['mentions'] ?? null))
     <div class="avis"><u>{{ $config['titre_avis'] ?? 'AVIS IMPORTANT' }}</u><br>{!! nl2br(e($config['mentions'])) !!}</div>
 @endif

@@ -9,7 +9,7 @@
         resultat.toggleAttribute('data-error', erreur);
         if (erreur) resultat.scrollIntoView({block: 'nearest'});
     };
-    async function charger(url, formulaire = null) {
+    async function charger(url, formulaire = null, simulation = false) {
         const options = {
             headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'},
             cache: 'no-store'
@@ -17,6 +17,7 @@
         if (formulaire) {
             options.method = 'POST';
             options.body = new FormData(formulaire);
+            if (simulation) options.body.set('simulation', '1');
         }
         const reponse = await fetch(url, options);
         if (!reponse.ok || reponse.redirected) {
@@ -52,6 +53,7 @@
     function invalider() {
         trouver('#dm-confirm').hidden = true;
         modifie = true;
+        if (trouver('#dm-simulation')) trouver('#dm-simulation').hidden = true;
         zone.querySelectorAll('#dm-view button, #dm-publish button').forEach(b => b.disabled = true);
         trouver('#dm-frame').hidden = true;
         if (trouver('#dm-open')) trouver('#dm-open').hidden = true;
@@ -86,7 +88,10 @@
             observateur.observe(trouver('#dm-more'));
         }
     }
+    let documentPdf = null;
     function liberer() {
+        documentPdf?.destroy();
+        documentPdf = null;
         if (fichier) URL.revokeObjectURL(fichier);
         fichier = null;
     }
@@ -98,18 +103,63 @@
         history.replaceState(null, '', url);
         suivreHistorique();
     }
-    async function apercu() {
+    async function afficherPage(numero) {
+        const page = await documentPdf.getPage(numero);
+        const canvas = trouver('#dm-frame canvas');
+        const viewport = page.getViewport({scale: 2});
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        await page.render({canvasContext: canvas.getContext('2d'), viewport}).promise;
+        page.cleanup();
+        const total = documentPdf.numPages;
+        trouver('#dm-page').textContent = numero + ' / ' + total;
+        for (const [id, cible] of [['#dm-prev',numero-1],['#dm-next',numero+1]]) {
+            const bouton = trouver(id);
+            bouton.hidden = total === 1;
+            bouton.disabled = cible < 1 || cible > total;
+            bouton.onclick = () => executer(() => afficherPage(cible));
+        }
+        const agrandir = trouver('#dm-expand');
+        agrandir.hidden = !document.fullscreenEnabled;
+        agrandir.onclick = () => document.fullscreenElement ? document.exitFullscreen() : trouver('#dm-frame').requestFullscreen();
+        trouver('#dm-frame').scrollTop = 0;
+    }
+    async function apercu(simulation = false) {
+        const test = trouver('#dm-simulation');
+        if (test) test.hidden = true;
         const formulaire = trouver('#dm-view');
         dire('Génération du brouillon…');
-        const reponse = await charger(formulaire.action, formulaire);
+        const reponse = await charger(formulaire.action, formulaire, simulation);
         if (!reponse.headers.get('content-type')?.includes('application/pdf')) throw new Error('Aperçu PDF indisponible.');
         liberer();
-        fichier = URL.createObjectURL(await reponse.blob());
+        const pdf = await reponse.blob();
+        fichier = URL.createObjectURL(pdf);
         const cadre = trouver('#dm-frame'), lien = trouver('#dm-open');
-        cadre.src = lien.href = fichier;
-        cadre.hidden = lien.hidden = false;
+        lien.href = fichier;
+        lien.hidden = false;
+        cadre.hidden = true;
+        const vide = trouver('#dm-empty');
+        vide.hidden = false;
+        vide.textContent = 'Rendu du PDF…';
+        try {
+            const base = @json(asset('vendor/pdfjs-4.10.38')) + '/';
+            const pdfjs = await import(base + 'pdf.min.js');
+            pdfjs.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+            documentPdf = await pdfjs.getDocument({
+                data: await pdf.arrayBuffer(), isEvalSupported: false
+            }).promise;
+            await afficherPage(1);
+        } catch (e) {
+            vide.textContent = 'Lecteur indisponible. Téléchargez le PDF pour le consulter.';
+            throw new Error(vide.textContent);
+        }
+        cadre.hidden = false;
         trouver('#dm-empty').hidden = true;
-        if (trouver('#dm-publish')) trouver('#dm-publish button').disabled = false;
+        if (trouver('#dm-publish')) trouver('#dm-publish button').disabled = simulation;
+        if (test && simulation && reponse.headers.get('X-Simulation-Cev')) {
+            test.href = reponse.headers.get('X-Simulation-Cev');
+            test.hidden = false;
+        }
         dire('Aperçu prêt. Vérifiez le rendu avant toute publication.');
         trouver('#dm-preview').scrollIntoView({block: 'nearest'});
     }
@@ -168,7 +218,7 @@
         event.preventDefault();
         const formulaire = event.target, publier = formulaire.id === 'dm-publish';
         const envoyer = () => executer(async () => {
-            if (formulaire.id === 'dm-view') return apercu();
+            if (formulaire.id === 'dm-view') return apercu(event.submitter?.name === 'simulation');
             dire(publier ? 'Publication…' : 'Enregistrement…');
             const donnees = await (await charger(formulaire.action, formulaire)).json();
             await ouvrir(donnees.url);

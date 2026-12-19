@@ -41,7 +41,7 @@ final class RenduDiplome
         return $this->composer($modele, $entete, $brouillon, $entete['reference_pv'] ?? 'BROUILLON', null, $lignes);
     }
 
-    public function exemple(ModeleDiplome $modele): string
+    public function exemple(ModeleDiplome $modele, ?string $simulation = null): string
     {
         $donnees = [
             'nom' => 'KOUAMÉ-EXEMPLE', 'prenoms' => 'Éléonore Marie-Christine', 'matricule' => 'FICTIF-001',
@@ -52,6 +52,17 @@ final class RenduDiplome
             'date_emission' => '2026-07-01', 'promotion' => 'Promotion fictive', 'type_jury' => 'Session ordinaire',
             'classe' => 'Licence 3', 'decision' => 'Admis', 'moyenne' => 'S1 14,50 · S2 15,00',
         ];
+
+        if ($simulation !== null) {
+            $fiche = SimulationCev::dossier($modele->type);
+            abort_unless($fiche, 404);
+            $qr = $this->qr->svg($simulation, 320);
+            abort_unless($qr, 422);
+            $donnees['simulation_cev'] = true;
+            $donnees['matricule'] = $fiche->matricule;
+            $donnees['specialite'] = $fiche->specialite;
+            return $this->composer($modele, $donnees, true, $fiche->matricule, $qr);
+        }
 
         return $modele->type === 'pv'
             ? $this->pv($modele, $donnees, [$donnees, ['nom' => 'DIALLO', 'prenoms' => 'Ali', 'matricule' => 'FICTIF-002'] + $donnees])

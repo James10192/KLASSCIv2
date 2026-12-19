@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-19 · codex/lmd-apercu · Navigation LMD et aperçus PDF intégrés pour les attestations et PV.
+
 - 2026-12-19 · codex/attestations-configurables · Attestations de diplôme et d’authenticité personnalisables avec libellés, ordre des blocs et position du CEV KLASSCI.
 
 - 2026-12-19 · codex/bilans-annuel-rentree · La rentrée détaille les inscriptions, plannings et enseignants par classe. Le bilan annuel réunit les résultats et les saisies à vérifier. Les deux tableaux sont filtrables et les PDF reprennent l’en-tête de l’établissement.
