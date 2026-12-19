@@ -31,7 +31,7 @@ class AcademicPilotageReportService
             $base += $semestre;
         }
         if (! $annee) {
-            return $base + ($kind === 'trimestre' ? SemesterGradeSummary::emptyReport() : []) + ['detail' => []] + array_fill_keys([
+            return $base + (in_array($kind, ['trimestre', 'annuel'], true) ? SemesterGradeSummary::emptyReport() : []) + ['detail' => []] + array_fill_keys([
                 'inscrits_valides', 'actifs', 'non_finalises', 'etudiants_distincts', 'classes',
                 'enseignants', 'edt_manquants', 'etudiants_non_soldes', 'notes_manquantes', 'evaluations',
             ], null);
@@ -48,16 +48,25 @@ class AcademicPilotageReportService
             ->groupBy('classe_id')->pluck('dossiers', 'classe_id');
         $plannings = ESBTPEmploiTemps::where('annee_universitaire_id', $id);
         $planifiees = (clone $plannings)->whereNotNull('classe_id')->distinct()->pluck('classe_id');
-        $enseignants = ESBTPSeanceCours::whereIn('emploi_temps_id', $plannings->select('id'))
+        $seances = ESBTPSeanceCours::whereIn('emploi_temps_id', (clone $plannings)->select('id'))
             ->where(fn ($q) => $q->whereNull('annee_universitaire_id')->orWhere('annee_universitaire_id', $id))
-            ->distinct()->count('teacher_id');
+            ->whereNotNull('teacher_id');
+        $parClasse = [];
+        if ($kind === 'trimestre') {
+            $enseignants = $seances->distinct()->count('teacher_id');
+        } else {
+            // Compter chaque intervenant une fois par classe et une fois dans le total annuel.
+            $affectations = $seances->distinct()->toBase()->get(['classe_id', 'teacher_id']);
+            $enseignants = $affectations->pluck('teacher_id')->unique()->count();
+            $parClasse = $affectations->countBy('classe_id')->all();
+        }
 
         $exams = ESBTPEvaluation::where('annee_universitaire_id', $id)
             ->when($variantes !== null, fn ($q) => $q->whereIn('periode', $variantes))
             ->where('date_evaluation', '<', today())
             ->whereNotIn('status', [ESBTPEvaluation::STATUS_DRAFT, ESBTPEvaluation::STATUS_CANCELLED]);
-        if ($kind === 'trimestre') {
-            $base += (new SemesterGradeSummary())->build($exams, $effectifs);
+        if ($kind === 'trimestre' || $kind === 'annuel') {
+            $base += (new SemesterGradeSummary())->build($exams, $effectifs, annuel: $kind === 'annuel');
         } else {
             // Une évaluation partiellement saisie ne compte pas comme vide.
             $avecNote = ESBTPNote::select('evaluation_id')->whereColumn('evaluation_id', 'esbtp_evaluations.id');
@@ -67,26 +76,34 @@ class AcademicPilotageReportService
                     $avecNote->toBase()->getBindings())
                 ->groupBy('classe_id')->toBase()->get()->keyBy('classe_id');
 
+            $ids = $effectifs->keys()->filter();
+            $noms = ESBTPClasse::whereIn('id', $ids)->pluck('name', 'id');
             $detail = [];
-            if ($kind === 'annuel') {
-                $ids = $effectifs->keys()->merge($evaluations->keys())->unique()->filter();
-                $noms = ESBTPClasse::whereIn('id', $ids)->pluck('name', 'id');
-                foreach ($ids as $classeId) {
-                    $ligne = $evaluations->get($classeId);
-                    $detail[] = [
-                        'classe' => $noms->get($classeId) ?? 'Classe archivée #'.$classeId,
-                        'inscriptions' => (int) $effectifs->get($classeId, 0),
-                        'evaluations' => (int) ($ligne->total ?? 0),
-                        'vides' => (int) ($ligne->vides ?? 0),
-                    ];
-                }
-                $detail = collect($detail)->sortBy('classe', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
+            foreach ($ids as $classeId) {
+                $ligne = $evaluations->get($classeId);
+                $detail[] = [
+                    'classe_id' => $classeId,
+                    'classe' => $noms->get($classeId) ?? 'Classe archivée #'.$classeId,
+                    'inscriptions' => (int) $effectifs->get($classeId, 0),
+                    'evaluations' => (int) ($ligne->total ?? 0),
+                    'vides' => (int) ($ligne->vides ?? 0),
+                ];
             }
+            $detail = collect($detail)->sortBy('classe', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
             $base += [
                 'notes_manquantes' => (int) $evaluations->sum('vides'),
                 'evaluations' => (int) $evaluations->sum('total'),
                 'detail' => $detail,
             ];
+        }
+
+        if ($kind !== 'trimestre') {
+            $planning = $planifiees->flip();
+            foreach ($base['detail'] as $index => $ligne) {
+                $classeId = $ligne['classe_id'];
+                $base['detail'][$index]['planning'] = $planning->has($classeId);
+                $base['detail'][$index]['enseignants'] = (int) ($parClasse[$classeId] ?? 0);
+            }
         }
 
         $payload = $base + [

@@ -13,6 +13,8 @@ ligne reste ouverte, `git push origin presentation:<école>` est refusé
 Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
+
+- 2026-12-19 · codex/bilans-annuel-rentree · La rentrée détaille les inscriptions, plannings et enseignants par classe. Le bilan annuel réunit les résultats et les saisies à vérifier. Les deux tableaux sont filtrables et les PDF reprennent l’en-tête de l’établissement.
 - 2026-12-19 · codex/pilotage-semestre · Le rapport de fin de semestre affiche les classes à relancer et la part des notes atteignant 10/20. Filtrez les matières par classe, saisie, moyenne ou absence. Les anciens liens restent utilisables.
 
 - 2026-12-19 · #2083 · Les demandes de diplôme restent avec leur étudiant après correction du matricule. La scolarité conserve les réponses et reçoit un avertissement en cas de doublon.
