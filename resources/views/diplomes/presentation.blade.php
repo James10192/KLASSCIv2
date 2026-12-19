@@ -61,11 +61,12 @@
 @media(max-width:576px){
     .dip-wrap .dip-heading {align-items:flex-start;gap:.75rem}
     .dip-wrap .dip-heading>i,.dip-wrap .dip-hero .dip-btn i {display:none}
-    .dip-wrap .dip-hero {padding:.875rem 1rem;gap:.75rem;margin-bottom:.875rem}
-    .dip-wrap .dip-heading h1 {font-size:1.25rem}
-    .dip-wrap .dip-heading p {font-size:.875rem;line-height:1.4;margin-top:.25rem}
-    .dip-wrap .dip-hero .dip-actions {gap:.375rem}
-    .dip-wrap .dip-hero a.dip-btn {font-size:.875rem;padding:.5rem;min-height:44px;white-space:normal}
+    .dip-wrap .dip-hero {padding:.625rem .75rem;gap:.5rem;margin-bottom:.625rem}
+    .dip-wrap .dip-heading h1 {font-size:1.125rem}
+    .dip-wrap .dip-heading p {font-size:.84375rem;line-height:1.25;margin-top:.125rem}
+    .dip-wrap .dip-hero .dip-actions {display:grid;grid-template-columns:repeat(auto-fit,minmax(4rem,1fr));gap:.25rem}
+    .dip-wrap .dip-hero .dip-actions a.dip-btn {min-width:0;line-height:1.2;padding:.125rem;overflow-wrap:anywhere}
+    .dip-wrap .dip-hero a.dip-btn {font-size:.8125rem;padding:.375rem;min-height:44px;white-space:normal}
     .dip-wrap .dip-actions {width:100%}
     .dip-wrap .dip-actions>:is(a,button) {flex:1 1 auto;justify-content:center}
     .dip-wrap .dip-field input:not([type=checkbox]),.dip-wrap .au-select-trigger {font-size:1rem}

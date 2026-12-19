@@ -3,7 +3,7 @@
 @include('diplomes.presentation')
 @section('content')
 <main class="dip-wrap">
-    <header class="dip-hero"><div class="dip-heading"><i class="fas fa-graduation-cap" aria-hidden="true"></i><div><h1>Mes attestations de diplôme</h1><p>Retrouvez vos originaux ou transmettez une demande à la scolarité.</p></div></div></header>
+    <header class="dip-hero"><div class="dip-heading"><i class="fas fa-graduation-cap" aria-hidden="true"></i><div><h1>Mes attestations de diplôme</h1><p>Originaux et demandes à la scolarité.</p></div></div></header>
     @include('diplomes.retour')
     @foreach($dossiers as $dossier)
         <section class="dip-card">

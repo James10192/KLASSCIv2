@@ -5,7 +5,7 @@
 <main class="dip-wrap">
     <a href="{{ route('esbtp.diplomes.index') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> Registre des diplômes</a>
     <header class="dip-hero">
-        <div class="dip-heading"><i class="fas fa-folder-open" aria-hidden="true"></i><div><h1>Sessions et procès-verbaux</h1><p>Consultez les promotions et vérifiez le dépôt des procès-verbaux signés.</p></div></div>
+        <div class="dip-heading"><i class="fas fa-folder-open" aria-hidden="true"></i><div><h1>Sessions et procès-verbaux</h1><p>Suivi des PV signés par promotion.</p></div></div>
         @can('diplomes.create')
             <a class="dip-btn" href="{{ route('esbtp.diplomes.sessions.create') }}"><i class="fas fa-plus"></i> Nouvelle session</a>
         @endcan

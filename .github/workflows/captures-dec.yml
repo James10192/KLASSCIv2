@@ -89,13 +89,13 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
-          git fetch --depth=1 origin b64fee0eb3660cc4d8e755f6932fbbb66832fad0
+          git fetch --depth=1 origin da635f7a5b5cab334a5f419ee3442bee98ba233b
           mkdir -p "$RUNNER_TEMP/doc-captures"
           cp .env.testing .env
           failed=0
-          for phase in apres; do
+          for phase in apres avant; do
             if [ "$phase" != apres ]; then
-              source="b64fee0eb3660cc4d8e755f6932fbbb66832fad0"
+              source="da635f7a5b5cab334a5f419ee3442bee98ba233b"
               if [ "$phase" = avant-finance ]; then source="$FINANCE"; fi
               git restore --source="$source" -- app routes resources/views public/js public/css config resources/data bootstrap/app.php
               php artisan view:clear
