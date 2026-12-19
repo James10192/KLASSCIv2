@@ -107,13 +107,9 @@
                     @endforeach
                 </div>
                 <div class="dm-two">
-                    <label>Position du logo
-                        <select name="config[position_logo]">
-                            @foreach(['left'=>'À gauche','center'=>'Au-dessus du nom','right'=>'À droite'] as $position=>$libelle)
-                                <option value="{{ $position }}" @selected(($config['position_logo'] ?? 'left') === $position)>{{ $libelle }}</option>
-                            @endforeach
-                        </select>
-                    </label>
+                    <div class="dm-choice">Position du logo
+            <x-au-select name="config[position_logo]" label="Position du logo" :options="['left'=>'À gauche','center'=>'Au-dessus du nom','right'=>'À droite']" :value="$config['position_logo'] ?? 'left'" :placeholder-is-first-option="false" />
+        </div>
                     @foreach(\App\Domain\Diplomes\IdentiteModele::TAILLES as $cle => [$min, $max])
                         <label>{{ $cle === 'hauteur_logo' ? 'Hauteur maximale du logo' : 'Hauteur maximale de la signature' }} (px)
                             <input type="number" name="config[{{ $cle }}]" min="{{ $min }}" max="{{ $max }}" value="{{ $config[$cle] ?? $identite[$cle] }}">
@@ -139,9 +135,9 @@
                 <summary>Format et identité visuelle</summary>
                 <div class="dm-two">
                     @foreach(['format'=>['Format', ['A4'=>'A4', 'Letter'=>'Lettre US']], 'orientation'=>['Orientation', ['portrait'=>'Portrait','landscape'=>'Paysage']], 'bordure'=>['Bordure', ['none'=>'Aucune','solid'=>'Simple','double'=>'Double']], 'police'=>['Police', array_combine($polices,$polices)]] as $cle => [$nom,$options])
-                        <label>{{ $nom }}<select name="config[{{ $cle }}]">
-                            @foreach($options as $val => $libelle)<option value="{{ $val }}" @selected($config[$cle] === $val)>{{ $libelle }}</option>@endforeach
-                        </select></label>
+                        <div class="dm-choice">{{ $nom }}
+                            <x-au-select :name="'config['.$cle.']'" :label="$nom" :options="$options" :value="$config[$cle]" :placeholder-is-first-option="false" />
+                        </div>
                     @endforeach
                     @foreach(['taille'=>['Corps (pt)',9,14], 'marge'=>['Marges (mm)',10,28], 'espacement'=>['Entre les blocs (mm)',2,10]] as $cle=>[$nom,$min,$max])
                         <label>{{ $nom }}<input type="number" name="config[{{ $cle }}]" required min="{{ $min }}" max="{{ $max }}" value="{{ $config[$cle] }}"></label>

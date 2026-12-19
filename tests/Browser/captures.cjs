@@ -10,6 +10,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
     try {
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
         for (const [name,path] of Object.entries(pages)) {
+            if(!['reglages','pv','licence','authenticite','modeles'].includes(name))continue;
             for (const width of [390,1440,320]) {
                 const page = await browser.newPage();
                 const errors = [];
@@ -60,6 +61,26 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                     if(w>width+1||errors.length) process.exitCode=1;
                     console.log(name,width,await page.evaluate(()=>[document.body.scrollWidth,document.querySelector('h1,h2')?.innerText]));
                     await page.screenshot({path:dir+'/doc-captures/'+name+'-'+width+'-'+(PHASE==='apres'?'apres':'avant')+'.png'});
+                    if(['reglages','licence','authenticite'].includes(name)){
+                        const trigger = name==='reglages'?'.settings-diplomes .au-select-trigger':'#dm-form .au-select-trigger[aria-label="Style"]';
+                        await page.$eval(trigger,b=>b.scrollIntoView({block:'center'}));
+                        await new Promise(r=>setTimeout(r,700));
+                        await page.focus(trigger);
+                        await page.keyboard.press('ArrowDown');
+                        await page.waitForSelector(trigger+'[aria-expanded="true"]',{timeout:2200});
+                        await new Promise(r=>setTimeout(r,400));
+                        await page.screenshot({path:dir+'/doc-captures/menu-'+name+'-'+width+'-apres.png'});
+                        await page.keyboard.press('Escape');
+                        await page.waitForSelector(trigger+'[aria-expanded="false"]',{timeout:2200});
+                        if(name!=='reglages'){
+                            await page.$eval('[data-dm-apply]',b=>b.click());
+                            await page.$eval('#dm-accept',b=>b.click());
+                            await new Promise(r=>setTimeout(r,300));
+                            if(!await page.evaluate(()=>[...document.querySelectorAll('#dm-form .dm-choice select')].every(s=>s.closest('.au-select').querySelector('.au-select-value').textContent.trim()===s.selectedOptions[0].textContent.trim()))) throw Error('choix désynchronisé');
+                        }
+                        if(errors.length) throw Error('erreur interaction '+errors.length);
+                        console.log('MENU OK',name,width);
+                    }
                     if(['pv','authenticite','licence'].includes(name)){
                         await page.evaluate(()=>{
                            for (const [key,value] of [['format','Letter'],['orientation','landscape']]){

@@ -50,6 +50,10 @@
         carte.scrollIntoView({block: 'nearest'});
         trouver('#dm-cancel').focus({preventScroll: true});
     }
+    function renseigner(champ, valeur) {
+        champ.value = valeur ?? '';
+        if (champ.tagName === 'SELECT') champ.dispatchEvent(new Event('change', {bubbles:true}));
+    }
     function invalider() {
         trouver('#dm-confirm').hidden = true;
         modifie = true;
@@ -193,7 +197,7 @@
             confirmer('Reprendre le nom, le sous-titre, les couleurs, le logo disponible, les coordonnées du signataire et le filigrane de l’établissement ? Les fichiers de signature restent inchangés.', 'Reprendre', () => {
                 for (const [cle, valeur] of Object.entries(JSON.parse(identite.dataset.dmIdentity))) {
                     const champ = form.elements.namedItem('config[' + cle + ']');
-                    if (champ) champ.value = valeur ?? '';
+                    if (champ) renseigner(champ, valeur);
                 }
                 if (form.elements.import_logo) {
                     form.elements.import_logo.checked = true;
@@ -209,7 +213,7 @@
         if (appliquer) {
             const form = appliquer.form;
             const selection = form.elements.namedItem('config[style]').selectedOptions[0];
-            const preset = JSON.parse(selection.dataset.dmPreset);
+            const preset = JSON.parse(appliquer.dataset.dmPresets)[selection.value];
             confirmer('Remplacer le titre, l’introduction, la mise en page et les champs visibles par le préréglage « ' + selection.textContent + ' » ?', 'Appliquer', () => {
                 for (const [cle, valeur] of Object.entries(preset)) {
                     if (cle === 'champs') {
@@ -217,7 +221,7 @@
                             champ.checked = valeur.includes(champ.value);
                         });
                     } else {
-                        form.elements.namedItem('config[' + cle + ']').value = valeur ?? '';
+                        renseigner(form.elements.namedItem('config[' + cle + ']'), valeur);
                     }
                 }
                 invalider();
