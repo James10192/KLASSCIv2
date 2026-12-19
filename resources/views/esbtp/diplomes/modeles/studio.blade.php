@@ -74,7 +74,7 @@
     #dm-root #dm-guide .btn-acasi {padding:8px}
 }
 #dm-root .dm-header {
-    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+    display:flex; flex-direction:row; align-items:center; justify-content:space-between; flex-wrap:wrap;
     gap:12px; margin:0 0 18px; padding:0; background:none; box-shadow:none;
 }
 #dm-root .dm-heading {flex:1 1 25rem;min-width:0}
@@ -127,7 +127,11 @@
     #dm-root .dm-long {display:none}
     #dm-root .dm-tabs {grid-template-columns:1fr 1.3fr 1fr}
     #dm-root .dm-tabs a {font-size:.82rem;min-height:44px;line-height:1.2;padding:6px 2px;overflow-wrap:anywhere}
-    #dm-root .dm-commands {gap:4px}
+    #dm-root .dm-header {text-align:left;margin-bottom:12px}
+    #dm-root .dm-heading {flex:1 1 100%}
+    #dm-root .dm-heading h1 {font-size:1.25rem;gap:8px}
+    #dm-root .dm-heading .dm-subtitle {margin-top:6px}
+    #dm-root .dm-commands {gap:4px;width:100%;justify-content:flex-start}
     #dm-root .dm-commands .btn-acasi {padding:6px 8px}
     #dm-root .dm-grid .main-card {padding:14px}
 }
