@@ -4,7 +4,7 @@
 @section('content')
 <main class="dip-wrap">
     <a href="{{ route('esbtp.diplomes.index') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> Registre des diplômes</a>
-    <header class="dip-hero"><div class="dip-heading"><i class="fas fa-inbox" aria-hidden="true"></i><div><h1>Demandes d’attestations</h1><p>Retrouvez les demandes des étudiants par matricule.</p></div></div></header>
+    <header class="dip-hero"><div class="dip-heading"><i class="fas fa-inbox" aria-hidden="true"></i><div><h1>Demandes d’attestations</h1><p>Recherche par matricule.</p></div></div></header>
     @include('diplomes.retour')
     <form class="dip-actions dip-card" data-dip-filter>
         <label class="dip-field">Matricule<input name="q" value="{{ $q }}" maxlength="100"></label>

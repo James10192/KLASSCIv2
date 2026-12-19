@@ -14,7 +14,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ### Affichage mobile et aide contextuelle
 
-Les bandeaux des rapports et des listes LMD sont plus compacts. Les sélecteurs distinguent le suivi des matières et des classes. L’aide du studio reprend les commandes visibles.
+Les rapports et listes LMD affichent leurs actions plus haut sur téléphone. Les indicateurs passent au-dessus de leur libellé sur les écrans de moins de 360 px. Les sélecteurs distinguent le suivi des matières et des classes. L’aide du studio reprend les commandes visibles.
 
 ### Scolarité et diplômes · comparatifs de décembre
 

@@ -4,7 +4,7 @@
 @section('content')
 <main class="dip-wrap">
     <header class="dip-hero">
-        <div class="dip-heading"><i class="fas fa-graduation-cap" aria-hidden="true"></i><div><h1>Registre des diplômes</h1><p>Retrouvez un dossier et vérifiez la décision du jury avant émission.</p></div></div>
+        <div class="dip-heading"><i class="fas fa-graduation-cap" aria-hidden="true"></i><div><h1>Registre des diplômes</h1><p>Vérifiez la décision avant émission.</p></div></div>
         <nav class="dip-actions" aria-label="Gestion des diplômes">
             <a class="dip-btn secondary" href="{{ route('esbtp.diplomes.demandes.index') }}"><i class="fas fa-inbox"></i> Demandes</a>
             @can('diplomes.templates')

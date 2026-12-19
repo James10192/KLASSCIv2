@@ -103,18 +103,27 @@
 }
 
 @media screen and (max-width:767px) {
-    #rapport-pedagogique .rdx-hero { padding:.875rem 1rem; }
-    #rapport-pedagogique .rdx-hero h1 { font-size:1.3rem; }
-    #rapport-pedagogique .rdx-hero-top { gap:.65rem; }
+    #rapport-pedagogique .rdx-hero { padding:.65rem .75rem; }
+    #rapport-pedagogique .rdx-hero h1 { font-size:1.125rem; }
+    #rapport-pedagogique .rdx-hero-top { gap:.4rem; }
     #rapport-pedagogique .rdx-hero .pdf-actions__label { display:inline; }
     #rapport-pedagogique .rdx-hero .pdf-actions { width:100%; }
     #rapport-pedagogique .rdx-hero .pdf-actions__btn {
         flex:1 1 auto; justify-content:center; border-radius:10px;
-        padding:.5rem .65rem; color:#033a8e; background:white;
+        padding:.375rem .45rem; color:#033a8e; background:white; font-size:.8125rem; gap:.25rem;
     }
-    #rapport-pedagogique .rdx-kpis { margin-top:.8rem; gap:.5rem; }
-    #rapport-pedagogique .rdx-kpi { padding:.5rem .625rem; border-radius:12px; }
+    #rapport-pedagogique .rdx-kpis { margin-top:.45rem; gap:.25rem; }
+    #rapport-pedagogique .rdx-kpi { padding:.375rem .5rem; border-radius:8px; min-height:0; justify-content:center; }
+    #rapport-pedagogique .rdx-hero p { margin:.125rem 0 0; line-height:1.25; }
+    #rapport-pedagogique .rdx-kpi-body { display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; gap:.125rem .375rem; width:100%; }
+    #rapport-pedagogique .rdx-kpi-body .rdx-kpi-label { flex:1 1 4.25rem; min-width:0; margin:0; overflow-wrap:anywhere; }
+    #rapport-pedagogique .rdx-kpi-value { line-height:1.1; overflow-wrap:anywhere; }
     #rapport-pedagogique .rdx-kpi-icon { display:none; }
-    #rapport-pedagogique .rdx-kpi-value { font-size:1.3rem; }
-    #rapport-pedagogique .rdx-kpi-label { font-size:.85rem; line-height:1.33; }
+    #rapport-pedagogique .rdx-kpi-value { font-size:1.125rem; }
+    #rapport-pedagogique .rdx-kpi-label { font-size:.8125rem; line-height:1.2; }
+}
+@media screen and (max-width:359px) {
+    #rapport-pedagogique .rdx-kpi { padding:.25rem; }
+    #rapport-pedagogique .rdx-kpi-body { flex-direction:column; align-items:flex-start; gap:.125rem; }
+    #rapport-pedagogique .rdx-kpi-body .rdx-kpi-label { flex:none; width:100%; hyphens:auto; }
 }

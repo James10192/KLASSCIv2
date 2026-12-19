@@ -55,17 +55,17 @@
     <x-role-hero
         :icon="$heroIcon"
         :title="$title"
-        :subtitle="$semestriel ? $report['periode_label'].' · '.($report['annee'] ?? 'Année non sélectionnée') : ($kind === 'annuel' ? 'Résultats et suivi des évaluations' : 'Inscriptions, plannings et affectations').' · '.($report['annee'] ?? 'Année non sélectionnée')"
+        :subtitle="$semestriel ? $report['periode_label'].' · '.($report['annee'] ?? 'Année non sélectionnée') : ($report['annee'] ?? 'Année non sélectionnée')"
         :kpis="$semestriel ? [
             [
                 'icon' => 'fa-calendar-check',
                 'value' => $report['evaluations'] ?? '—',
-                'label' => 'Évaluations passées du semestre',
+                'label' => 'Évaluations passées',
             ],
             [
                 'icon' => 'fa-pen-clip',
                 'value' => $report['notes_manquantes'] ?? '—',
-                'label' => 'Sans saisie ce semestre',
+                'label' => 'Sans saisie',
                 'tone' => $report['notes_manquantes'] > 0 ? 'alert' : null,
             ],
         ] : [
