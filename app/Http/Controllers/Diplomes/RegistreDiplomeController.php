@@ -16,7 +16,7 @@ class RegistreDiplomeController extends Controller
 {
     public function index(Request $request)
     {
-        $query = FiltreDossiers::appliquer($request)->with(['etudiant:id,nom,prenoms,matricule', 'session']);
+        $query = FiltreDossiers::appliquer($request)->with(['etudiant:id,nom,prenoms,matricule,sexe,date_naissance,lieu_naissance,nationalite', 'session']);
         $dossiers = $query->orderByDesc('id')->cursorPaginate(20)->withQueryString();
         $session = $request->filled('session_id') ? SessionJury::findOrFail($request->integer('session_id')) : null;
         $etudiant = $request->filled('etudiant_id') ? ESBTPEtudiant::findOrFail($request->integer('etudiant_id')) : null;

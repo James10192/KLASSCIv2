@@ -117,6 +117,27 @@
         if (event.target.closest('#dm-form')) invalider();
     });
     zone.addEventListener('click', event => {
+        const appliquer = event.target.closest('[data-dm-apply]');
+        if (appliquer) {
+            const form = appliquer.form;
+            const selection = form.elements.namedItem('config[style]').selectedOptions[0];
+            const preset = JSON.parse(selection.dataset.dmPreset);
+            confirmer('Remplacer le titre, l’introduction, la mise en page, les couleurs et les champs visibles par le préréglage « ' + selection.textContent + ' » ?', 'Appliquer', () => {
+                for (const [cle, valeur] of Object.entries(preset)) {
+                    if (cle === 'champs') {
+                        form.querySelectorAll('input[name="config[champs][]"]').forEach(champ => {
+                            champ.checked = valeur.includes(champ.value);
+                        });
+                    } else {
+                        form.elements.namedItem('config[' + cle + ']').value = valeur ?? '';
+                    }
+                }
+                invalider();
+                dire('Préréglage appliqué. Enregistrez et prévisualisez pour vérifier le résultat.');
+                appliquer.focus();
+            });
+            return;
+        }
         const lien = event.target.closest('[data-dm-link]'), bouton = event.target.closest('[data-dm-move]');
         if (lien && !event.ctrlKey && !event.metaKey) {
             event.preventDefault();

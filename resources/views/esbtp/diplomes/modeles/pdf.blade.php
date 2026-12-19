@@ -61,7 +61,7 @@
             <div class="petit">{!! nl2br(e($config['entete'] ?? '')) !!}</div></td>
         <td class="reperes petit"><strong>{{ $numero }}</strong>
             @if($brouillon)<div class="brouillon">Sans valeur officielle</div>@endif
-            @if($type !== 'pv')<div>{{ $dateFr($donnees['date_emission'] ?? now()) }}</div>@endif
+            @if($type !== 'pv')<div>@if(filled($config['ville'] ?? null)){{ $config['ville'] }}, @endif{{ $dateFr($donnees['date_emission'] ?? now()) }}</div>@endif
         </td>
     </tr>
 </table>
@@ -73,7 +73,8 @@
             @break
         @case('identite')
             <div class="bloc centre">
-                <h2>{{ $donnees['nom'] }} {{ $donnees['prenoms'] }}</h2>
+                <h2>@isset($visible['civilite']){{ $donnees['civilite'] ?? '' }}@endisset {{ $donnees['nom'] }} {{ $donnees['prenoms'] }}</h2>
+                @include('esbtp.diplomes.modeles.naissance')
                 @isset($visible['matricule'])<div class="petit">Matricule {{ $donnees['matricule'] ?? '—' }}</div>@endisset
             </div>
             @break
@@ -85,7 +86,8 @@
             @break
         @case('details')
             <div class="bloc">
-                <p>Décision du jury du {{ $dateFr($donnees['date_jury'] ?? '—') }}
+                <p>Décision du {{ $config['instance_jury'] ?? 'jury' }} du {{ $dateFr($donnees['date_jury'] ?? '—') }}
+                    @if(filled($config['lieu_jury'] ?? null)) à {{ $config['lieu_jury'] }}@endif
                     @if(isset($visible['reference_pv']) && filled($donnees['reference_pv'] ?? null)) · PV {{ $donnees['reference_pv'] }}@endif</p>
                 @if(isset($visible['mention']) && filled($donnees['mention'] ?? null))<p>Mention {{ $donnees['mention'] }}</p>@endif
                 @isset($visible['annee'])<p>Année universitaire {{ $donnees['annee'] ?? '—' }}</p>@endisset
@@ -127,11 +129,7 @@
     <tr>
         @if($type !== 'pv')
             <td style="width:35mm">
-                @if($code)
-                    <img src="{{ $code }}" style="width:25mm;height:25mm" alt="QR de vérification"><br>Vérifier le document
-                @else
-                    <div style="height:25mm">QR réservé à l’original</div>
-                @endif
+                @include('esbtp.diplomes.modeles.cev')
             </td>
         @endif
         @if(filled($config['cosignataire'] ?? null))

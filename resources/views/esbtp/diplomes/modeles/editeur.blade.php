@@ -28,11 +28,14 @@
                 <button class="btn-acasi primary" type="submit" value="voir"><i class="fas fa-file-pdf"></i> Enregistrer et prévisualiser</button>
                 <button class="btn-acasi secondary" type="submit" value="sauver">{{ $ancienne ? 'Créer une copie' : 'Enregistrer le brouillon' }}</button>
             </div>
+            @if($type !== 'pv')
+                @include('esbtp.diplomes.modeles.styles-attestation')
+            @endif
             <details open>
                 <summary>Établissement et textes</summary>
-                <label>Établissement *<input name="config[etablissement]" value="{{ $config['etablissement'] }}" maxlength="140"></label>
+                <label>Établissement *<textarea rows="2" name="config[etablissement]" maxlength="140">{{ $config['etablissement'] }}</textarea></label>
                 <label>Titre *<input name="config[titre]" value="{{ $config['titre'] }}" maxlength="100"></label>
-                @foreach(['entete' => ['En-tête', 200], 'texte' => ['Texte principal *', 480], 'mentions' => ['Mentions complémentaires', 280], 'pied' => ['Pied de page', 230]] as $cle => [$nom,$max])
+                @foreach(['entete' => ['En-tête', 200], 'texte' => [$type === 'pv' ? 'Texte principal *' : 'Introduction ou texte principal', 480], 'mentions' => ['Mentions complémentaires', 280], 'pied' => ['Pied de page', 230]] as $cle => [$nom,$max])
                     <label>{{ $nom }}<textarea name="config[{{ $cle }}]" rows="{{ $cle === 'texte' ? 3 : 2 }}" maxlength="{{ $max }}">{{ $config[$cle] ?? '' }}</textarea></label>
                 @endforeach
                 <p class="dm-muted">Texte brut uniquement. Les champs marqués * sont requis pour publier.</p>

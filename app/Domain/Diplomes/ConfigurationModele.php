@@ -22,7 +22,7 @@ final class ConfigurationModele
     {
         return $type === 'pv'
             ? ['promotion' => 'Promotion', 'classe' => 'Classe', 'moyenne' => 'Moyennes', 'mention' => 'Mention']
-            : ['matricule' => 'Matricule', 'mention' => 'Mention', 'annee' => 'Année universitaire', 'reference_pv' => 'Référence du PV'];
+            : ['matricule' => 'Matricule', 'mention' => 'Mention', 'annee' => 'Année universitaire', 'reference_pv' => 'Référence du PV'] + StylesAttestation::IDENTITE;
     }
 
     public static function initiale(string $type): array
@@ -56,7 +56,7 @@ final class ConfigurationModele
             'encre' => $pdf['text_color'] ?? '#1e293b',
             'numerotation' => '{TYPE}-{ANNEE}-{NUM}',
             'blocs' => array_keys(self::blocs($type)),
-            'champs' => array_keys(self::champs($type)),
+            'champs' => array_keys(array_diff_key(self::champs($type), StylesAttestation::IDENTITE)),
         ];
     }
 
@@ -89,10 +89,23 @@ final class ConfigurationModele
             'encre' => ['required', 'regex:/^#[a-fA-F0-9]{6}$/D'],
             'blocs' => ['required', 'array', 'list', 'size:'.count($blocs)],
             'blocs.*' => ['distinct', Rule::in($blocs)],
-            'champs' => ['sometimes', 'array', 'list', 'max:4'],
+            'champs' => ['sometimes', 'array', 'list', 'max:'.count(self::champs($type))],
             'champs.*' => ['distinct', Rule::in(array_keys(self::champs($type)))],
             'numerotation' => ['required', 'string', 'max:60', 'regex:/^(?=.*\{TYPE\})(?=.*\{ANNEE\})(?=.*\{NUM\})(?:[A-Z0-9._\/-]|\{TYPE\}|\{ANNEE\}|\{NUM\})+$/D'],
         ];
+        if ($type !== 'pv') {
+            $regles['style'] = ['sometimes', 'string', Rule::in(array_keys(StylesAttestation::STYLES))];
+            foreach (StylesAttestation::TEXTES as $cle => [, $max]) {
+                $regles[$cle] = $texte($max);
+            }
+            foreach (StylesAttestation::COULEURS as $cle => $couleur) {
+                $regles[$cle] = ['sometimes', ...$regles['couleur']];
+            }
+            if (in_array($valeurs['style'] ?? '', ['institutionnel', 'ornemental'], true)) {
+                $regles['texte'] = $texte(480);
+                $valeurs += StylesAttestation::COULEURS;
+            }
+        }
         $valides = Validator::make($valeurs, $regles, [
             'required' => 'Complétez le champ « :attribute » avant publication.',
             'required_with' => 'Complétez les deux champs du second signataire.',

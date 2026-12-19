@@ -45,6 +45,8 @@ final class RenduDiplome
     {
         $donnees = [
             'nom' => 'KOUAMÉ-EXEMPLE', 'prenoms' => 'Éléonore Marie-Christine', 'matricule' => 'FICTIF-001',
+            'civilite' => 'Madame', 'date_naissance' => '12/04/2002', 'lieu_naissance' => 'Ville Exemple',
+            'nationalite' => 'ivoirienne',
             'annee' => '2025-2026', 'reference_pv' => 'PV-FICTIF-001', 'date_jury' => '2026-06-30',
             'diplome' => 'Licence', 'specialite' => 'Sciences et technologies', 'mention' => 'Bien',
             'date_emission' => '2026-07-01', 'promotion' => 'Promotion fictive', 'type_jury' => 'Session ordinaire',
@@ -65,7 +67,12 @@ final class RenduDiplome
         $config = ConfigurationModele::valider($modele->type, $modele->configuration, ! $brouillon);
         $images = $this->images->embarquer($modele->configuration);
         $type = $modele->type;
-        $pdf = Pdf::loadView('esbtp.diplomes.modeles.pdf', compact(
+        $personnalise = ($config['style'] ?? 'classique') !== 'classique';
+        if ($type !== 'pv') {
+            $config['titre'] = str_replace('{diplome}', $donnees['diplome'], $config['titre'] ?? ModeleDiplome::TYPES[$type]);
+        }
+        $vue = $personnalise ? 'attestation' : 'pdf';
+        $pdf = Pdf::loadView('esbtp.diplomes.modeles.'.$vue, compact(
             'config', 'images', 'donnees', 'type', 'lignes', 'brouillon', 'numero', 'code'
         ))->setPaper(strtolower($config['format']), $config['orientation'])
             ->setOptions([
@@ -82,6 +89,10 @@ final class RenduDiplome
         if ($type === 'pv') {
             $font = $pdf->getDomPDF()->getFontMetrics()->getFont('DejaVu Sans', 'normal');
             $canvas->page_text($canvas->get_width() - 100, $canvas->get_height() - 22, '{PAGE_NUM} / {PAGE_COUNT}', $font, 8);
+        }
+
+        if ($personnalise) {
+            CadreAttestation::dessiner($canvas, $config);
         }
 
         return $pdf->output();

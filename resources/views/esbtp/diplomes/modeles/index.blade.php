@@ -21,6 +21,7 @@
         #dm-root details {border-top:1px solid #e2e8f0;padding:14px 0}
         #dm-root summary {font-weight:650;color:#16375f;cursor:pointer}
         #dm-root .dm-order,#dm-root .dm-version {display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #edf2f7;flex-wrap:wrap}
+        #dm-root form:has(select[name="config[style]"] option:checked:not([value="classique"])) #dm-order {display:none}
         #dm-root .dm-order button {border:1px solid #cbd5e1;border-radius:6px;background:white;min-width:34px;height:34px;color:var(--dm-blue)}
         #dm-root .dm-order button:disabled,#dm-root .btn-acasi:disabled {opacity:.48;cursor:not-allowed}
         #dm-root .btn-acasi {display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 14px;border-radius:10px;font-weight:600;border:1px solid #d8e3f1;white-space:normal}
