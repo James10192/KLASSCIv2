@@ -29,14 +29,12 @@
     if ($semestriel) {
         $params['periode'] = $report['periode'];
         $indicateurs = [[
-            'icon' => 'fa-calendar-xmark',
             'label' => 'Classes sans planning annuel',
             'value' => $report['edt_manquants'],
             'hint' => 'Aucun planning enregistré',
         ]];
         if ($report['avec_solde']) {
             $indicateurs[] = [
-                'icon' => 'fa-user-clock',
                 'label' => 'Étudiants avec solde restant',
                 'value' => $report['etudiants_non_soldes'],
                 'hint' => 'Solde de l’année, échéances à venir incluses',
@@ -102,6 +100,7 @@
         @endif
     </x-role-hero>
 
+    <div class="rp-sheet">
     <form method="get" id="rp-annee" class="rp-toolbar">
         <div class="rp-control">
         <label for="rp-selection">Année du rapport</label>
@@ -122,26 +121,23 @@
     @if($report['annee_id'])
     @if($semestriel)
         @include('esbtp.rapports.suivi-semestre')
-        <h2 class="rp-year">Bilan annuel · {{ $report['annee'] }}</h2>
-        <p>{{ $report['inscrits_valides'] }} inscriptions validées · {{ $report['classes'] }} classes · {{ $report['enseignants'] }} enseignants</p>
-    <div class="rp-grid">
-        @foreach($indicateurs as $ind)
-            @php $alerte = $ind['value'] > 0; @endphp
-            <div class="rp-card {{ $alerte ? 'rp-card--warn' : '' }}">
-                <div class="rp-card-icon"><i class="fas {{ $ind['icon'] }}"></i></div>
-                <div class="rp-card-value">{{ $ind['value'] ?? '—' }}</div>
-                <div class="rp-card-label">{{ $ind['label'] }}</div>
-                <div class="rp-card-hint">{{ $ind['hint'] }}</div>
-                @if($alerte)
-                    <span class="rp-card-badge">À traiter</span>
-                @elseif($ind['value'] === null)
-                    <span class="rp-card-badge">Indisponible</span>
-                @else
-                    <span class="rp-card-badge rp-card-badge--ok">Aucun cas</span>
-                @endif
-            </div>
-        @endforeach
-    </div>
+        <section class="rp-detail">
+            <h2>Bilan annuel · {{ $report['annee'] }}</h2>
+            <p>{{ $report['inscrits_valides'] }} inscriptions validées · {{ $report['classes'] }} classes · {{ $report['enseignants'] }} enseignants</p>
+            <ul class="rp-checks">
+                @foreach($indicateurs as $ind)
+                    <li>
+                        <strong>{{ $ind['value'] ?? '—' }}</strong>
+                        <div>{{ $ind['label'] }}<small>{{ $ind['hint'] }}</small></div>
+                        @if($ind['value'] > 0)
+                            <span class="rp-pending">À traiter</span>
+                        @else
+                            <span>{{ $ind['value'] === null ? 'Indisponible' : 'Aucun cas' }}</span>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        </section>
     @else
         @include('esbtp.rapports.bilan-classes')
     @endif
@@ -152,6 +148,7 @@
         </section>
     @endif
     @include('esbtp.rapports.rapprochement')
+    </div>
 </div>
 @endsection
 
@@ -220,46 +217,6 @@ document.addEventListener('submit', async function (event) {
     }
 
 
-    .rp-year { font-size: 1.1rem; color: #0453cb; }
-    .rp-detail p { line-height: 1.6; color: #475569; }
-    .rp-year { margin-top: 16px; }
     @media print { #rp-annee { display: none !important; } .rp-detail .table-responsive { overflow: visible; } }
-    .rp-grid {
-        display: grid; gap: 1rem;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-    }
-    @media (max-width: 1200px) {
-        .rp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    .rp-card {
-        position: relative;
-        background: #fff; border: 1px solid #e2e8f0; border-radius: 14px;
-        padding: 12px 16px;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
-        transition: box-shadow .2s ease;
-    }
-    .rp-card:hover { box-shadow: 0 8px 24px rgba(4, 83, 203, .07); }
-    .rp-card--warn { border-color: rgba(245, 158, 11, .35); background: rgba(245, 158, 11, .03); }
-    .rp-card-icon {
-        width: 36px; height: 36px; border-radius: 10px; float: left; margin-right: 12px;
-        background: rgba(4, 83, 203, .08); color: #0453cb;
-        display: flex; align-items: center; justify-content: center; font-size: .92rem;
-    }
-    .rp-card--warn .rp-card-icon { background: rgba(245, 158, 11, .12); color: #b45309; }
-    .rp-card-value { font-size: 2rem; font-weight: 700; color: #1e293b; line-height: 1; }
-    .rp-card--warn .rp-card-value { color: #b45309; }
-    .rp-card-label { font-size: .84rem; font-weight: 600; color: #1e293b; margin-top: .4rem; }
-    .rp-card-hint { font-size: .74rem; color: #64748b; margin-top: .15rem; }
-    .rp-card-badge {
-        position: absolute; top: 1rem; right: 1rem;
-        font-size: .66rem; font-weight: 700; letter-spacing: .3px;
-        padding: .15rem .45rem; border-radius: 5px;
-        background: rgba(245, 158, 11, .14); color: #b45309;
-    }
-    .rp-card-badge--ok { background: rgba(16, 185, 129, .12); color: #047857; }
-
-    @media (max-width: 768px) {
-        .rp-grid { grid-template-columns: 1fr; }
-    }
 </style>
 @endpush

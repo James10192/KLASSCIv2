@@ -1,8 +1,8 @@
 @forelse($sessions as $jury)
-    <article class="dip-card">
+    <article class="dip-card dip-record">
         <div class="dip-line">
             <strong>{{ $jury->reference }} · {{ $jury->promotion }}</strong>
-            <span class="dip-badge">{{ $jury->preuve ? 'PV signé déposé' : 'Scan attendu' }}</span>
+            <span class="dip-badge {{ $jury->preuve ? 'dip-ready' : 'dip-pending' }}">{{ $jury->preuve ? 'PV signé déposé' : 'Scan attendu' }}</span>
         </div>
         <div class="dip-line">
             <div>
@@ -13,6 +13,6 @@
         </div>
     </article>
 @empty
-    <p class="dip-card">Aucune session à afficher.</p>
+    <p class="dip-card"><strong>Aucune session à afficher.</strong> Vérifiez la référence du PV ou la promotion.</p>
 @endforelse
 @include('diplomes.registre.suite', ['pages' => $sessions])

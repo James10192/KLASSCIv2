@@ -918,7 +918,16 @@
         .settings-page-premium .settings-section { border-radius: 16px; }
         .settings-page-premium .section-header { flex-direction: column; }
         .settings-page-premium .settings-actions-bar { bottom: 8px; }
-        .settings-page-premium .btn-save { width: 100%; }
+        .settings-page-premium .au-select {display:flex;width:100%;max-width:100%}
+        .settings-page-premium .au-select-trigger {min-width:0}
+        .settings-page-premium .au-select-value {white-space:normal;overflow-wrap:anywhere}
+        .settings-page-premium :is(.bc-grid-2,.bc-grid-3) {grid-template-columns:minmax(0,1fr)}
+        .settings-page-premium .btn-save { width:100%; min-width:0; padding-inline:10px; white-space:normal }
+        .settings-page-premium #general .settings-grid {grid-template-columns:minmax(0,1fr)}
+        .settings-page-premium #general .settings-section {padding:16px;overflow-wrap:anywhere}
+        .settings-page-premium #general :is(.form-control-modern,.form-label-modern,input,select,textarea) {min-width:0;max-width:100%;white-space:normal}
+        .settings-page-premium .settings-hero-left > div:last-child {min-width:0;overflow-wrap:anywhere}
+        .settings-page-premium .settings-eyebrow {max-width:100%;white-space:normal}
     }
 
     /* ── Éditeur barème d'assiduité (tranches configurables) ── */
@@ -957,6 +966,17 @@
     .settings-page-premium .settings-bulletin-help{margin:0 0 16px;color:#64748b;font-size:12px}
     .settings-page-premium #bulletin > .settings-section[hidden]{display:none!important}
     @media(max-width:650px){.settings-page-premium .settings-bulletin-nav{flex-direction:column}.settings-page-premium .settings-bulletin-nav-btn{width:100%;justify-content:flex-start}}
+    .settings-diplomes {grid-column:1/-1;min-width:0;border-top:1px solid #d8e1ef;padding-top:18px}
+    .settings-diplomes #diplome-validation-mode {max-width:28rem;min-height:44px}
+    .settings-diplomes #diplome-validation-help {color:#334155;line-height:1.5;margin-top:12px}
+    .settings-diplomes dl {margin:0 0 12px}
+    .settings-diplomes dl div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:4px 16px;padding:10px 12px;border-bottom:1px solid #dce4ef;border-left:3px solid transparent}
+    .settings-diplomes dd {margin:0}
+    .settings-diplomes:has(option[value="independante"]:checked) [data-mode="independante"],
+    .settings-diplomes:has(option[value="manuelle"]:checked) [data-mode="manuelle"],
+    .settings-diplomes:has(option[value="automatique"]:checked) [data-mode="automatique"] {
+        border-left-color:#0453cb;background:#eef5ff;color:#033a8e
+    }
 </style>
 @endpush
 
@@ -1191,7 +1211,7 @@
                     </div>
 
                     @can('system.manage')
-                        <div class="form-group" style="grid-column: 1 / -1">
+                        <div class="form-group settings-diplomes">
                             <label class="form-label-modern" for="diplome-validation-mode">
                                 <i class="fas fa-graduation-cap text-primary" aria-hidden="true"></i>
                                 Circuit de validation des diplômes LMD
@@ -1203,13 +1223,13 @@
                                 <option value="manuelle" @selected($circuitDiplomes === 'manuelle')>Manuelle</option>
                                 <option value="automatique" @selected($circuitDiplomes === 'automatique')>Automatique</option>
                             </select>
-                            <div id="diplome-validation-help" class="mt-2" style="color:#334155;line-height:1.55">
-                                <p class="mb-2">Le justificatif reste obligatoire dans les trois modes. L’émission du document reste une étape distincte.</p>
-                                <ul class="mb-0 ps-3">
-                                    <li><strong>Indépendante</strong> — une autre personne contrôle le dossier. C’est le mode par défaut.</li>
-                                    <li><strong>Manuelle</strong> — l’auteur habilité peut confirmer lui-même son dossier.</li>
-                                    <li><strong>Automatique</strong> — un dossier complet est validé dès son enregistrement.</li>
-                                </ul>
+                            <div id="diplome-validation-help">
+                                <dl>
+                                    <div data-mode="independante"><dt>Indépendante</dt><dd>Une autre personne contrôle le dossier. C’est le mode par défaut.</dd></div>
+                                    <div data-mode="manuelle"><dt>Manuelle</dt><dd>L’auteur habilité peut confirmer lui-même son dossier.</dd></div>
+                                    <div data-mode="automatique"><dt>Automatique</dt><dd>Un dossier complet est validé dès son enregistrement.</dd></div>
+                                </dl>
+                                <p class="mb-0">Le justificatif reste obligatoire dans les trois modes. L’émission du document reste une étape distincte.</p>
                             </div>
                             @error('setting_diplome_validation_mode')<small class="text-danger">{{ $message }}</small>@enderror
                         </div>

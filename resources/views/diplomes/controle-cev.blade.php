@@ -16,26 +16,38 @@
         * { box-sizing:border-box }
         body { margin:0; font:1rem/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;
             color:var(--ink); background:var(--surface); font-variant-numeric:tabular-nums }
-        main { width:min(42rem,100%); margin:clamp(1rem,6vh,4rem) auto; padding:0 1rem; overflow-wrap:anywhere }
-        article { background:var(--paper); border-radius:14px; box-shadow:0 12px 40px #0b245414;
-            padding:0 clamp(1rem,5vw,2.25rem) 1rem }
-        article:before { content:""; display:block; height:5px; background:linear-gradient(90deg,var(--school) 80%,var(--accent) 80%) }
-        header { display:flex; align-items:center; gap:1rem; padding:1.25rem 0; border-bottom:1px solid var(--line) }
-        header img { width:clamp(4rem,20vw,6.5rem); height:5rem; object-fit:contain; background:white; border-radius:8px }
-        header strong { display:block; font-size:1.2rem; line-height:1.25 }
+        main { width:min(45rem,100%); margin:clamp(1rem,6vh,4rem) auto; padding:0 1rem; overflow-wrap:anywhere }
+        article { --space:clamp(1.125rem,5vw,2.5rem); background:var(--paper); border-radius:16px;
+            box-shadow:0 12px 36px #0b245411; padding:0 var(--space) 1.5rem; overflow:hidden }
+        article:before { content:""; display:block; margin-inline:calc(-1 * var(--space)); height:7px;
+            background:linear-gradient(90deg,var(--school) 78%,var(--accent) 78%) }
+        header { display:flex; align-items:center; gap:1rem; padding:1.4rem 0; border-bottom:1px solid var(--line) }
+        header img { width:clamp(4.75rem,21vw,7rem); height:5.25rem; object-fit:contain; background:white; border-radius:8px; flex:none }
+        header strong { display:block; font-size:clamp(1.05rem,3.8vw,1.35rem); line-height:1.22; text-wrap:balance }
         small,dt,p,footer { color:var(--label) }
-        h1 { display:flex; align-items:center; gap:.75rem; margin:1.6rem 0 .7rem; font-size:clamp(1.45rem,4.5vw,2rem); line-height:1.16; letter-spacing:-.025em }
-        svg { flex:none; width:1.3em; height:1.3em; color:var(--error) }
+        small { display:block; margin-top:.25rem }
+        h1 { display:flex; align-items:center; gap:.8rem; margin:1.6rem 0 1rem; font-size:clamp(1.42rem,4.6vw,2rem);
+            line-height:1.14; letter-spacing:-.025em; text-wrap:balance }
+        svg { flex:none; width:1.82em; height:1.82em; padding:.33em; border-radius:50%;
+            color:var(--error); background:color-mix(in srgb,currentColor 10%,transparent) }
         .valide svg { color:var(--ok) }
         .test svg,.warning { color:var(--warn) }
-        .warning { font-size:.875rem }
-        p { margin:.6rem 0 1rem }
-        dl { margin:1.5rem 0 0 }
-        dl div { display:grid; grid-template-columns:35% 1fr; gap:.25rem 1rem; border-top:1px solid var(--line); padding:.85rem 0 }
-        dd { margin:0; text-align:right; font-weight:600 }
+        .warning { display:block; font-size:.875rem; padding:.62rem .85rem; border-left:3px solid;
+            background:color-mix(in srgb,currentColor 8%,transparent) }
+        p { margin:1rem 0 0; text-wrap:pretty }
+        dl { margin:1.4rem 0 0; border-bottom:1px solid var(--line) }
+        dl div { display:grid; grid-template-columns:29% minmax(0,1fr); align-items:baseline; gap:.15rem 1rem;
+            border-top:1px solid var(--line); padding:.85rem 0 }
+        dt { font-size:.92rem }
+        dd { margin:0; font-weight:600 }
         footer { margin:1.25rem .5rem; font-size:.875rem }
         footer b { display:block; color:var(--ink); margin-bottom:.35rem }
-        @media(max-width:32rem){dl div{grid-template-columns:1fr} dd{text-align:left} dt{font-size:.875rem} main{padding:0 .75rem}}
+        @media(max-width:32rem){
+            dl div{grid-template-columns:1fr; padding:.68rem 0}
+            main{padding:0 .75rem; margin:1rem auto}
+            header{padding:1rem 0; gap:.75rem}
+            h1{margin-top:1.2rem}
+        }
         @media(prefers-color-scheme:dark){:root{--paper:#172233;--surface:#0e1624;--ink:#f8fafc;--label:#d2dbea;--line:#42526a;--ok:#74e6ae;--warn:#ffd083;--error:#ffa9b0}}
         @media(forced-colors:active){article{border:1px solid CanvasText}}
     </style>

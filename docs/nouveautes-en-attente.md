@@ -14,6 +14,7 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- Registre LMD, rapports et studio de modèles réorganisés, avec maquette indicative, aide au choix du circuit de validation et vérification du CEV plus lisible.
 - 2026-12-19 · #2096 · Sur téléphone, les bandeaux bleus donnent accès plus vite aux filtres du registre et aux bilans. Les boutons gardent une hauteur de 44 px. L’aide des modèles ne propose la simulation du CEV que si elle est disponible.
 
 - 2026-12-19 · codex/fiabilite-emission · Les premières attestations LMD de dossiers distincts peuvent être émises simultanément.

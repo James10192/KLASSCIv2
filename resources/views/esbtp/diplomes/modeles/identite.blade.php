@@ -23,5 +23,5 @@
             </a>
         @endcan
     </div>
-    <p class="dm-muted">Les modifications seront enregistrées dans une nouvelle version. Les documents déjà émis restent inchangés.</p>
+
 </section>

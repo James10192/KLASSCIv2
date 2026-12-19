@@ -14,7 +14,7 @@
                 <div class="dip-line">
                     <strong>{{ $libelle }}</strong>
                     @if($original)
-                        <a class="dip-btn" href="{{ route('esbtp.diplomes.download', $original) }}">Télécharger · {{ $original->reference }}</a>
+                        <a class="dip-btn" href="{{ route('esbtp.diplomes.download', $original) }}"><i class="fas fa-download" aria-hidden="true"></i>Télécharger · {{ $original->reference }}</a>
                     @else
                         <form method="post" action="{{ route('esbtp.diplomes.mes.store') }}">@csrf
                             <input type="hidden" name="type" value="{{ $type }}">
@@ -27,7 +27,7 @@
         </section>
     @endforeach
     <section class="dip-card">
-        <h2>Diplôme introuvable ?</h2>
+        <h2><i class="fas fa-search" aria-hidden="true"></i>Diplôme introuvable ?</h2>
         <p>Indiquez le diplôme et la promotion. La scolarité vérifiera vos archives avant toute délivrance.</p>
         <form class="dip-grid" action="{{ route('esbtp.diplomes.mes.store') }}" method="post">@csrf
             <div class="dip-field">Document souhaité
@@ -37,7 +37,7 @@
             <div class="dip-actions"><button class="dip-btn">Transmettre à la scolarité</button></div>
         </form>
     </section>
-    <section class="dip-card"><h2>Suivi de mes demandes</h2>
+    <section class="dip-card"><h2><i class="fas fa-inbox" aria-hidden="true"></i>Suivi de mes demandes</h2>
         <div data-dip-results aria-live="polite">@include('diplomes.suivi')</div>
     </section>
 </main>
