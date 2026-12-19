@@ -8,6 +8,25 @@ use Tests\TestCase;
 
 final class RapportAcademiqueAnnuelTest extends TestCase
 {
+    public function test_seul_l_apercu_qui_genere_le_pdf_consomme_le_quota(): void
+    {
+        $routes = app('router')->getRoutes();
+        foreach (['trimestre', 'semestre'] as $periode) {
+            $route = $routes->getByName("esbtp.rapports.$periode.pdf-preview");
+            $this->assertContains('permission:reports.academic.trimestre', $route->middleware());
+            $this->assertSame($periode === 'semestre', in_array('throttle:60,1', $route->middleware(), true));
+        }
+    }
+
+    public function test_les_anciens_liens_conservent_le_semestre_et_l_annee(): void
+    {
+        $this->withoutMiddleware();
+        foreach (['', '/pdf', '/pdf/preview'] as $suffix) {
+            $this->get('/esbtp/rapports/trimestre'.$suffix.'?annee=2&periode=semestre2')
+                ->assertRedirect('/esbtp/rapports/semestre'.$suffix.'?annee=2&periode=semestre2');
+        }
+    }
+
     public function test_les_217_actifs_donnent_214_valides_sur_la_page_et_le_pdf(): void
     {
         $rows = [];
@@ -260,6 +279,10 @@ final class RapportAcademiqueAnnuelTest extends TestCase
             (2,0,0),(2,4,0),(2,5,0),(2,7,0),(2,11,0),(2,0,1),(4,12,0),(6,16,0)');
         $report = app(AcademicPilotageReportService::class)->build('trimestre', 2, false);
         $stats = $report['stats'];
+        $page = view('esbtp.rapports.suivi-semestre', compact('report'))->render();
+        $this->assertStringContainsString('3 notes sur 5 atteignent 10/20 ou plus (60,0 %)', $page);
+        $this->assertStringContainsString('data-rp-mode', $page);
+        $this->assertStringContainsString('Avec saisie', $page);
         $this->assertSame(5, $stats['notes']);
         $this->assertSame(10.4, $stats['moyenne']);
         $this->assertSame([1, 1, 1, 2], $stats['tranches']);

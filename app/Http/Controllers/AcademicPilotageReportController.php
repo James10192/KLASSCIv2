@@ -21,6 +21,13 @@ class AcademicPilotageReportController extends Controller
         return $this->show('rentree', 'Rapport de rentrée');
     }
 
+    public function ancienRapportSemestriel(): \Illuminate\Http\RedirectResponse
+    {
+        $destination = str_replace('rapports.trimestre', 'rapports.semestre', request()->route()->getName());
+
+        return redirect()->route($destination, request()->only(['annee', 'periode']));
+    }
+
     public function trimestre(): View
     {
         return $this->show('trimestre', 'Rapport de fin de semestre');

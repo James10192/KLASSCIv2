@@ -7,6 +7,26 @@
     <h2>Évaluations par classe · {{ $report['periode_label'] }}</h2>
     @if(count($report['detail']))
         @if($stats)
+            @php
+                $saisies = $stats['evaluations'] - $stats['vides'];
+                $taux = static fn ($n, $total) => $total ? number_format(100 * $n / $total, 1, ',', ' ').' %' : '—';
+                $auDessus = $stats['tranches'][2] + $stats['tranches'][3];
+            @endphp
+            <div class="rp-progress">
+                <div>
+                    <strong>{{ $taux($saisies, $stats['evaluations']) }} avec saisie</strong>
+                    <progress max="{{ $stats['evaluations'] }}" value="{{ $saisies }}" aria-label="Évaluations avec saisie"></progress>
+                    {{ $saisies }} sur {{ $stats['evaluations'] }} évaluations · {{ $stats['partielles'] }} à vérifier
+                </div>
+                <div>
+                    <strong>{{ $stats['vides'] ? 'Saisies à relancer' : 'Toutes les évaluations ont une saisie' }}</strong>
+                    @forelse(collect($report['detail'])->where('vides', '>', 0)->sortByDesc('vides') as $classe)
+                        <span>{{ $classe['classe'] }} ({{ $classe['vides'] }}){{ $loop->last ? '' : ' · ' }}</span>
+                    @empty
+                        Vérifiez les groupes concernés avant la clôture.
+                    @endforelse
+                </div>
+            </div>
             <div class="rp-overview">
                 <div>
                     <span>Moyenne des {{ $stats['notes'] }} notes exploitables</span>
@@ -16,6 +36,7 @@
                 @if($stats['notes'])
                     <div>
                         <strong>Répartition des notes sur 20</strong>
+                        <p>{{ $auDessus }} notes sur {{ $stats['notes'] }} atteignent 10/20 ou plus ({{ $taux($auDessus, $stats['notes']) }}).</p>
                         <div class="rp-spectrum" aria-hidden="true">
                             @foreach($stats['tranches'] as $index => $total)
                                 <i class="rp-band-{{ $index }}" style="flex: {{ $total }}"></i>
@@ -36,8 +57,22 @@
             @continue(!$lignes)
             @php $parMatiere = $titre === 'Matières'; @endphp
             @if($parMatiere)
-                <details>
+                <details open>
                     <summary>Détail des matières par classe ({{ count($lignes) }})</summary>
+                <div class="rp-filter">
+                    <label>Classe ou matière <input type="search" placeholder="Rechercher…" data-rp-search></label>
+                    <label>Afficher
+                        <select data-rp-mode>
+                            <option value="all">Toutes les matières</option>
+                            <option value="missing">Sans saisie</option>
+                            <option value="partial">À vérifier</option>
+                            <option value="low">Moyenne sous 10/20</option>
+                            <option value="absent">Avec absences</option>
+                        </select>
+                    </label>
+                    <output aria-live="polite">{{ count($lignes) }} / {{ count($lignes) }}</output>
+                    <small>Ces filtres concernent uniquement le tableau. Le PDF couvre tout le semestre.</small>
+                </div>
             @endif
             <div class="table-responsive" role="region" aria-label="{{ $titre }} du semestre" tabindex="0">
                 <table class="rp-matrix">
@@ -47,6 +82,7 @@
                         <th scope="col">Évaluations passées</th>
                         <th scope="col">Sans saisie</th>
                         @if($stats)
+                            <th scope="col">Avec saisie</th>
                             <th scope="col">À vérifier*</th>
                             <th scope="col">Notes</th>
                             <th scope="col">Absences</th>
@@ -55,12 +91,13 @@
                     </tr></thead>
                     <tbody>
                     @foreach($lignes as $ligne)
-                        <tr>
+                        <tr @if($parMatiere) data-missing="{{ (int) ($ligne['vides'] > 0) }}" data-partial="{{ (int) ($ligne['partielles'] > 0) }}" data-low="{{ (int) ($ligne['moyenne'] !== null && $ligne['moyenne'] < 10) }}" data-absent="{{ (int) ($ligne['absences'] > 0) }}" @endif>
                             <th scope="row">{{ $ligne['classe'] }}</th>
                             @if($parMatiere)<td>{{ $ligne['matiere'] }}</td>@endif
                             <td>{{ $ligne['evaluations'] }}</td>
                             <td @class(['rp-gap' => $ligne['vides']])>{{ $ligne['vides'] }}</td>
                             @if($stats)
+                                <td>{{ $taux($ligne['evaluations'] - $ligne['vides'], $ligne['evaluations']) }}</td>
                                 <td @class(['rp-gap' => $ligne['partielles']])>{{ $ligne['partielles'] }}</td>
                                 <td>{{ $ligne['notes'] }}</td>
                                 <td>{{ $ligne['absences'] }}</td>
