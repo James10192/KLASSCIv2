@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Diplomes;
 
+use App\Domain\Diplomes\SimulationCev;
 use App\Domain\Diplomes\ConfigurationModele;
 use App\Domain\Diplomes\ImagesModele;
 use App\Domain\Diplomes\ModeleDiplome;
@@ -67,15 +68,21 @@ final class ModelesController extends Controller
             : redirect($url)->with('success', 'Brouillon enregistré.');
     }
 
-    public function apercu(ModeleDiplome $modele, RenduDiplome $rendu)
+    public function apercu(Request $request, ModeleDiplome $modele, RenduDiplome $rendu)
     {
-        $contenu = $rendu->exemple($modele);
-        if (! $modele->apercu_le && ! $modele->publie_le) {
+        $lien = null;
+        if ($request->boolean('simulation')) {
+            abort_unless($request->user()->can('diplomes.view'), 403);
+            $lien = SimulationCev::lien($modele);
+        }
+        $contenu = $rendu->exemple($modele, $lien);
+        if (!$lien && ! $modele->apercu_le && ! $modele->publie_le) {
             $modele->forceFill(['apercu_le' => now()])->save();
         }
 
         return response($contenu, 200, [
             'Content-Type' => 'application/pdf',
+            'X-Simulation-Cev' => $lien ?? '',
             'Content-Disposition' => 'inline; filename="apercu-brouillon.pdf"',
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',

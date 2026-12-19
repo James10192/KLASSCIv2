@@ -176,4 +176,31 @@ class ModelesDiplomesTest extends TestCase
         $this->assertSame(1, substr_count($derniere['html'], 'class="dm-version"'));
         $this->assertStringContainsString('Version 1', $derniere['html']);
     }
+
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
+    public function test_simulation_du_cev_sans_publication_ni_emission(): void
+    {
+        gc_collect_cycles();
+        config(['app.tenant_code' => 'presentation']);
+        $this->agent->givePermissionTo(Permission::findOrCreate('diplomes.view', 'web'));
+        foreach (['authenticite' => 'institutionnel', 'diplome' => 'ornemental'] as $type => $style) {
+            $modele = $this->sauver($type, \App\Domain\Diplomes\StylesAttestation::appliquer($type, $style, $this->configuration($type)));
+            $url = route('esbtp.diplomes.modeles.apercu', $modele);
+            $this->postJson($url, ['simulation' => true])->assertNotFound();
+            $fiche = \App\Domain\Diplomes\DossierDiplome::forceCreate([
+                'matricule' => config("simulation_cev.$type"), 'date_jury' => today(),
+                'diplome' => 'Licence', 'annee' => '2025-2026', 'decision' => 'en_attente',
+                'statut' => 'a_verifier', 'cle_dossier' => hash('sha256', $type),
+                'created_by' => $this->agent->id, 'updated_by' => $this->agent->id,
+            ]);
+            $pdf = $this->postJson($url, ['simulation' => true])->assertOk();
+            $lien = $pdf->headers->get('X-Simulation-Cev');
+            $this->get($lien)->assertOk()->assertSee('SANS VALEUR OFFICIELLE')->assertSee($fiche->matricule);
+            $this->assertNull($modele->fresh()->apercu_le);
+            $this->assertFalse($fiche->attestations()->exists());
+            $fiche->update(['decision' => 'admis']);
+            $this->get($lien)->assertNotFound();
+        }
+    }
 }

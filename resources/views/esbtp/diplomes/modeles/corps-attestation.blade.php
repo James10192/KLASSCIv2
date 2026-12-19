@@ -34,9 +34,9 @@
             @break
         @case('details')
             @if($auth)
-                @if($mention){{ $config['libelle_mention'] ?? 'avec la mention' }} <strong>{{ $donnees['mention'] }}</strong>@endif, conformément au procès-verbal {{ $autorite }} du {{ $dateFr($donnees['date_jury']) }}@if(filled($config['lieu_jury'] ?? null)) à {{ $config['lieu_jury'] }}@endif.
+                @if($mention){{ $config['libelle_mention'] ?? 'avec la mention' }} <strong>{{ $donnees['mention'] }}</strong>,@endif conformément au procès-verbal {{ $autorite }} du {{ $dateFr($donnees['date_jury']) }}@if(filled($config['lieu_jury'] ?? null)) à {{ $config['lieu_jury'] }}@endif.
             @else
-                @if($mention)<div><strong>{{ $config['libelle_mention'] ?? 'Avec la mention' }} : {{ $donnees['mention'] }}</strong></div>@endif
+                @if($mention)<div class="mention"><strong>{{ $config['libelle_mention'] ?? 'Avec la mention' }} : {{ $donnees['mention'] }}</strong></div>@endif
                 @if(filled($config['texte'] ?? null))<div>{{ $jury }} du {{ $dateFr($donnees['date_jury']) }} {{ $config['lieu_jury'] ?? '' }}</div>@endif
             @endif
             @isset($visible['annee'])<div>Année universitaire {{ $donnees['annee'] ?? '' }}</div>@endisset

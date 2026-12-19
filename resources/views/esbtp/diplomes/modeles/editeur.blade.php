@@ -104,13 +104,19 @@
     </section>
     <aside class="dm-side">
         <section class="main-card" id="dm-preview">
-            <h2>Aperçu sur données fictives</h2>
+            <h2><i class="fas fa-file-pdf" aria-hidden="true"></i>Aperçu sur données fictives</h2>
             <div class="dm-muted">{{ $config['format'] }} · {{ $config['orientation'] === 'portrait' ? 'Portrait' : 'Paysage' }} · {{ $source ? 'Version '.$source->version : 'Sans version' }}</div>
             @if($source)
                 <div class="dm-actions">
                     <form id="dm-view" action="{{ route('esbtp.diplomes.modeles.apercu', $source) }}" method="post" target="_blank">
                         @csrf
-                        <button class="btn-acasi secondary">Voir l’aperçu</button>
+                        <button class="btn-acasi secondary"><i class="fas fa-eye" aria-hidden="true"></i> Voir l’aperçu</button>
+                        @if($type !== 'pv' && \App\Domain\Diplomes\SimulationCev::disponible())
+                            @can('diplomes.view')
+                                <button name="simulation" class="btn-acasi secondary"><i class="fas fa-qrcode" aria-hidden="true"></i> Simuler le CEV</button>
+                                <a id="dm-simulation" target="_blank" rel="noopener" hidden><i class="fas fa-external-link-alt" aria-hidden="true"></i> Vérifier le CEV fictif (30 min)</a>
+                            @endcan
+                        @endif
                     </form>
                     @unless($source->publie_le)
                         <form id="dm-publish" action="{{ route('esbtp.diplomes.modeles.publier', $source) }}" method="post">
@@ -118,7 +124,7 @@
                             <button class="btn-acasi primary" @disabled(!$source->apercu_le)>Publier la version {{ $source->version }}</button>
                         </form>
                     @endunless
-                    <a id="dm-open" target="_blank" rel="noopener" hidden>Ouvrir le PDF</a>
+                    <a id="dm-open" download="apercu-lmd.pdf" hidden><i class="fas fa-download" aria-hidden="true"></i> Télécharger le PDF</a>
                 </div>
             @endif
             <div id="dm-confirm" class="dm-result" role="region" aria-label="Confirmer l’action" hidden>
@@ -131,7 +137,15 @@
             <div id="dm-empty" class="dm-empty dm-muted">
                 {{ $source ? 'Affichez l’aperçu pour contrôler les textes et les marges.' : 'Enregistrez un brouillon pour vérifier le rendu du document.' }}
             </div>
-            <iframe id="dm-frame" title="Aperçu PDF du brouillon" hidden></iframe>
+            <section id="dm-frame" aria-label="Aperçu PDF du brouillon" hidden>
+                <div class="dm-actions">
+                    <button type="button" id="dm-prev" class="btn-acasi secondary">Précédente</button>
+                    <span id="dm-page" aria-live="polite"></span>
+                    <button type="button" id="dm-next" class="btn-acasi secondary">Suivante</button>
+                    <button type="button" id="dm-expand" class="btn-acasi secondary"><i class="fas fa-expand" aria-hidden="true"></i> Plein écran</button>
+                </div>
+                <canvas role="img" aria-label="Brouillon PDF"></canvas>
+            </section>
         </section>
         <section class="main-card" style="margin-top:16px">
             <h2>Historique des versions</h2>

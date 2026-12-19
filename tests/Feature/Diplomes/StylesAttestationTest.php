@@ -10,6 +10,8 @@ use Tests\TestCase;
 
 final class StylesAttestationTest extends TestCase
 {
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
     public function test_les_deux_attestations_acceptent_chaque_style_sur_une_page(): void
     {
         $rendu = app(RenduDiplome::class);
@@ -24,6 +26,7 @@ final class StylesAttestationTest extends TestCase
                 'mentions' => 'Document de test',
             ] + ConfigurationModele::initiale($type);
             foreach (array_keys(StylesAttestation::STYLES) as $style) {
+                gc_collect_cycles();
                 $config = StylesAttestation::appliquer($type, $style, $base);
                 $this->assertSame($base['etablissement'], $config['etablissement']);
                 $modele = (new ModeleDiplome)->forceFill([

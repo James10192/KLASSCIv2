@@ -1704,14 +1704,6 @@
                     @endcan
 
                     <!-- Grades & Reports Section -->
-                    @can('diplomes.view')
-                        <div class="menu-item">
-                            <a href="{{ route('esbtp.diplomes.index') }}" class="menu-link {{ request()->routeIs('esbtp.diplomes.*') ? 'active' : '' }}">
-                                <div class="menu-icon"><i class="fas fa-graduation-cap"></i></div>
-                                <div class="menu-text">Registre des diplômes</div>
-                            </a>
-                        </div>
-                    @endcan
                     @can('reports.view')
                         <div class="menu-category">Rapports d'effectifs</div>
                         <div class="menu-item">
@@ -1820,6 +1812,7 @@
                             'esbtp.lmd.bulletins.index', 'esbtp.lmd.planning.index',
                             'esbtp.examens.index', 'esbtp.lmd.rattrapage.index',
                             'esbtp.lmd.jurys.index', 'esbtp.lmd.ajournes.index',
+                            'esbtp.diplomes.index', 'esbtp.diplomes.modeles.index',
                             'esbtp.lmd.reconciliation.index',
                         ];
                         $sidebarLmdOuverts = [];
@@ -1831,12 +1824,12 @@
                         <div class="menu-category">Système LMD</div>
 
                         <div class="menu-accordion">
-                            <button class="menu-accordion-btn {{ Request::routeIs('esbtp.lmd.*') ? 'active' : '' }}">
+                            <button class="menu-accordion-btn {{ Request::routeIs('esbtp.lmd.*', 'esbtp.diplomes.*') ? 'active' : '' }}">
                                 <div class="menu-icon"><i class="fas fa-graduation-cap"></i></div>
                                 <div class="menu-text">LMD</div>
                                 <div class="menu-arrow"><i class="fas fa-chevron-down"></i></div>
                             </button>
-                            <div class="menu-accordion-content {{ Request::routeIs('esbtp.lmd.*') ? 'show' : '' }}">
+                            <div class="menu-accordion-content {{ Request::routeIs('esbtp.lmd.*', 'esbtp.diplomes.*') ? 'show' : '' }}">
                                 @if($sidebarLmdOuverts['esbtp.lmd.parcours-domain.index'])
                                 <a href="{{ route('esbtp.lmd.parcours-domain.index') }}" class="menu-sublink {{ Request::routeIs('esbtp.lmd.parcours-domain.*') ? 'active' : '' }}">
                                     <span class="menu-dot"></span>
@@ -1889,6 +1882,18 @@
                                 <a href="{{ route('esbtp.lmd.jurys.index') }}" class="menu-sublink {{ Request::routeIs('esbtp.lmd.jurys.*') ? 'active' : '' }}">
                                     <span class="menu-dot"></span>
                                     <span>Jurys de délibération</span>
+                                </a>
+                                @endif
+                                @if($sidebarLmdOuverts['esbtp.diplomes.index'])
+                                <a href="{{ route('esbtp.diplomes.index') }}" class="menu-sublink {{ request()->routeIs('esbtp.diplomes.*') && !request()->routeIs('esbtp.diplomes.modeles.*', 'esbtp.diplomes.mes*') ? 'active' : '' }}">
+                                    <span class="menu-dot"></span>
+                                    <span>Registre des diplômes</span>
+                                </a>
+                                @endif
+                                @if($sidebarLmdOuverts['esbtp.diplomes.modeles.index'])
+                                <a href="{{ route('esbtp.diplomes.modeles.index') }}" class="menu-sublink {{ request()->routeIs('esbtp.diplomes.modeles.*') ? 'active' : '' }}">
+                                    <span class="menu-dot"></span>
+                                    <span>Modèles d’attestations et PV</span>
                                 </a>
                                 @endif
                                 @if($sidebarLmdOuverts['esbtp.lmd.ajournes.index'])
@@ -2472,7 +2477,7 @@
                         <div class="menu-item">
                             <a href="{{ route('esbtp.diplomes.mes') }}" class="menu-link {{ request()->routeIs('esbtp.diplomes.mes*') ? 'active' : '' }}">
                                 <div class="menu-icon"><i class="fas fa-graduation-cap"></i></div>
-                                <div class="menu-text">Mes attestations de diplôme</div>
+                                <div class="menu-text">Mes attestations LMD</div>
                             </a>
                         </div>
                     @endcan
