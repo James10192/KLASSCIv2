@@ -122,3 +122,8 @@
     #rapport-pedagogique .rdx-kpi-value { font-size:1.125rem; }
     #rapport-pedagogique .rdx-kpi-label { font-size:.8125rem; line-height:1.2; }
 }
+@media screen and (max-width:359px) {
+    #rapport-pedagogique .rdx-kpi { padding:.25rem; }
+    #rapport-pedagogique .rdx-kpi-body { flex-direction:column; align-items:flex-start; gap:.125rem; }
+    #rapport-pedagogique .rdx-kpi-body .rdx-kpi-label { flex:none; width:100%; hyphens:auto; }
+}
