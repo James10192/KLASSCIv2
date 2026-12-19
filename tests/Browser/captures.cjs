@@ -10,7 +10,6 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
     try {
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
         for (const [name,path] of Object.entries(pages)) {
-            if (!['reglages'].includes(name)) continue;
             for (const width of [390,1440,320]) {
                 const page = await browser.newPage();
                 const errors = [];
@@ -56,7 +55,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                     }
                     const [w,h] = await page.evaluate(()=>[document.documentElement.scrollWidth, document.querySelector('.rdx-hero,.dip-hero')?.offsetHeight]);
                     console.log('VISUEL',name,width,w,h,errors.length);
-                    if(name!=='reglages' && width<500 && await page.$eval('.dm-header',el=>el.offsetHeight)>300) throw Error('Bandeau surdimensionné');
+                    if(['modeles','pv','authenticite','licence'].includes(name) && width<500 && await page.$eval('.dm-header',el=>el.offsetHeight)>300) throw Error('Bandeau surdimensionné');
                     if(w>width+1) console.log('LARGEUR',await page.evaluate(()=>Array.from(document.querySelectorAll('.settings-page-premium *')).filter(e=>e.getBoundingClientRect().right>innerWidth+1&&e.offsetWidth&&!e.closest('.nav-tabs')).map(e=>e.tagName+'.'+e.className+' '+e.offsetWidth).slice(0,15).join('|')));
                     if(w>width+1||errors.length) process.exitCode=1;
                     console.log(name,width,await page.evaluate(()=>[document.body.scrollWidth,document.querySelector('h1,h2')?.innerText]));
