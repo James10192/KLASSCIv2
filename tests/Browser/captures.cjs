@@ -1,0 +1,51 @@
+const fs = require('node:fs');
+const puppeteer = require('puppeteer-core');
+const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
+(async () => {
+    const pages=PHASE==='avant-finance'?{registre:'diplomes',modeles:'diplomes/modeles'}:{semestre:'rapports/'+(PHASE==='avant'?'trimestre':'semestre'),annuel:'rapports/annuel',rentree:'rapports/rentree',inscriptions:'inscriptions',planning:'planning-general',notes:'notes',classes:'classes'};
+    if(PHASE==='apres') Object.assign(pages,{registre:'diplomes',modeles:'diplomes/modeles'});
+    for(const key in pages) pages[key]='/esbtp/'+pages[key];
+    const browser = await puppeteer.launch({executablePath:CHROME_BIN});
+    const report = [];
+    try {
+        await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
+        for (const [name,path] of Object.entries(pages)) {
+            for (const width of name==='inscriptions'?[390]:[1440]) {
+                const page = await browser.newPage();
+                const errors = [];
+                const item = {name,width,phase:PHASE,errors};
+                report.push(item);
+                try {
+                    await page.setViewport({width,height:width===390?844:900,deviceScaleFactor:width===390?2:1});
+                    page.on('pageerror',err=>errors.push(err.name+' '+err.message.slice(0,100)));
+                    page.on('response',r=>{
+                        if (!r.url().startsWith('http://127.0.0.1:8000/')) return;
+                        const url = new URL(r.url());
+                        if(['xhr','fetch'].includes(r.request().resourceType()) && r.status() >= 400) {
+                            if(PHASE==='avant' && r.status()===500 && url.pathname==='/esbtp/reinscription/load-category/errors'){
+                                item.historicalFailure = [r.status(),url.pathname];
+                            } else errors.push([r.status(),url.pathname]);
+                        }
+                        const type = r.headers()['content-type'] || '';
+                        if (/\.(css|js)$/.test(url.pathname) && (!r.ok() || !/css|javascript/.test(type))) errors.push([r.status(),url.pathname,type]);
+                    });
+                    const url = new URL(path,'http://127.0.0.1:8000');
+                    if(url.origin !== 'http://127.0.0.1:8000') throw Error('origin');
+                    const response = await page.goto(url.href,{waitUntil:'networkidle2'});
+                    item.status = response.status();
+                    if(item.status!==200 || new URL(page.url()).pathname!==url.pathname) throw Error('route inaccessible');
+                    const later = await page.evaluateHandle(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Plus tard' && b.getClientRects().length));
+                    if(later.asElement()){
+                        await later.asElement().click();
+                        await page.waitForFunction(b=>!b.isConnected || !b.getClientRects().length,{},later);
+                    }
+
+                    await page.evaluate(()=>document.fonts.ready);
+                    console.log(name,PHASE,await page.title());
+                    await page.screenshot({path:dir+'/doc-captures/'+name+'-'+(PHASE==='apres'?'apres':'avant')+'.png'});
+                } catch(e){console.error(name,item.status,e.message)}
+                finally{await page.close()}
+            }
+        }
+    } finally{await browser.close()}
+})();
