@@ -40,6 +40,14 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         await page.waitForFunction(b=>!b.isConnected || !b.getClientRects().length,{},later);
                     }
 
+                    await new Promise(resolve=>setTimeout(resolve,700));
+                    for (const button of await page.$$('.modal.show button,.swal2-popup button')) {
+                        if (await button.evaluate(b=>/plus tard|ignorer|fermer/i.test(b.innerText) && b.getClientRects().length)){
+                            await button.click();
+                            await new Promise(resolve=>setTimeout(resolve,400));
+                            break;
+                        }
+                    }
                     await page.evaluate(()=>document.fonts.ready);
                     console.log(name,PHASE,await page.title());
                     console.log(name,width,await page.evaluate(()=>[document.body.scrollWidth,document.querySelector('h1,h2')?.innerText]));

@@ -54,9 +54,9 @@
 #dm-root .dm-identity .dm-actions {margin:12px 0}
 #dm-root .dm-identity p {margin:0}
 @media print { #dm-root .dm-grid{display:block}#dm-root .dm-side,#dm-root .dm-actions,#dm-root button{display:none} }
-#dm-root .dashboard-header {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;margin:0 0 22px}
-#dm-root .header-left {flex:1 1 26rem;min-width:0}
-#dm-root .header-subtitle {margin:0;max-width:68ch}
+#dm-root .dm-header {display:flex;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;margin:0 0 22px}
+#dm-root .dm-heading {flex:1 1 23rem;min-width:0}
+#dm-root .dm-subtitle {margin:0;max-width:68ch}
 #dm-root :is(h1,h2) i {color:var(--dm-blue);margin-right:.4em}
 #dm-root .main-card {box-shadow:none;overflow-wrap:anywhere}
 #dm-root .dm-tabs {margin:0 0 20px;gap:3px;padding:4px;background:#e6edf7;border-radius:14px;width:fit-content;max-width:100%}
@@ -82,7 +82,7 @@
     #dm-root form .dm-actions > .btn-acasi {flex:1 0 100%}
     #dm-root :is(input,select,textarea):not([type=hidden],[type=checkbox]) {font-size:1rem}
 }
-#dm-root .header-actions {display:flex;gap:8px;flex-wrap:wrap}
+#dm-root .dm-commands {display:flex;gap:8px;flex-wrap:wrap}
 #dm-root #dm-guide {position:fixed;width:min(32rem,94vw);padding:20px;border:0;border-radius:18px;max-height:80dvh;margin:auto;color:#0f172a;background:white;box-shadow:0 16px 54px #0f172a33;overflow-wrap:anywhere}
 #dm-root #dm-guide::backdrop {background:#0f172a55}
 #dm-root #dm-guide.dm-tour {margin:auto auto 12px;max-height:43dvh}
