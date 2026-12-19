@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Circuit de validation des diplômes LMD
+
+Dans les paramètres généraux, la direction choisit entre validation indépendante (par défaut), auto-validation confirmée et validation automatique à la saisie par un agent habilité. Le registre conserve le mode de validation et permet de consulter les PDF émis.
+
 ### Vérification des attestations LMD
 
 La simulation du CEV affiche l’identité visuelle de l’établissement. Les attestations réservent plus de place au nom et conservent les proportions du logo.

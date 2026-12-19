@@ -29,6 +29,7 @@
                     @if($piece)
                         <a class="btn-acasi secondary" href="{{ \App\Domain\Diplomes\AttestationDiplome::urlVerification($piece->jeton_qr) }}" target="_blank" rel="noreferrer noopener">Vérifier</a>
                         @if($piece->statut === 'valide')
+                            <a class="btn-acasi secondary" data-apercu href="{{ route('esbtp.diplomes.download', $piece) }}">Voir le PDF émis</a>
                             <a class="btn-acasi primary" href="{{ route('esbtp.diplomes.download', $piece) }}">Télécharger</a>
                         @endif
                     @elseif($eligible)
@@ -59,7 +60,7 @@
     @endif
     <div data-doc hidden>
         <button class="btn-acasi secondary" type="button" data-fermer>Fermer l’aperçu</button>
-        <iframe title="Aperçu du brouillon d’attestation"></iframe>
+        <div data-pages></div>
     </div>
 </section>
 @if(!request()->expectsJson())
@@ -74,17 +75,15 @@
     .da-emission [data-retour]{padding:.75rem;background:#eff6ff;border-radius:.5rem}
     .da-emission [data-retour].da-erreur{color:#9f1239;background:#fff1f2}
     .da-emission textarea{margin:.5rem 0;width:100%}
-    .da-emission iframe{width:100%;height:72vh;border:1px solid #dbe4ef;margin-top:.75rem}
+    .da-emission canvas{display:block;width:100%;max-width:920px;margin:auto;height:auto;border:1px solid #dbe4ef;margin-top:.75rem}
     @media print{.da-emission .da-liens,.da-emission details,.da-emission [data-doc]{display:none}}
 </style>
 <script>
 (() => {
-    let fichier;
+
     const fermer = zone => {
         zone.querySelector('[data-doc]').hidden = true;
-        zone.querySelector('iframe').removeAttribute('src');
-        if (fichier) URL.revokeObjectURL(fichier);
-        fichier = null;
+        zone.querySelector('[data-pages]').replaceChildren();
     };
     const informer = (zone, texte, erreur = false) => {
         const retour = zone.querySelector('[data-retour]');
@@ -108,9 +107,26 @@
             }
             if (!formulaire) {
                 if (!reponse.headers.get('Content-Type')?.includes('application/pdf')) throw new Error('Aperçu indisponible.');
-                fichier = URL.createObjectURL(await reponse.blob());
-                zone.querySelector('iframe').src = fichier;
+                const base = @json(asset('vendor/pdfjs-4.10.38')) + '/';
+                const pdfjs = await import(base + 'pdf.min.js');
+                pdfjs.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+                const documentPdf = await pdfjs.getDocument({ data: await reponse.arrayBuffer(), isEvalSupported: false }).promise;
+                try {
+                    for (let i = 1; i <= documentPdf.numPages; i++) {
+                        const page = await documentPdf.getPage(i);
+                        const viewport = page.getViewport({ scale: 2 });
+                        const canvas = document.createElement('canvas');
+                        canvas.width = viewport.width;
+                        canvas.height = viewport.height;
+                        canvas.setAttribute('aria-label', 'Attestation, page ' + i);
+                        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+                        zone.querySelector('[data-pages]').append(canvas);
+                    }
+                } finally {
+                    await documentPdf.destroy();
+                }
                 zone.querySelector('[data-doc]').hidden = false;
+                zone.querySelector('[data-doc]').scrollIntoView({block: 'start'});
                 zone.querySelector('[data-retour]').hidden = true;
             } else {
                 const resultat = await reponse.json();

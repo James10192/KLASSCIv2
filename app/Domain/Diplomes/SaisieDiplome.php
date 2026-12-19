@@ -94,7 +94,7 @@ final class SaisieDiplome
                         'avant' => $avant, 'apres' => $dossier->donnees(), 'motif' => $data['motif'] ?? null,
                     ]);
 
-                    return $dossier;
+                    return CircuitValidation::apresSaisie($dossier);
                 });
             });
         } catch (UniqueConstraintViolationException $e) {

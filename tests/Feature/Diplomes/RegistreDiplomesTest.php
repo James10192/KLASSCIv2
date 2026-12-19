@@ -6,6 +6,7 @@ use App\Domain\Diplomes\ConfigurationModele;
 use App\Domain\Diplomes\DossierDiplome;
 use App\Domain\Diplomes\ModeleDiplome;
 use App\Domain\Diplomes\SessionJury;
+use App\Helpers\SettingsHelper;
 use App\Http\Middleware\CheckInstalled;
 use App\Http\Middleware\EnsureInstalled;
 use App\Http\Middleware\PaywallMiddleware;
@@ -62,6 +63,71 @@ class RegistreDiplomesTest extends TestCase
         return $this->postJson(route('esbtp.diplomes.controle', $dossier), [
             'revision' => $dossier->revision, 'action' => 'valider', 'compare' => 1, 'controle' => $dossier->empreinteControle(),
         ]);
+    }
+
+    private function modeValidation(string $mode): void
+    {
+        SettingsHelper::setOrCreate('diplome_validation_mode', $mode, 'general', 'string');
+    }
+
+    public function test_validation_manuelle_reservee_a_un_auteur_habilite_et_non_retroactive(): void
+    {
+        $this->modeValidation('independante');
+        $this->post(route('esbtp.diplomes.store'), $this->saisie() + ['preuve' => $this->preuve()])
+            ->assertSessionHasNoErrors();
+        $ligne = DossierDiplome::sole();
+        $this->modeValidation('manuelle');
+        $this->valider($ligne)->assertForbidden();
+        $this->agent->givePermissionTo('diplomes.approve');
+        $this->modeValidation('independante');
+        $this->valider($ligne)->assertUnprocessable()->assertJsonValidationErrors('acteur');
+        $this->modeValidation('manuelle');
+        $this->assertFalse($ligne->refresh()->eligible());
+        $this->assertNotNull($ligne->blocage());
+        $this->valider($ligne)->assertRedirect();
+        $this->assertSame($this->agent->id, $ligne->refresh()->approved_by);
+        $this->assertTrue($ligne->eligible());
+        $this->assertNull($ligne->blocage());
+    }
+
+    public function test_validation_automatique_a_la_saisie_complete_par_un_agent_habilite(): void
+    {
+        $this->modeValidation('automatique');
+        $this->agent->givePermissionTo('diplomes.approve');
+        $this->post(route('esbtp.diplomes.store'), $this->saisie() + ['preuve' => $this->preuve()])
+            ->assertSessionHasNoErrors();
+        $ligne = DossierDiplome::sole();
+        $this->assertSame('valide', $ligne->statut);
+        $this->assertSame($this->agent->id, $ligne->approved_by);
+        $this->assertTrue($ligne->eligible());
+        $this->assertNull($ligne->blocage());
+        $this->assertGreaterThanOrEqual(2, $ligne->evenements()->count());
+    }
+
+    public function test_mode_automatique_sans_permission_conserve_la_validation_par_la_direction(): void
+    {
+        $this->modeValidation('automatique');
+        $this->post(route('esbtp.diplomes.store'), $this->saisie() + ['preuve' => $this->preuve()])
+            ->assertSessionHasNoErrors();
+        $ligne = DossierDiplome::sole();
+        $this->assertSame('a_verifier', $ligne->statut);
+        $this->assertFalse($ligne->eligible());
+        $this->assertNotNull($ligne->blocage());
+        $this->actingAs($this->direction);
+        $this->valider($ligne)->assertRedirect();
+        $this->assertTrue($ligne->refresh()->eligible());
+    }
+
+    public function test_mode_automatique_sans_justificatif_ne_valide_pas(): void
+    {
+        $this->modeValidation('automatique');
+        $this->agent->givePermissionTo('diplomes.approve');
+        $this->post(route('esbtp.diplomes.store'), $this->saisie())->assertSessionHasNoErrors();
+        $ligne = DossierDiplome::sole();
+        $this->assertSame('a_verifier', $ligne->statut);
+        $this->assertNull($ligne->approved_by);
+        $this->assertFalse($ligne->eligible());
+        $this->assertNotNull($ligne->blocage());
     }
 
     public function test_dossier_historique_sans_preuve_retour_correction_validation_et_integrite(): void
@@ -204,5 +270,61 @@ class RegistreDiplomesTest extends TestCase
             ->assertOk()->assertSee('LMD-PV')->assertDontSee('<html', false);
         $this->get(route('esbtp.diplomes.index', ['session_id' => $session->id]), $ajax)
             ->assertOk()->assertSee('Aucun dossier trouvé');
+    }
+
+    public function test_reglage_de_validation_reserve_et_conserve_si_absent(): void
+    {
+        $url = route('esbtp.settings.update');
+        $this->putJson($url, ['setting_diplome_validation_mode' => 'automatique'])->assertForbidden();
+        $this->agent->givePermissionTo(Permission::findOrCreate('system.manage', 'web'));
+        $this->putJson($url, ['setting_diplome_validation_mode' => 'invalid'])->assertStatus(422);
+        foreach (['manuelle', 'automatique', 'independante'] as $mode) {
+            $this->putJson($url, ['setting_diplome_validation_mode' => $mode])->assertOk();
+            $this->assertSame($mode, SettingsHelper::get('diplome_validation_mode'));
+            $this->putJson($url, ['setting_school_subtitle' => 'test'])->assertOk();
+            $this->assertSame($mode, SettingsHelper::get('diplome_validation_mode'));
+        }
+    }
+
+    public function test_recette_limitee_a_presentation_et_aux_administrateurs(): void
+    {
+        $url = route('esbtp.diplomes.recette', 'authenticite');
+        $this->post($url)->assertForbidden();
+        $this->agent->givePermissionTo(Permission::findOrCreate('system.manage', 'web'));
+        $this->post($url)->assertNotFound();
+    }
+
+    public function test_emission_de_recette_sans_double_creation(): void
+    {
+        $this->agent->givePermissionTo(Permission::findOrCreate('system.manage', 'web'));
+        $this->agent->givePermissionTo(Permission::findOrCreate('diplomes.issue', 'web'));
+        config(['app.tenant_code' => 'presentation']);
+        $this->modeValidation('manuelle');
+        $this->agent->givePermissionTo('diplomes.approve');
+        foreach (['authenticite', 'diplome'] as $type) {
+            $url = route('esbtp.diplomes.recette', $type);
+            $this->post($url)->assertRedirect()->assertSessionHasNoErrors();
+            $dossier = DossierDiplome::latest('id')->firstOrFail();
+            $this->post($url)->assertRedirect(route('esbtp.diplomes.show', $dossier));
+            $this->valider($dossier)->assertRedirect();
+            $this->assertTrue($dossier->refresh()->eligible());
+            ModeleDiplome::forceCreate([
+                'type' => $type, 'version' => 3, 'actif' => true, 'publie_le' => now(),
+                'publie_par' => $this->direction->id, 'created_by' => $this->agent->id,
+                'configuration' => \App\Domain\Diplomes\StylesAttestation::appliquer(
+                    $type, $type === 'diplome' ? 'ornemental' : 'institutionnel',
+                    array_replace(ConfigurationModele::initiale($type), [
+                        'etablissement' => 'Institut de démonstration', 'signataire' => 'Direction fictive',
+                        'fonction' => 'Direction', 'numerotation' => 'TEST/{TYPE}/{ANNEE}/{NUM}',
+                    ])
+                ),
+            ]);
+            $this->postJson(route('esbtp.diplomes.emettre', [$dossier, $type]))->assertOk();
+            $attestation = $dossier->attestations()->sole();
+            $this->get(route('esbtp.diplomes.download', $attestation))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+            $this->get(route('diplomes.verifier', $attestation->jeton_qr))->assertOk()
+                ->assertSee('SANS VALEUR OFFICIELLE')->assertSee($attestation->reference);
+        }
+        $this->assertSame(2, DossierDiplome::count());
     }
 }

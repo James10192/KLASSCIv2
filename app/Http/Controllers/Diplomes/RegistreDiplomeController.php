@@ -70,14 +70,14 @@ class RegistreDiplomeController extends Controller
     {
         $dossier = $service->enregistrer($this->donnees($request, null), $request->file('preuve'));
 
-        return to_route('esbtp.diplomes.show', $dossier)->with('message', 'Dossier enregistré. La direction doit encore le vérifier.');
+        return to_route('esbtp.diplomes.show', $dossier)->with('message', $dossier->statut === 'valide' ? 'Dossier enregistré et validé automatiquement.' : 'Dossier enregistré. La direction doit encore le vérifier.');
     }
 
     public function update(Request $request, DossierDiplome $dossier, SaisieDiplome $service)
     {
-        $service->enregistrer($this->donnees($request, $dossier), $request->file('preuve'), $dossier);
+        $dossier = $service->enregistrer($this->donnees($request, $dossier), $request->file('preuve'), $dossier);
 
-        return to_route('esbtp.diplomes.show', $dossier)->with('message', 'Correction enregistrée. Une nouvelle validation est nécessaire.');
+        return to_route('esbtp.diplomes.show', $dossier)->with('message', $dossier->statut === 'valide' ? 'Dossier enregistré et validé automatiquement.' : 'Correction enregistrée. Une nouvelle validation est nécessaire.');
     }
 
     public function show(DossierDiplome $dossier)

@@ -18,7 +18,7 @@
         </div>
         @if($motif = $dossier->blocage())<p class="dip-alert">{{ $motif }}</p>@endif
         <div class="dip-grid">
-            @php($fiche = $dossier->statut === 'valide' ? $dossier->donnees_approuvees : $dossier->donnees())
+            @php $fiche = $dossier->statut === 'valide' ? $dossier->donnees_approuvees : $dossier->donnees(); @endphp
             <div><strong>Civilité</strong><p>{{ ($fiche['civilite'] ?? '') ?: '—' }}</p></div>
             <div><strong>Date et lieu de naissance</strong><p>{{ ($fiche['date_naissance'] ?? '') ?: '—' }} · {{ ($fiche['lieu_naissance'] ?? '') ?: '—' }}</p></div>
             <div><strong>Nationalité</strong><p>{{ ($fiche['nationalite'] ?? '') ?: '—' }}</p></div>
@@ -50,9 +50,13 @@
         @if($dossier->statut === 'a_verifier')
             <section class="dip-card">
                 <h2>Contrôle de la direction</h2>
-                @if(in_array(auth()->id(), [$dossier->created_by, $dossier->updated_by, $dossier->session?->depose_par]))
+                @php $participant = \App\Domain\Diplomes\CircuitValidation::participant($dossier, auth()->id()); @endphp
+                @if($participant && \App\Domain\Diplomes\CircuitValidation::mode() === 'independante')
                     <p>Un autre responsable doit contrôler ce dossier car vous avez participé à la saisie ou au dépôt de la pièce.</p>
                 @else
+                    @if($participant)
+                        <p>Vous avez participé à la préparation de ce dossier. Votre confirmation sera enregistrée comme auto-validation.</p>
+                    @endif
                     <div class="dip-grid">
                         <form method="post" action="{{ route('esbtp.diplomes.controle',$dossier) }}">
                             @csrf
@@ -60,7 +64,7 @@
                             <input type="hidden" name="action" value="valider">
                             <input type="hidden" name="controle" value="{{ $dossier->empreinteControle() }}">
                             <p><label><input required type="checkbox" name="compare" value="1"> J’ai vérifié le matricule, l’identité, la décision et les mentions sur la pièce signée.</label></p>
-                            <button class="dip-btn" @disabled($dossier->date_jury->isAfter(today()) || !$dossier->source()->preuve || !$dossier->etudiant_id || $dossier->decision === 'en_attente' || ($dossier->session_id && !$dossier->page_pv))>Valider la décision</button>
+                            <button class="dip-btn" @disabled($dossier->date_jury->isAfter(today()) || !$dossier->source()->preuve || !$dossier->etudiant_id || $dossier->decision === 'en_attente' || ($dossier->session_id && !$dossier->page_pv))>{{ $participant ? 'Confirmer mon auto-validation' : 'Valider la décision' }}</button>
                         </form>
                         <form method="post" action="{{ route('esbtp.diplomes.controle',$dossier) }}">
                             @csrf

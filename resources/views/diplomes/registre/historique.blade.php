@@ -5,6 +5,9 @@
             <time datetime="{{ $evenement->created_at->toAtomString() }}">{{ $evenement->created_at->format('d/m/Y à H:i') }}</time>
         </div>
         <small>{{ $evenement->acteur?->name ?: 'Compte archivé' }}</small>
+        @if(isset($evenement->details['donnees']['mode_validation']))
+            <p>{{ $evenement->details['donnees']['automatique'] ? 'Validation automatique à la saisie' : ($evenement->details['donnees']['auto_validation'] ? 'Auto-validation confirmée' : 'Validation indépendante') }}</p>
+        @endif
         @if($evenement->details['motif'] ?? null)<p>{{ $evenement->details['motif'] }}</p>@endif
         @if($evenement->details['reference'] ?? null)<p>{{ $evenement->details['reference'] }}</p>@endif
         @if(isset($evenement->details['avant'], $evenement->details['apres']))

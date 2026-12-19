@@ -13,6 +13,20 @@
         </nav>
     </div>
     @include('diplomes.retour')
+    @if(\App\Domain\Diplomes\SimulationCev::disponible() && auth()->user()->can('system.manage') && auth()->user()->can('diplomes.create'))
+        <details class="dip-card">
+            <summary>Recette des attestations LMD</summary>
+            <p>Chaque exercice crée une seule fiche fictive inactive sans compte et un justificatif de test. Toute émission consomme un numéro du registre de présentation.</p>
+            <div class="dip-actions">
+                @foreach(\App\Domain\Diplomes\SimulationCev::RECETTE as $type => $matricule)
+                    <form method="post" action="{{ route('esbtp.diplomes.recette', $type) }}">
+                        @csrf
+                        <button class="dip-btn secondary">{{ $type === 'authenticite' ? 'Authenticité' : 'Licence' }} · {{ $matricule }}</button>
+                    </form>
+                @endforeach
+            </div>
+        </details>
+    @endif
     <section class="dip-card">
         <div class="dip-line">
             <h2>{{ $session ? 'PV '.$session->reference : ($etudiant?->nom_complet ?? 'Décisions de jury') }}</h2>

@@ -24,6 +24,7 @@ final class VerificationAttestationController
                 // Projection publique explicite. Ni le dossier ni le modèle complet ne passent à la vue.
                 $resultat = [
                     'statut' => $attestation->statut,
+                    'fictif' => \App\Domain\Diplomes\SimulationCev::fictif($document->snapshot['donnees'] ?? []),
                     'etablissement' => $document->snapshot['etablissement'],
                     'type' => AttestationDiplome::TYPES[$attestation->type],
                     'reference' => $attestation->reference,
@@ -34,11 +35,11 @@ final class VerificationAttestationController
             }
         }
 
-        return response()->view('diplomes.emission.verification', compact('resultat'), $resultat ? 200 : 404, [
+        return response()->view('diplomes.emission.verification', compact('resultat') + ($resultat ? \App\Domain\Diplomes\IdentiteCev::parametres() : []), $resultat ? 200 : 404, [
             'Cache-Control' => 'no-store, private',
             'Referrer-Policy' => 'no-referrer',
             'X-Robots-Tag' => 'noindex, nofollow, noarchive',
-            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         ]);
     }
 }
