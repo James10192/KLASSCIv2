@@ -279,7 +279,7 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
         ->name('esbtp.rapports.rentree.pdf-preview');
     Route::middleware(['permission:reports.academic.trimestre', 'throttle:60,1'])->get('/esbtp/rapports/semestre/pdf/preview', [\App\Http\Controllers\AcademicPilotageReportController::class, 'trimestrePdfPreview'])
         ->name('esbtp.rapports.semestre.pdf-preview');
-    Route::middleware(['permission:reports.academic.trimestre', 'throttle:60,1'])->get('/esbtp/rapports/trimestre/pdf/preview', [\App\Http\Controllers\AcademicPilotageReportController::class, 'ancienRapportSemestriel'])
+    Route::middleware(['permission:reports.academic.trimestre'])->get('/esbtp/rapports/trimestre/pdf/preview', [\App\Http\Controllers\AcademicPilotageReportController::class, 'ancienRapportSemestriel'])
         ->name('esbtp.rapports.trimestre.pdf-preview');
     Route::middleware(['permission:reports.academic.annuel', 'throttle:60,1'])->get('/esbtp/rapports/annuel/pdf/preview', [\App\Http\Controllers\AcademicPilotageReportController::class, 'annuelPdfPreview'])
         ->name('esbtp.rapports.annuel.pdf-preview');

@@ -176,7 +176,7 @@
 @push('scripts')
 <script>
 document.addEventListener('input', event => {
-    const controls = event.target.closest('.rp-filter');
+    const controls = event.target.closest('#rapport-pedagogique .rp-filter');
     if (!controls) return;
     const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const search = normalize(controls.querySelector('[data-rp-search]').value.trim());

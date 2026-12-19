@@ -8,6 +8,16 @@ use Tests\TestCase;
 
 final class RapportAcademiqueAnnuelTest extends TestCase
 {
+    public function test_seul_l_apercu_qui_genere_le_pdf_consomme_le_quota(): void
+    {
+        $routes = app('router')->getRoutes();
+        foreach (['trimestre', 'semestre'] as $periode) {
+            $route = $routes->getByName("esbtp.rapports.$periode.pdf-preview");
+            $this->assertContains('permission:reports.academic.trimestre', $route->middleware());
+            $this->assertSame($periode === 'semestre', in_array('throttle:60,1', $route->middleware(), true));
+        }
+    }
+
     public function test_les_anciens_liens_conservent_le_semestre_et_l_annee(): void
     {
         $this->withoutMiddleware();
