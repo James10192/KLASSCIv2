@@ -2,8 +2,7 @@ const fs = require('node:fs');
 const puppeteer = require('puppeteer-core');
 const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
 (async () => {
-    const pages={semestre:'rapports/semestre',annuel:'rapports/annuel',rentree:'rapports/rentree',registre:'diplomes',modeles:'diplomes/modeles',sessions:'diplomes/sessions',session:'diplomes/sessions/nouvelle',dossier:'diplomes/dossiers/nouveau',demandes:'diplomes/demandes',lot:'diplomes/lot',etudiant:'diplomes/mes-attestations',reglages:'settings'};
-    Object.assign(pages, JSON.parse(fs.readFileSync(dir+"/demo.json")));
+    const pages={semestre:PHASE==='avant'?'rapports/trimestre':'rapports/semestre',annuel:'rapports/annuel',rentree:'rapports/rentree',inscriptions:'inscriptions'};
     for(const key in pages) pages[key]='/esbtp/'+pages[key];
     const browser = await puppeteer.launch({executablePath:CHROME_BIN});
     const report = [];
@@ -51,6 +50,10 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                     await page.evaluate(()=>document.fonts.ready);
                     console.log(name,PHASE,await page.title());
                     console.log(name,width,await page.evaluate(()=>[document.body.scrollWidth,document.querySelector('h1,h2')?.innerText]));
+                    if(name==='inscriptions'){
+                        await page.$eval('#inscriptions-filter-form',el=>window.scrollBy(0,el.getBoundingClientRect().top-96));
+                        await new Promise(resolve=>setTimeout(resolve,650));
+                    }
                     await page.screenshot({path:dir+'/doc-captures/'+name+'-'+width+'-'+(PHASE==='apres'?'apres':'avant')+'.png'});
                     if(name==='modeles' && PHASE==='apres'){
                         for(const [key,action] of [['help','aide'],['tour','guide']]){
