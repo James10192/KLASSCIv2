@@ -62,7 +62,7 @@ class RemettreCourrielMailPulseTest extends TestCase
         });
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function il_envoie_la_charge_retenue_avec_sa_cle_quand_le_debit_le_permet(): void
     {
         Http::fake([self::ENDPOINT => Http::response([
@@ -80,7 +80,7 @@ class RemettreCourrielMailPulseTest extends TestCase
         $this->assertSame(0, $this->echecs);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function un_nouveau_429_de_debit_le_relache_sans_jamais_bruler_ses_essais(): void
     {
         Http::fake([self::ENDPOINT => Http::response(['error' => 'Message rate limit exceeded'], 429)]);
@@ -98,7 +98,7 @@ class RemettreCourrielMailPulseTest extends TestCase
         $this->assertSame(0, $this->echecs, 'Un refus de débit ne fait jamais échouer le job.');
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function mailpulse_indisponible_le_relache_au_lieu_de_le_faire_echouer(): void
     {
         Http::fake([self::ENDPOINT => Http::response(['error' => 'down'], 503)]);
@@ -112,7 +112,7 @@ class RemettreCourrielMailPulseTest extends TestCase
         $this->assertSame(0, $this->echecs, 'Une panne passagère se rejoue : la clé d\'idempotence empêche le doublon.');
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function la_charge_en_file_est_chiffree(): void
     {
         $this->mettreEnFile();
@@ -123,7 +123,7 @@ class RemettreCourrielMailPulseTest extends TestCase
         $this->assertStringNotContainsString(self::CLE, $payload);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function le_plafond_local_le_relache_sans_appeler_mailpulse(): void
     {
         Http::fake();
@@ -138,7 +138,7 @@ class RemettreCourrielMailPulseTest extends TestCase
         $this->assertSame(0, $this->echecs);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function un_refus_qui_n_est_pas_de_debit_le_fait_echouer_tout_de_suite(): void
     {
         Http::fake([self::ENDPOINT => Http::response(['error' => 'Monthly email quota exceeded'], 429)]);
@@ -150,7 +150,7 @@ class RemettreCourrielMailPulseTest extends TestCase
         $this->assertSame(0, DB::table('jobs')->count(), 'Rejouer un quota épuisé pendant deux heures ne servirait à rien.');
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function passe_sa_patience_il_echoue_au_lieu_d_etre_rejoue(): void
     {
         Http::fake();

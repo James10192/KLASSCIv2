@@ -88,7 +88,7 @@ class CourrielsSupportTest extends TestCase
 
         $this->assertCount(0, $email->getAttachments());
         $this->assertStringNotContainsString('<img', $html);
-        $this->assertStringContainsString('>I</span>', $html, "L'initiale de l'école tient la place du logo.");
+        $this->assertStringContainsString('>I</div>', $html, "L'initiale de l'école tient la place du logo.");
     }
 
     public function test_la_verification_porte_le_bouton_le_lien_en_clair_et_les_reglages_de_l_ecole(): void
@@ -118,9 +118,13 @@ class CourrielsSupportTest extends TestCase
         $this->assertStringContainsString('<body class="body"', $html, 'Le sélecteur `u + .body` exige cette classe.');
         $this->assertStringContainsString('u + .body .gm-ecran { background: #000; mix-blend-mode: screen; }', $html);
         $this->assertStringContainsString('u + .body .gm-diff { background: #000; mix-blend-mode: difference; }', $html);
-        // Nom de l'école, titre et sous-titre, bouton : trois enveloppes.
-        $this->assertSame(3, substr_count($html, '<div class="gm-ecran"'));
-        $this->assertSame(3, substr_count($html, '<div class="gm-diff"'));
+        // En-tête sombre sur blanc dans le gabarit commun. Seul le bouton
+        // porte un texte blanc sur fond coloré et nécessite le double fondu.
+        $this->assertMatchesRegularExpression('~<td [^>]*color:#0f172a;[^>]*>Institut Supérieur KLASSCI~', $html);
+        $this->assertMatchesRegularExpression('~<h1 [^>]*color:#0f172a;[^>]*>~', $html);
+        $this->assertSame(1, substr_count($html, '<div class="gm-ecran"'));
+        $this->assertSame(1, substr_count($html, '<div class="gm-diff"'));
+        $this->assertMatchesRegularExpression('~<div class="gm-ecran"[^>]*><div class="gm-diff"[^>]*>\s*<a [^>]*><span [^>]*>Confirmer mon adresse~', $html);
         // Un fond porté par une image n'est pas recoloré par Gmail : le bouton
         // garde la couleur de l'école au lieu de virer au lavande.
         $this->assertStringContainsString('background-image:linear-gradient(#0453cb,#0453cb)', $html);
@@ -130,7 +134,7 @@ class CourrielsSupportTest extends TestCase
         // La vignette blanche du logo virait au noir : son fond passe aussi par une image.
         $this->assertStringContainsString('background:#ffffff;background-image:linear-gradient(#ffffff,#ffffff)', $html);
         // Le logo reste hors des enveloppes : le fondu inverserait ses couleurs.
-        $this->assertLessThan(strpos($html, '<div class="gm-ecran"'), strpos($html, '>I</span>'));
+        $this->assertLessThan(strpos($html, '<div class="gm-ecran"'), strpos($html, '>I</div>'));
     }
 
     public function test_un_en_tete_a_texte_sombre_n_a_pas_de_garde(): void
@@ -141,7 +145,8 @@ class CourrielsSupportTest extends TestCase
         $this->regler('pdf_header_text_color', '#111827');
         $html = $this->envoyer($this->verification())->getHtmlBody();
 
-        $this->assertStringContainsString('color:#111827;">Institut Supérieur KLASSCI', $html);
+        $this->assertMatchesRegularExpression('~<td [^>]*color:#0f172a;[^>]*>Institut Supérieur KLASSCI~', $html);
+        $this->assertStringContainsString('color:#111827;">Confirmer mon adresse', $html);
         $this->assertStringNotContainsString('class="gm-ecran"', $html);
         $this->assertStringNotContainsString('class="gm-diff"', $html);
     }

@@ -619,6 +619,8 @@ class ESBTPBulletinController extends Controller
      */
     public function previewPDF(ESBTPBulletin $bulletin)
     {
+        $this->authorize('download', $bulletin);
+
         // P-D : unification endpoints PDF. Si le snapshot officiel diverge de la
         // donnée live (notes ajoutées/modifiées depuis la dernière génération),
         // on redirige vers l'endpoint params-preview qui choisira automatiquement

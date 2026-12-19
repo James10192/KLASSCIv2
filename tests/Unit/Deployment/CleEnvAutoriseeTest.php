@@ -27,9 +27,7 @@ class CleEnvAutoriseeTest extends TestCase
         }
     }
 
-    /**
-     * @dataProvider codesValides
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('codesValides')]
     public function test_un_code_d_instance_bien_forme_est_accepte(string $code): void
     {
         $this->assertTrue(CleEnvAutorisee::respecteFormat('TENANT_CODE', $code));
@@ -46,9 +44,7 @@ class CleEnvAutoriseeTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider codesInvalides
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('codesInvalides')]
     public function test_un_code_mal_forme_est_refuse(string $code, string $pourquoi): void
     {
         $this->assertFalse(CleEnvAutorisee::respecteFormat('TENANT_CODE', $code), $pourquoi);
@@ -94,9 +90,7 @@ class CleEnvAutoriseeTest extends TestCase
         $this->assertTrue(CleEnvAutorisee::respecteFormat('MASTER_SUPPORT_TOKEN', $jeton));
     }
 
-    /**
-     * @dataProvider jetonsCareInvalides
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('jetonsCareInvalides')]
     public function test_un_jeton_care_mal_forme_est_refuse(string $jeton, string $pourquoi): void
     {
         $this->assertFalse(CleEnvAutorisee::respecteFormat('MASTER_SUPPORT_TOKEN', $jeton), $pourquoi);

@@ -285,9 +285,11 @@
         <div class="m-menu">
             @if($paiement->status === 'en_attente')
                 @can('paiements.validate')
+                    @unless($validationDistincte)
                     <button type="button" x-show="statut === 'en_attente'" x-on:click="valider()" x-bind:disabled="occupe">
                         <x-m.icon name="check" />Valider le paiement<span class="ch"><x-m.icon name="chr" /></span>
                     </button>
+                    @endunless
                     <button type="button" x-show="statut === 'en_attente'" x-on:click="ouvrir('psm-rejeter')">
                         <x-m.icon name="x" />Rejeter le paiement<span class="ch"><x-m.icon name="chr" /></span>
                     </button>

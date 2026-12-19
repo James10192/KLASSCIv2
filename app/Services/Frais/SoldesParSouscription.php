@@ -55,6 +55,12 @@ class SoldesParSouscription
             ->values();
 
         $paye = ESBTPPaiement::netPaidByCategory($inscription->id, true);
+        // « paid » réserve aussi les saisies en attente pour éviter de les réencaisser.
+        // Lire leur ventilation en bloc, y compris les paiements multi-frais.
+        $attentes = app(MontantsParFrais::class)->parFrais(
+            ESBTPPaiement::query()->where('inscription_id', $inscription->id)
+                ->encaissements()->horsReliquat()->where('status', 'en_attente')
+        );
         $categoriesById = [];
         $totalDue = 0.0;
         $totalPaid = 0.0;
@@ -75,6 +81,7 @@ class SoldesParSouscription
             }
 
             $paid = round((float) ($paye[$souscription->frais_category_id] ?? 0), 2);
+            $pending = round((float) ($attentes[$category->id] ?? 0), 2);
             $remaining = max(0.0, round($due - $paid, 2));
             $type = $category->category_type ?? 'academic';
 
@@ -84,6 +91,8 @@ class SoldesParSouscription
                 'type' => $type,
                 'total' => $due,
                 'paid' => $paid,
+                'pending' => $pending,
+                'validated_paid' => max(0.0, round($paid - $pending, 2)),
                 'remaining' => $remaining,
                 'percentage' => $due > 0 ? round(($paid / $due) * 100, 1) : 0,
                 'is_mandatory' => (bool) $category->is_mandatory,

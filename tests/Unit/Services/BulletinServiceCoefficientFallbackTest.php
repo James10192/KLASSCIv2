@@ -38,7 +38,7 @@ class BulletinServiceCoefficientFallbackTest extends TestCase
         $this->service = app(BulletinService::class);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_resolves_tc_coefficient_when_etudiant_id_passed(): void
     {
         [$matiere, $tcClasse, $specClasse, $annee, $inscription] = $this->makeOrientedJourneyWithTcCoefficient(4.0);
@@ -56,7 +56,7 @@ class BulletinServiceCoefficientFallbackTest extends TestCase
         $this->assertSame(4.0, $coef);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_throws_when_no_etudiant_id_even_if_tc_coefficient_exists(): void
     {
         [$matiere, $tcClasse, $specClasse, $annee] = $this->makeOrientedJourneyWithTcCoefficient(4.0);
@@ -73,7 +73,7 @@ class BulletinServiceCoefficientFallbackTest extends TestCase
         );
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_throws_when_tc_classe_equals_requested_classe(): void
     {
         // Étudiant TC pur : la classe S1 résolue est la classe demandée elle-même.
@@ -117,7 +117,7 @@ class BulletinServiceCoefficientFallbackTest extends TestCase
         );
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function cache_key_includes_etudiant_id(): void
     {
         // Même (matiere, classe spé, annee, periode) mais $etudiantId distinct :

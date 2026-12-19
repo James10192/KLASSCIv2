@@ -33,6 +33,54 @@ class AnalyseDecisionsReinscriptionTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_les_compteurs_filtres_et_la_decision_validee_correspondent_aux_lignes(): void
+    {
+        $source = $this->annee('2024-2025', '2024-09-01', '2025-07-31');
+        $cible = $this->annee('2025-2026', '2025-09-01', '2026-07-31', courante: true);
+        foreach (['DEMO90036', 'DEMO90035', 'DEMO90034'] as $matricule) {
+            $etudiant = $this->etudiantInscritEn($source);
+            $etudiant->update(['matricule' => $matricule]);
+            if ($matricule !== 'DEMO90035') {
+                $this->etudiantInscritEn($cible, $etudiant);
+                $etudiant->inscriptions()->where('annee_universitaire_id', $cible->id)->update([
+                    'type_inscription' => 'réinscription', 'decision_reinscription' => 'redoublement',
+                ]);
+            }
+        }
+
+        $controleur = app(\App\Http\Controllers\ESBTP\ESBTPReinscriptionController::class);
+        $charger = fn (array $filtres) => $controleur->loadCategory(
+            \Illuminate\Http\Request::create('/', 'GET', $filtres + ['avec_compteurs' => 1]), 'valides'
+        )->getData(true);
+        $selection = $charger(['search' => 'DEMO90036']);
+        $this->assertSame(1, $selection['total']);
+        $this->assertSame(1, $selection['compteurs']['valides']);
+        $this->assertSame(1, array_sum($selection['compteurs']));
+        $this->assertStringContainsString('Redoublement', $selection['html']);
+        $this->assertStringNotContainsString('DEMO90034', $selection['html']);
+        $autre = $charger(['search' => 'DEMO90035']);
+        $this->assertSame(0, $autre['total']);
+        $this->assertSame(1, $autre['compteurs']['errors']);
+        $page = $charger(['statut_reinscription' => 'valide', 'per_page' => 1]);
+        $this->assertSame(2, $page['compteurs']['valides']);
+        $this->assertSame(2, array_sum($page['compteurs']));
+        $this->assertTrue($page['has_more']);
+
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $charger(['statut_reinscription' => 'valide']);
+            $lectures = collect($db->getQueryLog())->filter(fn ($q) =>
+                str_contains($q['query'], 'select `id`, `etudiant_id` from `esbtp_inscriptions`')
+            );
+            $this->assertCount(1, $lectures);
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -79,6 +127,21 @@ class AnalyseDecisionsReinscriptionTest extends TestCase
             $tousLesEtudiants,
             "Un etudiant inscrit l'annee precedente et non reinscrit doit apparaitre dans l'analyse."
         );
+    }
+
+    public function test_une_note_nulle_est_un_zero_mais_une_note_absente_ne_propose_aucune_decision(): void
+    {
+        $source = $this->annee('2024-2025', '2024-09-01', '2025-07-31');
+        $cible = $this->annee('2025-2026', '2025-09-01', '2026-07-31', courante: true);
+        $sansNote = $this->etudiantInscritEn($source);
+        $avecZero = $this->etudiantInscritEn($source);
+        $this->noterEn($avecZero, $source->name, 0);
+
+        $resultat = app(ReeinscriptionService::class)->getEtudiantsParDecision($cible->name);
+
+        $this->assertSame([$sansNote->id], collect($resultat['errors'])->pluck('etudiant.id')->all());
+        $this->assertSame([$avecZero->id], collect($resultat['redoublements'])->pluck('etudiant.id')->all());
+        $this->assertEquals(0, $resultat['redoublements'][0]['moyenne_generale']);
     }
 
     public function test_un_etudiant_deja_reinscrit_est_exclu_de_l_analyse(): void

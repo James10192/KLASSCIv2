@@ -422,8 +422,8 @@
                                 <x-au-select class="rf-au-full" name="decision" id="decision"
                                     label="Décision académique"
                                     icon="fa-graduation-cap"
-                                    :placeholder-is-first-option="false"
-                                    :value="$analyse['decision']"
+                                    placeholder="Choisir une décision"
+                                    :value="old('decision', $syntheseMoyennes['decision_disponible'] ? $analyse['decision'] : '')"
                                     :options="[
                                         'passage' => 'Passage',
                                         'redoublement' => 'Redoublement',
@@ -505,7 +505,7 @@
                                 @click.away="open = false"
                                 x-init="window.nouvelleClasseSelector = $data"
                                 data-initial-value="{{ old('nouvelle_classe_id') }}">
-                                    <input type="hidden" name="nouvelle_classe_id" :value="selectedValue" id="nouvelle_classe_id">
+                                    <input type="hidden" name="nouvelle_classe_id" :disabled="choixFiliere !== 'meme'" :value="selectedValue" id="nouvelle_classe_id">
                                     <button type="button" class="searchable-select-trigger" @click="open = !open" :disabled="!choixFiliere || choixFiliere !== 'meme'">
                                         <span class="searchable-select-trigger-text" :class="{ 'est-indicatif': selectedValue === '' }" x-text="selectedLabel || placeholder"></span>
                                         <i class="fas fa-chevron-down searchable-select-icon"></i>
@@ -596,7 +596,7 @@
                                     :class="{ 'active': open }"
                                     @click.away="open = false"
                                     x-init="window.autreClasseSelector = $data">
-                                        <input type="hidden" name="autre_classe_id" :value="selectedValue" id="autre_classe_id">
+                                        <input type="hidden" name="autre_classe_id" :disabled="choixFiliere !== 'autre'" :value="selectedValue" id="autre_classe_id">
                                         <button type="button" class="searchable-select-trigger" @click="open = !open">
                                             <span class="searchable-select-trigger-text" :class="{ 'est-indicatif': selectedValue === '' }" x-text="selectedLabel || placeholder"></span>
                                             <i class="fas fa-chevron-down searchable-select-icon"></i>
@@ -655,7 +655,7 @@
                     @endif
 
                     <!-- Champs cachés -->
-                    <input type="hidden" name="decision_finale" id="decisionFinale" value="{{ $analyse['decision'] }}">
+                    <input type="hidden" name="decision_finale" id="decisionFinale" value="{{ old('decision', $syntheseMoyennes['decision_disponible'] ? $analyse['decision'] : '') }}">
                     <input type="hidden" name="affectation_status_final" id="affectationFinale" value="{{ $affectationActuelle }}">
                     <input type="hidden" name="selected_optionals" id="selectedOptionals" value="{}">
                     @if($peutReporterReliquat || $isSuperAdmin)
@@ -931,42 +931,7 @@
     // ========================================
     // CHARGEMENT FRAIS POUR "AUTRE FILIÈRE"
     // ========================================
-    function loadAutreFrais(classeId) {
-        const fraisContainer = document.getElementById('fraisContainer');
-        if (!fraisContainer) {
-            return;
-        }
-
-        const affectationSelect = document.getElementById('affectation_status');
-        const affectation = affectationSelect ? affectationSelect.value : 'affecté';
-
-        fraisContainer.innerHTML = `
-            <div class="text-center py-4">
-                <div class="spinner-border text-primary" role="status"></div>
-                <p class="mt-2 text-muted">Chargement des frais...</p>
-            </div>
-        `;
-
-        // Appeler l'endpoint AJAX pour récupérer les frais
-        fetch(`/esbtp/inscriptions/frais-by-classe/${classeId}?affectation_status=${encodeURIComponent(affectation)}&annee_universitaire_id=${encodeURIComponent(document.getElementById('annee_universitaire_id')?.value || '')}`, {
-            headers: {
-                'Accept': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-            }
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success && typeof window.displayFrais === 'function') {
-                window.displayFrais(data.frais);
-            } else {
-                fraisContainer.innerHTML = `<div class="alert alert-danger">Erreur: ${data.message || 'Impossible de charger les frais'}</div>`;
-            }
-        })
-        .catch(error => {
-            console.error('Erreur chargement frais:', error);
-            fraisContainer.innerHTML = `<div class="alert alert-danger">Erreur lors du chargement des frais</div>`;
-        });
-    }
+    function loadAutreFrais(classeId) { window.loadFraisForClasse(classeId); }
 </script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -998,7 +963,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Données locales transmises depuis le contrôleur
     const classesParDecision = @json($classesParDecision ?? []);
-    const fraisParClasse = @json($fraisParClasse ?? []);
 
     // Validation du reliquat pour superadmin
     @if(($peutReporterReliquat || $isSuperAdmin) && $hasDetteAReporter)
@@ -1048,7 +1012,19 @@ document.addEventListener('DOMContentLoaded', function() {
             blocSpe.style.display = decision === 'passage' ? '' : 'none';
         }
 
-        if (decision && classesParDecision[decision]) {
+        if (!decision) {
+            if (window.nouvelleClasseSelector) {
+                const selector = window.nouvelleClasseSelector;
+                selector.options = selector.filteredOptions = [];
+                selector.selectedValue = '';
+                selector.selectedLabel = selector.placeholder = 'Choisissez une décision académique';
+            }
+            document.getElementById('classes-help').textContent = 'Choisissez d’abord une décision académique.';
+            setReinscriptionButtonState(false, 'Choisissez une décision académique.');
+            return;
+        }
+
+        if (classesParDecision[decision]) {
             const classes = classesParDecision[decision];
 
             // Créer les options pour le searchable select
@@ -1159,21 +1135,9 @@ document.addEventListener('DOMContentLoaded', function() {
         affectationSelect.addEventListener('change', function() {
             document.getElementById('affectationFinale').value = this.value;
 
-            // Recharger les classes (l'affectation peut influencer les classes disponibles)
-            updateClassesParDecision();
-            // Recharger les frais si une classe est sélectionnée
-            if (window.nouvelleClasseSelector && window.nouvelleClasseSelector.selectedValue) {
-                fetchAvailablePlaces(window.nouvelleClasseSelector.selectedValue);
-                loadFraisForClasse(window.nouvelleClasseSelector.selectedValue);
-            } else if (placesInfo) {
-                placesInfo.innerHTML = '';
-                setReinscriptionButtonState(false, 'Sélectionnez une classe disponible pour finaliser la réinscription.');
-            }
+            rafraichirDestination();
         });
     }
-
-    // Initialisation au chargement
-    updateClassesParDecision();
 
     // Rendre les fonctions globales pour le composant Alpine
     let nouvellePlacesRequestId = 0;
@@ -1271,46 +1235,50 @@ document.addEventListener('DOMContentLoaded', function() {
             });
     }
 
-    window.loadFraisForClasse = function loadFraisForClasse(classeId) {
-        const affectation = affectationSelect.value;
-
-        fraisContainer.innerHTML = `
-            <div class="text-center py-4">
-                <div class="spinner-border text-primary" role="status"></div>
-                <p class="mt-2 text-muted">Chargement des frais...</p>
-            </div>
-        `;
-
-        // Vérifier si nous avons les frais localement
-        const classeKey = `${classeId}_${affectation || 'affecté'}`;
-
-        if (fraisParClasse && fraisParClasse[classeKey]) {
-            displayFrais(fraisParClasse[classeKey]);
-        } else {
-            // Fallback AJAX si les données locales ne sont pas disponibles
-            fetch(`/esbtp/inscriptions/frais-by-classe/${classeId}?affectation_status=${encodeURIComponent(affectation)}&annee_universitaire_id=${encodeURIComponent(document.getElementById('annee_universitaire_id')?.value || '')}`, {
-                headers: {
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                }
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    displayFrais(data.frais);
-                } else {
-                    fraisContainer.innerHTML = `<div class="alert alert-danger">Erreur: ${data.message}</div>`;
-                }
-            })
-            .catch(error => {
-                debugError('Erreur:', error);
-                fraisContainer.innerHTML = `<div class="alert alert-danger">Erreur lors du chargement des frais</div>`;
+    let fraisRequest;
+    window.loadFraisForClasse = async function (classeId) {
+        fraisRequest?.abort();
+        const request = fraisRequest = new AbortController();
+        const annee = document.getElementById('annee_universitaire_id').value;
+        document.getElementById('selectedOptionals').value = '{}';
+        fraisContainer.dataset.state = 'loading';
+        fraisContainer.textContent = 'Chargement des frais…';
+        const params = new URLSearchParams({
+            affectation_status: affectationSelect.value,
+            annee_universitaire_id: annee,
+            statut_etablissement: 'ancien',
+        });
+        try {
+            const response = await fetch('/esbtp/inscriptions/frais-by-classe/' + encodeURIComponent(classeId) + '?' + params, {
+                headers: { Accept: 'application/json' },
+                signal: request.signal,
             });
+            const data = await response.json();
+            if (request.signal.aborted) return;
+            if (!response.ok || !data.success) throw new Error();
+            window.displayFrais(data.frais);
+            fraisContainer.dataset.state = 'ready';
+        } catch (error) {
+            if (request.signal.aborted) return;
+            fraisContainer.dataset.state = 'error';
+            fraisContainer.textContent = 'Impossible de charger les frais. ';
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'btn-acasi secondary';
+            retry.textContent = 'Réessayer';
+            retry.onclick = () => window.loadFraisForClasse(classeId);
+            fraisContainer.append(retry);
         }
-    }
-
-    // Lorsque l'année de destination change, ne jamais garder le quota d'une autre année.
-    document.getElementById('annee_universitaire_id')?.addEventListener('change', function() {
+    };
+    function rafraichirDestination() {
+        // Annuler également les réponses tardives du choix désormais masqué.
+        ++nouvellePlacesRequestId;
+        ++autrePlacesRequestId;
+        fraisRequest?.abort();
+        document.getElementById('selectedOptionals').value = '{}';
+        fraisContainer.dataset.state = 'empty';
+        fraisContainer.textContent = 'Sélectionnez une classe pour voir les frais applicables.';
+        setReinscriptionButtonState(false, 'Sélectionnez une classe disponible pour finaliser la réinscription.');
         const autreFiliere = document.getElementById('autre_filiere')?.checked;
         if (autreFiliere) {
             const classeId = window.autreClasseSelector?.selectedValue;
@@ -1319,7 +1287,14 @@ document.addEventListener('DOMContentLoaded', function() {
             const classeId = window.nouvelleClasseSelector?.selectedValue;
             window.fetchAvailablePlaces(classeId);
         }
+        const destination = autreFiliere ? window.autreClasseSelector : window.nouvelleClasseSelector;
+        if (destination?.selectedValue) window.loadFraisForClasse(destination.selectedValue);
+    }
+    document.getElementById('annee_universitaire_id')?.addEventListener('change', rafraichirDestination);
+    document.querySelectorAll('[name="choix_filiere_radio"]').forEach(radio => {
+        radio.addEventListener('change', rafraichirDestination);
     });
+    decisionSelect?.addEventListener('change', rafraichirDestination);
 
     // Exposer globalement pour être utilisée par loadAutreFrais()
     window.displayFrais = function displayFrais(fraisData) {
@@ -1336,14 +1311,14 @@ document.addEventListener('DOMContentLoaded', function() {
         let html = '<div class="kpi-grid">';
 
         fraisData.forEach(function(fraisItem) {
-            const categoryName = fraisItem.category.name || fraisItem.category.libelle || fraisItem.category.title || 'Frais non défini';
-            const categoryAmount = fraisItem.default_amount || fraisItem.configured_amount || fraisItem.amount || 0;
+            const categoryAmount = fraisItem.configured_amount ?? fraisItem.default_amount ?? fraisItem.amount ?? 0;
 
             html += `
                 <div class="card-moderne kpi-card">
-                    <div class="kpi-title">${categoryName}</div>
+                    <div class="kpi-title"></div>
+                    <div class="rf-bareme text-muted"></div>
                     <div class="kpi-value ${fraisItem.is_mandatory ? 'color-success' : 'color-primary'}">
-                        ${Number(categoryAmount).toLocaleString('fr-FR')} FCFA
+                        ${fraisItem.hide_amounts ? 'Montant masqué' : Number(categoryAmount).toLocaleString('fr-FR') + ' FCFA'}
                     </div>
                     <div class="kpi-trend ${fraisItem.is_mandatory ? 'positive' : ''}">
                         <i class="fas ${fraisItem.is_mandatory ? 'fa-check-circle' : 'fa-plus-circle'}"></i>
@@ -1353,7 +1328,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         `<input type="hidden" name="frais_obligatoire[]" value="${fraisItem.category.id}" data-amount="${categoryAmount}">` :
                         `<div class="mt-3">
                             <label class="rf-optional-toggle">
-                                <input type="checkbox" class="frais-optional" data-category-id="${fraisItem.category.id}" data-amount="${categoryAmount}">
+                                <input type="checkbox" class="frais-optional" data-category-id="${fraisItem.category.id}">
                                 <span>Ajouter ce frais optionnel</span>
                             </label>
                         </div>`
@@ -1364,6 +1339,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
         html += '</div>';
         fraisContainer.innerHTML = html;
+        fraisContainer.querySelectorAll('.kpi-card').forEach((card, i) => {
+            const item = fraisData[i];
+            card.querySelector('.kpi-title').textContent = item.category.name || item.category.libelle || item.category.title || 'Frais non défini';
+            card.querySelector('.rf-bareme').textContent = item.bareme_error
+                ? item.bareme_error + (item.hide_amounts ? '' : ' Tarif indicatif du catalogue.')
+                : '';
+        });
 
         // Ajouter les event listeners pour les frais optionnels
         document.querySelectorAll('.frais-optional').forEach(function(select) {
@@ -1377,16 +1359,13 @@ document.addEventListener('DOMContentLoaded', function() {
         document.querySelectorAll('.frais-optional').forEach(function(select) {
             const categoryId = select.dataset.categoryId;
             if (select.checked) {
-                selectedOptionals[categoryId] = {
-                    variant_id: 'default',
-                    amount: parseFloat(select.dataset.amount) || 0,
-                    name: 'Souscription de frais optionnel'
-                };
+                selectedOptionals[categoryId] = {variant_id: 'default'};
             }
         });
 
         document.getElementById('selectedOptionals').value = JSON.stringify(selectedOptionals);
     }
+    updateClassesParDecision();
 });
 </script>
 
@@ -1398,6 +1377,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     form.addEventListener('submit', async function (event) {
         event.preventDefault();
+        const etatFrais = document.getElementById('fraisContainer')?.dataset.state;
+        if (etatFrais !== 'ready') {
+            afficherErreur(etatFrais === 'loading' ? 'Chargement des frais en cours.' : 'Rechargez les frais avant de confirmer.', 'nouvelle_classe_id');
+            return;
+        }
         const btn = document.getElementById('btnConfirmer');
         if (btn?.disabled || form.dataset.saving === 'true' || form.dataset.saved === 'true') return;
 
@@ -1412,6 +1396,10 @@ document.addEventListener('DOMContentLoaded', function () {
         feedback.className = 'rf-feedback';
         form.querySelectorAll('.rf-invalid').forEach(el => el.classList.remove('rf-invalid'));
         const data = new FormData(form);
+        if (!data.get('decision')) {
+            afficherErreur('Choisissez une décision académique.', 'decision');
+            return;
+        }
         if (!data.get('annee_universitaire_id')) {
             afficherErreur('Choisissez une année universitaire.', 'annee_universitaire_id');
             return;

@@ -10,6 +10,7 @@ use App\Domain\AcademicPilotage\DTO\AcademicMetricSet;
 use App\Domain\AcademicPilotage\DTO\AcademicMetricValue;
 use App\Domain\AcademicPilotage\DTO\StudentMetricContext;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
@@ -42,7 +43,7 @@ class AcademicMetricDtosTest extends TestCase
         ]));
     }
 
-    /** @dataProvider invalidMetricProvider */
+    #[DataProvider('invalidMetricProvider')]
     public function test_metric_value_rejects_invalid_invariants(
         string $key,
         ?float $value,
@@ -54,7 +55,7 @@ class AcademicMetricDtosTest extends TestCase
         new AcademicMetricValue($key, $value, $confidence, $evidence);
     }
 
-    public function invalidMetricProvider(): array
+    public static function invalidMetricProvider(): array
     {
         return [
             'invalid key' => ['Attendance Rate', 80.0, 100, []],
@@ -70,7 +71,7 @@ class AcademicMetricDtosTest extends TestCase
         ];
     }
 
-    /** @dataProvider providerEvidenceProvider */
+    #[DataProvider('providerEvidenceProvider')]
     public function test_metric_value_accepts_each_provider_evidence_schema(string $key, array $evidence): void
     {
         $metric = new AcademicMetricValue($key, 80.0, 100, $evidence);
@@ -78,7 +79,7 @@ class AcademicMetricDtosTest extends TestCase
         $this->assertSame($evidence, $metric->evidence);
     }
 
-    public function providerEvidenceProvider(): array
+    public static function providerEvidenceProvider(): array
     {
         return [
             'BTS performance' => ['academic_performance', [

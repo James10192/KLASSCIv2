@@ -17,7 +17,7 @@ class ClassStudentServiceTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_blocks_removing_a_student_with_an_active_specialisation(): void
     {
         [$inscription, $specialisationClasse] = $this->makeActiveSpecialisationFixture();
@@ -32,7 +32,7 @@ class ClassStudentServiceTest extends TestCase
         $this->assertSame($specialisationClasse->id, $inscription->fresh()->classe_id);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_restores_a_missing_primary_pointer_only_when_the_target_matches_the_active_specialisation(): void
     {
         [$inscription, $specialisationClasse] = $this->makeActiveSpecialisationFixture();

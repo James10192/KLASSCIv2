@@ -284,6 +284,31 @@ class SituationFinanciereEtudiantTest extends TestCase
         $this->assertFalse($etudiant->peut_reinscrire);
     }
 
+    public function test_solde_de_liste_ignore_le_dossier_annule_plus_recent(): void
+    {
+        $annee = $this->ancien->annee_universitaire_id;
+        $etudiant = $this->ancien->etudiant;
+        ESBTPInscription::factory()->create([
+            'annee_universitaire_id' => $annee,
+            'etudiant_id' => $etudiant->id,
+            'status' => 'annulée',
+            'created_at' => now()->addMinute(),
+        ]);
+        $sansDossier = ESBTPInscription::factory()->create([
+            'annee_universitaire_id' => $annee,
+            'status' => 'en_attente',
+        ])->etudiant;
+        app(\App\Services\Reinscription\SoldesDeLaListe::class)->appliquer(collect([
+            ['etudiant' => $etudiant], ['etudiant' => $sansDossier],
+        ]), $annee);
+
+        $this->assertTrue($etudiant->solde_disponible);
+        $this->assertSame(150000.0, $etudiant->solde_restant);
+        $this->assertFalse($etudiant->peut_reinscrire);
+        $this->assertFalse($sansDossier->solde_disponible);
+        $this->assertFalse($sansDossier->peut_reinscrire);
+    }
+
     public function test_soldes_calcules_pour_le_filtre_ne_sont_pas_relus_pour_la_page(): void
     {
         $etudiant = $this->ancien->etudiant;

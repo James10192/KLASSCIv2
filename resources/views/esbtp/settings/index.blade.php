@@ -2784,6 +2784,9 @@
 
                 <!-- Tab 4: Documents (Certificats & Attestations) -->
                 <div class="tab-pane fade" id="documents" role="tabpanel">
+                    @can('diplomes.templates')
+                        <a class="btn-acasi primary mb-3" href="{{ route('esbtp.diplomes.modeles.index') }}"><i class="fas fa-graduation-cap"></i> Modèles de diplômes et PV de jury</a>
+                    @endcan
 
             <!-- Section: Colonnes du Certificat de Scolarité -->
             <div class="settings-section">

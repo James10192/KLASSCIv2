@@ -814,9 +814,7 @@ class ParentChatbotResponderTest extends TestCase
         $this->assertSame($studentId, $link->selected_student_id);
     }
 
-    /**
-     * @dataProvider activationRefusals
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('activationRefusals')]
     public function test_oui_refuses_an_activation_it_cannot_attribute(string $expectedOutcome, string $scenario): void
     {
         [, , $registeredPhone] = $this->invitedParentWithoutLink(invited: $scenario !== 'not_invited');

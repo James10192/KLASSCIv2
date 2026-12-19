@@ -29,7 +29,7 @@ class ClientMasterSupportTest extends TestCase
         config()->set('services.master.support_token', 'kc_abcdefghijkl_'.str_repeat('A', 40));
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function il_envoie_l_identifiant_dedie_en_en_tete_avec_la_cle_et_le_code_de_suivi(): void
     {
         Http::fake(['master.test/*' => Http::response(['reference' => 'KC-2026-000001'], 201)]);
@@ -48,7 +48,7 @@ class ClientMasterSupportTest extends TestCase
         });
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function une_erreur_serveur_ouvre_le_coupe_circuit(): void
     {
         Http::fake(['master.test/*' => Http::response([], 503)]);
@@ -65,7 +65,7 @@ class ClientMasterSupportTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function un_refus_est_distingue_d_une_indisponibilite(): void
     {
         Http::fake(['master.test/*' => Http::response([
@@ -82,7 +82,7 @@ class ClientMasterSupportTest extends TestCase
         }
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function une_demande_introuvable_rend_null(): void
     {
         Http::fake(['master.test/*' => Http::response(['error' => 'not_found'], 404)]);
@@ -90,7 +90,7 @@ class ClientMasterSupportTest extends TestCase
         $this->assertNull(app(ClientMasterSupport::class)->afficher('KC-2026-000009', 42));
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function sans_identifiant_dedie_il_n_appelle_jamais_le_master(): void
     {
         config()->set('services.master.support_token', null);
@@ -100,7 +100,7 @@ class ClientMasterSupportTest extends TestCase
         Http::assertNothingSent();
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function les_fonctionnalites_sont_mises_en_cache_et_survivent_a_une_panne(): void
     {
         Http::fakeSequence()
@@ -118,7 +118,7 @@ class ClientMasterSupportTest extends TestCase
         $this->assertFalse($client->fonctionnaliteActive('support_customer_portal'));
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function les_limites_de_saisie_viennent_du_master(): void
     {
         Http::fake(['*' => Http::response(['fonctionnalites' => [], 'limites' => ['description_min' => 25, 'description_max' => 3000, 'pieces_max' => 4]])]);
@@ -130,7 +130,7 @@ class ClientMasterSupportTest extends TestCase
         ], app(ClientMasterSupport::class)->limites());
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function un_identifiant_refuse_est_une_indisponibilite_pas_un_refus(): void
     {
         Http::fake(['*' => Http::response(['error' => 'unauthenticated'], 401)]);
@@ -143,7 +143,7 @@ class ClientMasterSupportTest extends TestCase
         }
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function la_taille_annoncee_ne_depasse_jamais_ce_que_php_accepte(): void
     {
         Http::fake(['*' => Http::response(['fonctionnalites' => [], 'limites' => ['piece_octets_max' => PHP_INT_MAX]])]);
@@ -151,7 +151,7 @@ class ClientMasterSupportTest extends TestCase
         $this->assertSame(UploadedFile::getMaxFilesize(), app(ClientMasterSupport::class)->limites()['piece_octets_max']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function une_limite_de_debit_n_ouvre_pas_le_coupe_circuit(): void
     {
         Http::fake(['*' => Http::response(['error' => 'too_many_requests'], 429)]);
@@ -166,7 +166,7 @@ class ClientMasterSupportTest extends TestCase
         $this->assertFalse($client->coupeCircuitOuvert());
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function un_transfert_qui_echoue_n_ouvre_pas_le_coupe_circuit_mais_un_appel_ordinaire_si(): void
     {
         Http::fake(fn () => throw new ConnectionException('cURL error 28: Operation timed out'));
@@ -189,7 +189,7 @@ class ClientMasterSupportTest extends TestCase
         $this->assertTrue($client->coupeCircuitOuvert());
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function une_erreur_serveur_sur_un_transfert_n_ouvre_pas_le_coupe_circuit(): void
     {
         Http::fake(['*' => Http::response(['error' => 'server_error'], 500)]);

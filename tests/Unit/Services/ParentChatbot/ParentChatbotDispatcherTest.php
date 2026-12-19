@@ -148,9 +148,7 @@ class ParentChatbotDispatcherTest extends TestCase
         $this->assertNotNull($outcome->commandId);
     }
 
-    /**
-     * @dataProvider ambiguousSubmissionStatuses
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('ambiguousSubmissionStatuses')]
     public function test_it_marks_ambiguous_http_responses_as_submission_unknown(int $status): void
     {
         $this->configureDispatcher();

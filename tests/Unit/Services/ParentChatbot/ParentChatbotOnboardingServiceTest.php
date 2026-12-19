@@ -88,7 +88,7 @@ class ParentChatbotOnboardingServiceTest extends TestCase
         $service->start(42);
     }
 
-    /** @dataProvider invalidStartConfiguration */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidStartConfiguration')]
     public function test_it_rejects_invalid_mailpulse_configuration_before_creating_a_snapshot(string $key, mixed $value): void
     {
         $this->parentWithPupil('0700000001');

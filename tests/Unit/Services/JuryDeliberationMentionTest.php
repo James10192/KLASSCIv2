@@ -10,9 +10,7 @@ use PHPUnit\Framework\TestCase;
  */
 class JuryDeliberationMentionTest extends TestCase
 {
-    /**
-     * @dataProvider mentionProvider
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('mentionProvider')]
     public function test_mention_assignment(float $moyenne, ?string $expected): void
     {
         $mention = $this->resolveMention($moyenne);

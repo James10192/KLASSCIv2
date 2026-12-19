@@ -152,11 +152,11 @@ class ScolariteOrgChartPermissionsTest extends TestCase
         $this->assertNotContains('*', $defaults);
     }
 
-    public function test_comptable_is_mobile_money_only_for_new_payments(): void
+    public function test_comptable_can_record_non_cash_payments_only(): void
     {
         $defaults = $this->registry->defaultPermissionsFor('comptable');
 
-        $this->assertContains('paiements.create.mobile_money', $defaults);
+        $this->assertContains('paiements.create.non_cash', $defaults);
         $this->assertContains('paiements.view', $defaults);
         $this->assertContains('comptabilite.journal.view', $defaults);
         $this->assertNotContains('paiements.create', $defaults);

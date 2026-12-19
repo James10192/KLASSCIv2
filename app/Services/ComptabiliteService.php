@@ -288,7 +288,7 @@ class ComptabiliteService
         }
     }
 
-    public function createPaiementFromInscription(ESBTPInscription $inscription, float $montant, string $methodePaiement = 'espece', string $reference = null)
+    public function createPaiementFromInscription(ESBTPInscription $inscription, float $montant, string $methodePaiement = 'espece', ?string $reference = null)
     {
         $paiement = ESBTPPaiement::create([
             'inscription_id' => $inscription->id,
@@ -324,7 +324,7 @@ class ComptabiliteService
         return $paiement;
     }
 
-    public function validerPaiementInscription(ESBTPInscription $inscription, float $montant, string $methodePaiement = 'espece', string $reference = null)
+    public function validerPaiementInscription(ESBTPInscription $inscription, float $montant, string $methodePaiement = 'espece', ?string $reference = null)
     {
         $paiement = $this->createPaiementFromInscription($inscription, $montant, $methodePaiement, $reference);
 

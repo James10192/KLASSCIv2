@@ -11,6 +11,7 @@ use App\Support\ReceiptPrintSettings;
 use App\Support\ReceiptTemplate;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -46,7 +47,7 @@ final class RecuModelesTest extends TestCase
         ];
     }
 
-    /** @dataProvider recus */
+    #[DataProvider('recus')]
     public function test_chaque_modele_remplit_les_deux_demi_pages(ReceiptTemplate $template, string $cas, int $adaptationMax): void
     {
         $resultat = app(ReceiptPdf::class)->composer($this->donnees($cas), $this->preferences($template, $cas), $template);
@@ -58,6 +59,16 @@ final class RecuModelesTest extends TestCase
             $dossier = storage_path('app/receipt-visual');
             is_dir($dossier) || mkdir($dossier, 0755, true);
             file_put_contents($dossier.'/'.$template->value.'-'.$cas.'.pdf', $resultat['pdf']->output());
+        }
+    }
+
+    public function test_une_imputation_unique_prime_sur_le_frais_designe_sur_les_deux_exemplaires(): void
+    {
+        $data = $this->donnees('court');
+        $data['recuVentilation'] = collect([['nom' => 'Scolarité réellement servie', 'montant' => 60000]]);
+        foreach (ReceiptTemplate::cases() as $template) {
+            $html = view('esbtp.paiements.recu', $data + ['receiptTemplate' => $template])->render();
+            $this->assertSame(2, substr_count($html, 'Scolarité réellement servie'), $template->value);
         }
     }
 

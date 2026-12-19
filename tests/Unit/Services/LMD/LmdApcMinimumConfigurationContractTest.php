@@ -2,7 +2,7 @@
 
 namespace Tests\Unit\Services\LMD;
 
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class LmdApcMinimumConfigurationContractTest extends TestCase
 {

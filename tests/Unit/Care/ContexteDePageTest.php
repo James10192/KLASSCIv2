@@ -30,7 +30,7 @@ class ContexteDePageTest extends TestCase
         return ContexteDePage::assainir($brut, $request);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function le_module_se_lit_sur_la_route_avant_le_prefixe(): void
     {
         $this->assertSame('lmd', ModuleDeRoute::pour('_care.lmd.show'));
@@ -39,7 +39,7 @@ class ContexteDePageTest extends TestCase
         $this->assertNull(ModuleDeRoute::pour(null));
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function il_ne_garde_que_ce_qui_se_verifie(): void
     {
         $c = $this->assainir([
@@ -61,7 +61,7 @@ class ContexteDePageTest extends TestCase
         $this->assertArrayNotHasKey('cookie', $c);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function un_identifiant_nul_ne_part_pas_le_master_le_refuserait_pour_toujours(): void
     {
         $c = $this->assainir(['entity' => ['type' => 'jury', 'id' => '0'], 'class_id' => '0']);
@@ -70,7 +70,7 @@ class ContexteDePageTest extends TestCase
         $this->assertArrayNotHasKey('class_id', $c);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function il_ecarte_une_route_inexistante_et_un_type_inconnu(): void
     {
         $c = $this->assainir([
@@ -86,7 +86,7 @@ class ContexteDePageTest extends TestCase
         $this->assertArrayNotHasKey('viewport', $c);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function le_contexte_courant_lit_la_route_servie(): void
     {
         $request = Request::create('/_care/lmd/7');
@@ -100,7 +100,7 @@ class ContexteDePageTest extends TestCase
         );
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function il_reconnait_les_navigateurs_courants(): void
     {
         $android = AnalyseNavigateur::depuis('Mozilla/5.0 (Linux; Android 13; SM-A145F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36');

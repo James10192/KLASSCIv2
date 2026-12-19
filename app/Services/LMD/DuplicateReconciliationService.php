@@ -5,6 +5,7 @@ namespace App\Services\LMD;
 use App\Models\ESBTPMatiere;
 use App\Models\ESBTPUniteEnseignement;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Détection des quasi-doublons UE / ECUE LMD.
@@ -99,11 +100,14 @@ class DuplicateReconciliationService
      */
     public function normalizeName(?string $name): string
     {
-        $name = (string) $name;
-        // Translittération des accents vers ASCII.
-        $ascii = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $name);
-        if ($ascii !== false) {
-            $name = $ascii;
+        // iconv dépend de la locale du serveur et peut couper les mots accentués.
+        $name = trim(Str::ascii((string) $name, 'fr'));
+        // Ne retirer que le sigle qui répète les initiales du titre (ex. RDM).
+        if (preg_match('/^(.+?)\s+\(([A-Z]{2,})\)$/', $name, $parts)) {
+            preg_match_all('/\b[a-z]/i', $parts[1], $initials);
+            if (strtoupper(implode('', $initials[0])) === $parts[2]) {
+                $name = $parts[1];
+            }
         }
         $name = mb_strtolower($name, 'UTF-8');
         // Retire la ponctuation, garde lettres/chiffres/espaces.

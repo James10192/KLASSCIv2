@@ -10,6 +10,7 @@ use App\Models\ESBTPEvaluation;
 use App\Models\User;
 use App\Policies\GradeSheetDocumentPolicy;
 use App\Policies\GradeSheetPolicy;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -116,9 +117,7 @@ class GradeSheetPolicyTest extends TestCase
         );
     }
 
-    /**
-     * @dataProvider scopedActionProvider
-     */
+    #[DataProvider('scopedActionProvider')]
     public function test_actions_require_permission_and_expected_scope(
         string $method,
         string $permission,
@@ -136,9 +135,7 @@ class GradeSheetPolicyTest extends TestCase
         $this->assertTrue((new GradeSheetPolicy($scope))->{$method}($user, $sheet));
     }
 
-    /**
-     * @dataProvider scopedActionProvider
-     */
+    #[DataProvider('scopedActionProvider')]
     public function test_actions_reject_matching_assignment_without_permission(
         string $method,
         string $permission,
@@ -153,9 +150,7 @@ class GradeSheetPolicyTest extends TestCase
         );
     }
 
-    /**
-     * @dataProvider scopedActionProvider
-     */
+    #[DataProvider('scopedActionProvider')]
     public function test_actions_reject_permission_outside_expected_scope(
         string $method,
         string $permission,

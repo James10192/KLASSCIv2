@@ -2,7 +2,9 @@
 
 namespace Tests\Unit\Deployment;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
 
 /**
  * bin/verifier-fraicheur-nouveautes.php avertit dès que la fenêtre
@@ -12,7 +14,7 @@ use PHPUnit\Framework\TestCase;
  */
 class FraicheurNouveautesTest extends TestCase
 {
-    /** @dataProvider ecarts */
+    #[DataProvider('ecarts')]
     public function test_un_mois_de_retard_avertit(string $modal, string $moisChangelog, bool $avertit): void
     {
         $sortie = $this->lancer($modal, $moisChangelog);
@@ -37,18 +39,18 @@ class FraicheurNouveautesTest extends TestCase
         file_put_contents($dossier.'/layout.blade.php', "@include('x', ['cleVersion' => 'whatsNew.v{$version}'])");
         file_put_contents($dossier.'/CHANGELOG.md', "# Changelog\n\n## {$mois}\n\n- entrée\n");
 
-        $script = escapeshellarg(dirname(__DIR__, 3).'/bin/verifier-fraicheur-nouveautes.php');
-        $sortie = (string) shell_exec(sprintf(
-            'NVX_LAYOUT=%s NVX_CHANGELOG=%s %s %s 2>&1',
-            escapeshellarg($dossier.'/layout.blade.php'),
-            escapeshellarg($dossier.'/CHANGELOG.md'),
-            escapeshellarg(PHP_BINARY),
-            $script
-        ));
+        try {
+            $process = new Process([PHP_BINARY, dirname(__DIR__, 3).'/bin/verifier-fraicheur-nouveautes.php'], null, [
+                'NVX_LAYOUT' => $dossier.'/layout.blade.php',
+                'NVX_CHANGELOG' => $dossier.'/CHANGELOG.md',
+            ]);
+            $process->mustRun();
 
-        array_map('unlink', glob($dossier.'/*'));
-        rmdir($dossier);
-
-        return $sortie;
+            return $process->getOutput().$process->getErrorOutput();
+        } finally {
+            unlink($dossier.'/layout.blade.php');
+            unlink($dossier.'/CHANGELOG.md');
+            rmdir($dossier);
+        }
     }
 }

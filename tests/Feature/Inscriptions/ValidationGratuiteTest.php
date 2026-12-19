@@ -237,8 +237,15 @@ class ValidationGratuiteTest extends TestCase
 
         $this->getJson(route('esbtp.inscriptions.validation-preview', $this->inscription))
             ->assertOk()->assertJsonPath('eligible', true)->assertJsonPath('mode', 'configured_free');
-        $this->postJson(route('esbtp.inscriptions.valider-definitivement', $this->inscription), [])
+        $response = $this->postJson(route('esbtp.inscriptions.valider-definitivement', $this->inscription), [], [
+            'X-Inscription-Fiche' => '1',
+        ])
             ->assertOk()->assertJsonPath('success', true);
+        $this->assertStringContainsString('Actif', $response->json('entete'));
+        $this->assertStringContainsString('Compte étudiant créé', $response->json('entete'));
+        $this->assertStringContainsString('Actif', $response->json('statut'));
+        $this->assertStringContainsString('width: 100%', $response->json('statut'));
+        $this->assertStringNotContainsString('En attente', $response->json('statut'));
 
         $this->assertSame('etudiant_cree', $this->inscription->fresh()->workflow_step);
         $this->assertSame(0, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());

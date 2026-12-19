@@ -2102,7 +2102,7 @@ class ESBTPEtudiantController extends Controller
                 ]);
             }
 
-            $etudiant = ESBTPEtudiant::with(['inscriptions', 'paiements'])->find($etudiantId);
+            $etudiant = ESBTPEtudiant::find($etudiantId);
         
         if (!$etudiant) {
             return response()->json([
@@ -2117,7 +2117,7 @@ class ESBTPEtudiantController extends Controller
         // 2) sinon inscription de l'année courante
         // 3) sinon dernière inscription disponible
         $inscriptionsQuery = $etudiant->inscriptions()
-            ->with(['filiere', 'niveauEtude', 'anneeUniversitaire'])
+            ->with('anneeUniversitaire')
             ->latest('created_at');
 
         $inscriptionActive = null;

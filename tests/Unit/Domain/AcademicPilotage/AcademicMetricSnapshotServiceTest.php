@@ -19,15 +19,15 @@ class AcademicMetricSnapshotServiceTest extends AcademicPilotageDatabaseTestCase
     {
         $service = new AcademicMetricSnapshotService(new AcademicPeriodNormalizer);
         $context = new StudentMetricContext(101, 10, 20, 'BTS', 'S1');
-        $first = $service->storeStudent($context, $this->result(80, [
+        $first = $service->storeStudent($context, $this->healthResult(80, [
             'source' => 'manual_global',
             'records_count' => 3,
         ]));
-        $second = $service->storeStudent($context, $this->result(80, [
+        $second = $service->storeStudent($context, $this->healthResult(80, [
             'records_count' => 3,
             'source' => 'manual_global',
         ]));
-        $third = $service->storeStudent($context, $this->result(70, [
+        $third = $service->storeStudent($context, $this->healthResult(70, [
             'source' => 'manual_global',
             'records_count' => 3,
         ]));
@@ -58,7 +58,7 @@ class AcademicMetricSnapshotServiceTest extends AcademicPilotageDatabaseTestCase
         $service->storeStudent(new StudentMetricContext(101, 10, 20, 'BTS', 'S1'), $result);
     }
 
-    private function result(float $score, array $evidence): AcademicHealthResult
+    private function healthResult(float $score, array $evidence): AcademicHealthResult
     {
         return new AcademicHealthResult(
             score: $score,

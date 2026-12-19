@@ -4,6 +4,7 @@ namespace Tests\Unit\Trash;
 
 use App\Domain\Trash\ErreurDeSuppression;
 use Illuminate\Database\QueryException;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -15,6 +16,7 @@ class ErreurDeSuppressionTest extends TestCase
     private function violationCleEtrangere(string $table): QueryException
     {
         return new QueryException(
+            'mysql',
             'delete from `esbtp_inscriptions` where `id` = ?',
             [298],
             new \PDOException(
@@ -26,14 +28,14 @@ class ErreurDeSuppressionTest extends TestCase
         );
     }
 
-    /** @test */
+    #[Test]
     public function elle_nomme_la_table_qui_retient_en_francais(): void
     {
         $this->assertSame('des factures', ErreurDeSuppression::retenuePar($this->violationCleEtrangere('esbtp_factures')));
         $this->assertSame('des notes', ErreurDeSuppression::retenuePar($this->violationCleEtrangere('esbtp_notes')));
     }
 
-    /** @test */
+    #[Test]
     public function une_table_inconnue_reste_vague_plutot_que_technique(): void
     {
         $this->assertSame(
@@ -42,7 +44,7 @@ class ErreurDeSuppressionTest extends TestCase
         );
     }
 
-    /** @test */
+    #[Test]
     public function le_message_ne_contient_aucun_fragment_sql(): void
     {
         $message = ErreurDeSuppression::messageLisible(
@@ -58,7 +60,7 @@ class ErreurDeSuppressionTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function une_erreur_qui_n_est_pas_une_cle_etrangere_donne_un_message_technique_neutre(): void
     {
         $message = ErreurDeSuppression::messageLisible(

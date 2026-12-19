@@ -13,7 +13,10 @@
     // l'etudiant lit « Scolarite » sur un papier qui a aussi paye sa ramette.
     $recuVentilation = $recuVentilation ?? $paiement->ventilation();
 
-    if ($recuVentilation->count() > 1) {
+    // Un seul frais servi peut aussi différer du frais désigné, déjà soldé.
+    if ($recuVentilation->count() === 1) {
+        $categoryName = $recuVentilation->first()['nom'] ?? $categoryName;
+    } elseif ($recuVentilation->count() > 1) {
         $categoryName = $recuVentilation
             ->map(fn ($part) => $part['nom'].' : '.number_format($part['montant'], 0, ',', ' '))
             ->implode(' · ');

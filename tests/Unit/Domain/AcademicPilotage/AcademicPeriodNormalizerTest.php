@@ -6,17 +6,18 @@ namespace Tests\Unit\Domain\AcademicPilotage;
 
 use App\Domain\AcademicPilotage\Services\AcademicPeriodNormalizer;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class AcademicPeriodNormalizerTest extends TestCase
 {
-    /** @dataProvider periodProvider */
+    #[DataProvider('periodProvider')]
     public function test_it_normalizes_supported_period_aliases(string|int $input, string $expected): void
     {
         $this->assertSame($expected, (new AcademicPeriodNormalizer)->normalize($input));
     }
 
-    public function periodProvider(): array
+    public static function periodProvider(): array
     {
         return [
             [1, 'semestre1'],

@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 
 class ReceivablesAgingTest extends TestCase
 {
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function students_are_placed_in_the_right_bucket_with_their_overdue_amount(): void
     {
         $aging = (new ReceivablesAging())->build([
@@ -32,7 +32,7 @@ class ReceivablesAgingTest extends TestCase
         $this->assertNull($aging['avertissement']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function a_student_with_days_but_nothing_overdue_is_up_to_date(): void
     {
         $aging = (new ReceivablesAging())->build([$this->student(1, retard: 30, enRetard: 0, reste: 5000)], false);
@@ -41,7 +41,7 @@ class ReceivablesAgingTest extends TestCase
         $this->assertSame(0.0, $aging['total_en_retard']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function fallback_mode_is_stated_rather_than_hidden(): void
     {
         $aging = (new ReceivablesAging())->build([$this->student(1, retard: 150, enRetard: 400000, reste: 400000)], true);
@@ -50,7 +50,7 @@ class ReceivablesAgingTest extends TestCase
         $this->assertStringContainsString("Aucun échéancier", $aging['avertissement']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function an_empty_cohort_returns_zeros(): void
     {
         $aging = (new ReceivablesAging())->build([], false);

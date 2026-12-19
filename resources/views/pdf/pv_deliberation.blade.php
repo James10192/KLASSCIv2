@@ -66,13 +66,13 @@
         @endif
         <div class="school-info">
             <h2>ÉCOLE SUPÉRIEURE DU BÂTIMENT ET DES TRAVAUX PUBLICS</h2>
-            <p>Année Universitaire {{ $bulletins->first()->annee_universitaire->annee }}</p>
+            <p>Année Universitaire {{ $bulletins->first()?->anneeUniversitaire?->display_name }}</p>
             <h3>PROCÈS VERBAL DE DÉLIBÉRATION - {{ mb_strtoupper($periode ?? '', 'UTF-8') }}</h3>
         </div>
     </div>
 
     <div class="class-info">
-        <p><strong>Classe:</strong> {{ $classe->name }} | <strong>Effectif:</strong> {{ $bulletins->first()->effectif_classe }}</p>
+        <p><strong>Classe:</strong> {{ $classe->name }} | <strong>Effectif:</strong> {{ $bulletins->first()?->effectif_classe }}</p>
     </div>
 
     <table class="grades-table">

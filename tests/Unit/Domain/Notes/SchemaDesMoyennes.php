@@ -239,6 +239,11 @@ trait SchemaDesMoyennes
             $t->boolean('is_active')->default(true);
             $t->timestamps();
         });
+        // L'observateur d'évaluation recherche l'auteur même en dehors d'une session.
+        Schema::create('users', function (Blueprint $t) {
+            $t->id();
+            $t->softDeletes();
+        });
         Schema::create('esbtp_etudiants', function (Blueprint $t) {
             $t->id();
             $t->string('nom')->nullable();

@@ -17,7 +17,7 @@ class BtsPhaseResolverTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_resolves_phase_based_semesters(): void
     {
         [$inscription, $tcClasse, $specClasse] = $this->makePhaseBasedInscription();
@@ -32,7 +32,7 @@ class BtsPhaseResolverTest extends TestCase
         $this->assertSame('phase_based', $resolver->buildJourney($inscription->fresh(['phases.classe.filiere']))['source_model']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_prefers_the_active_specialisation_when_orientation_was_corrected(): void
     {
         // Reproduit le cas yakro (étudiants 1717/1675/2409) : TC → spé A (corrigée, fermée) → spé B (active).
@@ -49,7 +49,7 @@ class BtsPhaseResolverTest extends TestCase
         $this->assertNotSame($oldSpecClasse->id, $s2['classe_id']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_keeps_legacy_dual_inscription_compatible(): void
     {
         [$origine, $specialisation] = $this->makeLegacyJourney();

@@ -48,9 +48,7 @@ class ListeInfinieRetraitsTest extends TestCase
         }
     }
 
-    /**
-     * @dataProvider scenarios
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('scenarios')]
     public function test_aucune_ligne_n_est_sautee_ni_repetee(string $scenario, string $pourquoi): void
     {
         $resultat = self::$resultats[$scenario] ?? self::$resultats['execution'] ?? ['ok' => false, 'detail' => 'scenario absent'];

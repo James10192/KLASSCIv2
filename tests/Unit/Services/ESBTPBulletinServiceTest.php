@@ -2,115 +2,70 @@
 
 namespace Tests\Unit\Services;
 
-use Tests\TestCase;
-use App\Services\ESBTPBulletinService;
 use App\Models\ESBTPBulletin;
-use App\Models\ESBTPEtudiant;
-use App\Models\ESBTPClasse;
-use App\Models\ESBTPMatiere;
-use App\Models\ESBTPEvaluation;
-use App\Models\ESBTPNote;
 use App\Models\ESBTPResultatMatiere;
-use App\Models\ESBTPAbsence;
+use App\Services\AppreciationScaleService;
+use App\Services\BulletinService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Bts\Concerns\MonteUneClasseBts;
+use Tests\TestCase;
 
 class ESBTPBulletinServiceTest extends TestCase
 {
-    use RefreshDatabase;
+    use MonteUneClasseBts, RefreshDatabase;
 
-    private ESBTPBulletinService $bulletinService;
+    private BulletinService $bulletinService;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->bulletinService = new ESBTPBulletinService();
+        $this->monterLaClasse();
+        // Ce scénario utilise le barème à seuils 10, 12, 14 et 16, configurable en BTS.
+        $bareme = (new AppreciationScaleService())->defaultScale('lmd');
+        $this->app->instance(AppreciationScaleService::class, new AppreciationScaleService(fn () => $bareme));
+        $this->bulletinService = app(BulletinService::class);
     }
 
     public function test_calculer_moyenne_matiere()
     {
-        // Création des données de test
-        $etudiant = ESBTPEtudiant::factory()->create();
-        $matiere = ESBTPMatiere::factory()->create(['coefficient' => 2]);
-        $evaluation1 = ESBTPEvaluation::factory()->create([
-            'matiere_id' => $matiere->id,
-            'coefficient' => 1,
-            'bareme' => 20,
-            'periode' => 'semestre1',
-            'annee_universitaire_id' => 1
-        ]);
-        $evaluation2 = ESBTPEvaluation::factory()->create([
-            'matiere_id' => $matiere->id,
-            'coefficient' => 2,
-            'bareme' => 20,
-            'periode' => 'semestre1',
-            'annee_universitaire_id' => 1
-        ]);
+        $etudiant = $this->etudiantInscrit();
+        $matiere = $this->matiereConfiguree();
+        $this->noter($etudiant, $this->evaluationDe($matiere), 15);
+        $seconde = $this->evaluationDe($matiere);
+        $seconde->update(['coefficient' => 2]);
+        $this->noter($etudiant, $seconde, 12);
 
-        ESBTPNote::factory()->create([
-            'evaluation_id' => $evaluation1->id,
+        ESBTPBulletin::factory()->create([
             'etudiant_id' => $etudiant->id,
-            'valeur' => 15
+            'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre1',
+            'moyenne_generale' => null,
+            'absences_justifiees' => 0,
+            'absences_non_justifiees' => 0,
         ]);
-        ESBTPNote::factory()->create([
-            'evaluation_id' => $evaluation2->id,
-            'etudiant_id' => $etudiant->id,
-            'valeur' => 12
-        ]);
-
-        // Test du calcul de la moyenne
-        $moyenne = $this->bulletinService->calculerMoyenneMatiere(
-            $etudiant,
-            $matiere,
-            'semestre1',
-            1
-        );
-
-        // (15 * 1 + 12 * 2) / (1 + 2) = 13
-        $this->assertEquals(13.00, $moyenne);
+        $this->bulletinService->genererDonneesBulletin($etudiant->id, $this->classe->id, $this->annee->id);
+        $this->assertEquals(13.00, ESBTPResultatMatiere::where('matiere_id', $matiere->id)->sole()->moyenne);
     }
 
     public function test_calculer_rang_matiere()
     {
-        // Création des données de test
-        $classe = ESBTPClasse::factory()->create();
-        $matiere = ESBTPMatiere::factory()->create();
-        $evaluation = ESBTPEvaluation::factory()->create([
-            'matiere_id' => $matiere->id,
-            'periode' => 'semestre1',
-            'annee_universitaire_id' => 1
-        ]);
+        $matiere = $this->matiereConfiguree();
+        $evaluation = $this->evaluationDe($matiere);
+        $eleves = [];
+        foreach ([15, 12, 18] as $note) {
+            $eleve = $this->etudiantInscrit();
+            $this->noter($eleve, $evaluation, $note);
+            $eleves[] = $eleve;
+        }
 
-        $etudiant1 = ESBTPEtudiant::factory()->create(['classe_id' => $classe->id]);
-        $etudiant2 = ESBTPEtudiant::factory()->create(['classe_id' => $classe->id]);
-        $etudiant3 = ESBTPEtudiant::factory()->create(['classe_id' => $classe->id]);
-
-        ESBTPNote::factory()->create([
-            'evaluation_id' => $evaluation->id,
-            'etudiant_id' => $etudiant1->id,
-            'valeur' => 15
-        ]);
-        ESBTPNote::factory()->create([
-            'evaluation_id' => $evaluation->id,
-            'etudiant_id' => $etudiant2->id,
-            'valeur' => 12
-        ]);
-        ESBTPNote::factory()->create([
-            'evaluation_id' => $evaluation->id,
-            'etudiant_id' => $etudiant3->id,
-            'valeur' => 18
-        ]);
-
-        // Test du calcul des rangs
-        $rangs = $this->bulletinService->calculerRangMatiere(
-            $matiere,
-            $classe,
-            'semestre1',
-            1
-        );
-
-        $this->assertEquals(2, $rangs[$etudiant1->id]);
-        $this->assertEquals(3, $rangs[$etudiant2->id]);
-        $this->assertEquals(1, $rangs[$etudiant3->id]);
+        foreach ([2, 3, 1] as $i => $rang) {
+            $rangs = $this->bulletinService->calculerRangsParMatierePourEtudiant(
+                [$matiere->id], $eleves[$i]->id, $this->classe->id, $this->annee->id, 'semestre1'
+            );
+            $this->assertEquals($rang, $rangs[$matiere->id]);
+        }
     }
 
     public function test_calculer_moyenne_generale()
@@ -132,7 +87,7 @@ class ESBTPBulletinServiceTest extends TestCase
         ]);
 
         // Test du calcul de la moyenne générale
-        $moyenne = $this->bulletinService->calculerMoyenneGenerale($resultats);
+        $moyenne = $this->bulletinService->calculerMoyennePonderee($resultats);
 
         // (15 * 2 + 12 * 1 + 18 * 3) / (2 + 1 + 3) = 16
         $this->assertEquals(16.00, $moyenne);
@@ -140,53 +95,45 @@ class ESBTPBulletinServiceTest extends TestCase
 
     public function test_calculer_mention()
     {
-        $this->assertEquals('Très Bien', $this->bulletinService->calculerMention(16));
-        $this->assertEquals('Bien', $this->bulletinService->calculerMention(14));
-        $this->assertEquals('Assez Bien', $this->bulletinService->calculerMention(12));
-        $this->assertEquals('Passable', $this->bulletinService->calculerMention(10));
-        $this->assertEquals('Insuffisant', $this->bulletinService->calculerMention(8));
+        $this->assertEquals('Très Bien', $this->bulletinService->getAppreciation(16));
+        $this->assertEquals('Bien', $this->bulletinService->getAppreciation(14));
+        $this->assertEquals('Assez Bien', $this->bulletinService->getAppreciation(12));
+        $this->assertEquals('Passable', $this->bulletinService->getAppreciation(10));
+        $this->assertEquals('Insuffisant', $this->bulletinService->getAppreciation(8));
     }
 
     public function test_generer_bulletin()
     {
-        // Création des données de test
-        $classe = ESBTPClasse::factory()->create();
-        $etudiant = ESBTPEtudiant::factory()->create(['classe_id' => $classe->id]);
-        $matiere = ESBTPMatiere::factory()->create(['coefficient' => 2]);
-        $evaluation = ESBTPEvaluation::factory()->create([
-            'matiere_id' => $matiere->id,
-            'periode' => 'semestre1',
-            'annee_universitaire_id' => 1
-        ]);
-
-        ESBTPNote::factory()->create([
-            'evaluation_id' => $evaluation->id,
+        $classe = $this->classe;
+        $etudiant = $this->etudiantInscrit();
+        $matiere = $this->matiereConfiguree();
+        $this->noter($etudiant, $this->evaluationDe($matiere), 15);
+        DB::table('esbtp_attendance_manual_hours')->insert([
             'etudiant_id' => $etudiant->id,
-            'valeur' => 15
-        ]);
-
-        ESBTPAbsence::factory()->create([
-            'etudiant_id' => $etudiant->id,
-            'matiere_id' => $matiere->id,
+            'classe_id' => $classe->id,
+            'annee_universitaire_id' => $this->annee->id,
             'periode' => 'semestre1',
-            'annee_universitaire_id' => 1,
-            'nombre_heures' => 4,
-            'est_justifiee' => true
+            'heures_absence_justifiees' => 4,
         ]);
 
-        // Test de la génération du bulletin
-        $bulletin = $this->bulletinService->genererBulletin(
-            $etudiant,
-            $classe,
-            'semestre1',
-            1
-        );
+        ESBTPBulletin::factory()->create([
+            'etudiant_id' => $etudiant->id,
+            'classe_id' => $this->classe->id,
+            'annee_universitaire_id' => $this->annee->id,
+            'periode' => 'semestre1',
+            'moyenne_generale' => null,
+            'absences_justifiees' => 0,
+            'absences_non_justifiees' => 0,
+        ]);
+        $this->bulletinService->genererDonneesBulletin($etudiant->id, $classe->id, $this->annee->id);
+        $bulletin = ESBTPBulletin::where('etudiant_id', $etudiant->id)->sole();
+        $bulletin->calculerMention();
 
         $this->assertInstanceOf(ESBTPBulletin::class, $bulletin);
         $this->assertEquals($etudiant->id, $bulletin->etudiant_id);
         $this->assertEquals($classe->id, $bulletin->classe_id);
         $this->assertEquals('semestre1', $bulletin->periode);
-        $this->assertEquals(1, $bulletin->annee_universitaire_id);
+        $this->assertEquals($this->annee->id, $bulletin->annee_universitaire_id);
         $this->assertEquals(15.00, $bulletin->moyenne_generale);
         $this->assertEquals('Bien', $bulletin->mention);
         $this->assertEquals(4, $bulletin->absences_justifiees);

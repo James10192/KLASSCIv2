@@ -27,7 +27,7 @@ class GroupCacheInvalidatorTest extends TestCase
         config()->set('app.tenant_code', $code);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function il_poste_vers_le_master_avec_le_jeton_du_tenant(): void
     {
         $this->configurer();
@@ -48,7 +48,7 @@ class GroupCacheInvalidatorTest extends TestCase
         });
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function il_ne_lit_pas_les_anciennes_cles_url_et_token(): void
     {
         // Les clés que le service lisait à tort : elles ne doivent plus suffire.
@@ -64,7 +64,7 @@ class GroupCacheInvalidatorTest extends TestCase
         Http::assertNothingSent();
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function sans_configuration_rien_ne_part_et_un_seul_avertissement_est_journalise(): void
     {
         $this->configurer(null);
@@ -85,7 +85,7 @@ class GroupCacheInvalidatorTest extends TestCase
             });
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function un_code_etablissement_de_repli_default_compte_comme_manquant(): void
     {
         // config/app.php retombe sur 'default' quand TENANT_CODE n'est pas renseigné.
@@ -102,7 +102,7 @@ class GroupCacheInvalidatorTest extends TestCase
             ->withArgs(fn (string $message, array $context) => $context['manquants'] === ['app.tenant_code (TENANT_CODE)']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function une_reponse_en_erreur_du_master_est_journalisee_avec_son_statut(): void
     {
         $this->configurer();

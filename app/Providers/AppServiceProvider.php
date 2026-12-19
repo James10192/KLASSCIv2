@@ -293,23 +293,14 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Le schéma et la racine des URLs générées.
      *
-     * Hors local, tout est en HTTPS. En local, le sous-dossier `public` doit être
-     * réintroduit dans la racine quand le service est rendu par Apache/WAMP —
-     * mais PAS sous `artisan serve` (port 8000), qui sert déjà depuis `public`.
+     * En local, Laravel déduit la racine de la requête, sous-dossier Apache
+     * compris. Le port ne permet pas de distinguer Apache et artisan serve.
      */
     private function forcerLesUrlsDeBase(): void
     {
         if (config('app.env') !== 'local') {
             URL::forceScheme('https');
-
-            return;
         }
-
-        if (request()->getPort() != 8000) {
-            URL::forceRootUrl(request()->getSchemeAndHttpHost().'public');
-        }
-
-        URL::forceScheme('http');
     }
 
     /**

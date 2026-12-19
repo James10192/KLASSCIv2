@@ -210,7 +210,7 @@ class GabaritRecuDesAvisParentsTest extends TestCase
         }
 
         $reinscription = html_entity_decode($this->rendre('reinscription-confirmation', $inconnues), ENT_QUOTES);
-        $this->assertStringContainsString('Awa Koné est réinscrit(e)'."\n", $reinscription);
+        $this->assertMatchesRegularExpression('~<h1[^>]*>Awa Koné est réinscrit\(e\)\s*</h1>~u', $reinscription);
         $this->assertStringContainsString('Matière non précisée', $this->rendre('low-grades', $inconnues));
     }
 

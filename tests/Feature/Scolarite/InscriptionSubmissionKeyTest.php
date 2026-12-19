@@ -28,6 +28,7 @@ class InscriptionSubmissionKeyTest extends TestCase
         $request = \Mockery::mock(StoreInscriptionRequest::class);
         $request->shouldReceive('validated')->with('submission_token')->andReturn($token);
         $request->shouldReceive('user')->andReturn($user);
+        $request->shouldReceive('expectsJson')->andReturn(false);
         $response = app(ESBTPInscriptionController::class)->store($request, app(StudentDuplicateDetector::class));
 
         $this->assertSame(route('esbtp.inscriptions.show', $inscription->id), $response->getTargetUrl());

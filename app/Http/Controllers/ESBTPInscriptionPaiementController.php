@@ -335,6 +335,7 @@ class ESBTPInscriptionPaiementController extends Controller
                     : (($dispense['mode'] ?? null) === 'configured_free'
                         ? 'gratuite_bareme' : 'exoneration_sans_paiement');
 
+                $apresValidation = $dossier->fresh();
                 \App\Models\ESBTPInscriptionWorkflowHistory::createEntry(
                     (int) $dossier->id, $etapeAvant, 'etudiant_cree',
                     'validation_finale', (int) Auth::id(),
@@ -342,10 +343,12 @@ class ESBTPInscriptionPaiementController extends Controller
                     [
                         'validated_by' => (int) Auth::id(),
                         'validation_date' => now(),
-                        'paiement_id' => $dossier->fresh()->paiement_validation_id,
+                        'paiement_id' => $apresValidation->paiement_validation_id,
                         'mode_validation' => $mode,
                     ]
                 );
+
+                $resultat['dossier'] = $apresValidation;
 
                 return $resultat;
             });
@@ -367,11 +370,18 @@ class ESBTPInscriptionPaiementController extends Controller
             );
 
             if ($request->expectsJson()) {
-                return response()->json([
+                $response = [
                     'success' => true,
                     'message' => 'Inscription validée avec succès.',
                     'inscription_id' => $inscription->id,
-                ]);
+                ];
+                if ($request->header('X-Inscription-Fiche') === '1') {
+                    $params = ['inscription' => $result['dossier']];
+                    $response['entete'] = view('esbtp.inscriptions.partials.statut-entete', $params)->render();
+                    $response['statut'] = view('esbtp.inscriptions.partials.statut-dossier', $params)->render();
+                }
+
+                return response()->json($response);
             }
 
             return redirect()->route('esbtp.inscriptions.show', $inscription->id)

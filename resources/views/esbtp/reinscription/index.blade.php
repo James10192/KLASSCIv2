@@ -733,7 +733,7 @@
                        @unless($card['render']) aria-disabled="true" tabindex="-1" @endunless>
                         <div class="re-kpi-icon {{ $card['icon'] }}"><i class="fas {{ $card['fa'] }}"></i></div>
                         <div class="re-kpi-content">
-                            <div class="re-kpi-value">{{ $card['count'] }}</div>
+                            <div class="re-kpi-value" data-re-count="{{ $card['key'] }}">{{ $card['count'] }}</div>
                             <div class="re-kpi-label">{{ $card['label'] }}</div>
                         </div>
                     </a>
@@ -878,7 +878,7 @@
                                 <a class="re-tab nav-link" id="{{ $card['tabId'] }}" data-toggle="tab" href="#{{ $card['paneId'] }}" role="tab">
                                     <i class="fas {{ $card['fa'] }} re-tab-icon {{ $card['icon'] }}"></i>
                                     <span>{{ $card['label'] }}</span>
-                                    <span class="re-tab-count">{{ $card['count'] }}</span>
+                                    <span class="re-tab-count" data-re-count="{{ $card['key'] }}">{{ $card['count'] }}</span>
                                 </a>
                             </li>
                         @endif
@@ -999,6 +999,7 @@ $(document).ready(function() {
 <script>
 // Variables pour le système de lazy loading
 let loadedTabs = {};
+const tabRequests = new Map();
 let currentPage = {};
 
 $(document).ready(function() {
@@ -1038,8 +1039,8 @@ $(document).ready(function() {
         $('a[data-toggle="tab"]').removeClass('active');
         $('.tab-pane').removeClass('show active');
         
-        const tabLink = $(`a[href="#${maxCategory}"]`);
-        const tabPane = $(`#${maxCategory}`);
+        const tabPane = $(`.tab-pane[data-category="${maxCategory}"]`);
+        const tabLink = $(`.re-tab[href="#${tabPane.attr('id')}"]`);
         
         debugLog(`🔍 DEBUG: Tab link trouvé:`, tabLink.length > 0);
         debugLog(`🔍 DEBUG: Tab pane trouvé:`, tabPane.length > 0);
@@ -1048,12 +1049,15 @@ $(document).ready(function() {
         tabPane.addClass('show active');
         
         // Cacher le spinner de cette catégorie car elle va être chargée
-        const maxTabPane = $(`#${maxCategory}`);
+        const maxTabPane = tabPane;
         const maxSpinner = maxTabPane.find('.reinscription-spinner');
         maxSpinner.addClass('hidden');
         
         debugLog(`📞 DEBUG: Appel loadTabContent("${maxCategory}")`);
-        loadTabContent(maxCategory);
+        // Sans filtre, les compteurs du rendu initial restent valables.
+        const filtresInitiaux = Array.from(new FormData(document.getElementById('reinscriptionFiltersForm')).values())
+            .some(value => String(value).trim() !== '');
+        loadTabContent(maxCategory, 1, filtresInitiaux);
         
         // Marquer cette catégorie comme chargée
         loadedTabs[maxCategory] = true;
@@ -1130,7 +1134,7 @@ function refreshTab(category) {
 }
 
 // Fonction principale de chargement lazy
-function loadTabContent(category, page = 1) {
+function loadTabContent(category, page = 1, actualiserCompteurs = false) {
     debugLog(`🔥 DEBUG: loadTabContent("${category}", ${page})`);
     
     const tabPane = $(`[data-category="${category}"]`);
@@ -1176,15 +1180,22 @@ function loadTabContent(category, page = 1) {
     debugLog(`🔍 DEBUG: Paramètres de filtres:`, filterParams);
     
     // Faire la requête AJAX
-    $.ajax({
+    tabRequests.get(category)?.abort();
+    tabRequests.set(category, $.ajax({
         url: ajaxUrl,
         method: 'GET',
         data: {
             page: page,
             per_page: 50,
+            avec_compteurs: actualiserCompteurs ? 1 : 0,
             ...filterParams // Inclure les paramètres de filtres
         },
         success: function(response) {
+            Object.entries(response.compteurs || {}).forEach(([cle, nombre]) => {
+                document.querySelectorAll(`[data-re-count="${cle}"]`).forEach(el => {
+                    el.textContent = String(nombre);
+                });
+            });
             debugLog(`✅ DEBUG: AJAX Success pour "${category}", page ${page}`);
             debugLog(`📊 DEBUG: Response total:`, response.total);
             debugLog(`📄 DEBUG: Response HTML length:`, response.html ? response.html.length : 0);
@@ -1318,6 +1329,7 @@ function loadTabContent(category, page = 1) {
             currentPage[category] = page;
         },
         error: function(xhr, status, error) {
+            if (status === 'abort') return;
             debugError(`❌ DEBUG: AJAX Error pour "${category}", page ${page}`);
             debugError(`🔴 DEBUG: Status:`, status);
             debugError(`🔴 DEBUG: Error:`, error);
@@ -1343,7 +1355,7 @@ function loadTabContent(category, page = 1) {
                 contentContainer.html(errorHtml).show();
             }
         }
-    });
+    }));
 }
 
 // Fonction pour charger plus d'étudiants
@@ -1414,15 +1426,16 @@ function applyFilters() {
     debugLog('🔍 Applying filters and reloading all tabs...');
     
     // Réinitialiser le statut des onglets chargés
+    for (const request of tabRequests.values()) request.abort();
+    tabRequests.clear();
     loadedTabs = {};
     
     // Recharger l'onglet actuellement actif
-    const activeTab = $('.tab-pane.active');
+    const activeTab = $('.tab-pane.active[data-category]').first();
     if (activeTab.length > 0) {
-        const category = activeTab.attr('id');
+        const category = activeTab.data('category');
         debugLog(`🎯 Rechargement de l'onglet actif: ${category}`);
-        loadTabContent(category, 1);
-        loadedTabs[category] = true;
+        loadTabContent(category, 1, true);
     }
     
     return false; // Empêcher la soumission normale du formulaire

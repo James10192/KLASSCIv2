@@ -327,18 +327,18 @@ class NoteCalculationServiceTest extends TestCase
     // getMention()
     // -------------------------------------------------------------------
 
-    public function test_it_get_mention_returns_cames_labels(): void
+    public function test_it_get_mention_returns_default_bts_labels(): void
     {
-        $this->assertSame('Très Bien',   $this->service->getMention(18.5));
-        $this->assertSame('Très Bien',   $this->service->getMention(16.0));
-        $this->assertSame('Bien',        $this->service->getMention(15.99));
-        $this->assertSame('Bien',        $this->service->getMention(14.0));
-        $this->assertSame('Assez Bien',  $this->service->getMention(13.5));
-        $this->assertSame('Assez Bien',  $this->service->getMention(12.0));
-        $this->assertSame('Passable',    $this->service->getMention(11));
-        $this->assertSame('Passable',    $this->service->getMention(10.0));
-        $this->assertSame('Insuffisant', $this->service->getMention(9.99));
-        $this->assertSame('Insuffisant', $this->service->getMention(0.0));
+        foreach ([
+            [18.5, 'Excellent'], [16.0, 'Excellent'],
+            [15.99, 'Très Bien'], [14.0, 'Très Bien'],
+            [13.99, 'Bien'], [13.5, 'Bien'], [12.0, 'Bien'],
+            [11.99, 'Assez Bien'], [11.0, 'Assez Bien'], [10.0, 'Assez Bien'],
+            [9.99, 'Passable'], [8.0, 'Passable'],
+            [7.99, 'Insuffisant'], [0.0, 'Insuffisant'],
+        ] as [$score, $label]) {
+            $this->assertSame($label, $this->service->getMention($score));
+        }
     }
 
     public function test_appreciation_is_alias_for_mention(): void
