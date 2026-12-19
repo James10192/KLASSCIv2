@@ -31,6 +31,7 @@ final class StylesAttestationTest extends TestCase
                     'configuration' => $config, 'actif' => true, 'publie_le' => now(),
                 ]);
                 $this->assertStringStartsWith('%PDF-', $rendu->exemple($modele));
+                $modele->configuration = ['position_cev' => 'droite', 'titre_avis' => 'Information'] + $config;
                 $pdf = $rendu->pdf($modele, [
                     'nom' => 'EXEMPLE', 'prenoms' => 'Marie', 'diplome' => 'Master',
                     'date_jury' => '23/05/2025', 'date_emission' => '24/05/2025',

@@ -19,6 +19,9 @@ final class StylesAttestation
     ];
 
     public const TEXTES = [
+        'titre_avis' => ['Titre de l’avis', 70],
+        'libelle_specialite' => ['Libellé de la spécialité', 60],
+        'libelle_mention' => ['Libellé de la mention', 60],
         'ville' => ['Ville de délivrance', 90],
         'sigle' => ['Sigle de l’établissement', 40],
         'lieu_jury' => ['Lieu du jury', 120],

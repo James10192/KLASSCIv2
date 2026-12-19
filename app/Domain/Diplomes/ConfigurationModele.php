@@ -95,6 +95,7 @@ final class ConfigurationModele
         ];
         if ($type !== 'pv') {
             $regles['style'] = ['sometimes', 'string', Rule::in(array_keys(StylesAttestation::STYLES))];
+            $regles['position_cev'] = ['sometimes', Rule::in(['gauche', 'droite'])];
             foreach (StylesAttestation::TEXTES as $cle => [, $max]) {
                 $regles[$cle] = $texte($max);
             }

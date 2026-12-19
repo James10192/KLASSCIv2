@@ -50,7 +50,9 @@ footer { text-align:center; }
 <h1>{!! nl2br(e($lettre ? preg_replace('/^ATTESTATION +/', "ATTESTATION\n", $titre) : $titre)) !!}</h1>
 @include('esbtp.diplomes.modeles.corps-attestation')
 <table class="signature"><tr>
-    <td style="width:35mm">@include('esbtp.diplomes.modeles.cev')</td>
+    @if(($config['position_cev'] ?? 'gauche') === 'gauche')
+            <td style="width:35mm">@include('esbtp.diplomes.modeles.cev')</td>
+        @endif
     @if(filled($config['cosignataire'] ?? null))
         <td>{{ $config['fonction_secondaire'] }}<div class="signer"></div><strong>{{ $config['cosignataire'] }}</strong></td>
     @else
@@ -68,9 +70,12 @@ footer { text-align:center; }
         </div>
         <strong>{{ $config['signataire'] ?? 'Signataire à préciser' }}</strong>
     </td>
-</tr></table>
+@if($type !== 'pv' && ($config['position_cev'] ?? 'gauche') === 'droite')
+        <td style="width:35mm">@include('esbtp.diplomes.modeles.cev')</td>
+    @endif
+    </tr></table>
 @if(filled($config['mentions'] ?? null))
-    <div class="avis"><u>AVIS IMPORTANT</u><br>{!! nl2br(e($config['mentions'])) !!}</div>
+    <div class="avis"><u>{{ $config['titre_avis'] ?? 'AVIS IMPORTANT' }}</u><br>{!! nl2br(e($config['mentions'])) !!}</div>
 @endif
 @if(filled($config['pied'] ?? null))<footer>{!! nl2br(e($config['pied'])) !!}</footer>@endif
 </body></html>

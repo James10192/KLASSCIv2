@@ -14,7 +14,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ### Diplômes
 
-Deux présentations configurables pour les attestations de diplôme et d’authenticité, avec état civil facultatif et CEV relié au registre.
+Deux présentations configurables pour les attestations de diplôme et d’authenticité, avec état civil facultatif, libellés personnalisés et CEV à gauche ou à droite relié au registre.
 
 ### Rapports de rentrée et de fin d’année (19 décembre)
 - La rentrée détaille les inscriptions, plannings et enseignants par classe. Le bilan annuel réunit les résultats et les saisies à vérifier. Les deux tableaux sont filtrables et les PDF reprennent l’en-tête de l’établissement.
