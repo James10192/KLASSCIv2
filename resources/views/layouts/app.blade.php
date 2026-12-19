@@ -1743,7 +1743,7 @@
                         @endcan
                         @can('reports.academic.trimestre')
                         <div class="menu-item">
-                            <a href="{{ route('esbtp.rapports.trimestre') }}" class="menu-link {{ Request::routeIs('esbtp.rapports.trimestre') ? 'active' : '' }}">
+                            <a href="{{ route('esbtp.rapports.semestre') }}" class="menu-link {{ Request::routeIs('esbtp.rapports.semestre') ? 'active' : '' }}">
                                 <div class="menu-icon"><i class="fas fa-calendar-check"></i></div>
                                 <div class="menu-text">Rapport de fin de semestre</div>
                             </a>

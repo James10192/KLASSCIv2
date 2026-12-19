@@ -86,7 +86,7 @@ final class IndexDesPages
         ['route' => 'esbtp.evaluations.index', 'titre' => 'Évaluations', 'groupe' => 'Notes & examens', 'icone' => 'fa-file-signature', 'mots' => ['devoirs', 'examens', 'interrogations', 'contrôles'], 'can' => ['module.notes_evaluations.access', 'notes.view']],
         ['route' => 'esbtp.evaluations.create', 'titre' => 'Programmer une évaluation', 'groupe' => 'Notes & examens', 'icone' => 'fa-calendar-plus', 'mots' => ['nouvelle évaluation', 'devoir', 'examen', 'interrogation'], 'can' => ['module.notes_evaluations.access']],
         ['route' => 'esbtp.rapports.rentree', 'titre' => 'Rapport de rentrée', 'groupe' => 'Notes & examens', 'icone' => 'fa-file-contract', 'mots' => ['rapport', 'statistiques rentrée'], 'can' => ['reports.academic.rentree']],
-        ['route' => 'esbtp.rapports.trimestre', 'titre' => 'Rapport de fin de semestre', 'groupe' => 'Notes & examens', 'icone' => 'fa-file-contract', 'mots' => ['rapport', 'semestre', 'trimestre'], 'can' => ['reports.academic.trimestre']],
+        ['route' => 'esbtp.rapports.semestre', 'titre' => 'Rapport de fin de semestre', 'groupe' => 'Notes & examens', 'icone' => 'fa-file-contract', 'mots' => ['rapport', 'semestre', 'trimestre'], 'can' => ['reports.academic.trimestre']],
         ['route' => 'esbtp.rapports.annuel', 'titre' => 'Rapport annuel', 'groupe' => 'Notes & examens', 'icone' => 'fa-file-contract', 'mots' => ['rapport', 'bilan annuel'], 'can' => ['reports.academic.annuel']],
 
         // LMD

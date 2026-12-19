@@ -112,6 +112,7 @@
 @foreach($groupes as $lignes)
 @php($numeroClasse = sprintf('%02d', $loop->iteration))
 @foreach($lignes->chunk(10) as $lot)
+@if($loop->last && $loop->parent->last)<div class="section">@endif
 <div class="section">
 <h2><span>{{ $numeroClasse }}</span> {{ $lignes->first()['classe'] }}{{ $loop->first ? '' : ' (suite)' }}</h2>
 <table class="grid subject">
@@ -128,6 +129,7 @@
 <p>* Comparer l’effectif saisi à celui du groupe réellement convoqué. Une évaluation réservée à un sous-groupe peut être complète.</p>
 <p>Les notes sont ramenées sur 20. Absences enregistrées · {{ $stats['absences'] }}. Notes hors barème exclues · {{ $stats['hors_bareme'] }}. Le tiret indique une moyenne indisponible.</p>
 <p>La période retenue est celle de chaque évaluation antérieure au {{ now()->format('d/m/Y') }}. Les brouillons et les annulations sont exclus.</p></div>
+@if($groupes->isNotEmpty())</div>@endif
 </div>
 @endif
 @endif

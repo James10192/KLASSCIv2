@@ -260,20 +260,26 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
 
     Route::middleware(['permission:reports.academic.rentree'])->get('/esbtp/rapports/rentree', [\App\Http\Controllers\AcademicPilotageReportController::class, 'rentree'])
         ->name('esbtp.rapports.rentree');
-    Route::middleware(['permission:reports.academic.trimestre'])->get('/esbtp/rapports/trimestre', [\App\Http\Controllers\AcademicPilotageReportController::class, 'trimestre'])
+    Route::middleware(['permission:reports.academic.trimestre'])->get('/esbtp/rapports/semestre', [\App\Http\Controllers\AcademicPilotageReportController::class, 'trimestre'])
+        ->name('esbtp.rapports.semestre');
+    Route::middleware(['permission:reports.academic.trimestre'])->get('/esbtp/rapports/trimestre', [\App\Http\Controllers\AcademicPilotageReportController::class, 'ancienRapportSemestriel'])
         ->name('esbtp.rapports.trimestre');
     Route::middleware(['permission:reports.academic.annuel'])->get('/esbtp/rapports/annuel', [\App\Http\Controllers\AcademicPilotageReportController::class, 'annuel'])
         ->name('esbtp.rapports.annuel');
     Route::middleware(['permission:reports.academic.rentree'])->get('/esbtp/rapports/rentree/pdf', [\App\Http\Controllers\AcademicPilotageReportController::class, 'rentreePdf'])
         ->name('esbtp.rapports.rentree.pdf');
-    Route::middleware(['permission:reports.academic.trimestre'])->get('/esbtp/rapports/trimestre/pdf', [\App\Http\Controllers\AcademicPilotageReportController::class, 'trimestrePdf'])
+    Route::middleware(['permission:reports.academic.trimestre'])->get('/esbtp/rapports/semestre/pdf', [\App\Http\Controllers\AcademicPilotageReportController::class, 'trimestrePdf'])
+        ->name('esbtp.rapports.semestre.pdf');
+    Route::middleware(['permission:reports.academic.trimestre'])->get('/esbtp/rapports/trimestre/pdf', [\App\Http\Controllers\AcademicPilotageReportController::class, 'ancienRapportSemestriel'])
         ->name('esbtp.rapports.trimestre.pdf');
     Route::middleware(['permission:reports.academic.annuel'])->get('/esbtp/rapports/annuel/pdf', [\App\Http\Controllers\AcademicPilotageReportController::class, 'annuelPdf'])
         ->name('esbtp.rapports.annuel.pdf');
     // Aperçus inline : throttle généreux car ce sont des lectures.
     Route::middleware(['permission:reports.academic.rentree', 'throttle:60,1'])->get('/esbtp/rapports/rentree/pdf/preview', [\App\Http\Controllers\AcademicPilotageReportController::class, 'rentreePdfPreview'])
         ->name('esbtp.rapports.rentree.pdf-preview');
-    Route::middleware(['permission:reports.academic.trimestre', 'throttle:60,1'])->get('/esbtp/rapports/trimestre/pdf/preview', [\App\Http\Controllers\AcademicPilotageReportController::class, 'trimestrePdfPreview'])
+    Route::middleware(['permission:reports.academic.trimestre', 'throttle:60,1'])->get('/esbtp/rapports/semestre/pdf/preview', [\App\Http\Controllers\AcademicPilotageReportController::class, 'trimestrePdfPreview'])
+        ->name('esbtp.rapports.semestre.pdf-preview');
+    Route::middleware(['permission:reports.academic.trimestre', 'throttle:60,1'])->get('/esbtp/rapports/trimestre/pdf/preview', [\App\Http\Controllers\AcademicPilotageReportController::class, 'ancienRapportSemestriel'])
         ->name('esbtp.rapports.trimestre.pdf-preview');
     Route::middleware(['permission:reports.academic.annuel', 'throttle:60,1'])->get('/esbtp/rapports/annuel/pdf/preview', [\App\Http\Controllers\AcademicPilotageReportController::class, 'annuelPdfPreview'])
         ->name('esbtp.rapports.annuel.pdf-preview');

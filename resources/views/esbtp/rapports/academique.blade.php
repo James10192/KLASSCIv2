@@ -12,7 +12,7 @@
     $semestriel = $kind === 'trimestre';
     $pdfRoute = match($kind) {
         'rentree' => 'esbtp.rapports.rentree.pdf',
-        'trimestre' => 'esbtp.rapports.trimestre.pdf',
+        'trimestre' => 'esbtp.rapports.semestre.pdf',
         'annuel' => 'esbtp.rapports.annuel.pdf',
         default => null,
     };
@@ -175,6 +175,22 @@
 
 @push('scripts')
 <script>
+document.addEventListener('input', event => {
+    const controls = event.target.closest('.rp-filter');
+    if (!controls) return;
+    const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const search = normalize(controls.querySelector('[data-rp-search]').value.trim());
+    const mode = controls.querySelector('[data-rp-mode]').value;
+    const rows = controls.closest('details').querySelectorAll('tbody tr');
+    let count = 0;
+    for (const row of rows) {
+        const label = row.cells[0].textContent + ' ' + row.cells[1].textContent;
+        row.hidden = !normalize(label).includes(search) || (mode !== 'all' && row.dataset[mode] !== '1');
+        if (!row.hidden) count++;
+    }
+    controls.querySelector('output').textContent = count ? count + ' / ' + rows.length : 'Aucun résultat';
+});
+
 document.addEventListener('submit', async function (event) {
     const form = event.target;
     if (form.id !== 'rp-annee') return;
@@ -211,6 +227,15 @@ document.addEventListener('submit', async function (event) {
     .rp-sem { min-width: 0; color: #193350; font-variant-numeric: tabular-nums; }
     .rp-sem h2 { color: #153253; font-weight: 700; }
     .rp-sem p { font-size: .84rem; margin: .45rem 0 0; }
+    .rp-progress, .rp-filter { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; padding:1rem; margin:1rem 0; background:#eff6fc; border-radius:10px; font-size:.88rem; }
+    .rp-progress > div { flex:1 1 240px; min-width:0; overflow-wrap:anywhere; }
+    .rp-progress strong { display:block; font-size:1.05rem; margin-bottom:.4rem; }
+    .rp-progress progress { width:100%; display:block; accent-color:#08796d; margin-bottom:.4rem; }
+    .rp-filter label { display:grid; gap:.3rem; margin:0; max-width:100%; }
+    .rp-filter input, .rp-filter select { min-width:0; width:100%; background:white; color:#153253; border:1px solid #9ab2ca; border-radius:6px; padding:.55rem; }
+    .rp-filter small { flex:1 1 200px; }
+    .rp-matrix tr[hidden] { display:none; }
+    @media print { .rp-filter { display:none; } .rp-matrix tr[hidden] { display:table-row !important; } }
     .rp-overview { display:grid; grid-template-columns: minmax(220px, 2fr) 3fr; gap: 1.25rem; align-items: center; margin: 1rem 0; }
     .rp-overview span, .rp-key { font-size: .84rem; color: #445974; }
     .rp-mean { font-size: 2rem; font-weight: 700; line-height: 1.25; }
