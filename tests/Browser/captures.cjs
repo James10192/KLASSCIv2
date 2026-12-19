@@ -2,14 +2,14 @@ const fs = require('node:fs');
 const puppeteer = require('puppeteer-core');
 const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
 (async () => {
-    const pages={semestre:PHASE==='avant'?'rapports/trimestre':'rapports/semestre',annuel:'rapports/annuel',rentree:'rapports/rentree',inscriptions:'inscriptions'};
+    const pages={semestre:'rapports/semestre',annuel:'rapports/annuel',rentree:'rapports/rentree',registre:'diplomes',demandes:'diplomes/demandes',sessions:'diplomes/sessions',etudiant:'diplomes/mes-attestations'};
     for(const key in pages) pages[key]='/esbtp/'+pages[key];
     const browser = await puppeteer.launch({executablePath:CHROME_BIN});
     const report = [];
     try {
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
         for (const [name,path] of Object.entries(pages)) {
-            for (const width of [390,1440]) {
+            for (const width of [390,320]) {
                 const page = await browser.newPage();
                 const errors = [];
                 const item = {name,width,phase:PHASE,errors};
@@ -54,6 +54,11 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         await page.$eval('#inscriptions-filter-form',el=>window.scrollBy(0,el.getBoundingClientRect().top-96));
                         await new Promise(resolve=>setTimeout(resolve,650));
                     }
+                    const metrics=await page.evaluate(()=>{
+                        const hero=document.querySelector('.rdx-hero,.dip-hero');
+                        return [Math.round(hero.getBoundingClientRect().height),document.body.scrollWidth,...Array.from(hero.querySelectorAll('a,button'),el=>Math.round(el.getBoundingClientRect().height))];
+                    });
+                    console.log('BANDEAU',name,width,PHASE,metrics.join(','));
                     await page.screenshot({path:dir+'/doc-captures/'+name+'-'+width+'-'+(PHASE==='apres'?'apres':'avant')+'.png'});
                     if(name==='modeles' && PHASE==='apres'){
                         for(const [key,action] of [['help','aide'],['tour','guide']]){

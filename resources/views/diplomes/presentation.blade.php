@@ -1,5 +1,6 @@
 @push('styles')
 <style>
+.dip-wrap [data-registre-preuve][hidden] { display:none!important; }
 .dip-wrap {
     --dip-ink:#0f172a;
     --dip-blue:#0453cb;
@@ -59,7 +60,12 @@
 .dip-wrap details[open]>summary {margin-bottom:1rem}
 @media(max-width:576px){
     .dip-wrap .dip-heading {align-items:flex-start;gap:.75rem}
-    .dip-wrap .dip-heading>i {width:40px;height:40px;font-size:1rem}
+    .dip-wrap .dip-heading>i,.dip-wrap .dip-hero .dip-btn i {display:none}
+    .dip-wrap .dip-hero {padding:.875rem 1rem;gap:.75rem;margin-bottom:.875rem}
+    .dip-wrap .dip-heading h1 {font-size:1.25rem}
+    .dip-wrap .dip-heading p {font-size:.875rem;line-height:1.4;margin-top:.25rem}
+    .dip-wrap .dip-hero .dip-actions {gap:.375rem}
+    .dip-wrap .dip-hero a.dip-btn {font-size:.875rem;padding:.5rem;min-height:44px;white-space:normal}
     .dip-wrap .dip-actions {width:100%}
     .dip-wrap .dip-actions>:is(a,button) {flex:1 1 auto;justify-content:center}
     .dip-wrap .dip-field input:not([type=checkbox]),.dip-wrap .au-select-trigger {font-size:1rem}

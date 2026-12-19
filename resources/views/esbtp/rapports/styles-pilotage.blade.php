@@ -103,7 +103,9 @@
 }
 
 @media screen and (max-width:767px) {
-    #rapport-pedagogique .rdx-hero { padding:1rem; }
+    #rapport-pedagogique .rdx-hero { padding:.875rem 1rem; }
+    #rapport-pedagogique .rdx-hero h1 { font-size:1.3rem; }
+    #rapport-pedagogique .rdx-hero-top { gap:.65rem; }
     #rapport-pedagogique .rdx-hero .pdf-actions__label { display:inline; }
     #rapport-pedagogique .rdx-hero .pdf-actions { width:100%; }
     #rapport-pedagogique .rdx-hero .pdf-actions__btn {
@@ -111,7 +113,7 @@
         padding:.5rem .65rem; color:#033a8e; background:white;
     }
     #rapport-pedagogique .rdx-kpis { margin-top:.8rem; gap:.5rem; }
-    #rapport-pedagogique .rdx-kpi { padding:.65rem .75rem; border-radius:12px; }
+    #rapport-pedagogique .rdx-kpi { padding:.5rem .625rem; border-radius:12px; }
     #rapport-pedagogique .rdx-kpi-icon { display:none; }
     #rapport-pedagogique .rdx-kpi-value { font-size:1.3rem; }
     #rapport-pedagogique .rdx-kpi-label { font-size:.85rem; line-height:1.33; }
