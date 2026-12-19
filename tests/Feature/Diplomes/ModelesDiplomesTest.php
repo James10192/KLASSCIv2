@@ -195,8 +195,10 @@ class ModelesDiplomesTest extends TestCase
                 'created_by' => $this->agent->id, 'updated_by' => $this->agent->id,
             ]);
             $pdf = $this->postJson($url, ['simulation' => true])->assertOk();
+            \App\Helpers\SettingsHelper::setOrCreate('school_name', 'Institut des Arts', 'general', 'string');
+            \App\Helpers\SettingsHelper::setOrCreate('pdf_primary_color', '#74365a', 'pdf', 'string');
             $lien = $pdf->headers->get('X-Simulation-Cev');
-            $this->get($lien)->assertOk()->assertSee('SANS VALEUR OFFICIELLE')->assertSee($fiche->matricule);
+            $this->get($lien)->assertOk()->assertSee('Institut des Arts')->assertSee('#74365a')->assertSee('SANS VALEUR OFFICIELLE')->assertSee($fiche->matricule);
             $this->assertNull($modele->fresh()->apercu_le);
             $this->assertFalse($fiche->attestations()->exists());
             $fiche->update(['decision' => 'admis']);
