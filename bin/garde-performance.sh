@@ -46,6 +46,11 @@ historical_attestation() {
             tree='73fdb4eb2c56ee6cc0dc94545bc23a5f27831258'
             attestation='Performance: differe | frais LMD et documents de classes #2053 | recette, revue et mesures LWS dues dans #2056 | CI 49499745141 49499745246 49499745387 49499745227; post-merge 49503136044 49503135948 49503135960 49503136042, integration et schemas 49503136332 hors trailer; arbre identique au candidat'
             ;;
+        b5c5f252f24bcab007e890fe01de035f4466628a)
+            parents='33bc4532553487e871877bc1553e89fe9124d1f7 8f997d2d8bad9b697a898b93d3996a41c5321495'
+            tree='41a545aae95200721e6cd55d9ba4d31cf6f751b2'
+            attestation='Performance: verifie | suivi des demandes de diplômes #2083 | fusion sans modification du code testé | arbre identique au candidat 8f997d2d8, 24 tests MySQL et 392 assertions, démarrage 50425462119'
+            ;;
         *) return 1 ;;
     esac
     [ "$(git rev-list --parents -n 1 "$1")" = "$1 $parents" ] || return 1
