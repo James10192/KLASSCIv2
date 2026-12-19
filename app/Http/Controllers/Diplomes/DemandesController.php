@@ -48,26 +48,33 @@ final class DemandesController extends Controller
             'dossier_id' => ['nullable', 'integer'],
             'objet' => ['required_without:dossier_id', 'nullable', 'string', 'min:3', 'max:255'],
         ]);
-        $dossier = empty($data['dossier_id']) ? null : DossierDiplome::where('etudiant_id', $etudiant->id)
-            ->where('statut', 'valide')->where('decision', 'admis')->findOrFail($data['dossier_id']);
-        if ($dossier?->attestations()->where('type', $data['type'])->where('statut', 'valide')->exists()) {
-            return back()->with('message', 'Votre original est déjà disponible ci-dessous.');
-        }
+        // Même verrou de dossier que traiter() et la correction du matricule.
+        return DB::transaction(function () use ($data, $etudiant) {
+            $dossier = empty($data['dossier_id']) ? null : DossierDiplome::where('etudiant_id', $etudiant->id)
+                ->where('statut', 'valide')->where('decision', 'admis')->lockForUpdate()->findOrFail($data['dossier_id']);
+            if ($dossier?->attestations()->where('type', $data['type'])->where('statut', 'valide')->exists()) {
+                return back()->with('message', 'Votre original est déjà disponible ci-dessous.');
+            }
 
-        $objet = $dossier ? $dossier->diplome : trim($data['objet']);
-        $cle = hash('sha256', implode('|', [ModeleDiplome::instance(), $etudiant->id, $data['type'], $dossier?->id ?: 'historique:'.mb_strtolower($objet)]));
-        // Une demande historique conserve sa clé initiale après rattachement.
-        $identite = $dossier
-            ? ['etudiant_id' => $etudiant->id, 'type' => $data['type'], 'dossier_id' => $dossier->id]
-            : ['cle' => $cle];
-        $demande = DemandeDiplome::firstOrCreate($identite, [
-            'cle' => $cle,
-            'etudiant_id' => $etudiant->id, 'dossier_id' => $dossier?->id,
-            'type' => $data['type'], 'objet' => $objet,
-        ]);
+            $objet = $dossier ? $dossier->diplome : trim($data['objet']);
+            // Une demande directe peut ensuite être détachée. Son ancienne clé ne doit
+            // pas bloquer une nouvelle demande si le dossier revient au même étudiant.
+            $cle = $dossier ? bin2hex(random_bytes(32)) : hash('sha256', implode('|', [
+                ModeleDiplome::instance(), $etudiant->id, $data['type'], 'historique:'.mb_strtolower($objet),
+            ]));
+            // Une demande historique conserve sa clé initiale après rattachement.
+            $identite = $dossier
+                ? ['etudiant_id' => $etudiant->id, 'type' => $data['type'], 'dossier_id' => $dossier->id]
+                : ['cle' => $cle];
+            $demande = DemandeDiplome::firstOrCreate($identite, [
+                'cle' => $cle,
+                'etudiant_id' => $etudiant->id, 'dossier_id' => $dossier?->id,
+                'type' => $data['type'], 'objet' => $objet,
+            ]);
 
-        return back()->with('message', $demande->wasRecentlyCreated
-            ? 'Demande transmise à la scolarité.' : 'Cette demande figure déjà dans votre suivi.');
+            return back()->with('message', $demande->wasRecentlyCreated
+                ? 'Demande transmise à la scolarité.' : 'Cette demande figure déjà dans votre suivi.');
+        }, 3);
     }
 
     public function index(Request $request)
@@ -88,11 +95,17 @@ final class DemandesController extends Controller
             'reponse' => ['nullable', 'string', 'max:800'],
         ]);
         DB::transaction(function () use ($demande, $request, $data) {
+            $id = $data['dossier_id'] ?? null;
+            $dossier = $id ? DossierDiplome::lockForUpdate()->find($id) : null;
             $ligne = DemandeDiplome::lockForUpdate()->findOrFail($demande->id);
-            if (! empty($data['dossier_id'])) {
-                $dossier = DossierDiplome::where('etudiant_id', $ligne->etudiant_id)->lockForUpdate()->find($data['dossier_id']);
-                if (! $dossier || ($ligne->dossier_id && $ligne->dossier_id != $dossier->id)) {
+            if ($id !== null) {
+                if (! $dossier || $dossier->etudiant_id !== $ligne->etudiant_id
+                    || ($ligne->dossier_id && $ligne->dossier_id != $id && $ligne->rattachementValide())) {
                     throw ValidationException::withMessages(['dossier_id' => 'Choisissez un dossier de cet étudiant encore disponible pour le rattachement.']);
+                }
+                if (DemandeDiplome::where('dossier_id', $id)->where('type', $ligne->type)
+                    ->where('etudiant_id', $ligne->etudiant_id)->whereKeyNot($ligne->id)->exists()) {
+                    throw ValidationException::withMessages(['dossier_id' => 'Une demande de ce type est déjà rattachée à ce dossier.']);
                 }
                 $ligne->dossier_id = $dossier->id;
             }

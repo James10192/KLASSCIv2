@@ -9,7 +9,7 @@
         @if($personnel)
             <div class="dip-actions">
                 <a href="{{ route('esbtp.diplomes.index',['etudiant_id'=>$demande->etudiant_id]) }}">{{ $demande->etudiant?->nom_complet }} · {{ $demande->etudiant?->matricule }}</a>
-                @if($demande->dossier_id)
+                @if($demande->rattachementValide())
                     <a class="dip-btn secondary" href="{{ route('esbtp.diplomes.show',$demande->dossier_id) }}">Dossier n° {{ $demande->dossier_id }}</a>
                 @elseif($demande->etudiant)
                     @can('diplomes.create')
@@ -20,7 +20,7 @@
             @can('diplomes.create')
                 @unless($demande->original())
                 <form method="post" class="dip-actions" data-dip-reply action="{{ route('esbtp.diplomes.demandes.traiter',$demande) }}">@csrf
-                    @unless($demande->dossier_id)<label class="dip-field">N° du dossier à rattacher<input type="number" min="1" name="dossier_id"></label>@endunless
+                    @unless($demande->rattachementValide())<label class="dip-field">N° du dossier à rattacher<input type="number" min="1" name="dossier_id"></label>@endunless
                     <label class="dip-field">Message à l’étudiant<input name="reponse" maxlength="800" value="{{ $demande->reponse }}"></label>
                     <button class="dip-btn">Mettre à jour</button>
                 </form>

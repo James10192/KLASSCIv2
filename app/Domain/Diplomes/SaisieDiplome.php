@@ -84,6 +84,10 @@ final class SaisieDiplome
                         'donnees_approuvees' => null,
                         'revision' => $dossier->revision + 1,
                     ]);
+                    if ($existant && $dossier->isDirty('etudiant_id')) {
+                        // Le suivi et les réponses restent à leur auteur, même si le PV change de titulaire.
+                        DemandeDiplome::where('dossier_id', $dossier->id)->update(['dossier_id' => null]);
+                    }
                     $dossier->save();
                     $dossier->setRelation('etudiant', $etudiant)->setRelation('session', $session);
                     EvenementRegistre::tracer($dossier, $existant ? 'Dossier corrigé' : 'Dossier saisi', [

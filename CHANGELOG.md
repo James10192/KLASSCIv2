@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Suivi des diplômes (19 décembre)
+- Après correction du matricule, la scolarité peut rattacher la demande au bon dossier sans perdre la réponse. Un second rattachement identique est refusé.
+
 ### Diplômes, jurys et parcours de scolarité (18 décembre)
 - Présences · Les anciennes bases acceptent les nouveaux retards sans modifier les présences déjà saisies.
 - Le registre vérifie le diplôme du PV et conserve le titulaire après annulation. Le suivi réutilise une demande historique déjà rattachée. Les soldes indisponibles sont signalés à la réinscription.

@@ -24,9 +24,14 @@ final class DemandeDiplome extends Model
         return $this->belongsTo(DossierDiplome::class, 'dossier_id');
     }
 
+    public function rattachementValide(): bool
+    {
+        return $this->dossier && $this->dossier->etudiant_id === $this->etudiant_id;
+    }
+
     public function original(): ?AttestationDiplome
     {
-        if ($this->dossier?->etudiant_id !== $this->etudiant_id) {
+        if (! $this->rattachementValide()) {
             return null;
         }
 
@@ -38,7 +43,7 @@ final class DemandeDiplome extends Model
     {
         return match (true) {
             (bool) $this->original() => 'Disponible',
-            ! $this->dossier || $this->dossier->etudiant_id !== $this->etudiant_id => 'Transmise à la scolarité',
+            ! $this->rattachementValide() => 'Transmise à la scolarité',
             $this->dossier->statut === 'valide' && $this->dossier->decision === 'admis' => 'En attente d’émission',
             default => 'En vérification',
         };

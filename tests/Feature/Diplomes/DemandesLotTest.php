@@ -8,6 +8,7 @@ use App\Domain\Diplomes\DemandeDiplome;
 use App\Domain\Diplomes\DossierDiplome;
 use App\Domain\Diplomes\ModeleDiplome;
 use App\Domain\Diplomes\PreuveDiplome;
+use App\Domain\Diplomes\SaisieDiplome;
 use App\Http\Middleware\CheckInstalled;
 use App\Http\Middleware\EnsureInstalled;
 use App\Http\Middleware\PaywallMiddleware;
@@ -90,6 +91,69 @@ class DemandesLotTest extends TestCase
             ->assertSessionHas('message', 'Cette demande figure déjà dans votre suivi.');
         $this->assertSame($demande->id, DemandeDiplome::sole()->id);
         $this->assertSame(0, AttestationDiplome::count());
+    }
+
+    public function test_corriger_le_matricule_libere_la_demande_sans_perdre_la_reponse(): void
+    {
+        $this->post(route('esbtp.diplomes.mes.store'), ['type' => 'authenticite', 'objet' => 'Licence 2025'])
+            ->assertSessionHasNoErrors();
+        $demande = DemandeDiplome::sole();
+        $traiter = route('esbtp.diplomes.demandes.traiter', $demande);
+        $dossier = $this->dossier($this->profil, false)->refresh();
+        $this->actingAs($this->scolarite)->postJson($traiter, [
+            'dossier_id' => $dossier->id, 'reponse' => 'Archives retrouvées',
+        ])->assertOk();
+
+        $autre = ESBTPEtudiant::factory()->create();
+        $corrige = app(SaisieDiplome::class)->enregistrer([
+            'revision' => $dossier->revision, 'matricule' => $autre->matricule,
+            'date_jury' => '2025-06-15', 'annee' => '2024-2025', 'diplome' => $dossier->diplome,
+            'decision' => 'admis', 'motif' => 'Matricule rectifié selon le PV',
+        ], null, $dossier);
+        $this->assertSame($autre->id, $corrige->etudiant_id);
+        $this->assertNull($demande->refresh()->dossier_id);
+        $this->assertSame($this->profil->id, $demande->etudiant_id);
+        $this->assertSame('Archives retrouvées', $demande->reponse);
+
+        $bon = $this->dossier($this->profil, false);
+        $this->postJson($traiter, ['dossier_id' => $bon->id])->assertOk();
+        $this->assertSame($bon->id, $demande->refresh()->dossier_id);
+        $this->assertSame('Archives retrouvées', $demande->reponse);
+    }
+
+    public function test_un_ancien_lien_incoherent_est_reparable_mais_un_lien_valide_reste_protege(): void
+    {
+        $this->post(route('esbtp.diplomes.mes.store'), ['type' => 'authenticite', 'objet' => 'Ancien PV']);
+        $demande = DemandeDiplome::sole();
+        $demande->update(['dossier_id' => $this->dossier(ESBTPEtudiant::factory()->create(), false)->id]);
+        $url = route('esbtp.diplomes.demandes.traiter', $demande);
+        $bon = $this->dossier($this->profil, false);
+        $this->actingAs($this->scolarite)->get(route('esbtp.diplomes.demandes.index'))
+            ->assertOk()->assertSee('N° du dossier à rattacher');
+        $this->postJson($url, ['dossier_id' => $bon->id])->assertOk();
+        $this->postJson($url, ['dossier_id' => $bon->id, 'reponse' => 'Suivi'])->assertOk();
+        $this->postJson($url, ['dossier_id' => $this->dossier($this->profil, false)->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('dossier_id');
+        $this->assertSame($bon->id, $demande->refresh()->dossier_id);
+        $this->assertSame('Suivi', $demande->reponse);
+    }
+
+    public function test_rattachement_historique_refuse_si_une_demande_directe_existe_deja(): void
+    {
+        $demander = route('esbtp.diplomes.mes.store');
+        $this->post($demander, ['type' => 'authenticite', 'objet' => 'Licence 2025'])->assertSessionHasNoErrors();
+        $historique = DemandeDiplome::sole();
+        $dossier = $this->dossier($this->profil);
+        $this->post($demander, ['type' => 'authenticite', 'dossier_id' => $dossier->id])->assertSessionHasNoErrors();
+        $directe = DemandeDiplome::where('dossier_id', $dossier->id)->sole();
+
+        $traiter = route('esbtp.diplomes.demandes.traiter', $historique);
+        $this->actingAs($this->scolarite)->postJson($traiter, ['reponse' => 'Recherche en cours'])->assertOk();
+        $this->postJson($traiter, ['dossier_id' => $dossier->id, 'reponse' => 'Rattachement demandé'])
+            ->assertUnprocessable()->assertJsonValidationErrors('dossier_id');
+        $this->assertSame($directe->id, DemandeDiplome::where('dossier_id', $dossier->id)->sole()->id);
+        $this->assertNull($historique->refresh()->dossier_id);
+        $this->assertSame('Recherche en cours', $historique->reponse);
     }
 
     public function test_un_etudiant_ne_demande_que_ses_dossiers_admis_et_ne_voit_pas_le_suivi_d_autrui(): void
