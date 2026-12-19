@@ -967,7 +967,7 @@
     .settings-page-premium #bulletin > .settings-section[hidden]{display:none!important}
     @media(max-width:650px){.settings-page-premium .settings-bulletin-nav{flex-direction:column}.settings-page-premium .settings-bulletin-nav-btn{width:100%;justify-content:flex-start}}
     .settings-diplomes {grid-column:1/-1;min-width:0;border-top:1px solid #d8e1ef;padding-top:18px}
-    .settings-diplomes #diplome-validation-mode {max-width:28rem;min-height:44px}
+    .settings-diplomes .au-select {display:flex;width:100%;max-width:28rem}
     .settings-diplomes #diplome-validation-help {color:#334155;line-height:1.5;margin-top:12px}
     .settings-diplomes dl {margin:0 0 12px}
     .settings-diplomes dl div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:4px 16px;padding:10px 12px;border-bottom:1px solid #dce4ef;border-left:3px solid transparent}
@@ -1212,17 +1212,15 @@
 
                     @can('system.manage')
                         <div class="form-group settings-diplomes">
-                            <label class="form-label-modern" for="diplome-validation-mode">
+                            <div class="form-label-modern">
                                 <i class="fas fa-graduation-cap text-primary" aria-hidden="true"></i>
                                 Circuit de validation des diplômes LMD
-                            </label>
+                            </div>
                             @php $circuitDiplomes = old('setting_diplome_validation_mode', \App\Domain\Diplomes\CircuitValidation::mode()); @endphp
-                            <select id="diplome-validation-mode" name="setting_diplome_validation_mode"
-                                    class="form-control form-control-modern" aria-describedby="diplome-validation-help">
-                                <option value="independante" @selected($circuitDiplomes === 'independante')>Indépendante</option>
-                                <option value="manuelle" @selected($circuitDiplomes === 'manuelle')>Manuelle</option>
-                                <option value="automatique" @selected($circuitDiplomes === 'automatique')>Automatique</option>
-                            </select>
+                            <x-au-select id="diplome-validation-mode" name="setting_diplome_validation_mode"
+                                label="Circuit de validation des diplômes LMD" :value="$circuitDiplomes"
+                                :options="['independante'=>'Indépendante','manuelle'=>'Manuelle','automatique'=>'Automatique']"
+                                :placeholder-is-first-option="false" aria-describedby="diplome-validation-help" />
                             <div id="diplome-validation-help">
                                 <dl>
                                     <div data-mode="independante"><dt>Indépendante</dt><dd>Une autre personne contrôle le dossier. C’est le mode par défaut.</dd></div>

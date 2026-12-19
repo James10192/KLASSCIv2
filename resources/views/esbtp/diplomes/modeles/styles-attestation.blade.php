@@ -1,24 +1,17 @@
 @php
     $styles = \App\Domain\Diplomes\StylesAttestation::class;
+    $presets = collect(array_keys($styles::STYLES))->mapWithKeys(fn ($key) => [$key => $styles::appliquer($type, $key, [])]);
 @endphp
 <details open>
     <summary>Présentation de l’attestation</summary>
-    <label>Style
-        <select name="config[style]">
-            @foreach($styles::STYLES as $cle => $libelle)
-                <option value="{{ $cle }}" data-dm-preset="{{ json_encode($styles::appliquer($type, $cle, [])) }}"
-                        @selected(($config['style'] ?? 'classique') === $cle)>{{ $libelle }}</option>
-            @endforeach
-        </select>
-    </label>
+    <div class="dm-choice">Style
+        <x-au-select name="config[style]" label="Style" :options="$styles::STYLES" :value="$config['style'] ?? 'classique'" :placeholder-is-first-option="false" />
+    </div>
     <p class="dm-muted">Changer de style conserve vos réglages. Pour reprendre la mise en page et les champs proposés, appliquez le préréglage.</p>
-    <button class="btn-acasi secondary" type="button" data-dm-apply>Appliquer le préréglage</button>
-    <label>Position du CEV
-        <select name="config[position_cev]">
-            <option value="gauche">À gauche</option>
-            <option value="droite" @selected(($config['position_cev'] ?? '') === 'droite')>À droite</option>
-        </select>
-    </label>
+    <button class="btn-acasi secondary" type="button" data-dm-apply data-dm-presets="{{ $presets->toJson() }}">Appliquer le préréglage</button>
+    <div class="dm-choice">Position du CEV
+        <x-au-select name="config[position_cev]" label="Position du CEV" :options="['gauche'=>'À gauche','droite'=>'À droite']" :value="$config['position_cev'] ?? 'gauche'" :placeholder-is-first-option="false" />
+    </div>
     <div class="dm-two">
         @foreach($styles::TEXTES as $cle => [$nom, $max])
             <label>{{ $nom }}<input name="config[{{ $cle }}]" maxlength="{{ $max }}" value="{{ $config[$cle] ?? '' }}"></label>
@@ -33,12 +26,9 @@
     <summary>Cadre et filigrane</summary>
     <p class="dm-muted">Le motif s’applique aux bordures doubles. Le marquage BROUILLON reste obligatoire sur les aperçus.</p>
     <div class="dm-two">
-        <label>Motif du cadre
-            <select name="config[motif_cadre]">
-                <option value="vague">Ruban ondulé</option>
-                <option value="uni" @selected(($config['motif_cadre'] ?? '') === 'uni')>Double filet uni</option>
-            </select>
-        </label>
+        <div class="dm-choice">Motif du cadre
+            <x-au-select name="config[motif_cadre]" label="Motif du cadre" :options="['vague'=>'Ruban ondulé','uni'=>'Double filet uni']" :value="$config['motif_cadre'] ?? 'vague'" :placeholder-is-first-option="false" />
+        </div>
         @foreach(\App\Domain\Diplomes\DecorAttestation::NOMBRES as $cle => [$nom, $min, $max, $defaut])
             <label>{{ $nom }}<input type="number" required name="config[{{ $cle }}]" min="{{ $min }}" max="{{ $max }}" value="{{ $config[$cle] ?? $defaut }}"></label>
         @endforeach

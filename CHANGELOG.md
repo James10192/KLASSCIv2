@@ -14,7 +14,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ### Registre, rapports et studio de documents
 
-Les équipes de scolarité peuvent comparer les décisions du jury dans des colonnes alignées et consulter les indicateurs de chaque rapport sur une même feuille. Dans le studio, une maquette indicative suit la saisie du titre et le changement de format. L’aperçu PDF reste la référence avant publication. La vérification du CEV distingue le résultat, l’établissement et les références du document.
+Les équipes de scolarité peuvent comparer les décisions du jury dans des colonnes alignées et consulter les indicateurs de chaque rapport sur une même feuille. Dans le studio, une maquette indicative suit la saisie du titre et le changement de format. L’aperçu PDF reste la référence avant publication. La vérification du CEV distingue le résultat, l’établissement et les références du document. Les sélecteurs du studio et du circuit de validation reprennent les commandes clavier du registre.
 
 ### Affichage mobile et aide contextuelle
 

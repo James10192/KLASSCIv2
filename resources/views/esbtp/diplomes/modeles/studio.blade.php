@@ -7,7 +7,7 @@
 #dm-root .dm-two {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 #dm-root .dm-side {min-width:0; position:sticky;top:80px}
 #dm-root label {display:block;margin:10px 0 0;font-size:.89rem;font-weight:600}
-#dm-root input:not([type=hidden],[type=checkbox]), #dm-root select, #dm-root textarea {font:inherit;font-weight:400;color:#1e293b;width:100%;max-width:100%;border:1px solid #cbd5e1;border-radius:9px;padding:9px;margin-top:5px;background:#fff}
+#dm-root input:not([type=hidden],[type=checkbox]), #dm-root select:not(.au-select-native), #dm-root textarea {font:inherit;font-weight:400;color:#1e293b;width:100%;max-width:100%;border:1px solid #cbd5e1;border-radius:9px;padding:9px;margin-top:5px;background:#fff}
 #dm-root input[type=color] {height:42px; padding:4px}
 #dm-root input[type=checkbox] {accent-color:var(--dm-blue);vertical-align:middle}
 #dm-root details {border-top:1px solid #e2e8f0;padding:0 0 8px}
@@ -52,7 +52,7 @@
 #dm-root .main-card {box-shadow:none;overflow-wrap:anywhere}
 #dm-root :is(.dm-tabs a,.btn-acasi) {text-decoration:none}
 #dm-root #dm-workspace {scroll-margin-top:90px}
-#dm-root :is(input,select,textarea):not([type=hidden],[type=checkbox]) {min-height:44px;border-color:#8393a8}
+#dm-root :is(input,select:not(.au-select-native),textarea):not([type=hidden],[type=checkbox]) {min-height:44px;border-color:#8393a8}
 #dm-root :focus-visible {outline:3px solid var(--dm-blue);outline-offset:3px}
 #dm-root summary::marker {color:var(--dm-blue)}
 #dm-root .btn-acasi.primary:hover:not(:disabled) {background:#033a8e}
@@ -60,7 +60,7 @@
 @container (max-width:560px) {
     #dm-root .main-card {padding:14px}
     #dm-root form .dm-actions > .btn-acasi {flex:1 0 100%}
-    #dm-root :is(input,select,textarea):not([type=hidden],[type=checkbox]) {font-size:1rem}
+    #dm-root :is(input,select:not(.au-select-native),textarea):not([type=hidden],[type=checkbox]) {font-size:1rem}
 }
 #dm-root .dm-commands {display:flex;gap:8px;flex-wrap:wrap}
 #dm-root #dm-guide {position:fixed;width:min(32rem,94vw);padding:20px;border:0;border-radius:18px;max-height:80dvh;margin:auto;color:#0f172a;background:white;box-shadow:0 16px 54px #0f172a33;overflow-wrap:anywhere}
@@ -136,4 +136,9 @@
     #dm-root .dm-grid .main-card {padding:14px}
 }
 @media print { #dm-root .dm-grid{display:block}#dm-root .dm-side,#dm-root .dm-archive,#dm-root .dm-actions,#dm-root button{display:none} }
+#dm-root .dm-choice {min-width:0;font-weight:600;margin:12px 0}
+#dm-root .dm-choice .au-select {display:flex;width:100%;margin-top:6px}
+#dm-root .dm-choice .au-select-trigger {border-color:#8393a8;min-height:44px;font-size:1rem}
+#dm-root .dm-choice .au-select-value {white-space:normal;overflow-wrap:anywhere}
+#dm-root .dm-grid .main-card {overflow:visible}
 </style>
