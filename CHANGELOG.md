@@ -12,6 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Rapports de rentrée et de fin d’année (19 décembre)
+- La rentrée détaille les inscriptions, plannings et enseignants par classe. Le bilan annuel réunit les résultats et les saisies à vérifier. Les deux tableaux sont filtrables et les PDF reprennent l’en-tête de l’établissement.
+
 ### Bilan pédagogique (19 décembre)
 - Le rapport de fin de semestre affiche les classes à relancer et la part des notes atteignant 10/20. Filtrez les matières par classe, saisie, moyenne ou absence. Les anciens liens restent utilisables.
 - Les seuils de notes sur barème décimal sont respectés. Les tableaux restent lisibles sur téléphone et à l’impression, y compris les longues listes de matières.

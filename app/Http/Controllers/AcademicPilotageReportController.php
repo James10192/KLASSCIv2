@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Helpers\SettingsHelper;
 use App\Models\ESBTPAnneeUniversitaire;
 use App\Services\AcademicPilotageReportService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -111,8 +110,6 @@ class AcademicPilotageReportController extends Controller
             'title' => $title,
             'kind' => $kind,
             'report' => $report,
-            // Le composant pdf-document charge lui-même l’identité de l’établissement.
-            'school' => $kind === 'trimestre' ? null : SettingsHelper::getSchoolInfo(),
         ])->setPaper('a4', 'portrait');
 
         $prefix = $kind === 'trimestre' && isset($report['periode'])

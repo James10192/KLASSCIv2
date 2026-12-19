@@ -25,40 +25,25 @@
         default => 'fa-chart-line',
     };
 
-    // Les effectifs figurent déjà dans l’en-tête. Seuls les points de suivi ont une carte.
-    $indicateurs = [
-        [
+    $params = $report['annee_id'] ? ['annee' => $report['annee_id']] : [];
+    if ($semestriel) {
+        $params['periode'] = $report['periode'];
+        $indicateurs = [[
             'icon' => 'fa-calendar-xmark',
             'label' => 'Classes sans planning annuel',
             'value' => $report['edt_manquants'],
             'hint' => 'Aucun planning enregistré',
-        ],
-        'solde' => [
-            'icon' => 'fa-user-clock',
-            'label' => 'Étudiants avec solde restant',
-            'value' => $report['etudiants_non_soldes'],
-            'hint' => 'Effectif seul, aucun montant',
-        ],
-        'notes' => [
-            'icon' => 'fa-pen-clip',
-            'label' => 'Évaluations sans saisie',
-            'value' => $report['notes_manquantes'],
-            'hint' => 'Évaluations passées sans aucune note',
-        ],
-    ];
-
-    if (! $report['avec_solde']) {
-        unset($indicateurs['solde']);
-    }
-    $params = $report['annee_id'] ? ['annee' => $report['annee_id']] : [];
-    if ($semestriel) {
-        $params['periode'] = $report['periode'];
-        unset($indicateurs['notes']);
-        if (isset($indicateurs['solde'])) {
-            $indicateurs['solde']['hint'] = 'Solde de l’année, échéances à venir incluses';
+        ]];
+        if ($report['avec_solde']) {
+            $indicateurs[] = [
+                'icon' => 'fa-user-clock',
+                'label' => 'Étudiants avec solde restant',
+                'value' => $report['etudiants_non_soldes'],
+                'hint' => 'Solde de l’année, échéances à venir incluses',
+            ];
         }
     }
-    $aSurveiller = collect($indicateurs)->filter(fn ($i) => $i['value'] > 0);
+    $sansEnseignant = $kind === 'rentree' ? collect($report['detail'])->where('inscriptions', '>', 0)->where('enseignants', 0)->count() : 0;
 @endphp
 
 <noscript><style>
@@ -70,7 +55,7 @@
     <x-role-hero
         :icon="$heroIcon"
         :title="$title"
-        :subtitle="$semestriel ? $report['periode_label'].' · '.($report['annee'] ?? 'Année non sélectionnée') : 'Effectifs et pilotage pédagogique'.($report['annee'] ? ' · '.$report['annee'] : '').'. Aucun montant n\'apparaît dans ce rapport.'"
+        :subtitle="$semestriel ? $report['periode_label'].' · '.($report['annee'] ?? 'Année non sélectionnée') : ($kind === 'annuel' ? 'Résultats et suivi des évaluations' : 'Inscriptions, plannings et affectations').' · '.($report['annee'] ?? 'Année non sélectionnée')"
         :kpis="$semestriel ? [
             [
                 'icon' => 'fa-calendar-check',
@@ -86,27 +71,26 @@
         ] : [
             [
                 'icon' => 'fa-user-graduate',
-                'value' => $report['inscrits_valides'],
+                'value' => $report['inscrits_valides'] ?? '—',
                 'label' => 'Inscriptions validées',
             ],
             [
                 'icon' => 'fa-chalkboard',
-                'value' => $report['classes'],
+                'value' => $report['classes'] ?? '—',
                 'label' => 'Classes',
             ],
             [
                 'icon' => 'fa-user-tie',
-                'value' => $report['enseignants'],
+                'value' => $report['enseignants'] ?? '—',
                 'label' => 'Enseignants',
             ],
             [
-                'icon' => 'fa-triangle-exclamation',
-                'value' => $aSurveiller->count(),
-                'label' => 'Points à surveiller',
-                'tone' => $aSurveiller->count() > 0 ? 'alert' : null,
+                'icon' => $kind === 'annuel' ? 'fa-pen-clip' : 'fa-chalkboard-user',
+                'value' => $report['annee_id'] ? ($kind === 'annuel' ? $report['evaluations'] : $sansEnseignant) : '—',
+                'label' => $kind === 'annuel' ? 'Évaluations passées' : 'Classes sans enseignant',
             ],
         ]">
-        @if($previewRoute)
+        @if($previewRoute && $report['annee_id'])
             <x-slot:actions>
                 <x-pdf-actions
                     :preview-url="route($previewRoute, $params)"
@@ -136,20 +120,6 @@
         @include('esbtp.rapports.suivi-semestre')
         <h2 class="rp-year">Bilan annuel · {{ $report['annee'] }}</h2>
         <p>{{ $report['inscrits_valides'] }} inscriptions validées · {{ $report['classes'] }} classes · {{ $report['enseignants'] }} enseignants</p>
-    @elseif($aSurveiller->isNotEmpty())
-        <div class="rp-flag">
-            <span class="rp-flag-icon"><i class="fas fa-triangle-exclamation"></i></span>
-            <div>
-                <div class="rp-flag-title">
-                    {{ $aSurveiller->count() }} point{{ $aSurveiller->count() > 1 ? 's' : '' }} à traiter avant la clôture
-                </div>
-                <div class="rp-flag-text">
-                    {{ $aSurveiller->map(fn ($i) => mb_strtolower($i['label']).' ('.$i['value'].')')->join(', ', ' et ') }}.
-                </div>
-            </div>
-        </div>
-    @endif
-
     <div class="rp-grid">
         @foreach($indicateurs as $ind)
             @php $alerte = $ind['value'] > 0; @endphp
@@ -168,6 +138,9 @@
             </div>
         @endforeach
     </div>
+    @else
+        @include('esbtp.rapports.bilan-classes')
+    @endif
     @endif
     @include('esbtp.rapports.rapprochement')
 </div>
@@ -181,10 +154,11 @@ document.addEventListener('input', event => {
     const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const search = normalize(controls.querySelector('[data-rp-search]').value.trim());
     const mode = controls.querySelector('[data-rp-mode]').value;
-    const rows = controls.closest('details').querySelectorAll('tbody tr');
+    const subjects = controls.closest('details');
+    const rows = (subjects || controls.closest('.rp-bilan')).querySelectorAll('tbody tr');
     let count = 0;
     for (const row of rows) {
-        const label = row.cells[0].textContent + ' ' + row.cells[1].textContent;
+        const label = row.cells[0].textContent + (subjects ? ' ' + row.cells[1].textContent : '');
         row.hidden = !normalize(label).includes(search) || (mode !== 'all' && row.dataset[mode] !== '1');
         if (!row.hidden) count++;
     }
@@ -236,6 +210,13 @@ document.addEventListener('submit', async function (event) {
     .rp-filter small { flex:1 1 200px; }
     .rp-matrix tr[hidden] { display:none; }
     @media print { .rp-filter { display:none; } .rp-matrix tr[hidden] { display:table-row !important; } }
+    .rp-ratios { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr)); gap:1.5rem; margin:1.25rem 0; }
+    .rp-ratios > div > div { display:flex; justify-content:space-between; gap:.5rem; flex-wrap:wrap; }
+    .rp-ratios strong { color:#075985; }
+    .rp-ratios progress { display:block; width:100%; height:.9rem; margin:.4rem 0; accent-color:#08796d; }
+    .rp-ratios small { color:#475569; }
+    .rp-actions { display:flex; align-items:baseline; flex-wrap:wrap; gap:.45rem 1.4rem; font-size:.86rem; padding:.85rem 1rem; background:#edf5ff; border-left:3px solid #0453cb; }
+    .rp-bilan tbody tr:hover { background:#f3f8fd; }
     .rp-overview { display:grid; grid-template-columns: minmax(220px, 2fr) 3fr; gap: 1.25rem; align-items: center; margin: 1rem 0; }
     .rp-overview span, .rp-key { font-size: .84rem; color: #445974; }
     .rp-mean { font-size: 2rem; font-weight: 700; line-height: 1.25; }
@@ -281,24 +262,7 @@ document.addEventListener('submit', async function (event) {
     .rp-year, .rp-detail h2 { font-size: 1.1rem; color: #0453cb; }
     .rp-detail p { line-height: 1.6; color: #475569; }
     .rp-year { margin-top: 16px; }
-    .rp-table { width: 100%; margin-bottom: 16px; }
-    .rp-table th, .rp-table td { padding: 8px; border-bottom: 1px solid #e2e8f0; }
     @media print { #rp-annee { display: none !important; } .rp-detail .table-responsive { overflow: visible; } }
-    .rp-flag {
-        display: flex; align-items: flex-start; gap: .85rem;
-        background: #fff; border: 1px solid #e2e8f0;
-        border-left: 4px solid #b45309; border-radius: 12px;
-        padding: .9rem 1.1rem; margin-bottom: 1.25rem;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
-    }
-    .rp-flag-icon {
-        width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0;
-        background: rgba(245, 158, 11, .12); color: #b45309;
-        display: flex; align-items: center; justify-content: center; font-size: .9rem;
-    }
-    .rp-flag-title { font-size: .9rem; font-weight: 700; color: #1e293b; }
-    .rp-flag-text { font-size: .8rem; color: #64748b; margin-top: .15rem; }
-
     .rp-grid {
         display: grid; gap: 1rem;
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));

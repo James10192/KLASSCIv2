@@ -26,7 +26,7 @@ final class SemesterGradeSummary
 
     // Une seule ligne par évaluation, y compris celles sans aucune saisie.
     // Les absences comptent comme saisies mais ne valent jamais zéro dans la moyenne.
-    public function build(Builder $exams, Collection $effectifs): array
+    public function build(Builder $exams, Collection $effectifs, bool $annuel = false): array
     {
         $valid = 'n.is_absent = 0 AND e.bareme > 0 AND n.note BETWEEN 0 AND e.bareme';
         // Les notes et barèmes ont deux décimales. Comparer les centièmes
@@ -36,9 +36,10 @@ final class SemesterGradeSummary
         $score = '20.0 * CAST(n.note AS DECIMAL(20, 12)) / NULLIF(e.bareme, 0)';
         $query = DB::query()->fromSub($exams->select('id', 'classe_id', 'matiere_id', 'bareme'), 'e')
             ->leftJoinSub(ESBTPNote::select('evaluation_id', 'note', 'is_absent'), 'n', 'n.evaluation_id', '=', 'e.id')
-            ->leftJoin('esbtp_matieres as m', 'm.id', '=', 'e.matiere_id')
-            ->groupBy('e.id', 'e.classe_id', 'e.matiere_id', 'm.name')
-            ->select('e.classe_id', 'e.matiere_id', 'm.name')
+            ->groupBy('e.id', 'e.classe_id')
+            ->select('e.classe_id')
+            ->when(! $annuel, fn ($q) => $q->leftJoin('esbtp_matieres as m', 'm.id', '=', 'e.matiere_id')
+                ->groupBy('e.matiere_id', 'm.name')->addSelect('e.matiere_id', 'm.name'))
             ->selectRaw('COUNT(n.evaluation_id) AS saisies, SUM(CASE WHEN n.is_absent = 1 THEN 1 ELSE 0 END) AS absences')
             ->selectRaw("SUM(CASE WHEN $valid THEN $score ELSE 0 END) AS somme");
         $bands = [
@@ -52,19 +53,35 @@ final class SemesterGradeSummary
         }
 
         $rows = $query->get();
-        $names = ESBTPClasse::whereIn('id', $rows->pluck('classe_id')->unique())->pluck('name', 'id');
+        $ids = $rows->pluck('classe_id');
+        if ($annuel) {
+            // Conserver également les classes inscrites sans évaluation.
+            $ids = $ids->merge($effectifs->keys()->filter());
+        }
+        $ids = $ids->unique();
+        $names = ESBTPClasse::whereIn('id', $ids)->pluck('name', 'id');
         $all = self::emptyStats();
         $classes = $subjects = [];
+        foreach ($ids as $id) {
+            $classes[$id] = [
+                'classe_id' => $id,
+                'classe' => $names->get($id) ?? 'Classe archivée #'.$id,
+                'inscriptions' => (int) $effectifs->get($id, 0),
+            ] + self::emptyStats();
+        }
         foreach ($rows as $row) {
             $id = $row->classe_id;
-            $key = $id.':'.$row->matiere_id;
-            $size = (int) $effectifs->get($id, 0);
-            $identity = ['classe' => $names->get($id) ?? 'Classe archivée #'.$id, 'inscriptions' => $size];
-            $classes[$id] ??= $identity + self::emptyStats();
-            $subjects[$key] ??= ['classe_id' => $id, 'matiere' => $row->name ?? 'Matière #'.$row->matiere_id] + $identity + self::emptyStats();
+            $size = $classes[$id]['inscriptions'];
+            if (! $annuel) {
+                $key = $id.':'.$row->matiere_id;
+                $subjects[$key] ??= [
+                    'classe_id' => $id, 'classe' => $classes[$id]['classe'], 'inscriptions' => $size,
+                    'matiere' => $row->name ?? 'Matière #'.$row->matiere_id,
+                ] + self::emptyStats();
+                self::add($subjects[$key], $row, $size);
+            }
             self::add($all, $row, $size);
             self::add($classes[$id], $row, $size);
-            self::add($subjects[$key], $row, $size);
         }
 
         return [

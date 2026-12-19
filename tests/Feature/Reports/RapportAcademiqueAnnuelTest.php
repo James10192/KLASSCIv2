@@ -53,6 +53,34 @@ final class RapportAcademiqueAnnuelTest extends TestCase
         $this->assertNotEmpty(token_get_all(app('blade.compiler')->compileString($source), TOKEN_PARSE));
     }
 
+    public function test_les_deux_bilans_conservent_les_droits_et_exportent_les_deux_formats_pdf(): void
+    {
+        $this->withoutMiddleware();
+        $user = \Mockery::mock(\App\Models\User::class)->makePartial();
+        $user->shouldReceive('can')->andReturnUsing(fn ($permission) => in_array($permission, [
+            'reports.academic.annuel', 'reports.academic.rentree',
+        ], true));
+        $user->setRelation("roles", new \Illuminate\Database\Eloquent\Collection());
+        $this->actingAs($user);
+        foreach (['annuel', 'rentree'] as $kind) {
+            $report = app(AcademicPilotageReportService::class)->build($kind, 2, false) + ['avec_solde' => false];
+            $data = compact('kind', 'report') + ['title' => 'Rapport'];
+            foreach (['bilan-classes', 'academique-pdf'] as $view) {
+                $html = view('esbtp.rapports.'.$view, $data)->render();
+                $this->assertStringContainsString('Classe 10', $html);
+                $this->assertStringNotContainsString('solde restant', $html);
+                $this->assertSame($kind === 'annuel', str_contains($html, 'Évaluations avec saisie'));
+            }
+            foreach (['preview' => 'inline', '' => 'attachment'] as $suffix => $mode) {
+                $url = '/esbtp/rapports/'.$kind.'/pdf'.($suffix ? '/'.$suffix : '').'?annee=2';
+                $response = $this->get($url);
+                $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+                $this->assertStringStartsWith($mode, $response->headers->get('Content-Disposition'));
+                $this->assertStringStartsWith('%PDF', $response->getContent());
+            }
+        }
+    }
+
     private const COMPTEURS = [
         'inscrits_valides', 'actifs', 'non_finalises', 'etudiants_distincts', 'classes',
         'enseignants', 'edt_manquants', 'notes_manquantes', 'etudiants_non_soldes', 'evaluations',
@@ -171,7 +199,9 @@ final class RapportAcademiqueAnnuelTest extends TestCase
         $this->assertSame([
             ['classe' => 'Classe 10', 'inscriptions' => 2, 'evaluations' => 3, 'vides' => 2],
             ['classe' => 'Classe 11', 'inscriptions' => 2, 'evaluations' => 0, 'vides' => 0],
-        ], $rapport['detail']);
+        ], array_map(static fn ($ligne) => array_intersect_key($ligne, array_flip([
+            'classe', 'inscriptions', 'evaluations', 'vides',
+        ])), $rapport['detail']));
 
         $precedent = $service->build('annuel', 1);
         $this->assertSame(1, $precedent['annee_id']);
@@ -179,6 +209,36 @@ final class RapportAcademiqueAnnuelTest extends TestCase
         $this->assertSame(0, $precedent['edt_manquants']);
         $this->assertSame(1, $precedent['notes_manquantes']);
         $this->assertSame(1, $precedent['etudiants_non_soldes']);
+    }
+
+    public function test_plannings_et_enseignants_distinguent_classes_et_personnes(): void
+    {
+        $service = app(AcademicPilotageReportService::class);
+        foreach (['rentree', 'annuel'] as $kind) {
+            $rapport = $service->build($kind, 2, false);
+            $this->assertSame([true, false], array_column($rapport['detail'], 'planning'));
+            $this->assertSame([1, 0], array_column($rapport['detail'], 'enseignants'));
+            $this->assertSame([2, 2], array_column($rapport['detail'], 'inscriptions'));
+        }
+        DB::statement('INSERT INTO esbtp_emploi_temps VALUES (4,11,2,1,NULL)');
+        DB::statement('INSERT INTO esbtp_seance_cours (emploi_temps_id,classe_id,teacher_id) VALUES (4,11,30),(4,11,31)');
+        $rapport = $service->build('rentree', 2, false);
+        $this->assertSame([1, 2], array_column($rapport['detail'], 'enseignants'));
+        $this->assertSame(2, $rapport['enseignants']);
+        $this->assertSame(0, $rapport['edt_manquants']);
+    }
+
+    public function test_annuel_normalise_les_notes_et_conserve_les_classes_sans_evaluation(): void
+    {
+        DB::statement('UPDATE esbtp_evaluations SET bareme = 10 WHERE id = 2');
+        DB::statement('INSERT INTO esbtp_notes (evaluation_id, note, is_absent) VALUES (1,4,0),(1,0,1),(2,12,0)');
+        $rapport = app(AcademicPilotageReportService::class)->build('annuel', 2, false);
+        $this->assertSame(2, $rapport['stats']['notes']);
+        $this->assertSame(1, $rapport['stats']['absences']);
+        $this->assertSame(1, $rapport['stats']['hors_bareme']);
+        $this->assertSame(12.0, $rapport['stats']['moyenne']);
+        $this->assertSame([12.0, null], array_column($rapport['detail'], 'moyenne'));
+        $this->assertSame([2, 0], array_column($rapport['detail'], 'notes'));
     }
 
     public function test_une_souscription_fractionnee_ne_deduit_le_paiement_qu_une_fois(): void
