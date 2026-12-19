@@ -56,7 +56,7 @@
 <table class="entete">
     <tr>
     @include('esbtp.diplomes.modeles.logo', ['position'=>'left','classique'=>true])
-        <td>@include('esbtp.diplomes.modeles.logo', ['position'=>'center','classique'=>true])<div class="ecole">{{ $config['etablissement'] ?? 'Établissement à préciser' }}@if(filled($config['sigle'] ?? null)) ({{ $config['sigle'] }})@endif</div>
+        <td style="width:{{ isset($images['logo']) && ($config['position_logo'] ?? 'left') !== 'center' ? 55 : 71 }}%">@include('esbtp.diplomes.modeles.logo', ['position'=>'center','classique'=>true])<div class="ecole">{{ $config['etablissement'] ?? 'Établissement à préciser' }}@if(filled($config['sigle'] ?? null)) ({{ $config['sigle'] }})@endif</div>
             <div class="petit">{!! nl2br(e($config['entete'] ?? '')) !!}</div></td>
     @include('esbtp.diplomes.modeles.logo', ['position'=>'right','classique'=>true])
 

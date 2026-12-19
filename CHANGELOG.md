@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Vérification des attestations LMD
+
+La simulation du CEV affiche l’identité visuelle de l’établissement. Les attestations réservent plus de place au nom et conservent les proportions du logo.
+
 ### Identité des attestations LMD
 
 Chaque établissement peut reprendre son nom, son logo et ses couleurs PDF, définir son sous-titre et personnaliser le cadre, le filigrane et la signature dans une nouvelle version.

@@ -27,7 +27,7 @@ td { text-align:center; vertical-align:middle; }
 header { border-bottom:.6pt solid; padding-bottom:3mm; }
 header td { height:{{ $portrait ? ($lettre ? 30 : 24) : 15 }}mm; }
 header strong { color:{{ $config['couleur'] }}; font-size:1.45em; line-height:1.18; }
-header img { max-width:26mm; max-height:24mm; }
+
 small { font: .79em "DejaVu Serif"; line-height:1.3; }
 .ref { color:{{ $config['couleur_reference'] }}; font-weight:bold; margin-top:{{ ($lettre ? 2.5 : 3.4)*$espace }}mm; }
 h1 { font-size:1.55em; line-height:1.48; text-align:center; margin:{{ 2.4*$espace }}mm 0 {{ ($lettre ? 3.5 : 2)*$espace }}mm; }
@@ -47,7 +47,7 @@ footer { text-align:center; }
 @if($brouillon)<div class="filigrane">BROUILLON</div>@endif
 <header><table><tr>
 @include('esbtp.diplomes.modeles.logo', ['position'=>'left','classique'=>false])
-    <td>@include('esbtp.diplomes.modeles.logo', ['position'=>'center','classique'=>false])<strong>{!! nl2br(e(mb_strtoupper($ecole))) !!}</strong>
+    <td style="width:{{ isset($images['logo']) && ($config['position_logo'] ?? 'left') !== 'center' ? 80 : 100 }}%">@include('esbtp.diplomes.modeles.logo', ['position'=>'center','classique'=>false])<strong>{!! nl2br(e(mb_strtoupper($ecole))) !!}</strong>
         @if(filled($config['entete'] ?? null))<br><small>{!! nl2br(e($config['entete'])) !!}</small>@endif
     </td>
     @include('esbtp.diplomes.modeles.logo', ['position'=>'right','classique'=>false])
