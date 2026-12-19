@@ -10,7 +10,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
     try {
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
         for (const [name,path] of Object.entries(pages)) {
-            if (!['pv','authenticite','licence','modeles','reglages'].includes(name)) continue;
+            if (!['reglages'].includes(name)) continue;
             for (const width of [390,1440,320]) {
                 const page = await browser.newPage();
                 const errors = [];

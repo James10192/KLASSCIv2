@@ -918,6 +918,10 @@
         .settings-page-premium .settings-section { border-radius: 16px; }
         .settings-page-premium .section-header { flex-direction: column; }
         .settings-page-premium .settings-actions-bar { bottom: 8px; }
+        .settings-page-premium .au-select {display:flex;width:100%;max-width:100%}
+        .settings-page-premium .au-select-trigger {min-width:0}
+        .settings-page-premium .au-select-value {white-space:normal;overflow-wrap:anywhere}
+        .settings-page-premium :is(.bc-grid-2,.bc-grid-3) {grid-template-columns:minmax(0,1fr)}
         .settings-page-premium .btn-save { width:100%; min-width:0; padding-inline:10px; white-space:normal }
         .settings-page-premium #general .settings-grid {grid-template-columns:minmax(0,1fr)}
         .settings-page-premium #general .settings-section {padding:16px;overflow-wrap:anywhere}
