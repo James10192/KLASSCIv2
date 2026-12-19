@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Émission simultanée des attestations LMD
+
+Correction du blocage qui pouvait interrompre une première émission lorsque deux agents travaillaient sur des dossiers différents.
+
 ### Circuit de validation des diplômes LMD
 
 Dans les paramètres généraux, la direction choisit entre validation indépendante (par défaut), auto-validation confirmée et validation automatique à la saisie par un agent habilité. Le registre conserve le mode de validation et permet de consulter les PDF émis.

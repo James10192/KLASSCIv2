@@ -15,6 +15,7 @@ use App\Models\ESBTPEtudiant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
@@ -105,6 +106,27 @@ class EmissionDiplomeTest extends TestCase
         $this->dossier->update(['statut' => 'valide']);
         Storage::disk('local')->delete($this->dossier->preuve);
         $this->postJson($url)->assertJsonValidationErrors('dossier');
+    }
+
+    public function test_la_premiere_emission_verrouille_le_dossier_sans_verrouiller_les_intervalles_vides(): void
+    {
+        if (DB::getDriverName() !== 'mysql') {
+            $this->markTestSkipped('Verrous InnoDB uniquement.');
+        }
+
+        $this->publier('diplome');
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            app(EmissionDiplomeService::class)->emettre($this->dossier, 'diplome', $this->agent);
+            $lectures = collect(DB::getQueryLog())->pluck('query')->map(fn ($sql) => strtolower($sql))
+                ->filter(fn ($sql) => str_starts_with($sql, 'select') && str_contains($sql, 'for update'));
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        $this->assertTrue($lectures->contains(fn ($sql) => str_contains($sql, 'diplome_dossiers')));
+        $this->assertFalse($lectures->contains(fn ($sql) => str_contains($sql, 'diplome_attestations')));
     }
 
     public function test_double_clic_original_fige_controle_proprietaire_et_verification_publique(): void

@@ -62,7 +62,10 @@ final class EmissionDiplomeService
 
         return DB::transaction(function () use ($id, $type, $acteur, $remplace, $motif) {
             $dossier = DossierDiplome::lockForUpdate()->findOrFail($id);
-            $derniere = $dossier->attestations()->where('type', $type)->latest('id')->lockForUpdate()->first();
+            // Émission et annulation prennent d’abord le même verrou sur le dossier.
+            // Un FOR UPDATE sur une attestation absente verrouillerait aussi la plage
+            // d’insertion des autres dossiers lors des premières émissions InnoDB.
+            $derniere = $dossier->attestations()->where('type', $type)->latest('id')->first();
             if ($derniere?->statut === 'valide' && (! $remplace || (int) $derniere->remplace_id === $remplace)) {
                 return $derniere;
             }
@@ -98,7 +101,7 @@ final class EmissionDiplomeService
             $this->tracer($dossier, $acteur, $nouvelle, $derniere ? 'Attestation réémise' : 'Attestation émise', $motif);
 
             return $nouvelle;
-        });
+        }, 3);
     }
 
     private function motif(string $motif): string
