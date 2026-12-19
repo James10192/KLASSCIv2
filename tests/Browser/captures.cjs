@@ -55,6 +55,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                     }
                     const [w,h] = await page.evaluate(()=>[document.documentElement.scrollWidth, document.querySelector('.rdx-hero,.dip-hero')?.offsetHeight]);
                     console.log('VISUEL',name,width,w,h,errors.length);
+                    if(w>width+1) console.log('LARGEUR',await page.evaluate(()=>Array.from(document.querySelectorAll('.settings-page-premium *')).filter(e=>e.getBoundingClientRect().right>innerWidth+1&&e.offsetWidth&&!e.closest('.nav-tabs')).map(e=>e.tagName+'.'+e.className+' '+e.offsetWidth).slice(0,15).join('|')));
                     if(w>width+1||errors.length) process.exitCode=1;
                     console.log(name,width,await page.evaluate(()=>[document.body.scrollWidth,document.querySelector('h1,h2')?.innerText]));
                     await page.screenshot({path:dir+'/doc-captures/'+name+'-'+width+'-'+(PHASE==='apres'?'apres':'avant')+'.png'});

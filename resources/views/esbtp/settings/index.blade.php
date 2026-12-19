@@ -918,7 +918,12 @@
         .settings-page-premium .settings-section { border-radius: 16px; }
         .settings-page-premium .section-header { flex-direction: column; }
         .settings-page-premium .settings-actions-bar { bottom: 8px; }
-        .settings-page-premium .btn-save { width: 100%; }
+        .settings-page-premium .btn-save { width:100%; min-width:0; padding-inline:10px; white-space:normal }
+        .settings-page-premium #general .settings-grid {grid-template-columns:minmax(0,1fr)}
+        .settings-page-premium #general .settings-section {padding:16px;overflow-wrap:anywhere}
+        .settings-page-premium #general :is(.form-control-modern,.form-label-modern,input,select,textarea) {min-width:0;max-width:100%;white-space:normal}
+        .settings-page-premium .settings-hero-left > div:last-child {min-width:0;overflow-wrap:anywhere}
+        .settings-page-premium .settings-eyebrow {max-width:100%;white-space:normal}
     }
 
     /* ── Éditeur barème d'assiduité (tranches configurables) ── */
