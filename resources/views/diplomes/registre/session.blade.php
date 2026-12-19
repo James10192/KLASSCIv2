@@ -1,8 +1,9 @@
 @extends('layouts.app')
 @section('title', 'Session de jury')
+@include('diplomes.presentation')
 @section('content')
 <main class="dip-wrap">
-    <a href="{{ route('esbtp.diplomes.sessions.index') }}">← Sessions et PV</a>
+    <a href="{{ route('esbtp.diplomes.sessions.index') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> Sessions et PV</a>
     <div class="dip-line">
         <h1>{{ $session->promotion }} · {{ $session->reference }}</h1>
         <span class="dip-badge">{{ $session->preuve ? 'PV signé déposé' : 'Signature attendue' }}</span>
@@ -42,6 +43,6 @@
     @include('diplomes.registre.apercu')
     <h2>Candidats et résultats</h2>
     <p>Les moyennes des bulletins sont indicatives. Seule la décision du jury signée fait foi. Corrigez tout écart avant de soumettre à la direction.</p>
-    <div data-dip-results>@include('diplomes.registre.candidats')</div>
+    <div data-dip-results aria-live="polite">@include('diplomes.registre.candidats')</div>
 </main>
 @endsection

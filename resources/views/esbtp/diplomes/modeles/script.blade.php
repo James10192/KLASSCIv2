@@ -221,6 +221,7 @@
                 dire('Chargement du modèle…');
                 await ouvrir(lien.href);
                 dire('');
+                zone.querySelector('.dm-tabs [aria-current]')?.focus({preventScroll: true});
                 zone.scrollIntoView({block: 'start'});
             });
             if (modifie) confirmer('Quitter cette version sans enregistrer les modifications ?', 'Quitter sans enregistrer', afficher);

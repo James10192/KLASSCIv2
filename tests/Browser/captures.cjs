@@ -2,15 +2,14 @@ const fs = require('node:fs');
 const puppeteer = require('puppeteer-core');
 const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
 (async () => {
-    const pages=PHASE==='avant-finance'?{registre:'diplomes',modeles:'diplomes/modeles'}:{semestre:'rapports/'+(PHASE==='avant'?'trimestre':'semestre'),annuel:'rapports/annuel',rentree:'rapports/rentree',inscriptions:'inscriptions',planning:'planning-general',notes:'notes',classes:'classes'};
-    if(PHASE==='apres') Object.assign(pages,{registre:'diplomes',modeles:'diplomes/modeles'});
+    const pages={semestre:'rapports/semestre',annuel:'rapports/annuel',rentree:'rapports/rentree',registre:'diplomes',modeles:'diplomes/modeles',sessions:'diplomes/sessions',session:'diplomes/sessions/nouvelle',dossier:'diplomes/dossiers/nouveau',demandes:'diplomes/demandes',lot:'diplomes/lot',etudiant:'diplomes/mes-attestations',reglages:'settings'};
     for(const key in pages) pages[key]='/esbtp/'+pages[key];
     const browser = await puppeteer.launch({executablePath:CHROME_BIN});
     const report = [];
     try {
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
         for (const [name,path] of Object.entries(pages)) {
-            for (const width of name==='inscriptions'?[390]:[1440]) {
+            for (const width of [390,1440]) {
                 const page = await browser.newPage();
                 const errors = [];
                 const item = {name,width,phase:PHASE,errors};
@@ -42,7 +41,8 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
 
                     await page.evaluate(()=>document.fonts.ready);
                     console.log(name,PHASE,await page.title());
-                    await page.screenshot({path:dir+'/doc-captures/'+name+'-'+(PHASE==='apres'?'apres':'avant')+'.png'});
+                    console.log(name,width,await page.evaluate(()=>[document.body.scrollWidth,document.querySelector('h1,h2')?.innerText]));
+                    await page.screenshot({path:dir+'/doc-captures/'+name+'-'+width+'-'+(PHASE==='apres'?'apres':'avant')+'.png'});
                 } catch(e){console.error(name,item.status,e.message)}
                 finally{await page.close()}
             }

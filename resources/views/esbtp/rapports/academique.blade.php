@@ -102,17 +102,21 @@
         @endif
     </x-role-hero>
 
-    <form method="get" id="rp-annee" class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+    <form method="get" id="rp-annee" class="rp-toolbar">
+        <div class="rp-control">
         <label for="rp-selection">Année du rapport</label>
         <x-au-select :native-fallback="true" id="rp-selection" name="annee" label="Année du rapport" required
             :value="$report['annee_id']" :placeholder-is-first-option="!$report['annee_id']"
             placeholder="Sélectionner une année" :options="$annees->pluck('name', 'id')" />
+        </div>
         @if($semestriel)
+            <div class="rp-control">
             <label for="rp-periode">Semestre</label>
             <x-au-select :native-fallback="true" id="rp-periode" name="periode" label="Semestre" required
                 :value="$report['periode']" :placeholder-is-first-option="false" :options="$report['periodes']" />
+            </div>
         @endif
-        <button class="btn-acasi primary" type="submit">Afficher</button>
+        <button class="rp-submit" type="submit"><i class="fas fa-sliders" aria-hidden="true"></i> Afficher</button>
         <span role="status"></span>
     </form>
     @if($report['annee_id'])
@@ -141,6 +145,11 @@
     @else
         @include('esbtp.rapports.bilan-classes')
     @endif
+    @else
+        <section class="rp-detail">
+            <h2>Choisissez une année pour afficher le rapport</h2>
+            <p>Les résultats et les options d’export PDF apparaîtront après sélection.</p>
+        </section>
     @endif
     @include('esbtp.rapports.rapprochement')
 </div>
@@ -198,55 +207,7 @@ document.addEventListener('submit', async function (event) {
 @push('styles')
 <style>
     /* Namespace rp-* : rapports de pilotage académique */
-    .rp-sem { min-width: 0; color: #193350; font-variant-numeric: tabular-nums; }
-    .rp-sem h2 { color: #153253; font-weight: 700; }
-    .rp-sem p { font-size: .84rem; margin: .45rem 0 0; }
-    .rp-progress, .rp-filter { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; padding:1rem; margin:1rem 0; background:#eff6fc; border-radius:10px; font-size:.88rem; }
-    .rp-progress > div { flex:1 1 240px; min-width:0; overflow-wrap:anywhere; }
-    .rp-progress strong { display:block; font-size:1.05rem; margin-bottom:.4rem; }
-    .rp-progress progress { width:100%; display:block; accent-color:#08796d; margin-bottom:.4rem; }
-    .rp-filter label { display:grid; gap:.3rem; margin:0; max-width:100%; }
-    .rp-filter input, .rp-filter select { min-width:0; width:100%; background:white; color:#153253; border:1px solid #9ab2ca; border-radius:6px; padding:.55rem; }
-    .rp-filter small { flex:1 1 200px; }
-    .rp-matrix tr[hidden] { display:none; }
-    @media print { .rp-filter { display:none; } .rp-matrix tr[hidden] { display:table-row !important; } }
-    .rp-ratios { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr)); gap:1.5rem; margin:1.25rem 0; }
-    .rp-ratios > div > div { display:flex; justify-content:space-between; gap:.5rem; flex-wrap:wrap; }
-    .rp-ratios strong { color:#075985; }
-    .rp-ratios progress { display:block; width:100%; height:.9rem; margin:.4rem 0; accent-color:#08796d; }
-    .rp-ratios small { color:#475569; }
-    .rp-actions { display:flex; align-items:baseline; flex-wrap:wrap; gap:.45rem 1.4rem; font-size:.86rem; padding:.85rem 1rem; background:#edf5ff; border-left:3px solid #0453cb; }
-    .rp-bilan tbody tr:hover { background:#f3f8fd; }
-    .rp-overview { display:grid; grid-template-columns: minmax(220px, 2fr) 3fr; gap: 1.25rem; align-items: center; margin: 1rem 0; }
-    .rp-overview span, .rp-key { font-size: .84rem; color: #445974; }
-    .rp-mean { font-size: 2rem; font-weight: 700; line-height: 1.25; }
-    .rp-mean small { font-size: 1rem; font-weight: 500; }
-    .rp-spectrum { display:flex; height: 16px; border-radius: 4px; overflow: hidden; margin: .6rem 0; }
-    .rp-key { display:grid; grid-template-columns: 1fr 1fr; gap: .3rem 1.4rem; padding:0; margin:0; }
-    .rp-key li { display:flex; align-items:center; gap:.45rem; }
-    .rp-key strong { margin-left:auto; }
-    .rp-key i { width:10px; height:10px; border-radius:2px; }
-    .rp-band-0 { background:#aa4658; }
-    .rp-band-1 { background:#de9935; }
-    .rp-band-2 { background:#3683c6; }
-    .rp-band-3 { background:#097267; }
-    .rp-matrix { width:100%; font-size:.875rem; }
-    .rp-matrix :is(th,td) { padding:.7rem; text-align:right; border-bottom:1px solid #dce4ef; white-space:nowrap; }
-    .rp-matrix th:first-child { text-align:left; position:sticky; left:0; background:#fff; }
-    .rp-matrix thead th { background:#edf3fa; color:#304966; font-weight:600; font-size:.81rem; }
-    .rp-matrix thead th:first-child { background:#edf3fa; }
-    .rp-matrix .rp-gap { color:#98470a; background:#fff7e9; font-weight:700; }
-    .rp-matrix meter { width:5rem; vertical-align:middle; margin-right:.5rem; }
-    .rp-matrix meter::-webkit-meter-optimum-value { background:#097267; }
-    .rp-sem summary { padding:.8rem 0; font-weight:600; color:#064fa7; cursor:pointer; }
-    @media (max-width: 850px) {
-        .rp-overview { grid-template-columns:1fr; }
-        .rp-key { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
-        .rp-matrix th:first-child { min-width:7rem; max-width:8rem; white-space:normal; overflow-wrap:break-word; }
-    }
-    @media screen and (max-width: 480px) {
-        .rp-matrix th:first-child { position:static; }
-    }
+    @include('esbtp.rapports.styles-pilotage')
     @media print {
         .rp-sem .rp-matrix { table-layout:fixed; font-size:9pt; }
         .rp-sem .rp-matrix :is(th,td) {
@@ -257,9 +218,9 @@ document.addEventListener('submit', async function (event) {
         .rp-sem .rp-matrix meter { display:none; }
         .rp-sem .rp-matrix tr { break-inside:avoid; }
     }
-    #rp-annee .au-select { flex: 0 1 185px; }
-    .rp-detail { margin-top: 12px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 14px; background: white; }
-    .rp-year, .rp-detail h2 { font-size: 1.1rem; color: #0453cb; }
+
+
+    .rp-year { font-size: 1.1rem; color: #0453cb; }
     .rp-detail p { line-height: 1.6; color: #475569; }
     .rp-year { margin-top: 16px; }
     @media print { #rp-annee { display: none !important; } .rp-detail .table-responsive { overflow: visible; } }
