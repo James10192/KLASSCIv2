@@ -272,6 +272,19 @@ final class RapportAcademiqueAnnuelTest extends TestCase
         }
     }
 
+    public function test_les_seuils_sur_bareme_decimal_restent_dans_la_bonne_tranche(): void
+    {
+        DB::statement("ALTER TABLE esbtp_evaluations ADD COLUMN periode TEXT DEFAULT 'semestre1'");
+        DB::statement('UPDATE esbtp_evaluations SET bareme = 5.20 WHERE id = 2');
+        DB::statement('UPDATE esbtp_notes SET note = 3.64 WHERE evaluation_id = 2');
+        DB::statement('INSERT INTO esbtp_notes (evaluation_id, note, is_absent) VALUES
+            (2,2.08,0),(2,2.60,0),(2,3.63,0)');
+        $stats = app(AcademicPilotageReportService::class)->build('trimestre', 2, false)['stats'];
+
+        $this->assertSame([0, 1, 2, 1], $stats['tranches']);
+        $this->assertSame(11.49, $stats['moyenne']);
+    }
+
     public function test_choix_vide_et_variantes_de_semestre_sans_requete_par_classe(): void
     {
         DB::statement('ALTER TABLE esbtp_evaluations ADD COLUMN periode TEXT');
@@ -318,5 +331,28 @@ final class RapportAcademiqueAnnuelTest extends TestCase
             $this->assertSame($periode === 'semestre6', str_contains($html, 'Aucune évaluation passée'));
             $this->assertStringStartsWith('%PDF', \Barryvdh\DomPDF\Facade\Pdf::loadHTML($html)->output());
         }
+    }
+
+    public function test_le_pdf_repete_la_classe_sur_les_longues_listes_de_matieres(): void
+    {
+        DB::statement('ALTER TABLE esbtp_evaluations ADD COLUMN periode TEXT');
+        DB::statement("UPDATE esbtp_evaluations SET periode = 'semestre1'");
+        $report = app(AcademicPilotageReportService::class)->build('trimestre', 2, false, 'semestre1');
+        $report['avec_solde'] = false;
+        $modele = $report['matieres'][0];
+        $report['matieres'] = array_map(static fn ($n) => [
+            'matiere' => 'Discipline de démonstration '.$n,
+            'vides' => 0,
+            'partielles' => 0,
+        ] + $modele, range(1, 23));
+        $html = view('esbtp.rapports.academique-pdf', [
+            'report' => $report, 'kind' => 'trimestre', 'title' => 'Rapport de fin de semestre',
+        ])->render();
+
+        $this->assertSame(23, substr_count($html, 'Discipline de démonstration '));
+        $this->assertSame(2, substr_count($html, e($modele['classe']).' (suite)'));
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadHTML($html);
+        $pdf->render();
+        $this->assertGreaterThan(1, $pdf->getDomPDF()->getCanvas()->get_page_count());
     }
 }

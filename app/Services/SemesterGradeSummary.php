@@ -29,7 +29,11 @@ final class SemesterGradeSummary
     public function build(Builder $exams, Collection $effectifs): array
     {
         $valid = 'n.is_absent = 0 AND e.bareme > 0 AND n.note BETWEEN 0 AND e.bareme';
-        $score = '20.0 * n.note / NULLIF(e.bareme, 0)';
+        // Les notes et barèmes ont deux décimales. Comparer les centièmes
+        // sans division évite que SQLite classe 3,64 / 5,20 juste sous 14.
+        $points = '20 * ROUND(n.note * 100)';
+        $scale = 'ROUND(e.bareme * 100)';
+        $score = '20.0 * CAST(n.note AS DECIMAL(20, 12)) / NULLIF(e.bareme, 0)';
         $query = DB::query()->fromSub($exams->select('id', 'classe_id', 'matiere_id', 'bareme'), 'e')
             ->leftJoinSub(ESBTPNote::select('evaluation_id', 'note', 'is_absent'), 'n', 'n.evaluation_id', '=', 'e.id')
             ->leftJoin('esbtp_matieres as m', 'm.id', '=', 'e.matiere_id')
@@ -37,8 +41,14 @@ final class SemesterGradeSummary
             ->select('e.classe_id', 'e.matiere_id', 'm.name')
             ->selectRaw('COUNT(n.evaluation_id) AS saisies, SUM(CASE WHEN n.is_absent = 1 THEN 1 ELSE 0 END) AS absences')
             ->selectRaw("SUM(CASE WHEN $valid THEN $score ELSE 0 END) AS somme");
-        foreach (['< 8', '>= 8 AND '.$score.' < 10', '>= 10 AND '.$score.' < 14', '>= 14'] as $i => $range) {
-            $query->selectRaw("SUM(CASE WHEN $valid AND $score $range THEN 1 ELSE 0 END) AS t$i");
+        $bands = [
+            "$points < 8 * $scale",
+            "$points >= 8 * $scale AND $points < 10 * $scale",
+            "$points >= 10 * $scale AND $points < 14 * $scale",
+            "$points >= 14 * $scale",
+        ];
+        foreach ($bands as $i => $range) {
+            $query->selectRaw("SUM(CASE WHEN $valid AND $range THEN 1 ELSE 0 END) AS t$i");
         }
 
         $rows = $query->get();

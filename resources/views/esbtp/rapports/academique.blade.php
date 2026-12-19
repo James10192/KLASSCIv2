@@ -238,6 +238,19 @@ document.addEventListener('submit', async function (event) {
         .rp-key { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
         .rp-matrix th:first-child { min-width:7rem; max-width:8rem; white-space:normal; overflow-wrap:break-word; }
     }
+    @media screen and (max-width: 480px) {
+        .rp-matrix th:first-child { position:static; }
+    }
+    @media print {
+        .rp-sem .rp-matrix { table-layout:fixed; font-size:9pt; }
+        .rp-sem .rp-matrix :is(th,td) {
+            white-space:normal; overflow-wrap:anywhere; padding:4px;
+            position:static; min-width:0; max-width:none;
+        }
+        .rp-sem .rp-matrix thead th { font-size:8pt; }
+        .rp-sem .rp-matrix meter { display:none; }
+        .rp-sem .rp-matrix tr { break-inside:avoid; }
+    }
     #rp-annee .au-select { flex: 0 1 185px; }
     .rp-detail { margin-top: 12px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 14px; background: white; }
     .rp-year, .rp-detail h2 { font-size: 1.1rem; color: #0453cb; }

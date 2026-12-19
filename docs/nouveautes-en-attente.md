@@ -52,3 +52,5 @@ Les 100 lignes présentes à c04fe06e sont regroupées en 20 annonces par métie
 - Sur téléphone, les six filtres des inscriptions restent lisibles sur deux colonnes.
 
 - Le rapport semestriel présente les moyennes sur 20, la répartition des notes et les saisies à vérifier par classe et par matière. Le PDF reprend l’en-tête de l’établissement.
+
+- Les seuils de notes sur barème décimal sont respectés. Les tableaux restent lisibles sur téléphone et à l’impression, y compris les longues listes de matières.

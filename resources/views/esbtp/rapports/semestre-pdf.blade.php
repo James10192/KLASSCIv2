@@ -24,7 +24,8 @@
 .sem .bands .label { text-align:left; width:22%; }
 .sem .bands .figure { width:10%; }
 .sem .section { page-break-inside:avoid; }
-.sem .chapter { page-break-before:always; }
+.sem .chapter { margin-top: 14px; }
+.sem .chapter-start { page-break-after: avoid; }
 .sem .chapter h2 { margin:8px 0; font-size:21px; }
 .sem .subject td { font-size:10px; padding:6px 5px; }
 </style>
@@ -76,13 +77,14 @@
 @endif
 <div class="focus"><b>Suivi pédagogique</b><br>
 @if($vides)
-    À relancer · {{ collect($report['matieres'])->where('vides','>',0)->take(3)->map(fn ($m) => $m['classe'].' — '.$m['matiere'])->implode(' / ') }}.
+    À relancer · {{ collect($report['matieres'])->where('vides','>',0)->sortByDesc('vides')->take(3)->map(fn ($m) => $m['classe'].' — '.$m['matiere'])->implode(' / ') }}.
     @if(collect($report['matieres'])->where('vides','>',0)->count()>3) Voir la suite par matière. @endif
 @else
     Toutes les évaluations ont au moins une saisie.
 @endif
 @if($stats['partielles'])
-    <br>Effectif à vérifier · {{ collect($report['matieres'])->where('partielles','>',0)->take(2)->map(fn ($m) => $m['classe'].' — '.$m['matiere'])->implode(' / ') }}.
+    <br>Effectif à vérifier · {{ collect($report['matieres'])->where('partielles','>',0)->sortByDesc('partielles')->take(2)->map(fn ($m) => $m['classe'].' — '.$m['matiere'])->implode(' / ') }}.
+    @if(collect($report['matieres'])->where('partielles','>',0)->count()>2) Voir la suite par matière. @endif
 @endif
 </div>
 @endif
@@ -101,19 +103,26 @@
 <p class="small">Un enseignant est compté dès qu’une séance est planifiée sur l’année.</p>
 </div>
 @if($groupes->isNotEmpty())
-<div class="{{ count($report['matieres']) > 3 ? 'chapter' : '' }}">
+<div class="chapter">
+<div class="chapter-start">
 <div class="rule">{{ $report['annee'] }} &nbsp; / &nbsp; {{ $report['periode_label'] }} &nbsp; / &nbsp; SUIVI PÉDAGOGIQUE</div>
 <h2>Détail par matière</h2>
 <p>Pour chaque classe, comparer le nombre d’évaluations aux saisies reçues. Les nombres en orange indiquent les évaluations sans aucune saisie.</p>
+</div>
 @foreach($groupes as $lignes)
-<h2><span>{{ sprintf('%02d',$loop->iteration) }}</span> {{ $lignes->first()['classe'] }}</h2>
+@php($numeroClasse = sprintf('%02d', $loop->iteration))
+@foreach($lignes->chunk(10) as $lot)
+<div class="section">
+<h2><span>{{ $numeroClasse }}</span> {{ $lignes->first()['classe'] }}{{ $loop->first ? '' : ' (suite)' }}</h2>
 <table class="grid subject">
 <thead><tr><th class="left" style="width:33%">Matière</th><th>Éval.</th><th>Sans saisie</th><th>À vérifier*</th><th>Notes</th><th>Abs.</th><th>Moy. /20</th></tr></thead>
 <tbody>
-@foreach($lignes as $m)
+@foreach($lot as $m)
 <tr><td class="left">{{ $m['matiere'] }}</td><td>{{ $m['evaluations'] }}</td><td class="{{ $m['vides'] ? 'flag' : '' }}">{{ $m['vides'] }}</td><td>{{ $m['partielles'] }}</td><td>{{ $m['notes'] }}</td><td>{{ $m['absences'] }}</td><td>{{ $fmt($m['moyenne']) }}</td></tr>
 @endforeach
 </tbody></table>
+</div>
+@endforeach
 @endforeach
 <div class="focus"><b>Lecture des résultats</b>
 <p>* Comparer l’effectif saisi à celui du groupe réellement convoqué. Une évaluation réservée à un sous-groupe peut être complète.</p>

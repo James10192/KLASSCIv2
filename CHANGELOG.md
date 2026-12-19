@@ -13,6 +13,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 ## Décembre 2026
 
 ### Bilan pédagogique (19 décembre)
+- Les seuils de notes sur barème décimal sont respectés. Les tableaux restent lisibles sur téléphone et à l’impression, y compris les longues listes de matières.
 - Le rapport semestriel présente les moyennes sur 20, la répartition des notes et les saisies à vérifier par classe et par matière. Le PDF reprend l’en-tête de l’établissement.
 
 ### Suivi des diplômes (19 décembre)

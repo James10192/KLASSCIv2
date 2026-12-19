@@ -80,7 +80,7 @@
         @endforeach
         @if($stats)
             <p>* Ces évaluations comportent des saisies, mais moins que l’effectif annuel de la classe. Vérifiez si elles visent un groupe réduit.</p>
-            <p>Chaque note ramenée sur 20 compte une fois, sans coefficient. Les absences et les notes hors barème sont exclues. Un tiret indique une moyenne indisponible.</p>
+            <p>Chaque note, publiée ou non, est ramenée sur 20 et compte une fois, sans coefficient. Les absences et les notes hors barème sont exclues. Un tiret indique une moyenne indisponible.</p>
         @endif
     @else
         <p role="status">Aucune évaluation passée pour ce semestre de {{ $report['annee'] }}.</p>
