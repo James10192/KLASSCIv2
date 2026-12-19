@@ -28,12 +28,9 @@ final class ConfigurationModele
     public static function initiale(string $type): array
     {
         $pdf = SettingsHelper::getPdfSettings();
-        $ecole = SettingsHelper::getSchoolInfo();
 
-        return [
-            'etablissement' => $ecole['name'],
+        return IdentiteModele::reglages($type, $pdf) + [
             'titre' => ModeleDiplome::TYPES[$type],
-            'entete' => $pdf['header_text'],
             'pied' => $pdf['footer_text'],
             'texte' => match ($type) {
                 'diplome' => 'La direction certifie que la personne désignée ci-dessous a obtenu le diplôme suivant.',
@@ -41,8 +38,6 @@ final class ConfigurationModele
                 'pv' => 'Après examen des dossiers, le jury a arrêté les décisions suivantes.',
             },
             'mentions' => null,
-            'signataire' => $ecole['director_name'],
-            'fonction' => $ecole['director_title'],
             'cosignataire' => null,
             'fonction_secondaire' => null,
             'format' => 'A4',
@@ -52,12 +47,10 @@ final class ConfigurationModele
             'bordure' => 'solid',
             'police' => self::POLICES[0],
             'taille' => 11,
-            'couleur' => $pdf['primary_color'] ?? '#0453cb',
-            'encre' => $pdf['text_color'] ?? '#1e293b',
             'numerotation' => '{TYPE}-{ANNEE}-{NUM}',
             'blocs' => array_keys(self::blocs($type)),
             'champs' => array_keys(array_diff_key(self::champs($type), StylesAttestation::IDENTITE)),
-        ];
+        ] + ($type === 'pv' ? [] : DecorAttestation::defauts($pdf));
     }
 
     /** Les fichiers et les identifiants d'images n'entrent jamais par ce tableau. */
@@ -67,7 +60,7 @@ final class ConfigurationModele
             $publication && $requis ? 'required' : 'nullable', 'string', 'max:'.$max, 'not_regex:/[<>]/u',
         ];
         $blocs = array_keys(self::blocs($type));
-        $regles = [
+        $regles = IdentiteModele::regles() + [
             'etablissement' => $texte(140, true),
             'titre' => $texte(100, true),
             'entete' => $texte(200),
@@ -94,6 +87,7 @@ final class ConfigurationModele
             'numerotation' => ['required', 'string', 'max:60', 'regex:/^(?=.*\{TYPE\})(?=.*\{ANNEE\})(?=.*\{NUM\})(?:[A-Z0-9._\/-]|\{TYPE\}|\{ANNEE\}|\{NUM\})+$/D'],
         ];
         if ($type !== 'pv') {
+            $regles += DecorAttestation::regles();
             $regles['style'] = ['sometimes', 'string', Rule::in(array_keys(StylesAttestation::STYLES))];
             $regles['position_cev'] = ['sometimes', Rule::in(['gauche', 'droite'])];
             foreach (StylesAttestation::TEXTES as $cle => [, $max]) {

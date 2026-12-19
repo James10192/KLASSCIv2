@@ -46,12 +46,14 @@ class ESBTPSettingsController extends Controller
         'school_postal_code',
         'school_website',
         'school_acronym',
+        'school_subtitle',
     ];
 
     private const CHAMPS_ETABLISSEMENT_LIBELLES = [
         'school_mobile' => "Téléphone mobile de l'établissement",
         'school_postal_code' => 'Code postal',
         'school_website' => 'Site web',
+        'school_subtitle' => "Sous-titre de l’établissement",
         'school_acronym' => "Sigle de l'établissement",
     ];
 
@@ -107,6 +109,11 @@ class ESBTPSettingsController extends Controller
         // bulletins, PDF, MailPulse et tronc commun.
         if (($refus = $this->refuserLesBornesInvalides($request)) !== null) {
             return $refus;
+        }
+
+        $sousTitre = $request->input('setting_school_subtitle');
+        if ($sousTitre !== null && (!is_string($sousTitre) || mb_strlen($sousTitre) > 200 || preg_match('/[<>]/u', $sousTitre))) {
+            return $this->refus($request, 'Le sous-titre de l’établissement doit contenir au maximum 200 caractères, sans HTML.');
         }
 
         $cleGardeAcademique = \App\Services\Reinscription\GardeDossierAcademique::CLE;

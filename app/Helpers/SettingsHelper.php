@@ -101,6 +101,7 @@ class SettingsHelper
     {
         return [
             'name' => self::get('school_name', config('app.name', 'KLASSCI')),
+            'subtitle' => self::get('school_subtitle', ''),
             'acronym' => self::get('school_acronym', config('app.name', 'KLASSCI')),
             'address' => self::get('school_address', ''),
             'city' => self::get('school_city', ''),

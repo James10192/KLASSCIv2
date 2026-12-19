@@ -29,3 +29,20 @@
     </div>
     <p class="dm-muted">Pour la lettre et le certificat, utilisez {diplome} dans le titre et laissez l’introduction vide pour citer automatiquement la direction. Les mentions complémentaires servent d’avis. Le style classique exige un texte principal. Après réorganisation des blocs, vérifiez la continuité du texte dans l’aperçu.</p>
 </details>
+<details>
+    <summary>Cadre et filigrane</summary>
+    <p class="dm-muted">Le motif s’applique aux bordures doubles. Le marquage BROUILLON reste obligatoire sur les aperçus.</p>
+    <div class="dm-two">
+        <label>Motif du cadre
+            <select name="config[motif_cadre]">
+                <option value="vague">Ruban ondulé</option>
+                <option value="uni" @selected(($config['motif_cadre'] ?? '') === 'uni')>Double filet uni</option>
+            </select>
+        </label>
+        @foreach(\App\Domain\Diplomes\DecorAttestation::NOMBRES as $cle => [$nom, $min, $max, $defaut])
+            <label>{{ $nom }}<input type="number" required name="config[{{ $cle }}]" min="{{ $min }}" max="{{ $max }}" value="{{ $config[$cle] ?? $defaut }}"></label>
+        @endforeach
+        <label>Texte du filigrane<input name="config[filigrane]" maxlength="120" placeholder="Vide pour désactiver" value="{{ $config['filigrane'] ?? '' }}"></label>
+        <label>Couleur du filigrane<input type="color" name="config[couleur_filigrane]" value="{{ $config['couleur_filigrane'] ?? '#334155' }}"></label>
+    </div>
+</details>

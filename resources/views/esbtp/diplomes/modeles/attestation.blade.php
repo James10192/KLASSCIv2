@@ -36,19 +36,22 @@ h1 { font-size:1.55em; line-height:1.48; text-align:center; margin:{{ 2.4*$espac
 .resultat { text-align:center; font-weight:bold; margin:{{ $espace }}mm 0; }
 .signature { margin-top:{{ ($lettre ? 3 : 2.3)*$espace }}mm; font-size:1em; }
 .signer { height:{{ $portrait ? ($lettre ? 22 : 18) : 16 }}mm; }
-.signer img { max-width:24mm; max-height:16mm; }
+.signer img { max-width:24mm; max-height:{{ isset($config['hauteur_signature']) ? $config['hauteur_signature'].'px' : '16mm' }}; }
 .avis, footer { margin-top:{{ $espace }}mm; font-size:.8em; line-height:1.55; }
 footer { text-align:center; }
 .filigrane { position:fixed; top:43%; width:100%; transform:rotate(-27deg); font-size:44pt; font-weight:bold; color:#991b1b; opacity:.13; text-align:center; }
 </style>
 </head>
 <body>
+@include('esbtp.diplomes.modeles.filigrane')
 @if($brouillon)<div class="filigrane">BROUILLON</div>@endif
 <header><table><tr>
-    @isset($images['logo'])<td style="width:29mm"><img src="{{ $images['logo'] }}" alt=""></td>@endisset
-    <td><strong>{!! nl2br(e(mb_strtoupper($ecole))) !!}</strong>
+@include('esbtp.diplomes.modeles.logo', ['position'=>'left','classique'=>false])
+    <td>@include('esbtp.diplomes.modeles.logo', ['position'=>'center','classique'=>false])<strong>{!! nl2br(e(mb_strtoupper($ecole))) !!}</strong>
         @if(filled($config['entete'] ?? null))<br><small>{!! nl2br(e($config['entete'])) !!}</small>@endif
     </td>
+    @include('esbtp.diplomes.modeles.logo', ['position'=>'right','classique'=>false])
+
 </tr></table></header>
 <div class="ref">N° {{ $numero }}</div>
 <h1>{!! nl2br(e($lettre ? preg_replace('/^ATTESTATION +/', "ATTESTATION\n", $titre) : $titre)) !!}</h1>

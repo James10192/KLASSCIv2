@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Identité des attestations LMD
+
+Chaque établissement peut reprendre son nom, son logo et ses couleurs PDF, définir son sous-titre et personnaliser le cadre, le filigrane et la signature dans une nouvelle version.
+
 ### Documents LMD
 
 Le registre et les attestations rejoignent le menu LMD. Les aperçus PDF peuvent être agrandis et téléchargés. Les modèles de lettre et de certificat reprennent les proportions des documents fournis.

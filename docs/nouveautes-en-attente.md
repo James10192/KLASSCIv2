@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-19 · codex/identite-lmd · Personnalisation des attestations LMD selon les paramètres de chaque établissement.
+
 - 2026-12-19 · codex/lmd-apercu · Navigation LMD et aperçus PDF intégrés pour les attestations et PV.
 
 - 2026-12-19 · codex/attestations-configurables · Attestations de diplôme et d’authenticité personnalisables avec libellés, ordre des blocs et position du CEV KLASSCI.

@@ -28,6 +28,7 @@
                 <button class="btn-acasi primary" type="submit" value="voir"><i class="fas fa-file-pdf"></i> Enregistrer et prévisualiser</button>
                 <button class="btn-acasi secondary" type="submit" value="sauver">{{ $ancienne ? 'Créer une copie' : 'Enregistrer le brouillon' }}</button>
             </div>
+            @include('esbtp.diplomes.modeles.identite')
             @if($type !== 'pv')
                 @include('esbtp.diplomes.modeles.styles-attestation')
             @endif
@@ -35,7 +36,7 @@
                 <summary>Établissement et textes</summary>
                 <label>Établissement *<textarea rows="2" name="config[etablissement]" maxlength="140">{{ $config['etablissement'] }}</textarea></label>
                 <label>Titre *<input name="config[titre]" value="{{ $config['titre'] }}" maxlength="100"></label>
-                @foreach(['entete' => ['En-tête', 200], 'texte' => [$type === 'pv' ? 'Texte principal *' : 'Introduction ou texte principal', 480], 'mentions' => ['Mentions complémentaires', 280], 'pied' => ['Pied de page', 230]] as $cle => [$nom,$max])
+                @foreach(['entete' => ['Sous-titre sous le nom de l’établissement', 200], 'texte' => [$type === 'pv' ? 'Texte principal *' : 'Introduction ou texte principal', 480], 'mentions' => ['Mentions complémentaires', 280], 'pied' => ['Pied de page', 230]] as $cle => [$nom,$max])
                     <label>{{ $nom }}<textarea name="config[{{ $cle }}]" rows="{{ $cle === 'texte' ? 3 : 2 }}" maxlength="{{ $max }}">{{ $config[$cle] ?? '' }}</textarea></label>
                 @endforeach
                 <p class="dm-muted">Texte brut uniquement. Les champs marqués * sont requis pour publier.</p>
@@ -47,6 +48,27 @@
                         <label>{{ $nom }}<input name="config[{{ $cle }}]" value="{{ $config[$cle] ?? '' }}" maxlength="95"></label>
                     @endforeach
                 </div>
+                <div class="dm-two">
+                    <label>Position du logo
+                        <select name="config[position_logo]">
+                            @foreach(['left'=>'À gauche','center'=>'Au-dessus du nom','right'=>'À droite'] as $position=>$libelle)
+                                <option value="{{ $position }}" @selected(($config['position_logo'] ?? 'left') === $position)>{{ $libelle }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    @foreach(\App\Domain\Diplomes\IdentiteModele::TAILLES as $cle => [$min, $max])
+                        <label>{{ $cle === 'hauteur_logo' ? 'Hauteur maximale du logo' : 'Hauteur maximale de la signature' }} (px)
+                            <input type="number" name="config[{{ $cle }}]" min="{{ $min }}" max="{{ $max }}" value="{{ $config[$cle] ?? $identite[$cle] }}">
+                        </label>
+                    @endforeach
+                </div>
+                @if($logoEcole)
+                    <label><input type="checkbox" name="import_logo" value="1" @checked(!$source && !isset($config['logo']))> Importer le logo de l’établissement</label>
+                @endif
+                @if($signatureEcole)
+                    <label><input type="checkbox" name="import_signature" value="1"> Importer la signature de direction pour les originaux</label>
+                @endif
+                <p class="dm-muted">Un fichier ajouté ci-dessous remplace celui des paramètres.</p>
                 @foreach(\App\Domain\Diplomes\ImagesModele::CHAMPS as $cle => $nom)
                     <label>{{ $nom }} {{ isset($config[$cle]) ? '· image enregistrée' : '' }}
                         <input type="file" name="{{ $cle }}" accept="image/png,image/jpeg">
