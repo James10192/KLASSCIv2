@@ -104,7 +104,8 @@ class AcademicPilotageReportController extends Controller
             'title' => $title,
             'kind' => $kind,
             'report' => $report,
-            'school' => SettingsHelper::getSchoolInfo(),
+            // Le composant pdf-document charge lui-même l’identité de l’établissement.
+            'school' => $kind === 'trimestre' ? null : SettingsHelper::getSchoolInfo(),
         ])->setPaper('a4', 'portrait');
 
         $prefix = $kind === 'trimestre' && isset($report['periode'])
