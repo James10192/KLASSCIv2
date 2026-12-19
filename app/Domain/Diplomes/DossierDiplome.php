@@ -61,12 +61,28 @@ class DossierDiplome extends Model
         return $this->session ?? $this;
     }
 
+    private function etatCivil(): array
+    {
+        return [
+            'civilite' => match ($this->etudiant?->sexe) {
+                'F' => 'Madame',
+                'M' => 'Monsieur',
+                default => '',
+            },
+            'date_naissance' => $this->etudiant?->date_naissance?->format('d/m/Y') ?? '',
+            'lieu_naissance' => $this->etudiant?->lieu_naissance ?? '',
+            'nationalite' => $this->etudiant?->nationalite ?? '',
+        ];
+    }
+
     public function donnees(): array
     {
         return [
             'etudiant_id' => $this->etudiant_id,
             'nom' => $this->etudiant?->nom ?? '',
             'prenoms' => $this->etudiant?->prenoms ?? '',
+            ...$this->etatCivil(),
+            'type_jury' => $this->session?->type_jury ?? '',
             'matricule' => $this->matricule,
             'diplome' => $this->diplome,
             'specialite' => $this->specialite ?? '',
@@ -110,6 +126,13 @@ class DossierDiplome extends Model
         }
         foreach (['nom', 'prenoms', 'matricule'] as $champ) {
             if (($this->donnees_approuvees[$champ] ?? '') !== ($this->etudiant?->$champ ?? '')) {
+                return true;
+            }
+        }
+
+        // Les anciens instantanés ne contiennent pas l’état civil complémentaire.
+        foreach ($this->etatCivil() as $champ => $valeur) {
+            if (array_key_exists($champ, $this->donnees_approuvees ?? []) && $this->donnees_approuvees[$champ] !== $valeur) {
                 return true;
             }
         }

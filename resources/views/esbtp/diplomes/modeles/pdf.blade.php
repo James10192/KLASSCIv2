@@ -8,7 +8,7 @@
         @page { margin: {{ $config['marge'] }}mm; }
         body { font-family: "{{ $config['police'] }}", "DejaVu Sans"; color: {{ $config['encre'] }}; font-size: {{ $config['taille'] }}pt; line-height: 1.32; overflow-wrap: break-word; }
         body, h1, h2, p { margin: 0; }
-        .cadre { position: fixed; inset: 0; left: -4mm; top: -4mm; bottom: -4mm; right: -4mm; border: 1mm {{ $config['bordure'] }} {{ $config['couleur'] }}; }
+        .cadre { position: fixed; inset: 0; left: -4mm; top: -4mm; bottom: -4mm; right: -4mm; border: 1mm {{ $config['bordure'] }} {{ $config['couleur_cadre'] ?? $config['couleur'] }}; }
         .filigrane { position: fixed; top: 42%; left: 0; width: 100%; transform: rotate(-27deg); font-size: 44pt; font-weight: bold; color: #b91c1c; opacity: .15; text-align: center; z-index: 100; }
         table { width: 100%; border-collapse: collapse; table-layout: fixed; }
         td, th, div, p { word-wrap: break-word; }
@@ -57,11 +57,11 @@
         @isset($images['logo'])
             <td style="width:24mm"><img src="{{ $images['logo'] }}" style="max-width:21mm;max-height:20mm" alt=""></td>
         @endisset
-        <td><div class="ecole">{{ $config['etablissement'] ?? 'Établissement à préciser' }}</div>
+        <td><div class="ecole">{{ $config['etablissement'] ?? 'Établissement à préciser' }}@if(filled($config['sigle'] ?? null)) ({{ $config['sigle'] }})@endif</div>
             <div class="petit">{!! nl2br(e($config['entete'] ?? '')) !!}</div></td>
-        <td class="reperes petit"><strong>{{ $numero }}</strong>
+        <td class="reperes petit"><strong style="color:{{ $config['couleur_reference'] ?? $config['encre'] }}">{{ $numero }}</strong>
             @if($brouillon)<div class="brouillon">Sans valeur officielle</div>@endif
-            @if($type !== 'pv')<div>{{ $dateFr($donnees['date_emission'] ?? now()) }}</div>@endif
+            @if($type !== 'pv')<div>@if(filled($config['ville'] ?? null)){{ $config['ville'] }}, @endif{{ $dateFr($donnees['date_emission'] ?? now()) }}</div>@endif
         </td>
     </tr>
 </table>
@@ -73,21 +73,23 @@
             @break
         @case('identite')
             <div class="bloc centre">
-                <h2>{{ $donnees['nom'] }} {{ $donnees['prenoms'] }}</h2>
+                <h2>@isset($visible['civilite']){{ $donnees['civilite'] ?? '' }}@endisset {{ $donnees['nom'] }} {{ $donnees['prenoms'] }}</h2>
+                @include('esbtp.diplomes.modeles.naissance')
                 @isset($visible['matricule'])<div class="petit">Matricule {{ $donnees['matricule'] ?? '—' }}</div>@endisset
             </div>
             @break
         @case('resultat')
             <div class="bloc centre">
                 <strong>{{ $donnees['diplome'] }}</strong>
-                @if(filled($donnees['specialite'] ?? null))<br>{{ $donnees['specialite'] }}@endif
+                @if(filled($donnees['specialite'] ?? null))<br>{{ $config['libelle_specialite'] ?? '' }} {{ $donnees['specialite'] }}@endif
             </div>
             @break
         @case('details')
             <div class="bloc">
-                <p>Décision du jury du {{ $dateFr($donnees['date_jury'] ?? '—') }}
+                <p>Décision du {{ $config['instance_jury'] ?? 'jury' }} du {{ $dateFr($donnees['date_jury'] ?? '—') }}
+                    @if(filled($config['lieu_jury'] ?? null)) à {{ $config['lieu_jury'] }}@endif
                     @if(isset($visible['reference_pv']) && filled($donnees['reference_pv'] ?? null)) · PV {{ $donnees['reference_pv'] }}@endif</p>
-                @if(isset($visible['mention']) && filled($donnees['mention'] ?? null))<p>Mention {{ $donnees['mention'] }}</p>@endif
+                @if(isset($visible['mention']) && filled($donnees['mention'] ?? null))<p>{{ $config['libelle_mention'] ?? 'Mention' }} {{ $donnees['mention'] }}</p>@endif
                 @isset($visible['annee'])<p>Année universitaire {{ $donnees['annee'] ?? '—' }}</p>@endisset
             </div>
             @break
@@ -121,18 +123,16 @@
     @endswitch
 @endforeach
 @if(filled($config['mentions'] ?? null))
-    <p class="bloc petit">{!! nl2br(e($config['mentions'])) !!}</p>
+    <p class="bloc petit">@if(filled($config['titre_avis'] ?? null))<strong>{{ $config['titre_avis'] }}</strong><br>@endif{!! nl2br(e($config['mentions'])) !!}</p>
 @endif
 <table class="bloc signatures petit">
     <tr>
         @if($type !== 'pv')
+            @if(($config['position_cev'] ?? 'gauche') === 'gauche')
             <td style="width:35mm">
-                @if($code)
-                    <img src="{{ $code }}" style="width:25mm;height:25mm" alt="QR de vérification"><br>Vérifier le document
-                @else
-                    <div style="height:25mm">QR réservé à l’original</div>
-                @endif
+                @include('esbtp.diplomes.modeles.cev')
             </td>
+        @endif
         @endif
         @if(filled($config['cosignataire'] ?? null))
             <td>{{ $config['fonction_secondaire'] }}<div class="signer"></div><strong>{{ $config['cosignataire'] }}</strong></td>
@@ -147,6 +147,11 @@
             </div>
             <strong>{{ $config['signataire'] ?? 'Signataire à préciser' }}</strong>
         </td>
+    @if($type !== 'pv' && ($config['position_cev'] ?? 'gauche') === 'droite')
+        <td style="width:35mm">
+                @include('esbtp.diplomes.modeles.cev')
+            </td>
+    @endif
     </tr>
 </table>
 @if(filled($config['pied'] ?? null))

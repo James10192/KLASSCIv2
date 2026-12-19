@@ -18,6 +18,11 @@
         </div>
         @if($motif = $dossier->blocage())<p class="dip-alert">{{ $motif }}</p>@endif
         <div class="dip-grid">
+            @php($fiche = $dossier->statut === 'valide' ? $dossier->donnees_approuvees : $dossier->donnees())
+            <div><strong>Civilité</strong><p>{{ ($fiche['civilite'] ?? '') ?: '—' }}</p></div>
+            <div><strong>Date et lieu de naissance</strong><p>{{ ($fiche['date_naissance'] ?? '') ?: '—' }} · {{ ($fiche['lieu_naissance'] ?? '') ?: '—' }}</p></div>
+            <div><strong>Nationalité</strong><p>{{ ($fiche['nationalite'] ?? '') ?: '—' }}</p></div>
+            <div><strong>Type de jury</strong><p>{{ ($fiche['type_jury'] ?? '') ?: '—' }}</p></div>
             <div><strong>Décision du jury</strong><p>{{ $dossier::DECISIONS[$dossier->decision] }}</p></div>
             <div><strong>Diplôme</strong><p>{{ $dossier->diplome }}</p></div>
             <div><strong>Spécialité</strong><p>{{ $dossier->specialite ?: '—' }}</p></div>

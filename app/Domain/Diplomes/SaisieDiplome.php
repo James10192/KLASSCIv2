@@ -13,7 +13,7 @@ final class SaisieDiplome
     public static function identifier(string $matricule): ?ESBTPEtudiant
     {
         $identites = ESBTPEtudiant::query()->where('matricule', trim($matricule))
-            ->limit(2)->get(['id', 'matricule', 'nom', 'prenoms']);
+            ->limit(2)->get(['id', 'matricule', 'nom', 'prenoms', 'sexe', 'date_naissance', 'lieu_naissance', 'nationalite']);
 
         return $identites->count() === 1 ? $identites->first() : null;
     }
