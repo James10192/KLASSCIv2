@@ -6,7 +6,7 @@ use PHPUnit\Framework\TestCase;
 
 class PlanningVolumeWidgetSourceTest extends TestCase
 {
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function lpv_row_bulk_fetch_always_notifies_waiting_rows(): void
     {
         $script = file_get_contents(__DIR__.'/../../../resources/views/esbtp/lmd/planning/_scripts.blade.php');

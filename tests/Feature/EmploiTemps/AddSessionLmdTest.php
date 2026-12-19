@@ -22,7 +22,7 @@ use Tests\TestCase;
  */
 class AddSessionLmdTest extends TestCase
 {
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function add_session_redirects_to_seances_cours_create(): void
     {
         // Verifier via reflection que la methode redirige par defaut
@@ -38,7 +38,7 @@ class AddSessionLmdTest extends TestCase
         );
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function add_session_legacy_partial_uses_matiere_tree_builder(): void
     {
         // Verifier que le fallback legacy applique l'override LMD via service

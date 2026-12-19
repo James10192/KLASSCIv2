@@ -1168,21 +1168,8 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                     <div style="font-size:0.7rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:rgba(255,255,255,0.6);margin-bottom:2px;"><i class="fas fa-file-alt me-1"></i>Fiche Inscription</div>
                     <div class="is-hero-name">{{ $inscription->etudiant->nom }} {{ $inscription->etudiant->prenoms }}</div>
                     <div class="is-hero-sub">Matricule : {{ $inscription->etudiant->matricule }} · {{ $inscription->filiere->name ?? '' }} · {{ $inscription->anneeUniversitaire->name ?? '' }}</div>
-                    <div class="is-hero-pills">
-                        <span class="is-hero-pill {{ $inscription->status === 'active' ? 'success' : ($inscription->status === 'en_attente' ? 'warning' : 'danger') }}">
-                            <i class="fas fa-{{ $inscription->status === 'active' ? 'check-circle' : ($inscription->status === 'en_attente' ? 'clock' : 'times-circle') }}"></i>
-                            {{ ucfirst($inscription->status) }}
-                        </span>
-                        @if($inscription->workflow_step)
-                        <span class="is-hero-pill">
-                            <i class="fas fa-tasks"></i> {{ $inscription->workflow_step_label ?? ucfirst(str_replace('_', ' ', $inscription->workflow_step)) }}
-                        </span>
-                        @endif
-                        @if($inscription->is_sous_reserve)
-                        <span class="is-hero-pill warning">
-                            <i class="fas fa-exclamation-triangle"></i> Sous réserve
-                        </span>
-                        @endif
+                    <div class="is-hero-pills" id="inscription-statut-entete">
+                        @include('esbtp.inscriptions.partials.statut-entete')
                     </div>
                 </div>
                 <div class="is-hero-actions">
@@ -1192,7 +1179,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                             <span class="d-none d-md-inline">Administration</span>
                         </a>
                         @if(auth()->user()->can('inscriptions.validate') && auth()->user()->can('paiements.create') && $inscription->status === 'en_attente' && !$inscription->paiement_validation_id)
-                            <button class="is-hero-btn primary" data-bs-toggle="modal" data-bs-target="#paymentModal" onclick="preparePaymentModal({{ $inscription->id }})">
+                            <button class="is-hero-btn primary" data-validation-paiement data-bs-toggle="modal" data-bs-target="#paymentModal" onclick="preparePaymentModal({{ $inscription->id }})">
                                 <i class="fas fa-credit-card"></i>
                                 <span class="d-none d-lg-inline">Valider avec paiement</span>
                             </button>
@@ -1463,118 +1450,8 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                     </div>
 
                     <!-- Statut de l'inscription -->
-                    <div class="is-card">
-                        <div class="is-card-body">
-                            <div class="is-section-header">
-                                <div class="is-section-icon"><i class="fas fa-chart-line"></i></div>
-                                <div class="is-section-title">Statut de l'inscription</div>
-                            </div>
-
-                            <div class="is-status-row">
-                                <span class="is-status-lbl">Statut</span>
-                                <span class="is-badge {{ $inscription->status === 'active' ? 'success' : ($inscription->status === 'en_attente' ? 'warning' : 'danger') }}">
-                                    <i class="fas fa-{{ $inscription->status === 'active' ? 'check-circle' : ($inscription->status === 'en_attente' ? 'clock' : 'times-circle') }}"></i>
-                                    {{ ucfirst($inscription->status) }}
-                                </span>
-                            </div>
-
-                            @php
-                                $steps = [
-                                    'prospect' => ['label' => 'Prospect', 'icon' => 'fas fa-user-plus'],
-                                    'documents_complets' => ['label' => 'Documents', 'icon' => 'fas fa-file-check'],
-                                    'en_validation' => ['label' => 'Validation', 'icon' => 'fas fa-hourglass-half'],
-                                    'valide' => ['label' => 'Validé', 'icon' => 'fas fa-check'],
-                                    'etudiant_cree' => ['label' => 'Créé', 'icon' => 'fas fa-graduation-cap']
-                                ];
-                                $stepKeys = array_keys($steps);
-                                $currentStepIndex = array_search($inscription->workflow_step, $stepKeys);
-                                $progress = $currentStepIndex !== false ? (($currentStepIndex + 1) / count($stepKeys)) * 100 : 0;
-                            @endphp
-
-                            <div class="is-progress-wrap" title="{{ round($progress) }}%">
-                                <div class="is-progress-bar" style="width: {{ $progress }}%"></div>
-                            </div>
-
-                            <!-- Desktop : Stepper horizontal premium -->
-                            <div class="is-stepper d-none d-md-flex">
-                                @foreach($steps as $stepKey => $stepInfo)
-                                    @php
-                                        $stepIndex = array_search($stepKey, $stepKeys);
-                                        $isCompleted = $stepIndex < $currentStepIndex;
-                                        $isCurrent = $stepKey === $inscription->workflow_step;
-                                    @endphp
-                                    <div class="is-step {{ $isCompleted ? 'completed' : ($isCurrent ? 'current' : 'pending') }}">
-                                        <div class="is-step-circle">
-                                            @if($isCompleted)
-                                                <i class="fas fa-check"></i>
-                                            @else
-                                                <i class="{{ $stepInfo['icon'] }}"></i>
-                                            @endif
-                                        </div>
-                                        <div class="is-step-label">{{ $stepInfo['label'] }}</div>
-                                    </div>
-                                @endforeach
-                            </div>
-
-                            <!-- Mobile : Stepper vertical -->
-                            <div class="is-stepper-mobile d-md-none">
-                                @foreach($steps as $stepKey => $stepInfo)
-                                    @php
-                                        $stepIndex = array_search($stepKey, $stepKeys);
-                                        $isCompleted = $stepIndex < $currentStepIndex;
-                                        $isCurrent = $stepKey === $inscription->workflow_step;
-                                    @endphp
-                                    <div class="d-flex align-items-center mb-3 pb-3 {{ !$loop->last ? 'border-bottom' : '' }}">
-                                        <div class="me-3 flex-shrink-0">
-                                            <div class="is-step-circle" style="width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.85rem;{{ $isCompleted ? 'background:#10b981;color:#fff;' : ($isCurrent ? 'background:linear-gradient(135deg,#0453cb,#5e91de);color:#fff;' : 'background:#f1f5f9;color:#94a3b8;border:2px solid #e2e8f0;') }}">
-                                                @if($isCompleted)
-                                                    <i class="fas fa-check"></i>
-                                                @else
-                                                    <i class="{{ $stepInfo['icon'] }}"></i>
-                                                @endif
-                                            </div>
-                                        </div>
-                                        <div class="flex-grow-1">
-                                            <div class="fw-bold" style="color:{{ $isCompleted ? '#059669' : ($isCurrent ? '#0453cb' : '#94a3b8') }};font-size:0.88rem;">
-                                                {{ $stepInfo['label'] }}
-                                            </div>
-                                            <small style="color:#94a3b8;font-size:0.75rem;">
-                                                @if($isCompleted) <i class="fas fa-check-circle me-1"></i>Complété
-                                                @elseif($isCurrent) <i class="fas fa-arrow-right me-1"></i>En cours
-                                                @else <i class="fas fa-clock me-1"></i>En attente
-                                                @endif
-                                            </small>
-                                        </div>
-                                    </div>
-                                @endforeach
-                            </div>
-
-                            @if($inscription->paiement_validation_id)
-                                <div class="is-validation-box success">
-                                    <div class="is-validation-box-icon"><i class="fas fa-check-circle"></i></div>
-                                    <div class="is-validation-box-text">Paiement associé à cette inscription</div>
-                                </div>
-                            @else
-                                <div class="is-validation-box warning">
-                                    <div class="is-validation-box-icon"><i class="fas fa-exclamation-triangle"></i></div>
-                                    <div class="is-validation-box-text">Aucun paiement associé</div>
-                                </div>
-                            @endif
-
-                            @if($inscription->date_validation)
-                                <div class="is-info-row" style="margin-top:8px;">
-                                    <span class="is-info-lbl">Date de validation</span>
-                                    <span class="is-info-val">{{ \Carbon\Carbon::parse($inscription->date_validation)->format('d/m/Y à H:i') }}</span>
-                                </div>
-                            @endif
-
-                            @if($inscription->validated_by)
-                                <div class="is-info-row">
-                                    <span class="is-info-lbl">Validé par</span>
-                                    <span class="is-info-val">{{ \App\Models\User::find($inscription->validated_by)->name ?? 'Utilisateur inconnu' }}</span>
-                                </div>
-                            @endif
-                        </div>
+                    <div class="is-card" id="inscription-statut-dossier" aria-live="polite">
+                        @include('esbtp.inscriptions.partials.statut-dossier')
                     </div>
                 </div>
 
@@ -1737,7 +1614,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                     <a href="{{ route('esbtp.inscriptions.show', $otherInsc) }}" class="is-other-inscription-card">
                                         <div class="is-other-inscription-year">{{ $otherInsc->anneeUniversitaire->name ?? '—' }}</div>
                                         <div class="is-other-inscription-class">{{ $otherInsc->classe->name ?? $otherInsc->filiere->name ?? '—' }}</div>
-                                        <span class="is-badge {{ $otherInsc->status === 'active' ? 'success' : ($otherInsc->status === 'en_attente' ? 'warning' : 'danger') }}" style="font-size:0.65rem;padding:2px 8px;">{{ ucfirst($otherInsc->status) }}</span>
+                                        <span class="is-badge {{ $otherInsc->status === 'active' ? 'success' : ($otherInsc->status === 'en_attente' ? 'warning' : 'danger') }}" style="font-size:0.65rem;padding:2px 8px;">{{ ucfirst(str_replace('_', ' ', $otherInsc->status)) }}</span>
                                     </a>
                                     @endforeach
                                 </div>
@@ -3794,16 +3671,16 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
             const response = await fetch(form.action, {
                 method: 'POST',
                 body: payload.body,
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...payload.headers },
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-Inscription-Fiche': '1', ...payload.headers },
                 credentials: 'same-origin'
             });
             const data = await window.iiLireReponseInscription(response, 'success');
             bootstrap.Modal.getInstance(document.getElementById('validationModal'))?.hide();
             window.showToast?.(data.message || 'Inscription validée.', 'success');
-            document.querySelectorAll('[data-bs-target="#validationModal"]').forEach(button => {
-                button.disabled = true;
-                button.textContent = 'Inscription validée';
-            });
+            document.getElementById('inscription-statut-entete').innerHTML = data.entete;
+            document.getElementById('inscription-statut-dossier').innerHTML = data.statut;
+            document.querySelectorAll('[data-bs-target="#validationModal"], [data-validation-paiement]')
+                .forEach(button => button.remove());
             window.dispatchEvent(new CustomEvent('inscription:validated', {
                 detail: { inscriptionId: data.inscription_id }
             }));

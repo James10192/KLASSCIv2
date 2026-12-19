@@ -56,7 +56,7 @@ class BtsSpecialisationIntegrityServiceTest extends TestCase
     public function test_it_refuses_to_repair_multiple_active_specialisations(): void
     {
         [$inscription, $phase] = $this->makeFixture();
-        ESBTPInscriptionPhase::factory()->create([
+        ESBTPInscriptionPhase::create([
             'inscription_id' => $inscription->id,
             'type_phase' => ESBTPInscriptionPhase::TYPE_SPECIALISATION,
             'classe_id' => $phase->classe_id,
@@ -97,14 +97,14 @@ class BtsSpecialisationIntegrityServiceTest extends TestCase
             'filiere_id' => $specialisation->id,
             'affectation_status' => 'non_affecté',
         ]);
-        ESBTPInscriptionPhase::factory()->create([
+        ESBTPInscriptionPhase::create([
             'inscription_id' => $inscription->id,
             'type_phase' => ESBTPInscriptionPhase::TYPE_TRONC_COMMUN,
             'classe_id' => $tcClasse->id,
             'filiere_id' => $tcFiliere->id,
             'is_active' => false,
         ]);
-        $phase = ESBTPInscriptionPhase::factory()->create([
+        $phase = ESBTPInscriptionPhase::create([
             'inscription_id' => $inscription->id,
             'type_phase' => ESBTPInscriptionPhase::TYPE_SPECIALISATION,
             'classe_id' => $specialisationClasse->id,

@@ -105,7 +105,7 @@
                                                 <td>{{ $paiement->date_paiement->format('d/m/Y') }}</td>
                                                 <td class="text-right">{{ number_format($paiement->montant, 0, ',', ' ') }} FCFA</td>
                                                 <td>
-                                                    {{ $paiement->motif }}
+                                                    {{ $paiement->motifAffiche() }}
                                                     @if($paiement->tranche)
                                                         <br><small class="text-muted">{{ $paiement->tranche }}</small>
                                                     @endif
@@ -146,4 +146,4 @@
         </div>
     </div>
 </div>
-@endsection 
+@endsection

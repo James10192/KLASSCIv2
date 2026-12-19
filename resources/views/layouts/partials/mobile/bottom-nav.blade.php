@@ -196,6 +196,15 @@
     @if($mHasPlus)
         <x-m.sheet id="m-plus" title="Plus" :sub="trim($mUser->name . ($mRoleLabel ? ' · ' . $mRoleLabel : ''))">
             <div class="m-menu">
+                @can('diplomes.view')
+                    <a href="{{ route('esbtp.diplomes.index') }}"><x-m.icon name="file" />Registre des diplômes<span class="ch"><x-m.icon name="chr" /></span></a>
+                @endcan
+                @if($mProfil === 'etudiant' && $mUser->can('diplomes.request_own'))
+                    <a href="{{ route('esbtp.diplomes.mes') }}"><x-m.icon name="file" />Mes attestations de diplôme<span class="ch"><x-m.icon name="chr" /></span></a>
+                @endif
+                @can('diplomes.templates')
+                    <a href="{{ route('esbtp.diplomes.modeles.index') }}"><x-m.icon name="file" />Modèles de diplômes et PV<span class="ch"><x-m.icon name="chr" /></span></a>
+                @endcan
                 @if($mProfil === 'comptable')
                     @if(Route::has('esbtp.comptabilite.relances.index'))
                         @canany(['comptabilite.access', 'comptabilite.relances.send'])

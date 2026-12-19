@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Evaluations;
 
+use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPClasse;
+use App\Models\ESBTPEvaluation;
+use App\Models\ESBTPMatiere;
 use App\Models\ESBTPNiveauEtude;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -29,6 +32,34 @@ class CreationEvaluationParcoursTest extends TestCase
             Permission::findOrCreate($nom, 'web');
         }
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    public function test_une_publication_explicitement_refusee_conserve_le_brouillon(): void
+    {
+        $this->actingAs($this->superAdministrateur());
+        $annee = ESBTPAnneeUniversitaire::factory()->create(['is_current' => true]);
+        $classe = ESBTPClasse::factory()->create(['annee_universitaire_id' => $annee->id]);
+        $matiere = ESBTPMatiere::factory()->create();
+        $reponse = $this->postJson('/esbtp/evaluations', [
+            'titre' => 'Devoir non publié',
+            'type' => 'devoir',
+            'classe_id' => $classe->id,
+            'matiere_id' => $matiere->id,
+            'annee_universitaire_id' => $annee->id,
+            'date_evaluation' => now()->toDateString(),
+            'heure_debut' => '08:00',
+            'heure_fin' => '09:00',
+            'periode' => 'semestre1',
+            'coefficient' => 1,
+            'bareme' => 20,
+            'is_published' => false,
+        ])->assertOk()->assertJsonPath('success', true);
+
+        $this->assertDatabaseHas('esbtp_evaluations', [
+            'id' => $reponse->json('evaluation.id'),
+            'is_published' => false,
+            'status' => ESBTPEvaluation::STATUS_DRAFT,
+        ]);
     }
 
     public function test_un_super_administrateur_peut_assigner_un_enseignant(): void

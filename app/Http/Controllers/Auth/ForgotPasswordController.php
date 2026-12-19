@@ -88,7 +88,8 @@ class ForgotPasswordController extends Controller
             }
         }
 
-        return back()->with('status', 'Si cette adresse est associée à un compte KLASSCI, un lien sécurisé a été envoyé à l’étudiant et aux parents rattachés.');
+        // Même réponse pour une adresse inconnue, un envoi différé ou un refus.
+        return back()->with('status', 'Si cette adresse est associée à un compte KLASSCI, vérifiez les boîtes de réception de l’étudiant et des parents rattachés. Si le lien de réinitialisation n’arrive pas, contactez votre établissement.');
     }
 
     /**
@@ -150,4 +151,4 @@ class ForgotPasswordController extends Controller
             'email' => [trans($response)],
         ]);
     }
-} 
+}

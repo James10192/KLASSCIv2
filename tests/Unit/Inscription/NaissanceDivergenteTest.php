@@ -60,8 +60,8 @@ class NaissanceDivergenteTest extends TestCase
      * avec un message qui parle d'elle. Repondre « ne correspond pas a la
      * candidature » pour une case vide enverrait l'agent chercher a cote.
      *
-     * @dataProvider datesIllisibles
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('datesIllisibles')]
     public function test_une_date_illisible_laisse_parler_la_validation(string $saisie): void
     {
         $this->assertFalse(

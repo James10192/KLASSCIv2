@@ -4029,3 +4029,5 @@ Route::middleware(['auth', 'paywall', 'permission:notes.edit'])->prefix('esbtp/c
     Route::post('/simuler', [\App\Http\Controllers\FicheNotesExcelController::class, 'simuler'])->middleware('throttle:20,1')->name('simuler');
     Route::post('/appliquer', [\App\Http\Controllers\FicheNotesExcelController::class, 'appliquer'])->middleware('throttle:10,1')->name('appliquer');
 });
+
+require __DIR__.'/diplomes.php';

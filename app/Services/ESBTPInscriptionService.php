@@ -56,7 +56,7 @@ class ESBTPInscriptionService
      * @param array $inKindDeposits Dépôts en nature [category_id => 0|1]
      * @return ESBTPInscription
      */
-    public function createInscription(array $etudiantData, array $inscriptionData, array $parentsData = [], ?array $paiementData = null, int $userId = null, array $selectedOptionals = [], string $affectationStatus = ESBTPInscription::DEFAULT_AFFECTATION_STATUS, array $inKindDeposits = [])
+    public function createInscription(array $etudiantData, array $inscriptionData, array $parentsData = [], ?array $paiementData = null, ?int $userId = null, array $selectedOptionals = [], string $affectationStatus = ESBTPInscription::DEFAULT_AFFECTATION_STATUS, array $inKindDeposits = [])
     {
         try {
             DB::beginTransaction();

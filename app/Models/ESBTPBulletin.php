@@ -16,6 +16,11 @@ class ESBTPBulletin extends Model implements Auditable
 {
     use HasFactory, SoftDeletes, \OwenIt\Auditing\Auditable;
 
+    public function scopePubliesPourEtudiant(Builder $query, int $etudiantId): Builder
+    {
+        return $query->where('etudiant_id', $etudiantId)->where('is_published', true);
+    }
+
     /**
      * Colonnes auditées (whitelist — résultats académiques officiels).
      *

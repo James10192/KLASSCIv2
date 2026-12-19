@@ -223,11 +223,15 @@ class ReeinscriptionService
                                 ->merge(collect($resultat['redoublements'])->pluck('etudiant.id'))
                                 ->merge(collect($resultat['errors'])->pluck('etudiant.id'))
                                 ->filter())
+            ->with(['inscriptions' => fn ($query) => $query
+                ->where('annee_universitaire_id', $anneePrecedente->id)
+                ->whereNotNull('classe_id')->latest()->with(['classe.filiere', 'classe.niveau'])])
             ->get();
 
         foreach ($etudiantsNonReinscritsDeMêmePeriode as $etudiant) {
             $resultat['errors'][] = [
                 'etudiant' => $etudiant,
+                'inscription' => $etudiant->inscriptions->first(),
                 'error' => 'Non encore réinscrit pour ' . $anneeUniversitaireCourante->name
             ];
         }
@@ -347,13 +351,18 @@ class ReeinscriptionService
                 case 'a_verifier':
                     $resultat['errors'][] = [
                         'etudiant' => $analyse['etudiant'],
-                        'error' => 'Moyenne annuelle et/ou semestre 2 indisponible : décision du conseil à vérifier.',
+                        'inscription' => $inscription,
+                        'classe' => $inscription->classe,
+                        'error' => $analyse['moyenne_source'] === 'aucune_note'
+                            ? 'Aucune note disponible. Décision à vérifier.'
+                            : 'Moyenne annuelle et/ou semestre 2 indisponible : décision du conseil à vérifier.',
                     ];
                     break;
             }
         } catch (\Exception $e) {
             $resultat['errors'][] = [
                 'etudiant' => $inscription->etudiant,
+                'inscription' => $inscription,
                 'error' => $e->getMessage()
             ];
         }

@@ -18,7 +18,7 @@ class PaymentQualityEvaluatorTest extends TestCase
         $this->now = CarbonImmutable::parse('2026-09-24 10:00:00');
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function regular_daily_entry_is_reliable(): void
     {
         $groups = [];
@@ -33,7 +33,7 @@ class PaymentQualityEvaluatorTest extends TestCase
         $this->assertSame(240, $result['mesures']['paiements_analyses']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function yakro_shape_is_flagged_as_catch_up_and_stale(): void
     {
         // Forme observee sur une ecole reelle : toute l'annee saisie en quelques
@@ -54,7 +54,7 @@ class PaymentQualityEvaluatorTest extends TestCase
         $this->assertStringContainsString('3 journées', $result['constats'][1]['detail']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function a_busy_cash_day_at_the_start_of_the_year_is_not_a_catch_up(): void
     {
         // Beaucoup de paiements le meme jour, mais tous du jour : c'est une
@@ -67,7 +67,7 @@ class PaymentQualityEvaluatorTest extends TestCase
         $this->assertSame(PaymentQualityEvaluator::FIABLE, $result['niveau']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function old_payments_entered_one_by_one_are_not_a_catch_up(): void
     {
         $groups = [['jour' => '2026-09-10', 'user_id' => 7, 'nombre' => 35, 'anciens' => 35]];
@@ -77,7 +77,7 @@ class PaymentQualityEvaluatorTest extends TestCase
         $this->assertSame(0, $result['mesures']['paiements_rattrapage'], 'moins de 40 saisies dans la journee');
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function too_few_payments_is_insufficient(): void
     {
         $groups = [['jour' => '2026-09-20', 'user_id' => 7, 'nombre' => 8, 'anciens' => 0]];
@@ -88,7 +88,7 @@ class PaymentQualityEvaluatorTest extends TestCase
         $this->assertSame(['echantillon_insuffisant'], array_column($result['constats'], 'code'));
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function no_payment_at_all_says_so_instead_of_staying_silent(): void
     {
         $result = $this->evaluator->evaluate([], null, $this->now, PaymentQualityEvaluator::DEFAULTS);
@@ -98,7 +98,7 @@ class PaymentQualityEvaluatorTest extends TestCase
         $this->assertNull($result['mesures']['jours_depuis_derniere_saisie']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function thresholds_come_from_the_school_settings(): void
     {
         $groups = [['jour' => '2026-09-01', 'user_id' => 5, 'nombre' => 50, 'anciens' => 0]];

@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
 
 /**
  * CLI Permission Supervision API.
@@ -405,7 +404,7 @@ class CLIPermissionController extends BaseApiController
         $model = new $userModel();
         $pivotTable = config('permission.table_names.model_has_roles', 'model_has_roles');
         $morphKey = config('permission.column_names.model_morph_key', 'model_id');
-        $rolePivotKey = PermissionRegistrar::$pivotRole ?: 'role_id';
+        $rolePivotKey = config('permission.column_names.role_pivot_key') ?: 'role_id';
         $qualifiedModelKey = $model->qualifyColumn($model->getKeyName());
 
         return $model->newQuery()

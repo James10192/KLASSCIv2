@@ -29,7 +29,7 @@ class ESBTPPDFService
     {
         $etudiant = $bulletin->etudiant;
         $classe = $bulletin->classe;
-        $resultats = $bulletin->resultats->sortBy('matiere.name');
+        $resultats = $bulletin->resultats->loadMissing('matiere')->sortBy('matiere.name');
         $absences = [
             'justifiees' => $bulletin->absences_justifiees,
             'non_justifiees' => $bulletin->absences_non_justifiees,
@@ -109,7 +109,7 @@ class ESBTPPDFService
      */
     public function genererPVDeliberationPDF(ESBTPClasse $classe, $periode, $anneeUniversitaireId)
     {
-        $bulletins = ESBTPBulletin::where('classe_id', $classe->id)
+        $bulletins = ESBTPBulletin::with(['anneeUniversitaire', 'etudiant', 'resultats'])->where('classe_id', $classe->id)
             ->where('periode', $periode)
             ->where('annee_universitaire_id', $anneeUniversitaireId)
             ->orderBy('rang')

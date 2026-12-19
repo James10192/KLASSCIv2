@@ -21,7 +21,7 @@ class VocabulaireSurLesDocumentsTest extends TestCase
         Cache::put('setting_ui.mobile_shell.enabled', false, 60);
     }
 
-    /** @dataProvider gabaritsDeReleve */
+    #[\PHPUnit\Framework\Attributes\DataProvider('gabaritsDeReleve')]
     public function test_le_releve_porte_le_vocabulaire_gele_a_l_emission(string $gabarit): void
     {
         $html = html_entity_decode($this->rendre($gabarit, [
@@ -34,7 +34,7 @@ class VocabulaireSurLesDocumentsTest extends TestCase
         $this->assertStringContainsString('Spécialité', $html);
     }
 
-    /** @dataProvider gabaritsDeReleve */
+    #[\PHPUnit\Framework\Attributes\DataProvider('gabaritsDeReleve')]
     public function test_un_releve_anterieur_garde_le_vocabulaire_d_origine(string $gabarit): void
     {
         $html = $this->rendre($gabarit, []);

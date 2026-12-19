@@ -71,7 +71,7 @@ class MailerDeLEcoleTest extends TestCase
         Cache::flush();
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function reglage_coche_bascule_le_mailer_par_defaut_sur_mailpulse(): void
     {
         $this->poser('mailpulse_enabled', '1');
@@ -83,7 +83,7 @@ class MailerDeLEcoleTest extends TestCase
         $this->assertSame('mailpulse', (string) Mail::mailer()->getSymfonyTransport());
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function reglage_decoche_laisse_le_mailer_du_serveur(): void
     {
         $this->poser('mailpulse_enabled', '1');
@@ -93,14 +93,14 @@ class MailerDeLEcoleTest extends TestCase
         $this->assertFalse(MailPulseTransport::actif());
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function reglage_absent_laisse_le_mailer_du_serveur(): void
     {
         $this->assertSame('smtp', app('mail.manager')->getDefaultDriver());
         $this->assertFalse(MailPulseTransport::actif());
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function mailpulse_coupe_garde_le_mailer_du_serveur_meme_reglage_coche(): void
     {
         $this->poser('mailpulse_enabled', '0');
@@ -110,7 +110,7 @@ class MailerDeLEcoleTest extends TestCase
         $this->assertFalse(MailPulseTransport::actif());
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function mail_mailer_mailpulse_dans_le_env_impose_mailpulse_quel_que_soit_le_reglage(): void
     {
         config()->set('mail.default', 'mailpulse');
@@ -121,7 +121,7 @@ class MailerDeLEcoleTest extends TestCase
         $this->assertTrue(app(MailerDeLEcole::class)->imposeParLeServeur());
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function base_injoignable_ne_plante_pas_et_garde_le_mailer_du_serveur(): void
     {
         Schema::drop('settings');
@@ -131,7 +131,7 @@ class MailerDeLEcoleTest extends TestCase
         $this->assertFalse(MailPulseTransport::actif());
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function un_changement_de_reglage_est_suivi_sans_redemarrer(): void
     {
         $this->poser('mailpulse_enabled', '1');
@@ -151,7 +151,7 @@ class MailerDeLEcoleTest extends TestCase
         return app(ESBTPSettingsController::class)->saveMailPulseSettings($requete);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function enregistrer_refuse_de_basculer_les_courriels_si_mailpulse_est_coupe(): void
     {
         $reponse = $this->enregistrer([
@@ -164,7 +164,7 @@ class MailerDeLEcoleTest extends TestCase
         $this->assertNotSame('1', Setting::where('key', MailerDeLEcole::REGLAGE)->value('value'));
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function enregistrer_refuse_de_basculer_les_courriels_sans_cle_api(): void
     {
         $reponse = $this->enregistrer([
@@ -176,7 +176,7 @@ class MailerDeLEcoleTest extends TestCase
         $this->assertStringContainsString('clé API', $reponse->getData(true)['errors']['setting_mailpulse_courriels_enabled'][0]);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function enregistrer_bascule_les_courriels_avec_cle_et_mailpulse_actif(): void
     {
         $reponse = $this->enregistrer([
@@ -191,7 +191,7 @@ class MailerDeLEcoleTest extends TestCase
         $this->assertSame('mailpulse', app('mail.manager')->getDefaultDriver());
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function enregistrer_refuse_une_valeur_hors_zero_un(): void
     {
         $reponse = $this->enregistrer(['setting_mailpulse_courriels_enabled' => 'oui']);
@@ -199,7 +199,7 @@ class MailerDeLEcoleTest extends TestCase
         $this->assertSame(422, $reponse->getStatusCode());
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function un_etat_deja_en_base_ne_bloque_pas_un_autre_enregistrement(): void
     {
         // Cle retiree depuis : l'ecole enregistre son nom d'expediteur sans toucher la case.
@@ -215,7 +215,7 @@ class MailerDeLEcoleTest extends TestCase
         $this->assertSame(200, $reponse->getStatusCode(), json_encode($reponse->getData(true)));
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function l_ecran_previent_quand_aucune_file_ne_permet_de_differer(): void
     {
         config()->set('queue.default', 'sync');
@@ -229,7 +229,7 @@ class MailerDeLEcoleTest extends TestCase
         $this->assertStringNotContainsString('data-mailpulse-sans-file', $html);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function l_ecran_dit_quand_le_serveur_impose_deja_mailpulse(): void
     {
         config()->set('mail.default', 'mailpulse');
@@ -238,7 +238,7 @@ class MailerDeLEcoleTest extends TestCase
         $this->assertStringContainsString('impose déjà MailPulse', $html);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function la_cli_ne_peut_pas_basculer_les_courriels_ni_changer_le_serveur_mailpulse(): void
     {
         $admin = new class {
@@ -285,7 +285,7 @@ class MailerDeLEcoleTest extends TestCase
         ], 202)]);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function un_mailable_en_file_et_une_notification_suivent_la_case(): void
     {
         $this->mailpulseAccepte();
@@ -303,7 +303,7 @@ class MailerDeLEcoleTest extends TestCase
         }
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function case_decochee_le_mailable_en_file_ne_passe_pas_par_mailpulse(): void
     {
         $this->mailpulseAccepte();

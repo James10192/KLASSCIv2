@@ -2062,6 +2062,12 @@ return [
             'group' => 'Rapports',
             'icon' => 'fa-book',
         ],
+        'diplomes.view' => ['label' => 'Consulter le registre et ses justificatifs', 'group' => 'Documents', 'icon' => 'fa-book'],
+        'diplomes.create' => ['label' => 'Saisir les décisions et déposer les PV', 'group' => 'Documents', 'icon' => 'fa-pen'],
+        'diplomes.approve' => ['label' => 'Approuver ou retourner les dossiers de diplôme', 'group' => 'Documents', 'icon' => 'fa-check'],
+        'diplomes.issue' => ['label' => 'Émettre, annuler et remplacer les attestations', 'group' => 'Documents', 'icon' => 'fa-stamp'],
+        'diplomes.templates' => ['label' => 'Gérer les modèles de diplôme et de PV', 'group' => 'Documents', 'icon' => 'fa-file'],
+        'diplomes.request_own' => ['label' => 'Demander et consulter ses propres attestations', 'group' => 'Documents', 'icon' => 'fa-graduation-cap'],
         'documents.view' => [
             'label' => 'Voir les documents de scolarite',
             'group' => 'Documents',
@@ -2413,6 +2419,7 @@ return [
         'serviceTechnique' => ['*'],
 
         'administrateurInstance' => [
+            'diplomes.templates',
             'dashboard.view', 'admin.access',
             'system.manage',
             'settings.view', 'settings.edit',
@@ -2422,6 +2429,7 @@ return [
         ],
 
         'secretaire' => [
+            'diplomes.view', 'diplomes.create',
             'inscriptions.redoublant.confirm',
             'dashboard.view', 'admin.access', 'parent_chatbot.manage',
             'students.view', 'students.create', 'students.edit', 'students.delete',
@@ -2638,6 +2646,7 @@ return [
         ],
 
         'directeurEtudes' => [
+            'diplomes.view', 'diplomes.approve',
             'inscriptions.redoublant.confirm',
             'emargement.prolongation.decide',
             'dashboard.view',
@@ -2700,6 +2709,7 @@ return [
 
 
         'responsableScolarite' => [
+            'diplomes.view', 'diplomes.create', 'diplomes.issue',
             'inscriptions.redoublant.confirm',
             'dashboard.view',
             'students.view', 'students.create', 'students.edit',
@@ -2762,6 +2772,7 @@ return [
         ],
 
         'serviceScolarite' => [
+            'diplomes.view', 'diplomes.create',
             'inscriptions.redoublant.confirm',
             'dashboard.view',
             'students.view',
@@ -2870,6 +2881,7 @@ return [
         ],
 
         'etudiant' => [
+            'diplomes.request_own',
             'dashboard.view',
             'notes.view_own',
             'notes.reclamations.create_own',

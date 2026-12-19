@@ -23,7 +23,7 @@ class FraisManagementService
     /**
      * Obtient les options disponibles pour une catégorie de frais
      */
-    public function getOptionsForCategory(ESBTPFraisCategory $category, ESBTPInscription $inscription = null): Collection
+    public function getOptionsForCategory(ESBTPFraisCategory $category, ?ESBTPInscription $inscription = null): Collection
     {
         if ($category->is_mandatory) {
             return $this->getClassBasedOptions($category, $inscription);

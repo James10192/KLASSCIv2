@@ -11,6 +11,13 @@ use OwenIt\Auditing\Auditable as AuditableTrait;
 
 class ESBTPPaiement extends Model implements Auditable
 {
+    /** Le droit général de valider reste contrôlé séparément. */
+    public static function respecteSeparationValidation(User $validateur, ?int $auteur): bool
+    {
+        return ! $auteur || $auteur !== (int) $validateur->id
+            || $validateur->can('paiements.validate.self_override');
+    }
+
     use HasFactory, SoftDeletes, AuditableTrait, CacheInvalidationTrait;
 
     /**
@@ -480,6 +487,45 @@ class ESBTPPaiement extends Model implements Auditable
     public function isAvoir(): bool
     {
         return $this->nature === 'avoir';
+    }
+
+    public function motifEstAutomatique(): bool
+    {
+        if ($this->isAvoir() || $this->type_paiement === 'reliquat' || blank($this->motif)) {
+            return false;
+        }
+
+        // Les anciens versements n'ont pas de marqueur : seule la copie exacte
+        // du nom du frais désigné est reconnue comme libellé automatique.
+        return $this->motif === ($this->metadata['motif_automatique'] ?? $this->fraisCategory?->name);
+    }
+
+    public function motifAffiche(): ?string
+    {
+        if (! $this->motifEstAutomatique() || $this->allocations->isEmpty()) {
+            return $this->motif;
+        }
+
+        return $this->allocations
+            ->map(fn ($ligne) => $ligne->fraisCategory?->name ?? 'Frais supprimé')
+            ->implode(' · ');
+    }
+
+    /**
+     * @param array<int, float> $allocations
+     * @return string Nom du frais désigné, utilisé pour le type historique.
+     */
+    public function appliquerMotifAutomatique(array $allocations): string
+    {
+        $ids = $allocations ? array_keys($allocations) : [$this->frais_category_id];
+        $noms = ESBTPFraisCategory::whereKey(array_unique([...$ids, $this->frais_category_id]))->pluck('name', 'id');
+        $libelle = collect($ids)->map(fn ($id) => $noms[$id] ?? 'Frais supprimé')->implode(' · ');
+        // La colonne motif est limitée à 191 caractères. L'affichage complet
+        // reste construit depuis les allocations, y compris après correction.
+        $this->motif = mb_strlen($libelle) > 191 ? mb_substr($libelle, 0, 190).'…' : $libelle;
+        $this->metadata = array_merge($this->metadata ?? [], ['motif_automatique' => $this->motif]);
+
+        return $noms[$this->frais_category_id] ?? '';
     }
 
     public function getAvoirDisponibleAttribute(): float

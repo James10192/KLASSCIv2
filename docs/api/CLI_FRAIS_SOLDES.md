@@ -41,5 +41,7 @@ Même règle que l'action de Nanan `proposer_ajustement_souscription` (`App\Doma
 
 ## Historique
 
+- 2026-12-18 — Ajout non cassant de `categories[id].validated_paid` (net validé) et `pending` (en attente). `paid` et `total_paid` conservent les réservations en attente. Même distinction dans le résumé web de paiement.
+
 - 2026-09-02 : endpoint de diagnostic pour le reste à payer par souscription.
 - 2026-10-01 : ajout de `POST /frais/souscriptions/ajuster` (non cassant).

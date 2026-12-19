@@ -639,7 +639,10 @@
                                     @endif
                                     @if($peutContester && isset($notesReclamees[(int) $note->id]))
                                         <span class="note-contester note-contester--faite">
-                                            <i class="fas fa-flag"></i> Réclamation déposée
+                                            <i class="fas fa-flag"></i>
+                                            {{ $notesReclamees[(int) $note->id] === \App\Enums\StatutReclamationNote::SOUMISE
+                                                ? 'Réclamation déposée'
+                                                : $notesReclamees[(int) $note->id]->label() }}
                                         </span>
                                     @elseif($peutContester && $reclamations->dansLeDelai($note))
                                         <a href="{{ route('esbtp.mes-reclamations.index', ['note' => $note->id]) }}" class="note-contester">

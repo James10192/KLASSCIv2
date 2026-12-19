@@ -126,7 +126,7 @@ class EcritureDesLignesDeBulletinTest extends TestCase
         $racine = realpath(__DIR__ . '/../../../');
 
         return $racine !== false && str_starts_with($fichier, $racine)
-            ? ltrim(substr($fichier, strlen($racine)), '/\\')
+            ? str_replace('\\', '/', ltrim(substr($fichier, strlen($racine)), '/\\'))
             : $fichier;
     }
 

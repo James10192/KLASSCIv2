@@ -5,6 +5,7 @@ namespace Tests\Unit\Services\LMD;
 use App\Services\LMD\LmdAcademicRuleProfile;
 use App\Services\LMDBulletinService;
 use Illuminate\Support\Collection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 
@@ -16,7 +17,7 @@ use stdClass;
  * d'unites d'enseignement sous forme d'objets simples. Le service ne lit ces objets
  * que par leurs proprietes `moyenne`, `credit` et `id`.
  *
- * Les scenarios ou une unite est acquise par compensation ecrivent en base (mise a
+ * Les scenarios de capitalisation et de compensation ecrivent en base (mise a
  * jour groupee du statut) : ils vivent dans LMDBulletinServiceCompensationTest.
  */
 class LMDBulletinServiceCalculTest extends TestCase
@@ -150,100 +151,10 @@ class LMDBulletinServiceCalculTest extends TestCase
     }
 
     // ---------------------------------------------------------------------
-    // Capitalisation des credits (sans ecriture : aucune unite compensee)
-    // ---------------------------------------------------------------------
-
-    public function test_une_unite_au_dessus_du_seuil_capitalise_ses_credits(): void
-    {
-        $credits = $this->service()->appliquerCompensation(
-            [$this->resultatUe(12.0, 6, 1), $this->resultatUe(10.0, 4, 2)],
-            12.0
-        );
-
-        $this->assertSame(10, $credits);
-    }
-
-    public function test_une_unite_sous_le_seuil_ne_capitalise_rien_quand_la_moyenne_generale_est_insuffisante(): void
-    {
-        $credits = $this->service()->appliquerCompensation(
-            [$this->resultatUe(8.0, 6, 1), $this->resultatUe(9.5, 4, 2)],
-            8.6
-        );
-
-        $this->assertSame(0, $credits);
-    }
-
-    public function test_une_unite_sans_moyenne_est_ignoree_et_ne_capitalise_rien(): void
-    {
-        $credits = $this->service()->appliquerCompensation(
-            [$this->resultatUe(null, 6, 1), $this->resultatUe(11.0, 4, 2)],
-            11.0
-        );
-
-        $this->assertSame(4, $credits);
-    }
-
-    public function test_la_compensation_desactivee_prive_l_unite_faible_de_ses_credits(): void
-    {
-        $service = $this->service(['lmd_compensation_inter_ue' => '0']);
-
-        $credits = $service->appliquerCompensation(
-            [$this->resultatUe(14.0, 6, 1), $this->resultatUe(8.0, 4, 2)],
-            11.6
-        );
-
-        // Sans compensation, seule l'unite acquise directement compte.
-        $this->assertSame(6, $credits);
-    }
-
-    // ---------------------------------------------------------------------
-    // Le seuil de validation appartient a l'ecole
-    // ---------------------------------------------------------------------
-
-    public function test_relever_le_seuil_de_validation_declasse_une_unite_jusque_la_acquise(): void
-    {
-        $unites = fn (): array => [$this->resultatUe(11.0, 6, 1), $this->resultatUe(9.0, 4, 2)];
-
-        // Seuil par defaut (10) : l'unite a 11 est acquise, celle a 9 ne l'est pas.
-        // La moyenne generale (9.8) reste sous le seuil, aucune compensation ne joue.
-        $this->assertSame(6, $this->service()->appliquerCompensation($unites(), 9.8));
-
-        // La meme ecole releve son seuil a 12 : plus aucune unite n'est acquise.
-        $seuilReleve = $this->service(['lmd_validation_threshold' => '12']);
-        $this->assertSame(0, $seuilReleve->appliquerCompensation($unites(), 9.8));
-    }
-
-    public function test_l_ancienne_cle_de_seuil_reste_lue_pour_les_ecoles_qui_l_ont_renseignee(): void
-    {
-        $service = $this->service(['lmd_seuil_validation_ecue' => '11']);
-
-        // 10.5 passait avec un seuil a 10, plus avec un seuil a 11.
-        $this->assertSame(0, $service->appliquerCompensation([$this->resultatUe(10.5, 6, 1)], 10.5));
-    }
-
-    /**
-     * Caracterisation d'un manque, pas d'une regle souhaitee.
-     *
-     * Le reglage « note eliminatoire » existe dans le profil de regles mais le service
-     * de bulletin ne le consulte jamais : seul le service de deliberation du jury
-     * l'applique. Une unite au-dessus du seuil capitalise donc ses credits meme si
-     * sa moyenne est sous la note eliminatoire configuree. Si cette regle est un jour
-     * branchee sur le bulletin, ce test doit echouer et etre reecrit.
-     */
-    public function test_la_note_eliminatoire_n_influence_pas_le_calcul_du_bulletin(): void
-    {
-        $service = $this->service(['lmd_note_eliminatoire' => '12']);
-
-        $credits = $service->appliquerCompensation([$this->resultatUe(11.0, 6, 1)], 11.0);
-
-        $this->assertSame(6, $credits);
-    }
-
-    // ---------------------------------------------------------------------
     // Decision de deliberation, pilotee par le taux de capitalisation
     // ---------------------------------------------------------------------
 
-    /** @dataProvider decisionsProvider */
+    #[DataProvider('decisionsProvider')]
     public function test_la_decision_depend_du_taux_de_credits_capitalises(
         ?float $moyenneGenerale,
         int $capitalises,

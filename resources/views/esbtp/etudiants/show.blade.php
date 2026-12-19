@@ -6380,6 +6380,9 @@
 
 {{-- ───── Documents ───── --}}
 <div class="tab-panel" id="tab-documents">
+    @can('diplomes.view')
+        <a class="btn-acasi primary mb-3" href="{{ route('esbtp.diplomes.index', ['etudiant_id' => $etudiant->id]) }}"><i class="fas fa-graduation-cap"></i> Diplômes et attestations</a>
+    @endcan
 
     <div class="d-flex align-items-center justify-content-between mb-3">
         <h6 class="mb-0 fw-semibold" style="color:var(--k-text);">

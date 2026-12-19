@@ -49,7 +49,9 @@ class LMDBulletinLiveResultsWiringTest extends TestCase
         $this->assertStringContainsString("params.set('annee_universitaire_id', this.anneeId)", $select);
         $this->assertStringContainsString('data-lmd-preflight', $select);
         $this->assertStringContainsString('data-lmd-preflight', $classe);
-        $this->assertStringContainsString('entry.student_name', $preflightModal);
+        $this->assertStringContainsString('g.etudiants.forEach', $preflightModal);
+        $this->assertStringContainsString("typeof e === 'string' ? e : e.nom", $preflightModal);
+        $this->assertStringContainsString('a.textContent = nom', $preflightModal);
         $this->assertStringContainsString("name('bulletins.preflight')", $routes);
     }
 

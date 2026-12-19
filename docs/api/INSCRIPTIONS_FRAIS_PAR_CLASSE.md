@@ -6,6 +6,7 @@ Pour chaque ligne obligatoire de `frais`, `bareme_error` vaut null si le barème
 
 Cet aperçu ne vaut ni autorisation de gratuité ni preuve de paiement. La validation relit les souscriptions et le barème.
 
+
 ## Sélection des classes
 
 `GET /esbtp/inscriptions/getClasses` retourne les classes actives et leur nombre de places libres. Le paramètre `annee_places` prime sur `annee_id` et `annee_universitaire_id`. Sans année précisée, le compteur utilise l’année courante. Une année inconnue est refusée en JSON avec le statut 422.
@@ -13,6 +14,8 @@ Cet aperçu ne vaut ni autorisation de gratuité ni preuve de paiement. La valid
 ## Historique
 
 ### 2026-12-18
+
+Quand `hide_amounts` vaut true, les montants de la ligne et des options sont nuls. Le champ `category.default_amount` est omis afin que la catégorie imbriquée ne divulgue pas le prix du catalogue. **Changement incompatible** pour les clients qui lisaient ce champ sans droit financier.
 
 **Changement incompatible** pour les appels qui utilisaient l’année historique de création de la classe comme filtre. Les deux alias déterminent désormais l’année de comptage des inscriptions. Une classe active sans inscrit reste sélectionnable.
 

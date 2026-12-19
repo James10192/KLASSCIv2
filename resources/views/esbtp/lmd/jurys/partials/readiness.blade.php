@@ -8,9 +8,12 @@
     <header class="juy-prep__tete">
         <i :class="readiness.ok ? 'fas fa-circle-check juy-prep__ok' : 'fas fa-list-check'"></i>
         <div>
-            <h2 id="juy-prep-titre" class="juy-prep__titre" x-text="readiness.ok ? 'Prêt pour le procès-verbal' : 'Avant le procès-verbal'"></h2>
+            <h2 id="juy-prep-titre" class="juy-prep__titre" x-text="officialDocument ? 'PV archivé · Contrôles avant publication' : (readiness.ok ? 'Prêt pour le procès-verbal' : 'Avant le procès-verbal')"></h2>
+            <p class="juy-prep__sous" x-show="officialDocument">
+                Ces contrôles portent sur la cohorte actuelle. Le PV archivé reste inchangé.
+            </p>
             <p class="juy-prep__sous" x-show="!readiness.ok"
-               x-text="(() => { const e = readiness.etapes || []; const n = e.filter(x => x.ok).length; return (n <= 1 ? n + ' étape terminée' : n + ' étapes terminées') + ' sur ' + e.length + '. « Générer PV » s’active quand tout est vert.'; })()"></p>
+               x-text="(() => { const e = readiness.etapes || []; const n = e.filter(x => x.ok).length; return (n <= 1 ? n + ' étape terminée' : n + ' étapes terminées') + ' sur ' + e.length + (officialDocument ? '. Corrigez les écarts avant de publier les décisions.' : '. « Générer PV » s’active quand tout est vert.'); })()"></p>
         </div>
     </header>
 

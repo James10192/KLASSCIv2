@@ -94,10 +94,13 @@ class PaiementExportServiceTest extends TestCase
         $this->assertNull($context['subtitle_creator']);
     }
 
-    public function test_build_filters_summary_returns_empty_when_no_filters(): void
+    public function test_build_filters_summary_states_default_scope_and_dates_when_no_filters(): void
     {
         $summary = $this->service->buildFiltersSummary([]);
-        $this->assertSame([], $summary);
+        $this->assertSame([
+            ['label' => 'Années des inscriptions', 'value' => 'Toutes les années d’inscription'],
+            ['label' => 'Dates de versement', 'value' => 'Toutes les dates'],
+        ], $summary);
     }
 
     public function test_build_filters_summary_includes_periode(): void
@@ -107,9 +110,9 @@ class PaiementExportServiceTest extends TestCase
             'date_fin' => '2026-01-31',
         ]);
 
-        $this->assertCount(1, $summary);
-        $this->assertSame('Période', $summary[0]['label']);
-        $this->assertSame('01/01/2026 → 31/01/2026', $summary[0]['value']);
+        $this->assertCount(2, $summary);
+        $this->assertSame('Dates de versement', $summary[1]['label']);
+        $this->assertSame('01/01/2026 → 31/01/2026', $summary[1]['value']);
     }
 
     public function test_build_filters_summary_includes_modes(): void
@@ -118,10 +121,10 @@ class PaiementExportServiceTest extends TestCase
             'modes' => ['espèces', 'mobile money', null, ''],
         ]);
 
-        $this->assertCount(1, $summary);
-        $this->assertSame('Mode(s) de paiement', $summary[0]['label']);
+        $this->assertCount(3, $summary);
+        $this->assertSame('Mode(s) de paiement', $summary[2]['label']);
         // Chaque mode, code ou libelle ancien, est imprime sous son libelle canonique.
-        $this->assertSame('Espèces, Mobile Money (générique)', $summary[0]['value']);
+        $this->assertSame('Espèces, Mobile Money (générique)', $summary[2]['value']);
     }
 
     public function test_build_filters_summary_skips_empty_modes_array(): void
@@ -130,7 +133,7 @@ class PaiementExportServiceTest extends TestCase
             'modes' => [],
         ]);
 
-        $this->assertSame([], $summary);
+        $this->assertSame($this->service->buildFiltersSummary([]), $summary);
     }
 
     public function test_build_filters_summary_includes_periode_with_only_debut(): void
@@ -139,8 +142,8 @@ class PaiementExportServiceTest extends TestCase
             'date_debut' => '2026-04-01',
         ]);
 
-        $this->assertCount(1, $summary);
-        $this->assertSame('01/04/2026 → —', $summary[0]['value']);
+        $this->assertCount(2, $summary);
+        $this->assertSame('01/04/2026 → —', $summary[1]['value']);
     }
 
     public function test_build_filters_summary_includes_periode_with_only_fin(): void
@@ -149,8 +152,8 @@ class PaiementExportServiceTest extends TestCase
             'date_fin' => '2026-04-30',
         ]);
 
-        $this->assertCount(1, $summary);
-        $this->assertSame('— → 30/04/2026', $summary[0]['value']);
+        $this->assertCount(2, $summary);
+        $this->assertSame('— → 30/04/2026', $summary[1]['value']);
     }
 
     /**

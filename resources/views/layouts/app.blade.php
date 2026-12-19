@@ -1493,6 +1493,9 @@
     {{-- Barre du haut : après les styles en ligne ci-dessus, avant ceux des pages. --}}
     <link href="{{ asset('css/barre-du-haut.css') }}?v={{ @filemtime(public_path('css/barre-du-haut.css')) ?: '1' }}" rel="stylesheet">
     @yield('styles')
+    @if(request()->routeIs('esbtp.diplomes.*'))
+        <link rel="stylesheet" href="{{ asset('css/diplomes.css') }}?v={{ @filemtime(public_path('css/diplomes.css')) ?: '1' }}">
+    @endif
     @stack('styles')
 </head>
 <body class="{{ ($mobileShellEnabled ?? false) && ($mobileProfile ?? null) ? 'has-m-shell m-profile-'.$mobileProfile.' has-stu-bottomnav' : '' }}">
@@ -1701,6 +1704,14 @@
                     @endcan
 
                     <!-- Grades & Reports Section -->
+                    @can('diplomes.view')
+                        <div class="menu-item">
+                            <a href="{{ route('esbtp.diplomes.index') }}" class="menu-link {{ request()->routeIs('esbtp.diplomes.*') ? 'active' : '' }}">
+                                <div class="menu-icon"><i class="fas fa-graduation-cap"></i></div>
+                                <div class="menu-text">Registre des diplômes</div>
+                            </a>
+                        </div>
+                    @endcan
                     @can('reports.view')
                         <div class="menu-category">Rapports d'effectifs</div>
                         <div class="menu-item">
@@ -2457,6 +2468,14 @@
                             <div class="menu-text">Mes résultats et bulletin</div>
                         </a>
                     </div>
+                    @can('diplomes.request_own')
+                        <div class="menu-item">
+                            <a href="{{ route('esbtp.diplomes.mes') }}" class="menu-link {{ request()->routeIs('esbtp.diplomes.mes*') ? 'active' : '' }}">
+                                <div class="menu-icon"><i class="fas fa-graduation-cap"></i></div>
+                                <div class="menu-text">Mes attestations de diplôme</div>
+                            </a>
+                        </div>
+                    @endcan
 
                     <div class="menu-item">
                         <a href="{{ route('esbtp.mes-paiements.index') }}" class="menu-link {{ request()->routeIs('esbtp.mes-paiements.*') ? 'active' : '' }}">
@@ -3025,7 +3044,11 @@
                 // Une fenêtre de résultat (identifiants d'un compte créé, étape suivante) passe
                 // avant tout rappel : elle porte ce que l'agent doit lire maintenant.
                 let rappelDejaOuvert = document.body.classList.contains('modal-open') || !!document.querySelector('.modal.show, [data-fenetre-prioritaire]');
-                const peutOuvrirRappel = () => !mAutoModalDeferred && !rappelDejaOuvert;
+                const peutOuvrirRappel = () => !mAutoModalDeferred && !rappelDejaOuvert
+                    && !document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')
+                    && !document.querySelector('.modal.show, [data-fenetre-prioritaire]')
+                    && !Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]'))
+                        .some(dialog => dialog.getClientRects().length > 0);
                 const rappelOuvert = () => { rappelDejaOuvert = true; };
 
                 const anneeModal = document.getElementById('anneeCouranteExpiredModal');
@@ -3081,7 +3104,7 @@
                                 return false;
                             }
                             // Une autre fenêtre a pu s'ouvrir pendant la demande.
-                            if (document.querySelector('.modal.show')) {
+                            if (!peutOuvrirRappel()) {
                                 return false;
                             }
                             const gabarit = document.createElement('template');

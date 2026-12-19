@@ -67,7 +67,7 @@ class RedepotCandidatureTest extends TestCase
         ];
     }
 
-    /** @dataProvider matrice */
+    #[\PHPUnit\Framework\Attributes\DataProvider('matrice')]
     public function test_la_decision_de_redepot(string $statut, bool $memeIdentite, ?RefusCandidature $attendu, bool $memeContact = true): void
     {
         $this->assertSame(

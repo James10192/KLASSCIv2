@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Helpers\SettingsHelper;
 use Closure;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Throwable;
 
@@ -270,7 +271,7 @@ final class AppreciationScaleService
 
     private function slug(string $label): string
     {
-        $slug = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $label);
+        $slug = Str::ascii($label, 'fr');
         $slug = strtolower((string) $slug);
         $slug = preg_replace('/[^a-z0-9]+/', '-', $slug) ?: 'appreciation';
         $slug = trim($slug, '-');

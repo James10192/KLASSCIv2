@@ -12,6 +12,17 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Suivi des diplômes (19 décembre)
+- Après correction du matricule, la scolarité peut rattacher la demande au bon dossier sans perdre la réponse. Un second rattachement identique est refusé.
+
+### Diplômes, jurys et parcours de scolarité (18 décembre)
+- Présences · Les anciennes bases acceptent les nouveaux retards sans modifier les présences déjà saisies.
+- Le registre vérifie le diplôme du PV et conserve le titulaire après annulation. Le suivi réutilise une demande historique déjà rattachée. Les soldes indisponibles sont signalés à la réinscription.
+- La scolarité peut reprendre une archive ou préparer une session de jury, imprimer le projet de PV et joindre la pièce signée. La direction vérifie les décisions et renvoie les écarts en correction.
+- Chaque établissement peut publier ses modèles de PV et d’attestations. Les originaux sont archivés et leur QR indique si le document est valide, annulé ou remplacé.
+- Les étudiants peuvent demander et télécharger leurs propres attestations et consulter leurs bulletins publiés.
+- Les écrans d’inscription et de réinscription distinguent les frais applicables, les soldes et les résultats à vérifier. Les reçus et le suivi des paiements tiennent compte des affectations.
+
 ### Rapport de fin de semestre (18 décembre)
 - Choisissez le semestre du bilan pédagogique. Les évaluations passées et les saisies manquantes se lisent par classe pour ce semestre, à l’écran et dans le PDF. Les indicateurs annuels sont regroupés à part.
 

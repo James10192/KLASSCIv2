@@ -51,6 +51,7 @@ class EntreesEtSortiesDeMoyenneTest extends TestCase
         parent::setUp();
 
         $this->monterLeSchemaDesMoyennes();
+        DB::table('esbtp_etudiants')->insert(['id' => self::ETUDIANT]);
 
         DB::table('esbtp_annee_universitaires')->insert(['id' => self::ANNEE, 'is_current' => 1]);
         DB::table('esbtp_classes')->insert([
@@ -81,6 +82,7 @@ class EntreesEtSortiesDeMoyenneTest extends TestCase
         $this->assertNull($reponse->getSession()->get('warning'));
         $this->assertSame(18.0, $this->moyenne(self::MATIERE, 'semestre1'));
         $this->assertSame(2.0, $this->moyenne(self::AUTRE_MATIERE, 'semestre1'));
+        $this->assertSame(120, (int) DB::table('esbtp_evaluations')->where('id', $devoir)->value('duree_minutes'));
         // La copie dénormalisée suit, comme depuis l'écran d'édition.
         $this->assertSame(self::AUTRE_MATIERE, (int) DB::table('esbtp_notes')->where('evaluation_id', $devoir)->value('matiere_id'));
     }
@@ -378,8 +380,9 @@ class EntreesEtSortiesDeMoyenneTest extends TestCase
     public function test_un_recalcul_interrompu_n_annonce_pas_d_erreur_pour_une_annulation_acquise(): void
     {
         [, $annulee] = $this->deuxEvaluationsEtUneMoyenne();
-        // La lecture des élèves notés lève : l'annulation, elle, est déjà écrite.
-        Schema::drop('esbtp_notes');
+        // Les notes doivent rester lisibles pour verrouiller les dossiers avant
+        // l'annulation. C'est l'écriture du résultat qui échoue après celle-ci.
+        Schema::drop('esbtp_resultats');
 
         $reponse = $this->actionDeLaListe('cancel', $annulee);
 

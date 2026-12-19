@@ -18,6 +18,55 @@ function env() {
 }
 const ok = id => ({ok: true, json: async () => ({results: [{id}]})});
 const tour = () => new Promise(resolve => setImmediate(resolve));
+test('bureau : avance et attente ne soldent pas artificiellement les autres frais', () => {
+    const sortie = {};
+    const ctx = {
+        formatAmount: String, getProgressColor: () => 'blue',
+        $: id => ({
+            prop() { return this; },
+            html(value) { sortie[id] = value; },
+            text(value) { sortie[id] = value; }
+        })
+    };
+    const debut = blade.indexOf('function updateProgressDisplay(');
+    vm.runInNewContext(blade.slice(debut, blade.indexOf('\n    }', debut) + 6), ctx);
+    ctx.updateProgressDisplay({categories: [
+        {total: 50000, validated_paid: 150000, pending: 0},
+        {total: 50000, validated_paid: 0, pending: 15000}
+    ]});
+    assert.equal(sortie['#total-progress'], '50 % payé');
+    assert.equal(sortie['#total-remaining'], '35000 F');
+    assert.equal(sortie['#total-pending'], '15000 F en attente');
+    assert.match(sortie['#categories-progress'], /dont 100000 F d’avance/);
+    assert.doesNotMatch(sortie['#categories-progress'], /width: 300%/);
+});
+test('bureau : le champ de recherche reste masqué jusqu’au démarrage Alpine', () => {
+    assert.match(blade, /x-data="caisseInscriptionPicker\(\)" x-cloak/);
+});
+test('bureau : les réponses d’un dossier précédent ne modifient plus la sélection ni les soldes', () => {
+    const demandes = [], soldes = [];
+    const ctx = {
+        versionDossier: 1, $: {ajax: req => demandes.push(req)}, debugLog() {},
+        updateProgressDisplay: data => soldes.push(data)
+    };
+    for (const nom of ['loadInscriptions', 'loadStudentBalance', 'loadCategories']) {
+        const debut = blade.indexOf('function ' + nom + '(');
+        const fin = blade.indexOf('\n    }', debut);
+        const code = blade.slice(debut, fin + 6).replace(/@json\([^)]+\)/g, 'null');
+        vm.runInNewContext(code, ctx);
+        ctx[nom](20, 20);
+    }
+    assert.equal(demandes.length, 3);
+    ctx.versionDossier++;
+    for (const demande of demandes) {
+        demande.success([{id: 20}]);
+        demande.error({}, 'error', 'retard');
+    }
+    assert.deepEqual(soldes, []);
+    ctx.loadStudentBalance(21, 21);
+    demandes.at(-1).success({id: 21});
+    assert.deepEqual(soldes, [{id: 21}]);
+});
 test('seul le dernier filtre est lancé après la lecture active', async () => {
     const {picker:p, appels:a} = env();
     const work = p.charger();

@@ -118,7 +118,8 @@ class WorkflowNextStepResolver
     public function actorCanDoNextStep(string $eventType, User $actor): bool
     {
         $perm = $this->nextPermission($eventType);
-        return $perm !== null && $actor->can($perm);
+        return $perm !== null && $actor->can($perm)
+            && ($eventType !== 'paiement.created' || ESBTPPaiement::respecteSeparationValidation($actor, $actor->id));
     }
 
     /** L'identifiant de l'objet que vise l'etape suivante, lu dans le contexte. */

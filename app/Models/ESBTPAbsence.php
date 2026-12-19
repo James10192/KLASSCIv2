@@ -24,7 +24,13 @@ class ESBTPAbsence extends Model
      */
     protected $fillable = [
         'etudiant_id',
-        'cours_id',
+        'matiere_id',
+        'annee_universitaire_id',
+        'periode',
+        'hours',
+        'justified',
+        'justification_text',
+        'justification_date',
         'date',
         'heure_debut',
         'heure_fin',
@@ -45,7 +51,9 @@ class ESBTPAbsence extends Model
         'date' => 'date',
         'heure_debut' => 'datetime',
         'heure_fin' => 'datetime',
-        'justifie' => 'boolean',
+        'justified' => 'boolean',
+        'hours' => 'float',
+        'justification_date' => 'datetime',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
         'deleted_at' => 'datetime',
@@ -98,14 +106,7 @@ class ESBTPAbsence extends Model
      */
     public function getDureeHeuresAttribute()
     {
-        if (!$this->heure_debut || !$this->heure_fin) {
-            return 0;
-        }
-
-        $debut = $this->heure_debut;
-        $fin = $this->heure_fin;
-
-        return round($fin->diffInMinutes($debut) / 60, 2);
+        return (float) $this->hours;
     }
 
     /**
@@ -125,20 +126,41 @@ class ESBTPAbsence extends Model
      */
     public function getStatutFormateAttribute()
     {
-        if ($this->justifie) {
+        if ($this->justified) {
             return 'Justifiée';
         }
 
         return 'Non justifiée';
     }
 
-    /**
-     * Accès à la matière via la relation avec le cours
-     * Cette méthode est ajoutée pour résoudre l'erreur dans la génération du PDF
-     */
+    // Noms de lecture historiques du service, sans dupliquer les données.
+    public function getDateAbsenceAttribute(): ?string
+    {
+        return $this->date?->toDateString();
+    }
+
+    public function getNombreHeuresAttribute(): float
+    {
+        return (float) $this->hours;
+    }
+
+    public function getEstJustifieeAttribute(): bool
+    {
+        return (bool) $this->justified;
+    }
+
+    public function getJustificationAttribute(): ?string
+    {
+        return $this->justification_text;
+    }
+
+    public function getDateJustificationAttribute(): ?\DateTimeInterface
+    {
+        return $this->justification_date;
+    }
+
     public function matiere()
     {
-        // Vérifier si la relation cours existe et est chargée
         return $this->belongsTo(ESBTPMatiere::class, 'matiere_id');
     }
 }

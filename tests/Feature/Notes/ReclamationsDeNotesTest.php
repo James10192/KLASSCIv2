@@ -223,6 +223,10 @@ class ReclamationsDeNotesTest extends TestCase
             ->postJson(route('esbtp.reclamations-notes.decision', $r->id), ['decision' => 'accepter', 'note_finale' => 12])
             ->assertOk()->assertJsonPath('reclamation.statut', StatutReclamationNote::ACCEPTEE->value);
 
+        $this->actingAs($this->eleveUser)->get(route('esbtp.mes-notes.index'))
+            ->assertOk()->assertSee('Note corrigée')->assertDontSee('Réclamation déposée')
+            ->assertDontSee('Contester cette note');
+
         $this->assertSame(12.0, (float) $this->note->fresh()->note);
         $this->assertSame($this->agent->id, (int) $this->note->fresh()->updated_by);
         $this->assertTrue(Notification::where('user_id', $this->eleveUser->id)->where('title', 'Réclamation acceptée')->exists());
@@ -240,6 +244,10 @@ class ReclamationsDeNotesTest extends TestCase
         $this->actingAs($this->agent)
             ->postJson(route('esbtp.reclamations-notes.decision', $r->id), ['decision' => 'refuser', 'commentaire' => 'La copie confirme 9,5 : exercice 2 incomplet.'])
             ->assertOk()->assertJsonPath('reclamation.statut', StatutReclamationNote::REJETEE->value);
+
+        $this->actingAs($this->eleveUser)->get(route('esbtp.mes-notes.index'))
+            ->assertOk()->assertSee('Note maintenue')->assertDontSee('Réclamation déposée')
+            ->assertDontSee('Contester cette note');
 
         $this->assertSame(9.5, (float) $this->note->fresh()->note);
     }

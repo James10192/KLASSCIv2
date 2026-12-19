@@ -92,11 +92,32 @@ class EncaissementRepartitionHttpTest extends TestCase
         $this->assertSame(255000.0, (float) $allocations->sum());
         $this->assertSame(155000.0, (float) $allocations[$this->scolarite->id]);
         $this->assertSame(100000.0, (float) $allocations[$this->tenue->id]);
+        $this->assertSame('Scolarite · Tenue', $paiement->motif);
+        $this->assertSame($paiement->motif, $paiement->motifAffiche());
 
         // Et la tenue est vue comme payee, ce qui n'arrivait pas avant : tout
         // atterrissait sur la seule categorie designee.
         $net = ESBTPPaiement::netPaidByCategory($this->inscription->id, true);
         $this->assertSame(100000.0, (float) $net[$this->tenue->id]);
+    }
+
+    public function test_le_motif_suit_le_frais_servi_et_preserve_un_texte_manuel(): void
+    {
+        foreach ([150000, 80000] as $montant) {
+            $this->post(route('esbtp.paiements.store'), $this->versement($montant, $this->scolarite))
+                ->assertSessionHasNoErrors()->assertRedirect();
+        }
+        $paiement = ESBTPPaiement::where('inscription_id', $this->inscription->id)->latest('id')->firstOrFail();
+        $this->assertSame('Tenue', $paiement->motif);
+        $this->assertSame('Tenue', $paiement->motifAffiche());
+
+        // Simuler un ancien motif généré à partir du frais désigné.
+        $paiement->metadata = null;
+        $paiement->motif = 'Scolarite';
+        $this->assertSame('Tenue', $paiement->motifAffiche());
+        $this->assertSame('Scolarite', $paiement->motif);
+        $paiement->motif = 'Règlement convenu avec le tuteur';
+        $this->assertSame($paiement->motif, $paiement->motifAffiche());
     }
 
     public function test_un_second_encaissement_sans_dette_a_eteindre_est_refuse(): void

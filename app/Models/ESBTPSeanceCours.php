@@ -313,7 +313,7 @@ class ESBTPSeanceCours extends Model
         $fin = $this->heure_fin;
 
         // Calculer la différence en minutes
-        return $fin->diffInMinutes($debut);
+        return $debut->diffInMinutes($fin);
     }
 
     /**

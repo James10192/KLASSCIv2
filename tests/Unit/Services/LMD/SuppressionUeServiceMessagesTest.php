@@ -46,8 +46,8 @@ class SuppressionUeServiceMessagesTest extends TestCase
      * base doivent valoir non, et l'absence doit rendre le defaut — sans quoi
      * un deploiement changerait le comportement de toutes les instances.
      *
-     * @dataProvider valeursDeReglage
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('valeursDeReglage')]
     public function test_interpretation_du_reglage(mixed $valeur, bool $defaut, bool $attendu): void
     {
         $this->assertSame($attendu, SuppressionUeService::interpreterBooleen($valeur, $defaut));

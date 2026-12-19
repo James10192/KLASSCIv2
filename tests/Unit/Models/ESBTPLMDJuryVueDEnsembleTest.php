@@ -52,10 +52,10 @@ class ESBTPLMDJuryVueDEnsembleTest extends TestCase
     }
 
     /**
-     * @dataProvider titres
      *
      * @param array<int, string> $droits
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('titres')]
     public function test_le_titre_de_supervision_ouvre_la_vue_d_ensemble(array $droits, bool $attendu): void
     {
         $this->assertSame(

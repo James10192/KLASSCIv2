@@ -77,9 +77,7 @@ class MobileProfileResolverTest extends TestCase
         $this->assertSame(MobileProfileResolver::COMPTABLE, $this->resolver(session: 'directeur')->resolve($user));
     }
 
-    /**
-     * @dataProvider permissionsVersProfil
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('permissionsVersProfil')]
     public function test_la_permission_decide_dans_l_ordre_du_dispatcher(array $permissions, string $attendu): void
     {
         $user = $this->utilisateur(superAdmin: false, permissions: $permissions);

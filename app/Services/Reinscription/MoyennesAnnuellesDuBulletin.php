@@ -127,7 +127,7 @@ class MoyennesAnnuellesDuBulletin
     public function decision(?ESBTPInscription $inscription, ESBTPClasse $classe, ?array $annuelle, float|int $repli, bool $sansNote): array
     {
         if (! $classe->isBTS()) {
-            return ['moyenne' => $repli, 'source' => 'lmd_notes_brutes', 'semestres' => null];
+            return ['moyenne' => $sansNote ? null : $repli, 'source' => $sansNote ? 'aucune_note' : 'lmd_notes_brutes', 'semestres' => null];
         }
 
         if ($annuelle === null && $inscription) {
@@ -166,7 +166,7 @@ class MoyennesAnnuellesDuBulletin
             ]);
         }
 
-        return ['moyenne' => $repli, 'source' => $source, 'semestres' => $annuelle];
+        return ['moyenne' => $sansNote ? null : $repli, 'source' => $source, 'semestres' => $annuelle];
     }
 
     /**

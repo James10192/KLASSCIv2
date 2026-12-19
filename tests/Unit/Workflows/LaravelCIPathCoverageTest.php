@@ -37,7 +37,7 @@ class LaravelCIPathCoverageTest extends TestCase
         $workflow = file_get_contents(dirname(__DIR__, 3).'/.github/workflows/laravel-ci.yml');
         $this->assertNotFalse($workflow);
 
-        preg_match_all('/^\\s*(?:run:\\s*)?php artisan test ([^\\r\\n]+)$/m', $workflow, $commands);
+        preg_match_all('/^\h*(?:run:\h*)?php artisan test ([^\r\n]+)\r?$/m', $workflow, $commands);
         $this->assertGreaterThanOrEqual(20, count($commands[1]), 'Les commandes de la CI doivent etre inspectees.');
 
         foreach ($commands[1] as $arguments) {

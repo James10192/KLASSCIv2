@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="{{ asset('css/dashboard-moderne.css') }}?v={{ @filemtime(public_path('css/dashboard-moderne.css')) ?: '1' }}">
 <link rel="stylesheet" href="{{ asset('css/paiements-create-date.css') }}?v={{ @filemtime(public_path('css/paiements-create-date.css')) ?: '1' }}">
 <style>
+    #payment-form [x-cloak] { display: none !important; }
     .pc-recherche-type{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.65rem}
     .pc-recherche-type button{border:1px solid #bfdbfe;color:#0453cb;background:#fff;padding:.5rem .75rem;border-radius:10px;cursor:pointer;font-size:.78rem;font-weight:700}
     .pc-recherche-type button.is-active{background:#0453cb;color:#fff}
@@ -156,6 +157,7 @@
     }
 
     .pc-fee-sub {
+        flex-wrap: wrap;
         display: flex;
         justify-content: space-between;
         margin-top: 0.35rem;
@@ -767,7 +769,7 @@
                             <input type="hidden" name="etudiant_id" value="{{ $etudiant->id }}">
                         </div>
                     @else
-                        <div x-data="caisseInscriptionPicker()">
+                        <div x-data="caisseInscriptionPicker()" x-cloak>
                             <div class="pc-recherche-type">
                                 <button type="button" :class="{ 'is-active': !rechercheAnciens }" @click="changerPortee(false)">
                                     Inscriptions de cette année
@@ -1008,6 +1010,7 @@
                     <div class="pc-ledger-meta">
                         <span id="total-progress">0 % payé</span>
                         <span id="total-paid">0 F payé</span>
+                        <span id="total-pending" hidden></span>
                     </div>
                 </div>
                 <div id="categories-progress"></div>
@@ -1041,6 +1044,9 @@ $(function() {
     
     let currentStudent = null;
     let currentInscription = null;
+    // Une réponse lente ne doit jamais rétablir les frais du dossier précédent,
+    // même si le caissier est revenu entre-temps sur le même étudiant.
+    let versionDossier = 0;
     let studentBalance = null;
     let categories = [];
     let selectedCategory = null;
@@ -1060,6 +1066,7 @@ $(function() {
 
     // Gestion de la sélection d'étudiant
     $('#etudiant_id').on('change', function() {
+        versionDossier++;
         var etudiantId = $(this).val();
         currentStudent = etudiantId;
         
@@ -1123,6 +1130,7 @@ $(function() {
     
     // Charger les inscriptions de l'étudiant
     function loadInscriptions(etudiantId) {
+        const version = versionDossier;
         debugLog('=== Chargement des inscriptions pour étudiant:', etudiantId);
         debugLog('URL complète:', "{{ route('esbtp.api.etudiants.inscriptions') }}" + "?etudiant_id=" + etudiantId);
         
@@ -1136,6 +1144,7 @@ $(function() {
                 debugLog('Data:', settings.data);
             },
             success: function(data) {
+                if (version !== versionDossier) return;
                 debugLog('✅ Inscriptions reçues avec succès:', data);
                 var inscriptions = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : []);
                 debugLog('Nombre d\'inscriptions:', inscriptions.length);
@@ -1215,6 +1224,7 @@ $(function() {
                 }
             },
             error: function(xhr, status, error) {
+                if (version !== versionDossier) return;
                 debugError('Erreur chargement inscriptions:', {status, error, response: xhr.responseText});
                 $('#student-progress-section').show();
                 showInscriptionNotice('warning', 'Impossible de charger les inscriptions. Reessayez.');
@@ -1224,6 +1234,7 @@ $(function() {
     
     // Charger les soldes de l'étudiant
     function loadStudentBalance(etudiantId, inscriptionId = null) {
+        const version = versionDossier;
         debugLog('=== Chargement des soldes pour étudiant:', etudiantId, 'inscription:', inscriptionId);
         
         $.ajax({
@@ -1234,11 +1245,13 @@ $(function() {
             },
             dataType: 'json',
             success: function(data) {
+                if (version !== versionDossier) return;
                 debugLog('Soldes reçus:', data);
                 studentBalance = data;
                 updateProgressDisplay(data);
             },
             error: function(xhr, status, error) {
+                if (version !== versionDossier) return;
                 studentBalance = null;
                 resetProgressDisplay();
                 debugWarn('Impossible de charger les soldes:', {status, error});
@@ -1248,6 +1261,9 @@ $(function() {
     
     // Gestion du changement d'inscription
     $('#inscription_id').on('change', function() {
+        versionDossier++;
+        studentBalance = null;
+        resetProgressDisplay();
         var inscriptionId = $(this).val();
         window.dispatchEvent(new CustomEvent('caisse-inscription-changed', { detail: { inscriptionId: inscriptionId } }));
         debugLog('Inscription sélectionnée:', inscriptionId);
@@ -1268,6 +1284,7 @@ $(function() {
     
     // Charger les catégories de frais disponibles
     function loadCategories(inscriptionId) {
+        const version = versionDossier;
         debugLog('=== Chargement des catégories pour inscription:', inscriptionId);
         
         $.ajax({
@@ -1275,6 +1292,7 @@ $(function() {
             data: { inscription_id: inscriptionId },
             dataType: 'json',
             success: function(data) {
+                if (version !== versionDossier) return;
                 debugLog('Catégories reçues:', data);
                 var categoriesData = Array.isArray(data) ? data : [];
                 categories = categoriesData;
@@ -1286,6 +1304,7 @@ $(function() {
                 }
             },
             error: function(xhr, status, error) {
+                if (version !== versionDossier) return;
                 debugError('Erreur chargement catégories:', {status, error, response: xhr.responseText});
             }
         });
@@ -1624,20 +1643,28 @@ $(function() {
         }
         
         var totalPaid = 0;
+        var totalPending = 0;
+        var totalCovered = 0;
+        var totalRemaining = 0;
         var totalDue = 0;
         var html = '';
         
         // Calculer les totaux et créer l'affichage pour chaque catégorie
         Object.keys(balanceData.categories).forEach(function(categoryId) {
             var categoryBalance = balanceData.categories[categoryId];
-            var paid = Number(categoryBalance.paid || 0);
+            var paid = Number(categoryBalance.validated_paid ?? categoryBalance.paid ?? 0);
+            var pending = Number(categoryBalance.pending || 0);
             var total = Number(categoryBalance.total || 0);
-            var remaining = Math.max(0, total - paid);
+            var remaining = Math.max(0, total - paid - pending);
+            var advance = total > 0 ? Math.max(0, paid - total) : 0;
+            totalCovered += Math.min(total, paid);
+            totalRemaining += remaining;
+            totalPending += pending;
 
             totalPaid += Number.isFinite(paid) ? paid : 0;
             totalDue += Number.isFinite(total) ? total : 0;
             
-            var percentage = total > 0 ? Math.round((paid / total) * 100) : 0;
+            var percentage = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
             
             html += `
                 <div class="category-progress">
@@ -1650,6 +1677,8 @@ $(function() {
                     </div>
                     <div class="pc-fee-sub">
                         <span>${formatAmount(paid)} F payé</span>
+                        ${advance > 0 ? '<span>dont ' + formatAmount(advance) + ' F d’avance</span>' : ''}
+                        ${pending > 0 ? '<span>' + formatAmount(pending) + ' F en attente</span>' : ''}
                         <span>${formatAmount(total)} F dû</span>
                     </div>
                 </div>
@@ -1658,8 +1687,8 @@ $(function() {
 
         $('#categories-progress').html(html);
 
-        var totalRemaining = Math.max(0, totalDue - totalPaid);
-        var totalPercentage = totalDue > 0 ? Math.round((totalPaid / totalDue) * 100) : 0;
+        $('#total-pending').prop('hidden', totalPending <= 0).text(formatAmount(totalPending) + ' F en attente');
+        var totalPercentage = totalDue > 0 ? Math.round((totalCovered / totalDue) * 100) : 0;
         $('#total-remaining').text(formatAmount(totalRemaining) + ' F');
         $('#total-progress').text(totalPercentage + ' % payé');
         $('#total-paid').text(formatAmount(totalPaid) + ' F payé');
@@ -1670,6 +1699,7 @@ $(function() {
         $('#total-remaining').text('0 F');
         $('#total-progress').text('0 % payé');
         $('#total-paid').text('0 F payé');
+        $('#total-pending').prop('hidden', true).empty();
     }
     
     // Obtenir l'icône pour un type de catégorie
@@ -1748,6 +1778,9 @@ $(function() {
     
     // Réinitialiser la sélection de catégorie
     function resetCategorySelection() {
+        clearTimeout(repartitionTimer);
+        repartitionRequete?.abort();
+        repartitionRequete = null;
         $('#category-options').html('');
         $('#selected_category_id').val('');
         $('#amount-suggestions').html('');

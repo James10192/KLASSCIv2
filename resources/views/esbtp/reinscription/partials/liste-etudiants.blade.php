@@ -96,7 +96,9 @@
                     @endphp
                     
                     <div style="display: flex; flex-direction: column; align-items: center; gap: 4px;">
-                        @if($voirFinances ?? false)
+                        @if(($voirFinances ?? false) && ! ($etudiant->solde_disponible ?? true))
+                        <small>Solde indisponible</small>
+                        @elseif($voirFinances ?? false)
                         <div style="font-weight: 600; color: #1f2937;">{{ number_format($montantAttendu, 0, ',', ' ') }} FCFA</div>
                         <small style="color: #64748b;">Attendu</small>
                         
@@ -142,6 +144,12 @@
                         </span>
                     @else
                     @switch($analyse['decision'] ?? '')
+                        @case('valide')
+                            <span class="badge success">Réinscription validée</span>
+                            @break
+                        @case('abandon')
+                            <span class="badge warning">Abandon</span>
+                            @break
                         @case('passage')
                             <span class="badge success">
                                 <i class="fas fa-arrow-up"></i> Passage

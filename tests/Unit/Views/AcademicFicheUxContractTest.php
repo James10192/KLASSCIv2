@@ -8,7 +8,7 @@ class AcademicFicheUxContractTest extends TestCase
 {
     private function view(string $name): string
     {
-        return file_get_contents(__DIR__.'/../../../resources/views/'.$name);
+        return str_replace("\r\n", "\n", file_get_contents(__DIR__.'/../../../resources/views/'.$name));
     }
 
     public function test_student_and_inscription_keep_their_primary_content_before_notes(): void
