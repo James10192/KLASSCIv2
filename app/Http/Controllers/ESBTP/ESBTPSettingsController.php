@@ -47,12 +47,14 @@ class ESBTPSettingsController extends Controller
         'school_website',
         'school_acronym',
         'school_subtitle',
+        'diplome_validation_mode',
     ];
 
     private const CHAMPS_ETABLISSEMENT_LIBELLES = [
         'school_mobile' => "Téléphone mobile de l'établissement",
         'school_postal_code' => 'Code postal',
         'school_website' => 'Site web',
+        'diplome_validation_mode' => 'Circuit de validation des diplômes',
         'school_subtitle' => "Sous-titre de l’établissement",
         'school_acronym' => "Sigle de l'établissement",
     ];
@@ -110,6 +112,10 @@ class ESBTPSettingsController extends Controller
         if (($refus = $this->refuserLesBornesInvalides($request)) !== null) {
             return $refus;
         }
+
+        $request->validate([
+            'setting_diplome_validation_mode' => ['sometimes', 'required', 'string', 'in:independante,manuelle,automatique'],
+        ]);
 
         $sousTitre = $request->input('setting_school_subtitle');
         if ($sousTitre !== null && (!is_string($sousTitre) || mb_strlen($sousTitre) > 200 || preg_match('/[<>]/u', $sousTitre))) {
@@ -776,6 +782,11 @@ class ESBTPSettingsController extends Controller
                     }
 
                     $setting = Setting::where('key', $settingKey)->first();
+
+                    // Le mode de validation doit toujours passer par la clé exacte validée ci-dessus.
+                    if (($setting?->key ?? $settingKey) === 'diplome_validation_mode' && $key !== 'setting_diplome_validation_mode') {
+                        continue;
+                    }
 
                     if ($setting) {
                         if ($settingKey === 'mailpulse_api_key' && is_string($value)) {

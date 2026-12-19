@@ -44,7 +44,10 @@ footer { text-align:center; }
 </head>
 <body>
 @include('esbtp.diplomes.modeles.filigrane')
-@if($brouillon)<div class="filigrane">BROUILLON</div>@endif
+@if($brouillon)<div class="filigrane">BROUILLON</div>
+@elseif(\App\Domain\Diplomes\SimulationCev::fictif($donnees))
+    <div class="filigrane" style="font-size:22pt;opacity:.32">TEST · SANS VALEUR OFFICIELLE</div>
+@endif
 <header><table><tr>
 @include('esbtp.diplomes.modeles.logo', ['position'=>'left','classique'=>false])
     <td style="width:{{ isset($images['logo']) && ($config['position_logo'] ?? 'left') !== 'center' ? 80 : 100 }}%">@include('esbtp.diplomes.modeles.logo', ['position'=>'center','classique'=>false])<strong>{!! nl2br(e(mb_strtoupper($ecole))) !!}</strong>

@@ -1190,6 +1190,28 @@
                         <small id="school-subtitle-help" class="text-muted d-block mt-1">Sous le nom de l’établissement sur les attestations LMD. Facultatif, 200 caractères maximum.</small>
                     </div>
 
+                    @can('system.manage')
+                        <div class="form-group" style="grid-column: 1 / -1">
+                            <label class="form-label-modern" for="diplome-validation-mode">
+                                <i class="fas fa-graduation-cap text-primary" aria-hidden="true"></i>
+                                Circuit de validation des diplômes LMD
+                            </label>
+                            @php $circuitDiplomes = old('setting_diplome_validation_mode', \App\Domain\Diplomes\CircuitValidation::mode()); @endphp
+                            <select id="diplome-validation-mode" name="setting_diplome_validation_mode"
+                                    class="form-control form-control-modern" aria-describedby="diplome-validation-help">
+                                <option value="independante" @selected($circuitDiplomes === 'independante')>Validation indépendante par une autre personne</option>
+                                <option value="manuelle" @selected($circuitDiplomes === 'manuelle')>Auto-validation avec confirmation manuelle</option>
+                                <option value="automatique" @selected($circuitDiplomes === 'automatique')>Validation automatique des dossiers complets</option>
+                            </select>
+                            <small id="diplome-validation-help" class="text-muted d-block mt-1">
+                                Par défaut, un second valideur contrôle la pièce. Si l’auteur est habilité à valider,
+                                il peut confirmer son dossier en mode manuel. En mode automatique, la validation intervient
+                                à l’enregistrement du dossier complet. Le justificatif reste obligatoire et l’émission reste une étape distincte.
+                            </small>
+                            @error('setting_diplome_validation_mode')<small class="text-danger">{{ $message }}</small>@enderror
+                        </div>
+                    @endcan
+
                     <div class="form-group">
                         <label class="form-label-modern">
                             <i class="fas fa-map-marker-alt text-primary"></i>

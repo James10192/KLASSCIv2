@@ -12,21 +12,30 @@
         dt,footer{color:#475569;font-size:.9rem}dd{margin:0 0 1rem;font-weight:600}
         footer{border-top:1px solid #e2e8f0;padding-top:1rem}.valide{color:#047857}.annule,.remplace{color:#9f1239}
         @media print{body{background:white}main{margin:0 auto}}
+        article{border:0;padding-top:0;overflow:hidden;box-shadow:0 12px 48px #0c315410}
+        article:before{content:'';display:block;margin:0 -2rem 1rem;height:6px;background:linear-gradient(90deg,{{ $primary ?? '#0453cb' }} 84%,{{ $accent ?? '#f59e0b' }} 84%)}
+        header{display:flex;align-items:center;gap:1rem;color:#19334e;font-size:1.1rem;margin-bottom:1rem}
+        header img{width:74px;height:74px;object-fit:contain}
     </style>
 </head>
 <body>
 <main>
     <article>
-        <header>Vérification d’une attestation</header>
+        <header>@if(!empty($logo))<img src="{{ $logo }}" alt="">@endif
+            {{ $resultat['etablissement'] ?? 'Vérification d’une attestation' }}
+        </header>
         @if($resultat)
-            <h1 class="{{ $resultat['statut'] }}">{{ ['valide' => 'Attestation valide', 'annule' => 'Attestation annulée', 'remplace' => 'Attestation remplacée'][$resultat['statut']] }}</h1>
+            @if($resultat['fictif'])<strong>TEST · SANS VALEUR OFFICIELLE</strong>@endif
+            <h1 class="{{ $resultat['statut'] }}">{{ ['valide' => $resultat['fictif'] ? 'Attestation de test reconnue' : 'Attestation valide', 'annule' => 'Attestation annulée', 'remplace' => 'Attestation remplacée'][$resultat['statut']] }}</h1>
             <dl>
                 <dt>Établissement émetteur</dt><dd>{{ $resultat['etablissement'] }}</dd>
                 <dt>Document</dt><dd>{{ $resultat['type'] }}</dd>
                 <dt>Référence</dt><dd>{{ $resultat['reference'] }}</dd>
                 <dt>Date d’émission</dt><dd>{{ $resultat['date'] }}</dd>
             </dl>
-            @if($resultat['statut'] === 'valide')
+            @if($resultat['fictif'])
+                <p>Exercice sur données fictives. Ce document ne certifie aucun diplôme.</p>
+            @elseif($resultat['statut'] === 'valide')
                 <p>Comparez la référence et la date avec votre exemplaire. Pour confirmer l’identité du titulaire, contactez l’établissement.</p>
             @else
                 <p>Ce document n’est plus valable. Demandez un exemplaire à jour au titulaire.</p>
@@ -35,7 +44,7 @@
             <h1>Attestation non vérifiable</h1>
             <p>Vérifiez le lien du QR ou contactez l’établissement émetteur.</p>
         @endif
-        <footer>Ce contrôle porte sur l’attestation émise par l’établissement. Il ne certifie ni une équivalence ni une accréditation.</footer>
+        <footer><b>KLASSCI</b> · Ce contrôle porte sur l’attestation émise par l’établissement. Il ne certifie ni une équivalence ni une accréditation.</footer>
     </article>
 </main>
 </body>

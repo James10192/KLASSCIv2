@@ -9,6 +9,9 @@ Route::middleware('permission:diplomes.view')->group(function () {
     Route::get('sessions', [SessionJuryController::class, 'index'])->name('sessions.index');
 
     Route::middleware('permission:diplomes.create')->group(function () {
+        Route::post('recette/{type}', \App\Http\Controllers\Diplomes\RecetteDiplomeController::class)
+            ->whereIn('type', ['authenticite', 'diplome'])
+            ->middleware(['permission:system.manage', 'throttle:5,1,recette-lmd'])->name('recette');
         Route::get('dossiers/nouveau', [RegistreDiplomeController::class, 'create'])->name('create');
         Route::post('dossiers', [RegistreDiplomeController::class, 'store'])->name('store');
         Route::get('dossiers/{dossier}/modifier', [RegistreDiplomeController::class, 'edit'])->name('edit');

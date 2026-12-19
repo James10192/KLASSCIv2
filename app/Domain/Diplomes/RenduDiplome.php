@@ -77,6 +77,9 @@ final class RenduDiplome
         }
         $config = ConfigurationModele::valider($modele->type, $modele->configuration, ! $brouillon);
         $images = $this->images->embarquer($modele->configuration);
+        if (SimulationCev::fictif($donnees)) {
+            unset($images['signature'], $images['cachet']);
+        }
         $type = $modele->type;
         $personnalise = ($config['style'] ?? 'classique') !== 'classique';
         if ($type !== 'pv') {

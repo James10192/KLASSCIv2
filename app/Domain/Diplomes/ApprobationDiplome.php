@@ -7,9 +7,9 @@ use Illuminate\Validation\ValidationException;
 
 final class ApprobationDiplome
 {
-    public function traiter(DossierDiplome $dossier, int $revision, ?string $motif, ?string $controle): void
+    public function traiter(DossierDiplome $dossier, int $revision, ?string $motif, ?string $controle, bool $automatique = false): void
     {
-        DB::transaction(function () use ($dossier, $revision, $motif, $controle) {
+        DB::transaction(function () use ($dossier, $revision, $motif, $controle, $automatique) {
             $ligne = DossierDiplome::with('session')->lockForUpdate()->findOrFail($dossier->id);
             SaisieDiplome::verifierRevision($ligne, $revision);
             if ($ligne->statut !== 'a_verifier') {
@@ -17,8 +17,12 @@ final class ApprobationDiplome
             }
 
             $acteur = auth()->id();
-            if (in_array($acteur, [$ligne->created_by, $ligne->updated_by, $ligne->session?->depose_par])
-                || $ligne->evenements()->where('acteur_id', $acteur)->whereIn('action', ['Dossier saisi', 'Dossier corrigé'])->exists()) {
+            $mode = CircuitValidation::mode();
+            $participant = CircuitValidation::participant($ligne, $acteur);
+            if ($automatique && ($mode !== 'automatique' || ! auth()->user()->can('diplomes.approve'))) {
+                throw ValidationException::withMessages(['acteur' => 'Validation automatique indisponible.']);
+            }
+            if ($participant && ($mode === 'independante' || ! auth()->user()->can('diplomes.approve'))) {
                 throw ValidationException::withMessages(['acteur' => 'La direction doit désigner un autre valideur que la personne ayant saisi, corrigé ou déposé la pièce.']);
             }
 
@@ -54,7 +58,7 @@ final class ApprobationDiplome
             }
             $ligne->update([
                 'statut' => 'valide', 'approved_by' => $acteur, 'approved_at' => now(),
-                'donnees_approuvees' => $ligne->donnees(), 'revision' => $revision + 1,
+                'donnees_approuvees' => $ligne->donnees() + ['mode_validation' => $mode, 'automatique' => $automatique, 'auto_validation' => $participant], 'revision' => $revision + 1,
             ]);
             EvenementRegistre::tracer($ligne, 'Décision validée', ['donnees' => $ligne->donnees_approuvees]);
         });

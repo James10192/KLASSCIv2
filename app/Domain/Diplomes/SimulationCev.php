@@ -6,6 +6,13 @@ use Illuminate\Support\Facades\URL;
 
 final class SimulationCev
 {
+    public const RECETTE = ['authenticite' => 'TEST-LMD-A01', 'diplome' => 'TEST-LMD-D02'];
+
+    public static function fictif(array $donnees): bool
+    {
+        return self::disponible() && in_array($donnees['matricule'] ?? null, self::RECETTE, true);
+    }
+
     public static function disponible(): bool
     {
         return config('app.tenant_code') === 'presentation';

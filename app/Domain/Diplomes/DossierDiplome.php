@@ -167,7 +167,9 @@ class DossierDiplome extends Model
             && $this->concordeAvecSession()
             && $this->date_jury->lte(today())
             && $this->etudiant_id && $this->approved_by && $this->approved_at
-            && ! in_array($this->approved_by, [$this->created_by, $this->updated_by, $this->session?->depose_par])
+            && (! in_array($this->approved_by, [$this->created_by, $this->updated_by, $this->session?->depose_par])
+                || (($donnees['auto_validation'] ?? false) === true
+                    && in_array($donnees['mode_validation'] ?? null, ['manuelle', 'automatique'], true)))
             && ($donnees['etudiant_id'] ?? null) === $this->etudiant_id
             && ($donnees['decision'] ?? null) === 'admis'
             && filled($donnees['nom'] ?? null) && filled($donnees['matricule'] ?? null)

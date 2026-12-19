@@ -14,6 +14,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-19 · codex/validation-lmd · Circuit de validation des diplômes configurable par établissement et consultation des PDF émis.
+
 - 2026-12-19 · codex/cev-identite · Identité de l’établissement sur la simulation CEV et en-tête des attestations rééquilibré.
 
 - 2026-12-19 · codex/identite-lmd · Personnalisation des attestations LMD selon les paramètres de chaque établissement.

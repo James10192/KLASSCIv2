@@ -52,7 +52,10 @@
 @endphp
 @if($type === 'pv' || !isset($config['retrait_cadre']))<div class="cadre"></div>@endif
 @include('esbtp.diplomes.modeles.filigrane')
-@if($brouillon)<div class="filigrane">BROUILLON</div>@endif
+@if($brouillon)<div class="filigrane">BROUILLON</div>
+@elseif(\App\Domain\Diplomes\SimulationCev::fictif($donnees))
+    <div class="filigrane" style="font-size:22pt;opacity:.32">TEST · SANS VALEUR OFFICIELLE</div>
+@endif
 <table class="entete">
     <tr>
     @include('esbtp.diplomes.modeles.logo', ['position'=>'left','classique'=>true])
