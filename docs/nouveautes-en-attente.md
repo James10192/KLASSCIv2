@@ -50,3 +50,5 @@ Les 100 lignes présentes à c04fe06e sont regroupées en 20 annonces par métie
 - Choisissez le semestre du bilan pédagogique. Les évaluations passées et les saisies manquantes se lisent par classe pour ce semestre, à l’écran et dans le PDF. Les indicateurs annuels sont regroupés à part.
 
 - Sur téléphone, les six filtres des inscriptions restent lisibles sur deux colonnes.
+
+- Le rapport semestriel présente les moyennes sur 20, la répartition des notes et les saisies à vérifier par classe et par matière. Le PDF reprend l’en-tête de l’établissement.

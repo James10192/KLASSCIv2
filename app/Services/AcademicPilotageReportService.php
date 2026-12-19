@@ -31,7 +31,7 @@ class AcademicPilotageReportService
             $base += $semestre;
         }
         if (! $annee) {
-            return $base + ['detail' => []] + array_fill_keys([
+            return $base + ($kind === 'trimestre' ? SemesterGradeSummary::emptyReport() : []) + ['detail' => []] + array_fill_keys([
                 'inscrits_valides', 'actifs', 'non_finalises', 'etudiants_distincts', 'classes',
                 'enseignants', 'edt_manquants', 'etudiants_non_soldes', 'notes_manquantes', 'evaluations',
             ], null);
@@ -52,33 +52,41 @@ class AcademicPilotageReportService
             ->where(fn ($q) => $q->whereNull('annee_universitaire_id')->orWhere('annee_universitaire_id', $id))
             ->distinct()->count('teacher_id');
 
-        // Une évaluation partiellement saisie ne compte pas comme vide.
-        $avecNote = ESBTPNote::select('evaluation_id')->whereColumn('evaluation_id', 'esbtp_evaluations.id');
-        $evaluations = ESBTPEvaluation::where('annee_universitaire_id', $id)
+        $exams = ESBTPEvaluation::where('annee_universitaire_id', $id)
             ->when($variantes !== null, fn ($q) => $q->whereIn('periode', $variantes))
             ->where('date_evaluation', '<', today())
-            ->whereNotIn('status', [ESBTPEvaluation::STATUS_DRAFT, ESBTPEvaluation::STATUS_CANCELLED])
-            ->selectRaw('classe_id, COUNT(*) AS total')
-            ->selectRaw('SUM(CASE WHEN EXISTS ('.$avecNote->toBase()->toSql().') THEN 0 ELSE 1 END) AS vides',
-                $avecNote->toBase()->getBindings())
-            ->groupBy('classe_id')->toBase()->get()->keyBy('classe_id');
+            ->whereNotIn('status', [ESBTPEvaluation::STATUS_DRAFT, ESBTPEvaluation::STATUS_CANCELLED]);
+        if ($kind === 'trimestre') {
+            $base += (new SemesterGradeSummary())->build($exams, $effectifs);
+        } else {
+            // Une évaluation partiellement saisie ne compte pas comme vide.
+            $avecNote = ESBTPNote::select('evaluation_id')->whereColumn('evaluation_id', 'esbtp_evaluations.id');
+            $evaluations = $exams
+                ->selectRaw('classe_id, COUNT(*) AS total')
+                ->selectRaw('SUM(CASE WHEN EXISTS ('.$avecNote->toBase()->toSql().') THEN 0 ELSE 1 END) AS vides',
+                    $avecNote->toBase()->getBindings())
+                ->groupBy('classe_id')->toBase()->get()->keyBy('classe_id');
 
-        $detail = [];
-        if ($kind === 'annuel' || $kind === 'trimestre') {
-            $ids = $kind === 'annuel'
-                ? $effectifs->keys()->merge($evaluations->keys())->unique()->filter()
-                : $evaluations->keys();
-            $noms = ESBTPClasse::whereIn('id', $ids)->pluck('name', 'id');
-            foreach ($ids as $classeId) {
-                $ligne = $evaluations->get($classeId);
-                $detail[] = [
-                    'classe' => $noms->get($classeId) ?? 'Classe archivée #'.$classeId,
-                    'inscriptions' => (int) $effectifs->get($classeId, 0),
-                    'evaluations' => (int) ($ligne->total ?? 0),
-                    'vides' => (int) ($ligne->vides ?? 0),
-                ];
+            $detail = [];
+            if ($kind === 'annuel') {
+                $ids = $effectifs->keys()->merge($evaluations->keys())->unique()->filter();
+                $noms = ESBTPClasse::whereIn('id', $ids)->pluck('name', 'id');
+                foreach ($ids as $classeId) {
+                    $ligne = $evaluations->get($classeId);
+                    $detail[] = [
+                        'classe' => $noms->get($classeId) ?? 'Classe archivée #'.$classeId,
+                        'inscriptions' => (int) $effectifs->get($classeId, 0),
+                        'evaluations' => (int) ($ligne->total ?? 0),
+                        'vides' => (int) ($ligne->vides ?? 0),
+                    ];
+                }
+                $detail = collect($detail)->sortBy('classe', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
             }
-            $detail = collect($detail)->sortBy('classe', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
+            $base += [
+                'notes_manquantes' => (int) $evaluations->sum('vides'),
+                'evaluations' => (int) $evaluations->sum('total'),
+                'detail' => $detail,
+            ];
         }
 
         $payload = $base + [
@@ -90,9 +98,6 @@ class AcademicPilotageReportService
             'enseignants' => $enseignants,
             'edt_manquants' => $effectifs->keys()->filter()->diff($planifiees)->count(),
             'etudiants_non_soldes' => $avecSolde ? $this->unpaidStudents->count($id) : null,
-            'notes_manquantes' => (int) $evaluations->sum('vides'),
-            'evaluations' => (int) $evaluations->sum('total'),
-            'detail' => $detail,
         ];
 
         $this->assertNoAmounts($payload);

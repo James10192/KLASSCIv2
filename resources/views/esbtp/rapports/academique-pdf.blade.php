@@ -1,3 +1,8 @@
+@if($kind === 'trimestre')
+    @component('esbtp.rapports.entete-semestre', ['title' => $title, 'report' => $report, 'school' => $school ?? []])
+        @include('esbtp.rapports.semestre-pdf')
+    @endcomponent
+@else
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -24,15 +29,6 @@
         · Généré le {{ now()->format('d/m/Y') }}
     </div>
     @if($report['annee_id'])
-    @if($kind === 'trimestre')
-        <h2>{{ $report['periode_label'] }}</h2>
-        <table>
-            <tr><th>Évaluations passées du semestre</th><td>{{ $report['evaluations'] }}</td></tr>
-            <tr><th>Sans saisie ce semestre</th><td>{{ $report['notes_manquantes'] }}</td></tr>
-        </table>
-        @include('esbtp.rapports.suivi-semestre')
-        <h2>Bilan annuel · {{ $report['annee'] }}</h2>
-    @endif
     <table>
         <tr><th>Inscriptions validées</th><td>{{ $report['inscrits_valides'] }}</td></tr>
         <tr><th>Classes</th><td>{{ $report['classes'] }}</td></tr>
@@ -41,12 +37,12 @@
         @if($report['avec_solde'])
         <tr><th>Étudiants avec solde restant</th><td>{{ $report['etudiants_non_soldes'] ?? 'Indisponible' }}</td></tr>
         @endif
-        @if($kind !== 'trimestre')
         <tr><th>Évaluations sans saisie</th><td>{{ $report['notes_manquantes'] }}</td></tr>
-        @endif
     </table>
     @endif
     @include('esbtp.rapports.rapprochement')
     <p class="note">Ce rapport est pédagogique. Il affiche des effectifs, jamais de montants.</p>
 </body>
 </html>
+
+@endif

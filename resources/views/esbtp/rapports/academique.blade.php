@@ -208,6 +208,36 @@ document.addEventListener('submit', async function (event) {
 @push('styles')
 <style>
     /* Namespace rp-* : rapports de pilotage académique */
+    .rp-sem { min-width: 0; color: #193350; font-variant-numeric: tabular-nums; }
+    .rp-sem h2 { color: #153253; font-weight: 700; }
+    .rp-sem p { font-size: .84rem; margin: .45rem 0 0; }
+    .rp-overview { display:grid; grid-template-columns: minmax(220px, 2fr) 3fr; gap: 1.25rem; align-items: center; margin: 1rem 0; }
+    .rp-overview span, .rp-key { font-size: .84rem; color: #445974; }
+    .rp-mean { font-size: 2rem; font-weight: 700; line-height: 1.25; }
+    .rp-mean small { font-size: 1rem; font-weight: 500; }
+    .rp-spectrum { display:flex; height: 16px; border-radius: 4px; overflow: hidden; margin: .6rem 0; }
+    .rp-key { display:grid; grid-template-columns: 1fr 1fr; gap: .3rem 1.4rem; padding:0; margin:0; }
+    .rp-key li { display:flex; align-items:center; gap:.45rem; }
+    .rp-key strong { margin-left:auto; }
+    .rp-key i { width:10px; height:10px; border-radius:2px; }
+    .rp-band-0 { background:#aa4658; }
+    .rp-band-1 { background:#de9935; }
+    .rp-band-2 { background:#3683c6; }
+    .rp-band-3 { background:#097267; }
+    .rp-matrix { width:100%; font-size:.875rem; }
+    .rp-matrix :is(th,td) { padding:.7rem; text-align:right; border-bottom:1px solid #dce4ef; white-space:nowrap; }
+    .rp-matrix th:first-child { text-align:left; position:sticky; left:0; background:#fff; }
+    .rp-matrix thead th { background:#edf3fa; color:#304966; font-weight:600; font-size:.81rem; }
+    .rp-matrix thead th:first-child { background:#edf3fa; }
+    .rp-matrix .rp-gap { color:#98470a; background:#fff7e9; font-weight:700; }
+    .rp-matrix meter { width:5rem; vertical-align:middle; margin-right:.5rem; }
+    .rp-matrix meter::-webkit-meter-optimum-value { background:#097267; }
+    .rp-sem summary { padding:.8rem 0; font-weight:600; color:#064fa7; cursor:pointer; }
+    @media (max-width: 850px) {
+        .rp-overview { grid-template-columns:1fr; }
+        .rp-key { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
+        .rp-matrix th:first-child { min-width:7rem; max-width:8rem; white-space:normal; overflow-wrap:break-word; }
+    }
     #rp-annee .au-select { flex: 0 1 185px; }
     .rp-detail { margin-top: 12px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 14px; background: white; }
     .rp-year, .rp-detail h2 { font-size: 1.1rem; color: #0453cb; }

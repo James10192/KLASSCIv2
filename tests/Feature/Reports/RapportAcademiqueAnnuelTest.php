@@ -105,6 +105,12 @@ final class RapportAcademiqueAnnuelTest extends TestCase
                 (9,1,11,'2026-03-01','completed',NULL);
             CREATE TABLE esbtp_notes (id INTEGER PRIMARY KEY, evaluation_id INTEGER, deleted_at TEXT, archived_at TEXT);
             INSERT INTO esbtp_notes VALUES (1,2,NULL,NULL),(2,3,'2026-12-17',NULL),(3,3,NULL,'2026-12-17');
+            ALTER TABLE esbtp_evaluations ADD COLUMN bareme REAL DEFAULT 20;
+            ALTER TABLE esbtp_evaluations ADD COLUMN matiere_id INTEGER DEFAULT 1;
+            CREATE TABLE esbtp_matieres (id INTEGER PRIMARY KEY, name TEXT);
+            INSERT INTO esbtp_matieres VALUES (1,'Maths');
+            ALTER TABLE esbtp_notes ADD COLUMN note REAL DEFAULT 10;
+            ALTER TABLE esbtp_notes ADD COLUMN is_absent INTEGER DEFAULT 0;
             CREATE TABLE esbtp_frais_subscriptions (
                 id INTEGER PRIMARY KEY, inscription_id INTEGER, frais_category_id INTEGER,
                 amount INTEGER, is_active INTEGER, deleted_at TEXT, satisfied_in_kind INTEGER DEFAULT 0
@@ -231,6 +237,8 @@ final class RapportAcademiqueAnnuelTest extends TestCase
         $s2 = $service->build('trimestre', 2, false, 'semestre2');
         $this->assertSame(1, $s2['evaluations']);
         $this->assertSame(0, $s2['notes_manquantes']);
+        $this->assertSame(1, $s2['stats']['partielles']);
+        $this->assertNull($s1['stats']['moyenne']);
         $this->assertSame(4, $s2['inscrits_valides']);
         $this->assertNull($s2['etudiants_non_soldes']);
 
@@ -242,6 +250,26 @@ final class RapportAcademiqueAnnuelTest extends TestCase
         $this->assertSame(1, $s5['detail'][0]['vides']);
         $this->assertSame(3, $service->build('annuel', 2, false)['evaluations']);
         $this->assertSame(3, $service->build('rentree', 2, false)['evaluations']);
+    }
+
+    public function test_repartition_sur_vingt_exclut_absences_archives_et_notes_hors_bareme(): void
+    {
+        DB::statement("ALTER TABLE esbtp_evaluations ADD COLUMN periode TEXT DEFAULT 'semestre1'");
+        DB::statement('UPDATE esbtp_evaluations SET bareme = 10 WHERE id = 2');
+        DB::statement('INSERT INTO esbtp_notes (evaluation_id, note, is_absent) VALUES
+            (2,0,0),(2,4,0),(2,5,0),(2,7,0),(2,11,0),(2,0,1),(4,12,0),(6,16,0)');
+        $report = app(AcademicPilotageReportService::class)->build('trimestre', 2, false);
+        $stats = $report['stats'];
+        $this->assertSame(5, $stats['notes']);
+        $this->assertSame(10.4, $stats['moyenne']);
+        $this->assertSame([1, 1, 1, 2], $stats['tranches']);
+        $this->assertSame(1, $stats['absences']);
+        $this->assertSame(1, $stats['hors_bareme']);
+        $this->assertSame('Maths', $report['matieres'][0]['matiere']);
+        foreach ($stats as $key => $value) {
+            $this->assertSame($value, $report['detail'][0][$key]);
+            $this->assertSame($value, $report['matieres'][0][$key]);
+        }
     }
 
     public function test_choix_vide_et_variantes_de_semestre_sans_requete_par_classe(): void
