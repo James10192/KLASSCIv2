@@ -19,3 +19,13 @@ file_put_contents(getenv('RUNNER_TEMP').'/routes-recette.json', json_encode($pag
 foreach (explode(' ', 'reports.academic.trimestre reports.academic.rentree reports.academic.annuel diplomes.view diplomes.issue diplomes.request_own diplomes.templates diplomes.create diplomes.approve system.manage emplois_temps.view notes.view classes.view inscriptions.view planning.view') as $permission) {
     $agent->givePermissionTo(Spatie\Permission\Models\Permission::findOrCreate($permission, 'web'));
 }
+auth()->setUser($agent);
+$jury = App\Domain\Diplomes\SessionJury::create([
+    'reference'=>'PV-DEMO-01', 'date_jury'=>'2026-06-30', 'promotion'=>'Licence 2026',
+    'type_jury'=>'Soutenance','annee_universitaire_id'=>$annee->id, 'created_by'=>$agent->id,
+]);
+$dossier = app(App\Domain\Diplomes\SaisieDiplome::class)->enregistrer([
+    'matricule'=>$eleve->matricule, 'decision'=>'admis', 'diplome'=>'Licence',
+    'specialite'=>'Génie civil','annee'=>'2025-2026','date_jury'=>'2026-06-30',
+], null);
+file_put_contents(getenv('RUNNER_TEMP').'/demo.json',json_encode(['fiche'=>'diplomes/dossiers/'.$dossier->id,'correction'=>'diplomes/dossiers/'.$dossier->id.'/modifier','jury'=>'diplomes/sessions/'.$jury->id]));

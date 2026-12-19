@@ -136,7 +136,7 @@
                         @if($type !== 'pv' && \App\Domain\Diplomes\SimulationCev::disponible())
                             @can('diplomes.view')
                                 <button name="simulation" class="btn-acasi secondary"><i class="fas fa-qrcode" aria-hidden="true"></i> Simuler le CEV</button>
-                                <a id="dm-simulation" target="_blank" rel="noopener" hidden><i class="fas fa-external-link-alt" aria-hidden="true"></i> Vérifier le CEV fictif (30 min)</a>
+                                <a class="btn-acasi secondary" id="dm-simulation" target="_blank" rel="noopener" hidden><i class="fas fa-external-link-alt" aria-hidden="true"></i> Vérifier le CEV fictif (30 min)</a>
                             @endcan
                         @endif
                     </form>
@@ -146,7 +146,7 @@
                             <button class="btn-acasi primary" @disabled(!$source->apercu_le)>Publier la version {{ $source->version }}</button>
                         </form>
                     @endunless
-                    <a id="dm-open" download="apercu-lmd.pdf" hidden><i class="fas fa-download" aria-hidden="true"></i> Télécharger le PDF</a>
+                    <a class="btn-acasi secondary" id="dm-open" download="apercu-lmd.pdf" hidden><i class="fas fa-download" aria-hidden="true"></i> Télécharger le PDF</a>
                 </div>
             @endif
             <div id="dm-confirm" class="dm-result" role="region" aria-label="Confirmer l’action" hidden>

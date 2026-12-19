@@ -82,4 +82,15 @@
     #dm-root form .dm-actions > .btn-acasi {flex:1 0 100%}
     #dm-root :is(input,select,textarea):not([type=hidden],[type=checkbox]) {font-size:1rem}
 }
+#dm-root .header-actions {display:flex;gap:8px;flex-wrap:wrap}
+#dm-root #dm-guide {position:fixed;width:min(32rem,94vw);padding:20px;border:0;border-radius:18px;max-height:80dvh;margin:auto;color:#0f172a;background:white;box-shadow:0 16px 54px #0f172a33;overflow-wrap:anywhere}
+#dm-root #dm-guide::backdrop {background:#0f172a55}
+#dm-root #dm-guide.dm-tour {margin:auto auto 12px;max-height:43dvh}
+#dm-root #dm-guide .dm-actions {margin:12px 0 0;justify-content:flex-end}
+#dm-root #dm-guide [data-close] {margin-right:auto}
+#dm-root .dm-highlight {outline:4px solid var(--dm-blue);outline-offset:3px;scroll-margin-bottom:40vh}
+@media(max-width:520px) {
+    #dm-root #dm-guide {padding:14px}
+    #dm-root #dm-guide .btn-acasi {padding:8px}
+}
 </style>
