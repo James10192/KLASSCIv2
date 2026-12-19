@@ -1,9 +1,10 @@
 @extends('layouts.app')
 @section('title', 'Dossier de diplôme')
+@include('diplomes.presentation')
 @section('content')
 <main class="dip-wrap">
     <div class="dip-line">
-        <a href="{{ route('esbtp.diplomes.index') }}">← Registre des diplômes</a>
+        <a href="{{ route('esbtp.diplomes.index') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> Registre des diplômes</a>
         @if($dossier->session_id)
             <a href="{{ route('esbtp.diplomes.sessions.show',$dossier->session_id) }}">Retour au PV {{ $dossier->reference_pv }}</a>
         @endif

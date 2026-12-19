@@ -74,19 +74,12 @@
     @else
         <div class="rp-filter">
             <label>Classe<input type="search" data-rp-search placeholder="Rechercher une classe"></label>
-            <label>Suivi
-                <select data-rp-mode>
-                    <option value="all">Toutes les classes</option>
-                    <option value="unplanned">Sans planning ({{ $report['edt_manquants'] }})</option>
-                    <option value="unstaffed">Sans enseignant ({{ $sansProf }})</option>
-                    @if($annuel)
-                        <option value="missing">Saisies manquantes</option>
-                        <option value="partial">Saisies à vérifier</option>
-                        <option value="low">Moyenne sous 10/20</option>
-                        <option value="absent">Avec absences</option>
-                    @endif
-                </select>
-            </label>
+            <div class="rp-control">
+                    <label for="rp-mode">Suivi</label>
+                    <x-au-select id="rp-mode" data-rp-mode label="Suivi" value="all" :placeholder-is-first-option="false"
+                        :options=" ['all'=>'Toutes les classes', 'unplanned'=>'Sans planning ('.$report['edt_manquants'].')', 'unstaffed'=>'Sans enseignant ('.$sansProf.')']
+                        + ($annuel ? ['missing'=>'Saisies manquantes', 'partial'=>'Saisies à vérifier', 'low'=>'Moyenne sous 10/20', 'absent'=>'Avec absences'] : [])" />
+                </div>
             <output aria-live="polite">{{ $lignes->count() }} / {{ $lignes->count() }}</output>
             <small>Le filtre s’applique au tableau. Le PDF conserve toutes les classes.</small>
         </div>

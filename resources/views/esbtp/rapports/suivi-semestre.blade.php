@@ -61,15 +61,11 @@
                     <summary>Détail des matières par classe ({{ count($lignes) }})</summary>
                 <div class="rp-filter">
                     <label>Classe ou matière <input type="search" placeholder="Rechercher…" data-rp-search></label>
-                    <label>Afficher
-                        <select data-rp-mode>
-                            <option value="all">Toutes les matières</option>
-                            <option value="missing">Sans saisie</option>
-                            <option value="partial">À vérifier</option>
-                            <option value="low">Moyenne sous 10/20</option>
-                            <option value="absent">Avec absences</option>
-                        </select>
-                    </label>
+                    <div class="rp-control">
+                    <label for="rp-mode">Suivi</label>
+                    <x-au-select id="rp-mode" data-rp-mode label="Suivi" value="all" :placeholder-is-first-option="false"
+                        :options=" ['all'=>'Toutes les matières', 'missing'=>'Sans saisie', 'partial'=>'À vérifier', 'low'=>'Moyenne sous 10/20', 'absent'=>'Avec absences']" />
+                </div>
                     <output aria-live="polite">{{ count($lignes) }} / {{ count($lignes) }}</output>
                     <small>Ces filtres concernent uniquement le tableau. Le PDF couvre tout le semestre.</small>
                 </div>

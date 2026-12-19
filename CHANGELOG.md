@@ -12,6 +12,17 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Scolarité et diplômes · comparatifs de décembre
+
+Captures Chromium en CI sur données fictives. Le dépôt du procès-verbal signé actualise la fiche du jury sur place. Les CEV distinguent les simulations des pièces émises.
+
+- Le guide accompagne la préparation des modèles LMD. (`public/images/nouveautes/2026-12/dec19-modeles-avant.webp`, `public/images/nouveautes/2026-12/dec19-modeles-apres.webp`)
+- Les demandes, les modèles et les émissions par lot sont regroupés en haut du registre. (`public/images/nouveautes/2026-12/dec19-registre-avant.webp`, `public/images/nouveautes/2026-12/dec19-registre-apres.webp`)
+- Le bilan distingue les dossiers finalisés et les classes à organiser. (`public/images/nouveautes/2026-12/dec19-rentree-avant.webp`, `public/images/nouveautes/2026-12/dec19-rentree-apres.webp`)
+- Le bilan annuel regroupe les effectifs et les évaluations de l’année choisie. (`public/images/nouveautes/2026-12/dec19-annuel-avant.webp`, `public/images/nouveautes/2026-12/dec19-annuel-apres.webp`)
+- Le filtre de semestre permet de repérer les évaluations sans saisie. (`public/images/nouveautes/2026-12/dec19-semestre-avant.webp`, `public/images/nouveautes/2026-12/dec19-semestre-apres.webp`)
+- Les six filtres tiennent sur deux colonnes sur téléphone. (`public/images/nouveautes/2026-12/dec19-inscriptions-avant.webp`, `public/images/nouveautes/2026-12/dec19-inscriptions-apres.webp`)
+
 ### Émission simultanée des attestations LMD
 
 Correction du blocage qui pouvait interrompre une première émission lorsque deux agents travaillaient sur des dossiers différents.

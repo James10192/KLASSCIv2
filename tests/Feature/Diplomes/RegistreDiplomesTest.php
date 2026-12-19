@@ -214,7 +214,8 @@ class RegistreDiplomesTest extends TestCase
         ]);
         $pdf = $this->get(route('esbtp.diplomes.sessions.imprimer', $session))->assertOk();
         $this->assertStringStartsWith('%PDF-', $pdf->getContent());
-        $this->post(route('esbtp.diplomes.sessions.scan', $session), ['preuve' => $this->preuve()])->assertSessionHasNoErrors();
+        $this->postJson(route('esbtp.diplomes.sessions.scan', $session), ['preuve' => $this->preuve()])
+            ->assertOk()->assertExactJson(['message' => 'PV signé archivé. Vérifiez les décisions par rapport au scan.']);
         $this->post(route('esbtp.diplomes.sessions.scan', $session), ['preuve' => $this->preuve()])->assertSessionHasErrors('preuve');
         foreach (['diplome' => 'Master', 'specialite' => 'Commerce'] as $champ => $valeur) {
             $this->postJson(route('esbtp.diplomes.store'), [$champ => $valeur, 'session_id' => $session->id] + $this->saisie())

@@ -1,8 +1,9 @@
 @extends('layouts.app')
 @section('title', 'Décision du jury')
+@include('diplomes.presentation')
 @section('content')
 <main class="dip-wrap">
-    <a href="{{ $session ? route('esbtp.diplomes.sessions.show', $session) : route('esbtp.diplomes.index') }}">← {{ $session ? 'Session '.$session->reference : 'Registre des diplômes' }}</a>
+    <a href="{{ $session ? route('esbtp.diplomes.sessions.show', $session) : route('esbtp.diplomes.index') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> {{ $session ? 'Session '.$session->reference : 'Registre des diplômes' }}</a>
     <h1>{{ $dossier->exists ? 'Corriger la décision' : ($session ? 'Saisir une décision' : 'Reprendre un dossier historique') }}</h1>
     @include('diplomes.retour')
     @if($dossier->motif_retour)<p class="dip-alert">{{ $dossier->motif_retour }}</p>@endif
@@ -23,13 +24,9 @@
                 <input required maxlength="100" name="matricule" autocomplete="off" value="{{ old('matricule', $dossier->matricule) }}">
                 @if($identite)<small>Identité initiale · {{ $identite->nom_complet }}</small>@endif
             </label>
-            <label class="dip-field">Décision du jury
-                <select required name="decision">
-                    @foreach($dossier::DECISIONS as $code => $libelle)
-                        <option value="{{ $code }}" @selected(old('decision', $dossier->decision) === $code)>{{ $libelle }}</option>
-                    @endforeach
-                </select>
-            </label>
+            <div class="dip-field">Décision du jury
+                <x-au-select name="decision" label="Décision du jury" :options="$dossier::DECISIONS" :value="old('decision', $dossier->decision ?? array_key_first($dossier::DECISIONS))" :placeholder-is-first-option="false" required />
+            </div>
             @if(!$session)
                 <label class="dip-field">Année ou promotion<input required name="annee" maxlength="40" value="{{ old('annee', $dossier->annee) }}" placeholder="2024-2025"></label>
                 <label class="dip-field">Date du jury<input type="date" required name="date_jury" max="{{ today()->toDateString() }}" value="{{ old('date_jury', $dossier->date_jury?->toDateString()) }}"></label>

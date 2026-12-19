@@ -1199,15 +1199,18 @@
                             @php $circuitDiplomes = old('setting_diplome_validation_mode', \App\Domain\Diplomes\CircuitValidation::mode()); @endphp
                             <select id="diplome-validation-mode" name="setting_diplome_validation_mode"
                                     class="form-control form-control-modern" aria-describedby="diplome-validation-help">
-                                <option value="independante" @selected($circuitDiplomes === 'independante')>Validation indépendante par une autre personne</option>
-                                <option value="manuelle" @selected($circuitDiplomes === 'manuelle')>Auto-validation avec confirmation manuelle</option>
-                                <option value="automatique" @selected($circuitDiplomes === 'automatique')>Validation automatique des dossiers complets</option>
+                                <option value="independante" @selected($circuitDiplomes === 'independante')>Indépendante</option>
+                                <option value="manuelle" @selected($circuitDiplomes === 'manuelle')>Manuelle</option>
+                                <option value="automatique" @selected($circuitDiplomes === 'automatique')>Automatique</option>
                             </select>
-                            <small id="diplome-validation-help" class="text-muted d-block mt-1">
-                                Par défaut, un second valideur contrôle la pièce. Si l’auteur est habilité à valider,
-                                il peut confirmer son dossier en mode manuel. En mode automatique, la validation intervient
-                                à l’enregistrement du dossier complet. Le justificatif reste obligatoire et l’émission reste une étape distincte.
-                            </small>
+                            <div id="diplome-validation-help" class="mt-2" style="color:#334155;line-height:1.55">
+                                <p class="mb-2">Le justificatif reste obligatoire dans les trois modes. L’émission du document reste une étape distincte.</p>
+                                <ul class="mb-0 ps-3">
+                                    <li><strong>Indépendante</strong> — une autre personne contrôle le dossier. C’est le mode par défaut.</li>
+                                    <li><strong>Manuelle</strong> — l’auteur habilité peut confirmer lui-même son dossier.</li>
+                                    <li><strong>Automatique</strong> — un dossier complet est validé dès son enregistrement.</li>
+                                </ul>
+                            </div>
                             @error('setting_diplome_validation_mode')<small class="text-danger">{{ $message }}</small>@enderror
                         </div>
                     @endcan

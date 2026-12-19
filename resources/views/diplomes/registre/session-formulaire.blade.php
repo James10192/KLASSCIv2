@@ -1,8 +1,9 @@
 @extends('layouts.app')
 @section('title', 'Nouvelle session de jury')
+@include('diplomes.presentation')
 @section('content')
 <main class="dip-wrap">
-    <a href="{{ route('esbtp.diplomes.sessions.index') }}">← Sessions et PV</a>
+    <a href="{{ route('esbtp.diplomes.sessions.index') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> Sessions et PV</a>
     <h1>Nouvelle session de jury</h1>
     @include('diplomes.retour')
     <form class="dip-card" method="post" action="{{ route('esbtp.diplomes.sessions.store') }}" enctype="multipart/form-data">
@@ -13,13 +14,9 @@
             <label class="dip-field">Date du jury<input required type="date" name="date_jury" value="{{ old('date_jury') }}"></label>
             <label class="dip-field">Promotion<input required name="promotion" maxlength="190" value="{{ old('promotion') }}"></label>
             <label class="dip-field">Type de jury ou de conseil<input required name="type_jury" maxlength="100" value="{{ old('type_jury') }}"></label>
-            <label class="dip-field">Année universitaire
-                <select required name="annee_universitaire_id">
-                    @foreach($annees as $annee)
-                        <option value="{{ $annee->id }}" @selected(old('annee_universitaire_id', $anneeId) == $annee->id)>{{ $annee->display_name }}</option>
-                    @endforeach
-                </select>
-            </label>
+            <div class="dip-field">Année universitaire
+                <x-au-select name="annee_universitaire_id" label="Année universitaire" :options="$annees->pluck('display_name','id')" :value="old('annee_universitaire_id', $anneeId)" :placeholder-is-first-option="false" required />
+            </div>
             <div class="dip-field">Classe facultative
                 <x-au-select name="classe_id" :value="old('classe_id', $classeId)" :options="$classes" :searchable="true" label="Classe" placeholder="Sans classe, par matricule"/>
             </div>
