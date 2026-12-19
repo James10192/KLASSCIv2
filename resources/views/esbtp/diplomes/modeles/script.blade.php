@@ -63,7 +63,12 @@
             const valeur = champs.namedItem('config[' + texte.dataset.dmText + ']').value;
             if (texte.textContent !== valeur) texte.textContent = valeur;
         });
-        trouver('.dm-sheet').dataset.orientation = champs.namedItem('config[orientation]').value;
+        const format = champs.namedItem('config[format]');
+        const orientation = champs.namedItem('config[orientation]');
+        const feuille = trouver('.dm-sheet');
+        feuille.dataset.format = format.value;
+        feuille.dataset.orientation = orientation.value;
+        trouver('#dm-paper').textContent = [format, orientation].map(champ => champ.selectedOptions[0].textContent).join(' · ');
         trouver('#dm-hint').textContent = 'Enregistrez les modifications avant de vérifier le nouvel aperçu.';
     }
     async function suite() {

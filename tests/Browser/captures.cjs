@@ -60,6 +60,12 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                     await page.screenshot({path:dir+'/doc-captures/'+name+'-'+width+'-'+(PHASE==='apres'?'apres':'avant')+'.png'});
                     if(['pv','authenticite','licence'].includes(name)){
                         await page.evaluate(()=>{
+                           for (const [key,value] of [['format','Letter'],['orientation','landscape']]){
+                              const e=document.querySelector('[name="config['+key+']"]');
+                              e.value=value;
+                              e.dispatchEvent(new Event('input',{bubbles:true}));
+                           }
+                           if(document.querySelector('#dm-paper').textContent!=='Lettre US · Paysage'||getComputedStyle(document.querySelector('.dm-sheet')).aspectRatio.replace(/ /g,'')!=='22/17') throw Error('format non actualisé');
                            const t=document.querySelector('[name="config[titre]"]');
                            t.value='Exemple';
                            t.dispatchEvent(new Event('input',{bubbles:true}));

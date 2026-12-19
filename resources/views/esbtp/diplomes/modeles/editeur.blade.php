@@ -17,7 +17,7 @@
     <aside class="dm-side">
         <section class="main-card" id="dm-preview">
             <h2><i class="fas fa-file-pdf" aria-hidden="true"></i>Aperçu sur données fictives</h2>
-            <div class="dm-muted">{{ $config['format'] }} · {{ $config['orientation'] === 'portrait' ? 'Portrait' : 'Paysage' }} · {{ $source ? 'Version '.$source->version : 'Sans version' }}</div>
+            <div class="dm-muted"><span id="dm-paper">{{ $config['format'] === 'Letter' ? 'Lettre US' : $config['format'] }} · {{ $config['orientation'] === 'portrait' ? 'Portrait' : 'Paysage' }}</span> · {{ $source ? 'Version '.$source->version : 'Sans version' }}</div>
             @if($source)
                 <div class="dm-actions">
                     <form id="dm-view" action="{{ route('esbtp.diplomes.modeles.apercu', $source) }}" method="post" target="_blank">
@@ -47,7 +47,7 @@
                 </div>
             </div>
             <div id="dm-empty" class="dm-empty dm-muted">
-                <div class="dm-sheet" aria-hidden="true" data-orientation="{{ $config['orientation'] }}">
+                <div class="dm-sheet" aria-hidden="true" data-format="{{ $config['format'] }}" data-orientation="{{ $config['orientation'] }}">
                     <strong data-dm-text="etablissement">{{ $config['etablissement'] }}</strong>
                     <b data-dm-text="titre">{{ $config['titre'] }}</b>
                     <span class="dm-lines"></span>
@@ -67,13 +67,6 @@
                 </div>
                 <canvas role="img" aria-label="Brouillon PDF"></canvas>
             </section>
-        </section>
-        <section class="main-card dm-archive">
-            <h2>Historique des versions</h2>
-            <div id="dm-history">@include('esbtp.diplomes.modeles.historique')</div>
-            @if($versions->hasMorePages())
-                <a class="btn-acasi secondary" style="margin-top:12px" id="dm-more" href="{{ route('esbtp.diplomes.modeles.index', ['type'=>$type,'cursor'=>$versions->nextCursor()->encode()]) }}" data-url="{{ $versions->nextPageUrl() }}">Charger plus</a>
-            @endif
         </section>
     </aside>
     <section class="main-card">
@@ -188,5 +181,12 @@
                 <p class="dm-muted">Le PV conserve la référence de la session du jury.</p>
             @endif
         </form>
+    </section>
+    <section class="main-card dm-archive">
+        <h2>Historique des versions</h2>
+        <div id="dm-history">@include('esbtp.diplomes.modeles.historique')</div>
+        @if($versions->hasMorePages())
+            <a class="btn-acasi secondary" style="margin-top:12px" id="dm-more" href="{{ route('esbtp.diplomes.modeles.index', ['type'=>$type,'cursor'=>$versions->nextCursor()->encode()]) }}" data-url="{{ $versions->nextPageUrl() }}">Charger plus</a>
+        @endif
     </section>
 </div>

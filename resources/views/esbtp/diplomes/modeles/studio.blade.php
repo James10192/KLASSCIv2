@@ -90,7 +90,7 @@
 #dm-root .dm-grid .main-card {padding:clamp(16px,2vw,28px);margin:0;min-width:0;border:0;background:none;border-radius:0}
 #dm-root .dm-grid h2 {margin:0 0 4px}
 #dm-root .dm-grid > section {border-left:1px solid #d8e1ef}
-#dm-root .dm-side .dm-archive {border-top:1px solid #d8e1ef}
+#dm-root .dm-grid > .dm-archive {grid-column:1/-1;border-left:0;border-top:1px solid #d8e1ef}
 #dm-root .dm-side:has(#dm-frame:not([hidden])) {position:static}
 #dm-root .dm-identity {padding:16px 0 6px;border-top:1px solid #d8e1ef}
 #dm-root .dm-empty {display:grid;justify-items:center;align-content:center;gap:16px;text-align:center;margin-top:14px;padding:24px 12px;background:#edf2f9;border-radius:8px}
@@ -103,6 +103,8 @@
     font-size:.65rem;overflow-wrap:anywhere;line-height:1.3
 }
 #dm-root .dm-sheet[data-orientation="landscape"] {width:min(90%,310px);aspect-ratio:297/210}
+#dm-root .dm-sheet[data-format="Letter"] {aspect-ratio:17/22}
+#dm-root .dm-sheet[data-format="Letter"][data-orientation="landscape"] {aspect-ratio:22/17}
 #dm-root .dm-sheet strong {width:100%;padding-bottom:8px;border-bottom:1px solid #cbd5e1;color:#033a8e}
 #dm-root .dm-sheet b {font-size:.78rem;color:#0f172a}
 #dm-root .dm-lines {display:block;width:100%;height:3px;background:#cbd5e1;box-shadow:0 7px #cbd5e1,0 14px #cbd5e1;margin-bottom:14px}
@@ -114,10 +116,9 @@
 @container (max-width:840px) {
     #dm-root .dm-grid {grid-template-columns:minmax(0,1fr)}
     #dm-root .dm-side {position:static;display:contents}
-    #dm-root .dm-archive {order:2}
     #dm-root .dm-grid > section {border:0;border-top:1px solid #d8e1ef}
     #dm-root .dm-empty {grid-template-columns:auto 1fr;align-items:center;text-align:left;padding:12px;gap:12px}
-    #dm-root .dm-sheet,#dm-root .dm-sheet[data-orientation] {width:48px;aspect-ratio:210/297;padding:8px 6px;justify-content:center}
+    #dm-root .dm-sheet,#dm-root .dm-sheet[data-orientation] {width:48px;padding:8px 6px;justify-content:center}
     #dm-root .dm-sheet > :not(.dm-lines) {display:none}
     #dm-root .dm-lines {height:2px}
 }
@@ -130,5 +131,5 @@
     #dm-root .dm-commands .btn-acasi {padding:6px 8px}
     #dm-root .dm-grid .main-card {padding:14px}
 }
-@media print { #dm-root .dm-grid{display:block}#dm-root .dm-side,#dm-root .dm-actions,#dm-root button{display:none} }
+@media print { #dm-root .dm-grid{display:block}#dm-root .dm-side,#dm-root .dm-archive,#dm-root .dm-actions,#dm-root button{display:none} }
 </style>
