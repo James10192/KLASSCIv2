@@ -40,7 +40,7 @@ final class StylesAttestation
             throw new InvalidArgumentException('Présentation inconnue pour cette attestation.');
         }
         if ($style === 'classique') {
-            $cles = ['titre', 'texte', 'format', 'orientation', 'marge', 'espacement', 'bordure', 'police', 'taille', 'couleur', 'encre', 'champs'];
+            $cles = ['titre', 'texte', 'format', 'orientation', 'marge', 'espacement', 'bordure', 'police', 'taille', 'champs'];
 
             return ['style' => $style] + array_intersect_key(ConfigurationModele::initiale($type), array_flip($cles)) + $config;
         }
@@ -58,9 +58,7 @@ final class StylesAttestation
             'bordure' => $lettre ? 'none' : 'double',
             'police' => $lettre ? 'DejaVu Serif' : 'DejaVu Sans',
             'taille' => $lettre ? 11 : 10,
-            'couleur' => '#187346',
-            'encre' => '#202426',
             'champs' => ['mention', 'naissance', 'civilite', ...($type === 'authenticite' ? ['nationalite'] : [])],
-        ] + self::COULEURS + $config;
+        ] + $config;
     }
 }

@@ -1178,6 +1178,18 @@
                         @enderror
                     </div>
 
+                    <div class="form-group" style="grid-column: 1 / -1">
+                        <label class="form-label-modern" for="school-subtitle">
+                            <i class="fas fa-align-center text-primary" aria-hidden="true"></i>
+                            Sous-titre de l’établissement
+                        </label>
+                        <textarea id="school-subtitle" class="form-control form-control-modern"
+                                  name="setting_school_subtitle" rows="2" maxlength="200"
+                                  aria-describedby="school-subtitle-help"
+                                  placeholder="Filières, domaines de formation ou devise">{{ old('setting_school_subtitle', \App\Helpers\SettingsHelper::get('school_subtitle', '')) }}</textarea>
+                        <small id="school-subtitle-help" class="text-muted d-block mt-1">Sous le nom de l’établissement sur les attestations LMD. Facultatif, 200 caractères maximum.</small>
+                    </div>
+
                     <div class="form-group">
                         <label class="form-label-modern">
                             <i class="fas fa-map-marker-alt text-primary"></i>

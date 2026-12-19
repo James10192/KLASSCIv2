@@ -25,7 +25,7 @@
         .signatures { page-break-inside: avoid; }
         .signatures td { text-align: center; vertical-align: top; }
         .signer { height: 17mm; }
-        .signer img { max-height: 16mm; max-width: 24mm; }
+        .signer img { max-height: {{ isset($config['hauteur_signature']) ? $config['hauteur_signature'].'px' : '16mm' }}; max-width: 24mm; }
         .pied { padding-top: 2mm; border-top: .5pt solid {{ $config['couleur'] }}; text-align: center; }
         .jury td, .jury th { border: .5pt solid #94a3b8; padding: 1.5mm; text-align: left; }
         .jury thead th { background: #f1f5f9 !important; color: {{ $config['couleur'] }} !important; }
@@ -50,15 +50,16 @@
         return preg_match('/^(\d{4})-(\d{2})-(\d{2})/', (string) $date, $m) ? "$m[3]/$m[2]/$m[1]" : $date;
     };
 @endphp
-<div class="cadre"></div>
+@if($type === 'pv' || !isset($config['retrait_cadre']))<div class="cadre"></div>@endif
+@include('esbtp.diplomes.modeles.filigrane')
 @if($brouillon)<div class="filigrane">BROUILLON</div>@endif
 <table class="entete">
     <tr>
-        @isset($images['logo'])
-            <td style="width:24mm"><img src="{{ $images['logo'] }}" style="max-width:21mm;max-height:20mm" alt=""></td>
-        @endisset
-        <td><div class="ecole">{{ $config['etablissement'] ?? 'Établissement à préciser' }}@if(filled($config['sigle'] ?? null)) ({{ $config['sigle'] }})@endif</div>
+    @include('esbtp.diplomes.modeles.logo', ['position'=>'left','classique'=>true])
+        <td>@include('esbtp.diplomes.modeles.logo', ['position'=>'center','classique'=>true])<div class="ecole">{{ $config['etablissement'] ?? 'Établissement à préciser' }}@if(filled($config['sigle'] ?? null)) ({{ $config['sigle'] }})@endif</div>
             <div class="petit">{!! nl2br(e($config['entete'] ?? '')) !!}</div></td>
+    @include('esbtp.diplomes.modeles.logo', ['position'=>'right','classique'=>true])
+
         <td class="reperes petit"><strong style="color:{{ $config['couleur_reference'] ?? $config['encre'] }}">{{ $numero }}</strong>
             @if($brouillon)<div class="brouillon">Sans valeur officielle</div>@endif
             @if($type !== 'pv')<div>@if(filled($config['ville'] ?? null)){{ $config['ville'] }}, @endif{{ $dateFr($donnees['date_emission'] ?? now()) }}</div>@endif

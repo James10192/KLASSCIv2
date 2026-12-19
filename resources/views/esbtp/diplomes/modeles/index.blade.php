@@ -61,6 +61,13 @@
         #dm-root #dm-preview h2 {display:flex;gap:10px;align-items:center}
         #dm-root #dm-preview h2 i {color:#ab4538}
         #dm-root .dm-version:last-child {border:0}
+        #dm-root .dm-identity {margin:18px 0;padding:16px;background:#f6f9fc;border:1px solid #dce5ef;border-radius:14px}
+        #dm-root .dm-brand {display:flex;align-items:flex-start;gap:12px;overflow-wrap:anywhere}
+        #dm-root .dm-brand small {display:block;color:#526479;margin-bottom:3px}
+        #dm-root .dm-palette {display:flex;flex:none;overflow:hidden;width:40px;height:40px;border-radius:11px}
+        #dm-root .dm-palette i {flex:1}
+        #dm-root .dm-identity .dm-actions {margin:12px 0}
+        #dm-root .dm-identity p {margin:0}
         @media print { #dm-root .dm-grid{display:block}#dm-root .dm-side,#dm-root .dm-actions,#dm-root button{display:none} }
     </style>
     @can('diplomes.view')<a class="dm-back" href="{{ route('esbtp.diplomes.index') }}"><i class="fas fa-arrow-left"></i> Registre des diplômes</a>@endcan

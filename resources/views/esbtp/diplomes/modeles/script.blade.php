@@ -164,15 +164,41 @@
         trouver('#dm-preview').scrollIntoView({block: 'nearest'});
     }
     zone.addEventListener('input', event => {
-        if (event.target.closest('#dm-form')) invalider();
+        if (event.target.closest('#dm-form')) {
+            const champ = event.target;
+            const choix = /^(import|retirer)_(logo|signature)$/.exec(champ.name);
+            if (choix && champ.checked) {
+                const autre = champ.form.elements.namedItem((choix[1] === 'import' ? 'retirer_' : 'import_') + choix[2]);
+                if (autre) autre.checked = false;
+            }
+            invalider();
+        }
     });
     zone.addEventListener('click', event => {
+        const identite = event.target.closest('[data-dm-identity]');
+        if (identite) {
+            const form = identite.form;
+            confirmer('Reprendre le nom, le sous-titre, les couleurs, le logo disponible, les coordonnées du signataire et le filigrane de l’établissement ? Les fichiers de signature restent inchangés.', 'Reprendre', () => {
+                for (const [cle, valeur] of Object.entries(JSON.parse(identite.dataset.dmIdentity))) {
+                    const champ = form.elements.namedItem('config[' + cle + ']');
+                    if (champ) champ.value = valeur ?? '';
+                }
+                if (form.elements.import_logo) {
+                    form.elements.import_logo.checked = true;
+                    if (form.elements.retirer_logo) form.elements.retirer_logo.checked = false;
+                }
+                invalider();
+                dire('Paramètres repris. Vérifiez le brouillon avant publication.');
+                identite.focus();
+            });
+            return;
+        }
         const appliquer = event.target.closest('[data-dm-apply]');
         if (appliquer) {
             const form = appliquer.form;
             const selection = form.elements.namedItem('config[style]').selectedOptions[0];
             const preset = JSON.parse(selection.dataset.dmPreset);
-            confirmer('Remplacer le titre, l’introduction, la mise en page, les couleurs et les champs visibles par le préréglage « ' + selection.textContent + ' » ?', 'Appliquer', () => {
+            confirmer('Remplacer le titre, l’introduction, la mise en page et les champs visibles par le préréglage « ' + selection.textContent + ' » ?', 'Appliquer', () => {
                 for (const [cle, valeur] of Object.entries(preset)) {
                     if (cle === 'champs') {
                         form.querySelectorAll('input[name="config[champs][]"]').forEach(champ => {

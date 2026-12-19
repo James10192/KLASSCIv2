@@ -102,7 +102,7 @@ final class RenduDiplome
             $canvas->page_text($canvas->get_width() - 100, $canvas->get_height() - 22, '{PAGE_NUM} / {PAGE_COUNT}', $font, 8);
         }
 
-        if ($personnalise) {
+        if ($personnalise || ($type !== 'pv' && isset($config['retrait_cadre']))) {
             CadreAttestation::dessiner($canvas, $config);
         }
 

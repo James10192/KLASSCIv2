@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Diplomes;
 
 use App\Domain\Diplomes\SimulationCev;
+use App\Domain\Diplomes\IdentiteModele;
+use App\Helpers\SettingsHelper;
+use Illuminate\Validation\ValidationException;
 use App\Domain\Diplomes\ConfigurationModele;
 use App\Domain\Diplomes\ImagesModele;
 use App\Domain\Diplomes\ModeleDiplome;
@@ -22,11 +25,15 @@ final class ModelesController extends Controller
             : ModeleDiplome::where('type', $type)->latest('version')->first();
         $publication = ModeleDiplome::where('type', $type)->where('actif', true)->value('version');
         $config = $source?->configuration ?? ConfigurationModele::initiale($type);
+        $pdf = SettingsHelper::getPdfSettings();
+        $identite = IdentiteModele::reglages($type, $pdf);
+        $logoEcole = filled(SettingsHelper::get('school_logo')) && $pdf['show_logo'];
+        $signatureEcole = filled($pdf['signature_director']) && $pdf['show_director_signature'];
         $versions = $this->versions($type);
         $vue = $request->ajax() ? 'editeur' : 'index';
 
         return response()->view('esbtp.diplomes.modeles.'.$vue, compact(
-            'type', 'source', 'publication', 'config', 'versions'
+            'type', 'source', 'publication', 'config', 'versions', 'identite', 'logoEcole', 'signatureEcole'
         ))->header('Cache-Control', 'private, no-store');
     }
 
@@ -48,7 +55,10 @@ final class ModelesController extends Controller
         foreach (ImagesModele::CHAMPS as $cle => $nom) {
             $regles[$cle] = ['nullable', 'image', 'mimes:png,jpg,jpeg', 'max:1536', 'dimensions:max_width=1800,max_height=1800'];
         }
-        $request->validate($regles);
+        $request->validate($regles + [
+            'import_logo' => ['sometimes', 'boolean'],
+            'import_signature' => ['sometimes', 'boolean'],
+        ]);
         $source = $request->filled('source_id')
             ? ModeleDiplome::where('type', $type)->findOrFail($request->integer('source_id'))
             : null;
@@ -56,6 +66,13 @@ final class ModelesController extends Controller
         foreach (ImagesModele::CHAMPS as $cle => $nom) {
             if ($fichier = $request->file($cle)) {
                 $config[$cle] = $images->enregistrer($fichier);
+            } elseif ($cle !== 'cachet' && $request->boolean('import_'.$cle)) {
+                $pdf = SettingsHelper::getPdfSettings();
+                $actif = $pdf[$cle === 'logo' ? 'show_logo' : 'show_director_signature'];
+                if (!$actif || !($empreinte = $images->importerEcole($cle))) {
+                    throw ValidationException::withMessages([$cle => $nom.' indisponible dans les paramètres PDF. Vérifiez le fichier ou désactivez son import.']);
+                }
+                $config[$cle] = $empreinte;
             } elseif (! $request->boolean('retirer_'.$cle) && isset($source->configuration[$cle])) {
                 $config[$cle] = $source->configuration[$cle];
             }
