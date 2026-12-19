@@ -16,20 +16,25 @@
 @endphp
 <section class="rp-detail rp-sem rp-bilan">
     <h2>{{ $annuel ? 'Bilan pédagogique' : 'Préparation de la rentrée' }} · {{ $report['annee'] }}</h2>
+    @if(!$report['actifs'] && !$report['classes'] && !$report['evaluations'])
+        <p class="rp-empty" role="status">Aucun dossier actif ni évaluation passée pour cette année. Sélectionnez une autre année pour consulter les données disponibles.</p>
+    @else
     <div class="rp-ratios">
         @foreach($mesures as [$libelle, $part, $total, $unite])
             <div>
-                <div>{{ $libelle }} <strong>{{ $taux($part, $total) }}</strong></div>
+                <span>{{ $libelle }}</span>
+                <strong>{{ $taux($part, $total) }}</strong>
                 @if($total)
                     <progress aria-label="{{ $libelle }}" value="{{ $part }}" max="{{ $total }}"></progress>
                     <small>{{ $part }} sur {{ $total }} {{ $unite }}</small>
                 @else
-                    <small>Calcul indisponible · 0 {{ $unite }}</small>
+                    <small>0 {{ $unite }}</small>
                 @endif
             </div>
         @endforeach
     </div>
-    @if($annuel && $stats)
+    @endif
+    @if($annuel && $stats && $report['evaluations'])
         <div class="rp-overview">
             <div>
                 <span>Moyenne des {{ $stats['notes'] }} notes exploitables</span>

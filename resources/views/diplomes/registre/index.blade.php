@@ -2,7 +2,7 @@
 @section('title', 'Registre des diplômes')
 @include('diplomes.presentation')
 @section('content')
-<main class="dip-wrap">
+<main class="dip-wrap dip-register">
     <header class="dip-hero">
         <div class="dip-heading"><i class="fas fa-graduation-cap" aria-hidden="true"></i><div><h1>Registre des diplômes</h1><p>Vérifiez la décision avant émission.</p></div></div>
         <nav class="dip-actions" aria-label="Gestion des diplômes">
@@ -32,11 +32,11 @@
         <form class="dip-actions" action="{{ route('esbtp.diplomes.index') }}" data-dip-filter>
             @if($session)<input type="hidden" name="session_id" value="{{ $session->id }}">@endif
             @if($etudiant)<input type="hidden" name="etudiant_id" value="{{ $etudiant->id }}">@endif
-            <label class="dip-field">Rechercher
+            <label class="dip-field">Recherche dans le registre
                 <input type="search" placeholder="Matricule, diplôme ou PV" name="q" maxlength="100" value="{{ request('q') }}">
             </label>
-            <div class="dip-field">File de traitement
-                <x-au-select name="statut" label="File de traitement" :options="['' => 'Tous les dossiers', 'pret' => 'Admissions validées', 'a_verifier' => 'À vérifier', 'correction' => 'En correction', 'non_admis' => 'Sans admission']" :value="request('statut', '')" :placeholder-is-first-option="false" />
+            <div class="dip-field">État du dossier
+                <x-au-select name="statut" label="État du dossier" :options="['' => 'Tous les dossiers', 'pret' => 'Admissions validées', 'a_verifier' => 'À vérifier', 'correction' => 'En correction', 'non_admis' => 'Sans admission']" :value="request('statut', '')" :placeholder-is-first-option="false" />
             </div>
             <button class="dip-btn"><i class="fas fa-filter"></i> Filtrer</button>
             <a href="{{ route('esbtp.diplomes.index') }}">Tout afficher</a>

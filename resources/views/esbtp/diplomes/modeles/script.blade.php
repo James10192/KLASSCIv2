@@ -58,7 +58,13 @@
         trouver('#dm-frame').hidden = true;
         if (trouver('#dm-open')) trouver('#dm-open').hidden = true;
         trouver('#dm-empty').hidden = false;
-        trouver('#dm-empty').textContent = 'Enregistrez les modifications avant de vérifier le nouvel aperçu.';
+        const champs = trouver('#dm-form').elements;
+        zone.querySelectorAll('[data-dm-text]').forEach(texte => {
+            const valeur = champs.namedItem('config[' + texte.dataset.dmText + ']').value;
+            if (texte.textContent !== valeur) texte.textContent = valeur;
+        });
+        trouver('.dm-sheet').dataset.orientation = champs.namedItem('config[orientation]').value;
+        trouver('#dm-hint').textContent = 'Enregistrez les modifications avant de vérifier le nouvel aperçu.';
     }
     async function suite() {
         const bouton = trouver('#dm-more');
@@ -138,7 +144,8 @@
         lien.href = fichier;
         lien.hidden = false;
         cadre.hidden = true;
-        const vide = trouver('#dm-empty');
+        const vide = trouver('#dm-hint');
+        trouver('#dm-empty').hidden = false;
         vide.hidden = false;
         vide.textContent = 'Rendu du PDF…';
         try {

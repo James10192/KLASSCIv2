@@ -2,7 +2,7 @@
 @section('title', 'Demandes d’attestations')
 @include('diplomes.presentation')
 @section('content')
-<main class="dip-wrap">
+<main class="dip-wrap dip-register">
     <a href="{{ route('esbtp.diplomes.index') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> Registre des diplômes</a>
     <header class="dip-hero"><div class="dip-heading"><i class="fas fa-inbox" aria-hidden="true"></i><div><h1>Demandes d’attestations</h1><p>Recherche par matricule.</p></div></div></header>
     @include('diplomes.retour')

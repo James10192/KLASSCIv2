@@ -9,11 +9,15 @@
     <form class="dip-card" method="post" action="{{ route('esbtp.diplomes.sessions.store') }}" enctype="multipart/form-data">
         @csrf
         <p>Créez une session par PV. Avec une classe, la liste des candidats et leurs moyennes seront proposées pour examen par le jury.</p>
+        <h2 class="dip-group">Procès-verbal du jury</h2>
         <div class="dip-grid">
             <label class="dip-field">Référence du PV<input required name="reference" maxlength="100" value="{{ old('reference') }}"></label>
             <label class="dip-field">Date du jury<input required type="date" name="date_jury" value="{{ old('date_jury') }}"></label>
-            <label class="dip-field">Promotion<input required name="promotion" maxlength="190" value="{{ old('promotion') }}"></label>
             <label class="dip-field">Type de jury ou de conseil<input required name="type_jury" maxlength="100" value="{{ old('type_jury') }}"></label>
+        </div>
+        <h2 class="dip-group">Promotion et formation</h2>
+        <div class="dip-grid">
+            <label class="dip-field">Promotion<input required name="promotion" maxlength="190" value="{{ old('promotion') }}"></label>
             <div class="dip-field">Année universitaire
                 <x-au-select name="annee_universitaire_id" label="Année universitaire" :options="$annees->pluck('display_name','id')" :value="old('annee_universitaire_id', $anneeId)" :placeholder-is-first-option="false" required />
             </div>

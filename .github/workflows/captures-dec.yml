@@ -93,7 +93,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/doc-captures"
           cp .env.testing .env
           failed=0
-          for phase in apres avant; do
+          for phase in apres; do
             if [ "$phase" != apres ]; then
               source="da635f7a5b5cab334a5f419ee3442bee98ba233b"
               if [ "$phase" = avant-finance ]; then source="$FINANCE"; fi

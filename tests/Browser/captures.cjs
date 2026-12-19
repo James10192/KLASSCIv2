@@ -2,14 +2,15 @@ const fs = require('node:fs');
 const puppeteer = require('puppeteer-core');
 const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
 (async () => {
-    const pages={semestre:'rapports/semestre',annuel:'rapports/annuel',rentree:'rapports/rentree',registre:'diplomes',demandes:'diplomes/demandes',sessions:'diplomes/sessions',etudiant:'diplomes/mes-attestations'};
+    const pages={pv:'diplomes/modeles?type=pv',authenticite:'diplomes/modeles?type=authenticite',licence:'diplomes/modeles?type=diplome',semestre:'rapports/semestre',annuel:'rapports/annuel',rentree:'rapports/rentree',registre:'diplomes',modeles:'diplomes/modeles',sessions:'diplomes/sessions',session:'diplomes/sessions/nouvelle',dossier:'diplomes/dossiers/nouveau',demandes:'diplomes/demandes',lot:'diplomes/lot',etudiant:'diplomes/mes-attestations',reglages:'settings'};
+    Object.assign(pages, JSON.parse(fs.readFileSync(dir+"/demo.json")));
     for(const key in pages) pages[key]='/esbtp/'+pages[key];
     const browser = await puppeteer.launch({executablePath:CHROME_BIN});
     const report = [];
     try {
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
         for (const [name,path] of Object.entries(pages)) {
-            for (const width of [320]) {
+            for (const width of [390,1440,320]) {
                 const page = await browser.newPage();
                 const errors = [];
                 const item = {name,width,phase:PHASE,errors};
@@ -48,18 +49,23 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         }
                     }
                     await page.evaluate(()=>document.fonts.ready);
-                    console.log(name,PHASE,await page.title());
-                    console.log(name,width,await page.evaluate(()=>[document.body.scrollWidth,document.querySelector('h1,h2')?.innerText]));
-                    if(name==='inscriptions'){
-                        await page.$eval('#inscriptions-filter-form',el=>window.scrollBy(0,el.getBoundingClientRect().top-96));
-                        await new Promise(resolve=>setTimeout(resolve,650));
+                    if(name==='reglages'){
+                       await page.$eval('#diplome-validation-mode',el=>el.scrollIntoView({block:'center'}));
+                       await new Promise(resolve=>setTimeout(resolve,700));
                     }
-                    const metrics=await page.evaluate(()=>{
-                        const hero=document.querySelector('.rdx-hero,.dip-hero');
-                        return [Math.round(hero.getBoundingClientRect().height),document.body.scrollWidth,...Array.from(hero.querySelectorAll('a,button'),el=>Math.round(el.getBoundingClientRect().height))];
-                    });
-                    console.log('BANDEAU',name,width,PHASE,metrics.join(','));
+                    const [w,h] = await page.evaluate(()=>[document.documentElement.scrollWidth, document.querySelector('.rdx-hero,.dip-hero')?.offsetHeight]);
+                    console.log('VISUEL',name,width,w,h,errors.length);
+                    if(w>width+1||errors.length) process.exitCode=1;
+                    console.log(name,width,await page.evaluate(()=>[document.body.scrollWidth,document.querySelector('h1,h2')?.innerText]));
                     await page.screenshot({path:dir+'/doc-captures/'+name+'-'+width+'-'+(PHASE==='apres'?'apres':'avant')+'.png'});
+                    if(['pv','authenticite','licence'].includes(name)){
+                        await page.evaluate(()=>{
+                           const t=document.querySelector('[name="config[titre]"]');
+                           t.value='Exemple';
+                           t.dispatchEvent(new Event('input',{bubbles:true}));
+                           if(document.querySelector('[data-dm-text="titre"]').textContent!=='Exemple') throw Error('titre non actualisé');
+                        });
+                    }
                     if(name==='modeles' && PHASE==='apres'){
                         for(const [key,action] of [['help','aide'],['tour','guide']]){
                             await page.click('[data-page-'+key+'-open]');
@@ -69,7 +75,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                             await page.waitForSelector('#dm-guide[open]',{hidden:true,timeout:2500});
                         }
                     }
-                } catch(e){console.error(name,item.status,e.message)}
+                } catch(e){process.exitCode=1; console.error(name,item.status,e.message)}
                 finally{await page.close()}
             }
         }
