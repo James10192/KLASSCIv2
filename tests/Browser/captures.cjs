@@ -10,7 +10,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
     try {
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
         for (const [name,path] of Object.entries(pages)) {
-            if(!['reglages','pv','licence','authenticite','modeles'].includes(name))continue;
+
             for (const width of [390,1440,320]) {
                 const page = await browser.newPage();
                 const errors = [];
@@ -61,6 +61,25 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                     if(w>width+1||errors.length) process.exitCode=1;
                     console.log(name,width,await page.evaluate(()=>[document.body.scrollWidth,document.querySelector('h1,h2')?.innerText]));
                     await page.screenshot({path:dir+'/doc-captures/'+name+'-'+width+'-'+(PHASE==='apres'?'apres':'avant')+'.png'});
+                    if(['annuel','rentree','semestre'].includes(name)){
+                        await page.focus('.rp-views input:checked');
+                        for(const key of ['detail','calcul']){
+                           await page.keyboard.press('ArrowRight');
+                           await page.waitForSelector('#rp-'+key,{visible:true,timeout:2000});
+                           await page.screenshot({path:dir+'/doc-captures/'+name+'-'+key+'-'+width+'-apres.png'});
+                        }
+                        console.log('RAPPORT OK',name,width);
+                    }
+                    if(name==='registre'){
+                        await page.click('input[name="statut"][value="correction"]');
+                        await page.waitForFunction(()=>location.search.includes('statut=correction') && document.querySelectorAll('.dip-record').length===2,{timeout:4000});
+                        await page.screenshot({path:dir+'/doc-captures/corrections-'+width+'-apres.png'});
+                        await page.click('input[name="statut"][value="pret"]');
+                        await page.waitForFunction(()=>location.search.includes('statut=pret') && !document.querySelector('.dip-record'),{timeout:4000});
+                        await page.click('input[name="statut"][value=""]');
+                        await page.waitForFunction(()=>document.querySelectorAll('.dip-record').length===7,{timeout:4000});
+                        console.log('FILTRES OK',width);
+                    }
                     if(['reglages','licence','authenticite'].includes(name)){
                         const trigger = name==='reglages'?'.settings-diplomes .au-select-trigger':'#dm-form .au-select-trigger[aria-label="Style"]';
                         await page.$eval(trigger,b=>b.scrollIntoView({block:'center'}));

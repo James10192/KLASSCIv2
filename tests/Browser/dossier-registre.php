@@ -30,3 +30,12 @@ $dossier = app(App\Domain\Diplomes\SaisieDiplome::class)->enregistrer([
 ], null);
 file_put_contents(getenv('RUNNER_TEMP').'/demo.json',json_encode(['fiche'=>'diplomes/dossiers/'.$dossier->id,'correction'=>'diplomes/dossiers/'.$dossier->id.'/modifier','jury'=>'diplomes/sessions/'.$jury->id]));
 \App\Models\ESBTPEtudiant::whereKey($eleve->id)->update(["user_id"=>$agent->id]);
+
+foreach (['Génie civil', 'Topographie', 'Bâtiment et urbanisme', 'Travaux publics', 'Géologie et mines', 'Hydraulique'] as $i => $specialite) {
+    $student = App\Models\ESBTPEtudiant::factory()->create(['nom'=>'EXEMPLE', 'prenoms'=>['Awa','Ali','Sarah','Abel','Mariam','Yao'][$i],'matricule'=>'DOC-DEMO-01'.$i]);
+    $record = app(App\Domain\Diplomes\SaisieDiplome::class)->enregistrer([
+        'matricule'=>$student->matricule,'decision'=>['admis','ajourne','en_attente'][$i%3],
+        'diplome'=>'Licence','specialite'=>$specialite,'annee'=>'2025-2026','date_jury'=>'2026-06-30',
+    ],null);
+    if($i%3===1) $record->forceFill(['statut'=>'correction','motif_retour'=>'Vérifier la page du procès-verbal.'])->save();
+}

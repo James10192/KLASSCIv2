@@ -3,12 +3,14 @@
     $blocs = \App\Domain\Diplomes\ConfigurationModele::blocs($type);
     $champs = \App\Domain\Diplomes\ConfigurationModele::champs($type);
     $polices = \App\Domain\Diplomes\ConfigurationModele::POLICES;
+    $logoInstance = $logoEcole && \App\Helpers\SettingsHelper::resolveLogoPath()
+        ? (\App\Helpers\SettingsHelper::resolveLogoBase64()['data_uri'] ?? null) : null;
     $ancienne = $source?->publie_le && !$source->actif;
 @endphp
 <nav class="dm-tabs" aria-label="Type de document">
     @foreach($types as $cle => $nom)
         <a data-dm-link aria-label="{{ $nom }}" href="{{ route('esbtp.diplomes.modeles.index', ['type' => $cle]) }}" @if($type === $cle) aria-current="page" @endif>
-            <span class="dm-long">{{ $nom }}</span>
+            <span class="dm-long"><i class="fas {{ ['diplome'=>'fa-graduation-cap','authenticite'=>'fa-shield-alt','pv'=>'fa-gavel'][$cle] ?? 'fa-file-alt' }}" aria-hidden="true"></i>{{ $nom }}</span>
             <span class="dm-short">{{ ['diplome'=>'Diplôme','authenticite'=>'Authenticité','pv'=>'PV de jury'][$cle] ?? $nom }}</span>
         </a>
     @endforeach
@@ -47,10 +49,18 @@
                 </div>
             </div>
             <div id="dm-empty" class="dm-empty dm-muted">
-                <div class="dm-sheet" aria-hidden="true" data-format="{{ $config['format'] }}" data-orientation="{{ $config['orientation'] }}">
-                    <strong data-dm-text="etablissement">{{ $config['etablissement'] }}</strong>
+                <div class="dm-sheet" aria-hidden="true" data-border="{{ $config['bordure'] }}" data-format="{{ $config['format'] }}" data-orientation="{{ $config['orientation'] }}">
+                    <div class="dm-letterhead" data-position="{{ $config['position_logo'] ?? 'left' }}">
+                        @if($logoInstance)
+                            <img alt="" @if($source || isset($config['logo'])) hidden @endif>
+                        @endif
+                        <div>
+                            <strong data-dm-text="etablissement">{{ $config['etablissement'] }}</strong>
+                            <small data-dm-text="entete">{{ $config['entete'] ?? '' }}</small>
+                        </div>
+                    </div>
                     <b data-dm-text="titre">{{ $config['titre'] }}</b>
-                    <span class="dm-lines"></span>
+                    <div class="dm-body-text" data-dm-text="texte">{{ $config['texte'] ?? '' }}</div>
                     <span class="dm-lines"></span>
                     <span class="dm-signer" data-dm-text="fonction">{{ $config['fonction'] ?? '' }}</span>
                 </div>
@@ -87,11 +97,17 @@
                 <button class="btn-acasi secondary" type="submit" value="sauver">{{ $ancienne ? 'Créer une copie' : 'Enregistrer le brouillon' }}</button>
             </div>
             @include('esbtp.diplomes.modeles.identite')
+            <nav class="dm-jump" aria-label="Accès direct aux réglages">
+                <button type="button" data-dm-jump="dm-copy">Textes</button>
+                <button type="button" data-dm-jump="dm-sign">Signature</button>
+                <button type="button" data-dm-jump="dm-format">Format</button>
+                <button type="button" data-dm-jump="dm-history">Historique</button>
+            </nav>
             @if($type !== 'pv')
                 @include('esbtp.diplomes.modeles.styles-attestation')
             @endif
             <details open>
-                <summary>Établissement et textes</summary>
+                <summary id="dm-copy">Établissement et textes</summary>
                 <label>Établissement *<textarea rows="2" name="config[etablissement]" maxlength="140">{{ $config['etablissement'] }}</textarea></label>
                 <label>Titre *<input name="config[titre]" value="{{ $config['titre'] }}" maxlength="100"></label>
                 @foreach(['entete' => ['Sous-titre sous le nom de l’établissement', 200], 'texte' => [$type === 'pv' ? 'Texte principal *' : 'Introduction ou texte principal', 480], 'mentions' => ['Mentions complémentaires', 280], 'pied' => ['Pied de page', 230]] as $cle => [$nom,$max])
@@ -100,7 +116,7 @@
                 <p class="dm-muted">Texte brut uniquement. Les champs marqués * sont requis pour publier.</p>
             </details>
             <details open>
-                <summary>Signataires et images privées</summary>
+                <summary id="dm-sign">Signataires et images privées</summary>
                 <div class="dm-two">
                     @foreach(['signataire' => 'Nom du signataire *','fonction' => 'Fonction *','cosignataire' => 'Second signataire','fonction_secondaire' => 'Seconde fonction'] as $cle => $nom)
                         <label>{{ $nom }}<input name="config[{{ $cle }}]" value="{{ $config[$cle] ?? '' }}" maxlength="95"></label>
@@ -108,8 +124,8 @@
                 </div>
                 <div class="dm-two">
                     <div class="dm-choice">Position du logo
-            <x-au-select name="config[position_logo]" label="Position du logo" :options="['left'=>'À gauche','center'=>'Au-dessus du nom','right'=>'À droite']" :value="$config['position_logo'] ?? 'left'" :placeholder-is-first-option="false" />
-        </div>
+                        <x-au-select name="config[position_logo]" label="Position du logo" :options="['left'=>'À gauche','center'=>'Au-dessus du nom','right'=>'À droite']" :value="$config['position_logo'] ?? 'left'" :placeholder-is-first-option="false" />
+                    </div>
                     @foreach(\App\Domain\Diplomes\IdentiteModele::TAILLES as $cle => [$min, $max])
                         <label>{{ $cle === 'hauteur_logo' ? 'Hauteur maximale du logo' : 'Hauteur maximale de la signature' }} (px)
                             <input type="number" name="config[{{ $cle }}]" min="{{ $min }}" max="{{ $max }}" value="{{ $config[$cle] ?? $identite[$cle] }}">
@@ -132,7 +148,7 @@
                 <p class="dm-muted">PNG ou JPEG, 1,5 Mo et 1 800 × 1 800 pixels maximum. Le cachet et la signature sont réservés aux originaux.</p>
             </details>
             <details>
-                <summary>Format et identité visuelle</summary>
+                <summary id="dm-format">Format et identité visuelle</summary>
                 <div class="dm-two">
                     @foreach(['format'=>['Format', ['A4'=>'A4', 'Letter'=>'Lettre US']], 'orientation'=>['Orientation', ['portrait'=>'Portrait','landscape'=>'Paysage']], 'bordure'=>['Bordure', ['none'=>'Aucune','solid'=>'Simple','double'=>'Double']], 'police'=>['Police', array_combine($polices,$polices)]] as $cle => [$nom,$options])
                         <div class="dm-choice">{{ $nom }}
@@ -180,7 +196,7 @@
     </section>
     <section class="main-card dm-archive">
         <h2>Historique des versions</h2>
-        <div id="dm-history">@include('esbtp.diplomes.modeles.historique')</div>
+        <div id="dm-history" tabindex="-1">@include('esbtp.diplomes.modeles.historique')</div>
         @if($versions->hasMorePages())
             <a class="btn-acasi secondary" style="margin-top:12px" id="dm-more" href="{{ route('esbtp.diplomes.modeles.index', ['type'=>$type,'cursor'=>$versions->nextCursor()->encode()]) }}" data-url="{{ $versions->nextPageUrl() }}">Charger plus</a>
         @endif

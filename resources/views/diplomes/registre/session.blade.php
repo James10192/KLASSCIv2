@@ -2,7 +2,7 @@
 @section('title', 'Session de jury')
 @include('diplomes.presentation')
 @section('content')
-<main class="dip-wrap">
+<main class="dip-wrap dip-parcours">
     <a href="{{ route('esbtp.diplomes.sessions.index') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> Sessions et PV</a>
     <div class="dip-line">
         <h1>{{ $session->promotion }} · {{ $session->reference }}</h1>
@@ -10,7 +10,7 @@
     </div>
     @include('diplomes.retour')
     <section class="dip-card">
-        <h2>{{ $session->diplome }}{{ $session->specialite ? ' · '.$session->specialite : '' }}</h2>
+        <h2><i class="fas fa-graduation-cap" aria-hidden="true"></i>{{ $session->diplome }}{{ $session->specialite ? ' · '.$session->specialite : '' }}</h2>
         <p>{{ $session->type_jury }} du {{ $session->date_jury->format('d/m/Y') }} · {{ $session->annee->display_name }} · {{ $session->classe?->name ?: 'Saisie par matricule' }}</p>
         <div class="dip-actions">
             <a class="dip-btn secondary" href="{{ route('esbtp.diplomes.index', ['session_id' => $session->id]) }}">Décisions ({{ $session->dossiers_count }})</a>
@@ -43,7 +43,7 @@
         @endif
     </section>
     @include('diplomes.registre.apercu')
-    <h2>Candidats et résultats</h2>
+    <h2><i class="fas fa-user-graduate" aria-hidden="true"></i>Candidats et résultats</h2>
     <p>Les moyennes des bulletins sont indicatives. Seule la décision du jury signée fait foi. Corrigez tout écart avant de soumettre à la direction.</p>
     <div data-dip-results aria-live="polite">@include('diplomes.registre.candidats')</div>
 </main>

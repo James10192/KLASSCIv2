@@ -1,6 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Registre des diplômes')
 @include('diplomes.presentation')
+@include('diplomes.registre.styles-registre')
 @section('content')
 <main class="dip-wrap dip-register">
     <header class="dip-hero">
@@ -14,7 +15,7 @@
         </nav>
     </header>
     @include('diplomes.retour')
-    <section class="dip-card">
+    <section class="reg-tools">
         <div class="dip-line">
             <h2><i class="fas fa-gavel" aria-hidden="true"></i> {{ $session ? 'PV '.$session->reference : ($etudiant?->nom_complet ?? 'Décisions de jury') }}</h2>
             <div class="dip-actions">
@@ -32,16 +33,27 @@
         <form class="dip-actions" action="{{ route('esbtp.diplomes.index') }}" data-dip-filter>
             @if($session)<input type="hidden" name="session_id" value="{{ $session->id }}">@endif
             @if($etudiant)<input type="hidden" name="etudiant_id" value="{{ $etudiant->id }}">@endif
-            <label class="dip-field">Recherche dans le registre
-                <input type="search" placeholder="Matricule, diplôme ou PV" name="q" maxlength="100" value="{{ request('q') }}">
-            </label>
-            <div class="dip-field">État du dossier
-                <x-au-select name="statut" label="État du dossier" :options="['' => 'Tous les dossiers', 'pret' => 'Admissions validées', 'a_verifier' => 'À vérifier', 'correction' => 'En correction', 'non_admis' => 'Sans admission']" :value="request('statut', '')" :placeholder-is-first-option="false" />
+            <div class="reg-search">
+                <label><i class="fas fa-search" aria-hidden="true"></i>
+                    <input type="search" aria-label="Recherche dans le registre" placeholder="Matricule, diplôme ou PV" name="q" maxlength="100" value="{{ request('q') }}">
+                </label>
+                <button class="dip-btn">Rechercher</button>
+                @if($session || $etudiant)
+                    <a class="dip-btn secondary" href="{{ route('esbtp.diplomes.index') }}">Tout afficher</a>
+                @endif
             </div>
-            <button class="dip-btn"><i class="fas fa-filter"></i> Filtrer</button>
-            <a href="{{ route('esbtp.diplomes.index') }}">Tout afficher</a>
+            <fieldset class="reg-states">
+                <legend class="sr-only">État du dossier</legend>
+                @foreach(['' => 'Tous', 'a_verifier' => 'À vérifier', 'correction' => 'En correction', 'pret' => 'Admissions validées', 'non_admis' => 'Sans admission'] as $code => $label)
+                    <label>
+                        <input type="radio" name="statut" value="{{ $code }}" @checked((string) request('statut') === $code)>
+                        <span>{{ $label }}</span>
+                    </label>
+                @endforeach
+            </fieldset>
         </form>
     </section>
+    <div class="reg-columns" aria-hidden="true"><span>Étudiant</span><span>Diplôme et décision</span><span>État du dossier</span><span>Consultation</span></div>
     <div data-dip-results aria-live="polite">@include('diplomes.registre.liste')</div>
     @if(\App\Domain\Diplomes\SimulationCev::disponible() && auth()->user()->can('system.manage') && auth()->user()->can('diplomes.create'))
         <details class="dip-card">

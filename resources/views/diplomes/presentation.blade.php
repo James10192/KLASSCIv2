@@ -146,5 +146,6 @@
 @media print, (forced-colors:active){
     .dip-wrap .dip-hero,.dip-wrap .dip-heading :is(h1,p) {color:CanvasText;background:Canvas}
 }
+@include('diplomes.styles-parcours')
 </style>
 @endpush

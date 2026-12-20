@@ -4,9 +4,11 @@
     'titre' => $resultat ? ['valide' => $resultat['fictif'] ? 'Attestation de test reconnue' : 'Attestation valide', 'annule' => 'Attestation annulée', 'remplace' => 'Attestation remplacée'][$resultat['statut']] : 'Attestation non vérifiable',
 ])
 
+@section('avertissement')
+    @if($resultat['fictif'] ?? false)<strong class="warning">TEST · SANS VALEUR OFFICIELLE</strong>@endif
+@endsection
 @section('controle')
         @if($resultat)
-            @if($resultat['fictif'])<strong class="warning">TEST · SANS VALEUR OFFICIELLE</strong>@endif
             <dl>
                 <div><dt>Document</dt><dd>{{ $resultat['type'] }}</dd></div>
                 <div><dt>Référence</dt><dd>{{ $resultat['reference'] }}</dd></div>

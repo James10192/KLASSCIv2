@@ -16,12 +16,26 @@
         * { box-sizing:border-box }
         body { margin:0; font:1rem/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;
             color:var(--ink); background:var(--surface); font-variant-numeric:tabular-nums }
-        main { width:min(45rem,100%); margin:clamp(1rem,6vh,4rem) auto; padding:0 1rem; overflow-wrap:anywhere }
+        main { width:min(54rem,100%); margin:clamp(1rem,6vh,4rem) auto; padding:0 1rem; overflow-wrap:anywhere }
         article { --space:clamp(1.125rem,5vw,2.5rem); background:var(--paper); border-radius:16px;
             box-shadow:0 12px 36px #0b245411; padding:0 var(--space) 1.5rem; overflow:hidden }
-        article:before { content:""; display:block; margin-inline:calc(-1 * var(--space)); height:7px;
+        article:before { content:""; display:block; margin-inline:calc(-1 * var(--space)); height:8px;
             background:linear-gradient(90deg,var(--school) 78%,var(--accent) 78%) }
-        header { display:flex; align-items:center; gap:1rem; padding:1.4rem 0; border-bottom:1px solid var(--line) }
+        header { display:flex; align-items:center; gap:1.25rem; padding:1.5rem 0 }
+        article header strong {font-size:clamp(1.125rem,3.2vw,1.65rem)}
+        .outcome {padding:1.5rem var(--space);margin-inline:calc(-1 * var(--space));background:color-mix(in srgb,var(--school) 6%,var(--paper));border-block:1px solid var(--line)}
+        .outcome h1 {margin:0}
+        .outcome .warning {margin-top:.85rem}
+        .outcome svg {border-radius:12px;background:var(--paper)}
+        .outcome+.details {padding-top:.75rem}
+        .details dl {margin-top:.75rem}
+        .details dl div:first-child {border-top:0}
+        .details dd {color:var(--ink);font-size:1.0625rem;line-height:1.4}
+        .details p {max-width:66ch}
+        @media(min-width:44rem) {
+            .details dl div {grid-template-columns:12rem 1fr;padding-block:1.125rem}
+            header img {min-height:6rem}
+        }
         header img { width:clamp(4.75rem,21vw,7rem); height:5.25rem; object-fit:contain; background:white; border-radius:8px; flex:none }
         header strong { display:block; font-size:clamp(1.05rem,3.8vw,1.35rem); line-height:1.22; text-wrap:balance }
         small,dt,p,footer { color:var(--label) }
@@ -61,6 +75,7 @@
                 @if(!empty($subtitle))<small>{{ $subtitle }}</small>@endif
             </div>
         </header>
+        <div class="outcome">
         <h1 class="{{ $etat }}">
             <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="16" cy="16" r="14"/>
@@ -68,7 +83,9 @@
             </svg>
             {{ $titre }}
         </h1>
-        @yield('controle')
+        @yield('avertissement')
+        </div>
+        <div class="details">@yield('controle')</div>
     </article>
     <footer><b>KLASSCI · Vérification documentaire</b>@yield('portee')</footer>
 </main>

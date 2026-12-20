@@ -14,10 +14,10 @@
                 : ['Classes avec enseignant', $report['classes'] - $sansProf, $report['classes'], 'classes avec inscrits'],
     ];
 @endphp
-<section class="rp-detail rp-sem rp-bilan">
+<section class="rp-detail rp-sem rp-bilan" id="rp-principal">
     <h2>{{ $annuel ? 'Bilan pédagogique' : 'Préparation de la rentrée' }} · {{ $report['annee'] }}</h2>
     @if(!$report['actifs'] && !$report['classes'] && !$report['evaluations'])
-        <p class="rp-empty" role="status">Aucun dossier actif ni évaluation passée pour cette année. Sélectionnez une autre année pour consulter les données disponibles.</p>
+        <p class="rp-empty" role="status"><i class="fas fa-calendar-minus" aria-hidden="true"></i>Aucun dossier actif ni évaluation passée pour cette année. Sélectionnez une autre année pour consulter les données disponibles.</p>
     @else
     <div class="rp-ratios">
         @foreach($mesures as [$libelle, $part, $total, $unite])
@@ -60,6 +60,7 @@
             @endif
         </div>
     @endif
+    @if($report['actifs'] || $report['classes'] || $report['evaluations'])
     <div class="rp-actions">
         <strong>Suivi des dossiers</strong>
         <span>{{ $report['non_finalises'] }} à finaliser</span>
@@ -68,14 +69,15 @@
             <span>Étudiants avec solde restant · {{ $report['etudiants_non_soldes'] ?? 'Indisponible' }}</span>
         @endif
     </div>
+    @endif
     @if(!$annuel && $report['evaluations'])
         <p>Depuis la rentrée, {{ $saisies }} évaluations sur {{ $report['evaluations'] }} ont au moins une saisie. Sans saisie · {{ $report['notes_manquantes'] }}.</p>
     @endif
 </section>
-<section class="rp-detail rp-sem rp-bilan">
+<section class="rp-detail rp-sem rp-bilan" id="rp-detail">
     <h2>{{ $annuel ? 'Résultats par classe' : 'Organisation des classes' }}</h2>
     @if($lignes->isEmpty())
-        <p>Aucune classe à afficher pour cette année.</p>
+        <p class="rp-empty"><i class="fas fa-school" aria-hidden="true"></i>Aucune classe à afficher pour cette année.</p>
     @else
         <div class="rp-filter">
             <label>Classe<input type="search" data-rp-search placeholder="Rechercher une classe"></label>

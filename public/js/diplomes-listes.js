@@ -48,6 +48,9 @@
             if (active === request) { request = null; box.removeAttribute('aria-busy'); }
         }
     }
+    filter?.addEventListener('change', event => {
+        if (event.target.matches('input[type="radio"][name="statut"]')) filter.requestSubmit();
+    });
     filter?.addEventListener('submit', e => {
         e.preventDefault();
         if (!saving) load(location.pathname+'?'+filters());
