@@ -19,7 +19,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                 report.push(item);
                 try {
                     await page.setViewport({width,height:width===390?844:900,deviceScaleFactor:width===390?2:1});
-                    page.on('pageerror',err=>errors.push(err.name+' '+err.message.slice(0,100)));
+                    page.on('pageerror',err=>errors.push([err.name,err.message.slice(0,120),String(err.stack).split('\n').slice(1,3).map(x=>x.split('?')[0].slice(0,150))]));
                     page.on('response',r=>{
                         if (!r.url().startsWith('http://127.0.0.1:8000/')) return;
                         const url = new URL(r.url());
@@ -67,7 +67,8 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         if(selector)await page.evaluate(()=>window.scrollBy({top:-90,behavior:'instant'}));
                         await new Promise(r=>setTimeout(r,390));
                         const stats=await page.evaluate(()=>[document.documentElement.scrollWidth, ...[...document.querySelectorAll('.rp-matrix')].filter(e=>e.offsetWidth).map(e=>e.scrollWidth-e.parentElement.clientWidth)]);
-                        console.log('ECRAN',key,width,JSON.stringify(stats));
+                        console.log('ECRAN',key,width,JSON.stringify(stats),JSON.stringify(errors));
+                        if(key==='lot-selection' && !await page.$eval('input[name="selection[]"]',e=>e.checked))throw Error('Case non cochée');
                         if(stats[0]>width+1||errors.length||(width<768&&stats.slice(1).some(dx=>dx>1)))process.exitCode=1;
                         await page.screenshot({path:dir+'/doc-captures/'+key+'-'+width+'-apres.png'});
                     };
