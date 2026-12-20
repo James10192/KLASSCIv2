@@ -48,11 +48,10 @@
     .dip-register .reg-tools .dip-btn {font-size:.875rem;padding:.5rem;justify-content:center}
     .dip-register .reg-search label {flex-basis:7rem;padding-inline:.5rem}
     .dip-register .reg-search>.dip-btn {flex:auto}
-    .dip-register .reg-states {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.25rem;margin:.75rem 0}
-    .dip-register .reg-states label {grid-column:span 2}
-    .dip-register .reg-states label:nth-last-child(-n+2) {grid-column:span 3}
+    .dip-register .reg-states {display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:.25rem;margin:.75rem 0}
+    .dip-register .reg-states label {grid-column:span 3}
+    .dip-register .reg-states label:nth-last-child(-n+2) {grid-column:span 5}
     .dip-register .reg-states span {font-size:.8125rem;padding:.25rem;border-radius:8px;background:#f1f5fb;line-height:1.2;text-align:center;border:1px solid transparent;height:100%}
-    .dip-register .reg-states input:checked+span {background:#eaf2ff}
     .dip-wrap.dip-register>[data-dip-results]>article.dip-record {padding:1rem}
 
     .dip-register .reg-tools {background:#fff;border-radius:14px;padding-top:.75rem}
@@ -62,10 +61,8 @@
     .dip-register .reg-tools .reg-search>button.dip-btn {border:0;border-radius:0;background:#f1f5fa;color:#0347ac;margin:0}
     .dip-register .reg-tools .reg-search>button[data-reg-clear] {border-radius:0 10px 10px 0;color:#475569}
     .dip-register .reg-search label:focus-within {position:relative;z-index:1}
-    .dip-register .reg-states {grid-template-columns:repeat(10,minmax(0,1fr));margin:.625rem 0}
-    .dip-register .reg-states label {grid-column:span 3}
+    .dip-register .reg-states {margin:.625rem 0}
     .dip-register .reg-states label:nth-child(4) {grid-column:span 4}
-    .dip-register .reg-states label:nth-last-child(-n+2) {grid-column:span 5}
     .dip-register .reg-states span {padding:.25rem .125rem}
     .dip-register .reg-states input:checked+span {background:#0453cb;color:white;border-color:#0453cb}
     .dip-wrap.dip-register>[data-dip-results] {margin-top:12px;border-radius:14px;overflow:visible}
@@ -74,7 +71,7 @@
     .dip-register .dip-record>.dip-line:first-child {display:flex;flex-wrap:wrap;gap:6px;align-items:start;justify-content:space-between;padding:0}
     .dip-register .dip-record>.dip-line:first-child>div {flex:1 1 9rem}
     .dip-register .dip-record .reg-name {font-size:1.0625rem}
-    .dip-register .dip-record .dip-line:last-child>a.dip-btn {justify-content:space-between;background:white;border-radius:0;border-top:1px solid #e2e8f0;padding-inline:0;margin:0}
+    .dip-register .dip-record .dip-line:last-child>a.dip-btn {justify-content:flex-start;gap:10px;background:white;border-radius:0;border-top:1px solid #e2e8f0;padding-inline:0;margin:0}
 
 }
 </style>

@@ -102,7 +102,7 @@
 
     <form method="get" id="rp-annee" class="rp-toolbar">
         <div class="rp-control">
-        <label for="rp-selection">Année du rapport</label>
+        <label for="rp-selection">Année<span class="rp-label-context"> du rapport</span></label>
         <x-au-select :native-fallback="true" id="rp-selection" name="annee" label="Année du rapport" required
             :value="$report['annee_id']" :placeholder-is-first-option="!$report['annee_id']"
             placeholder="Sélectionner une année" :options="$annees->pluck('name', 'id')" />
