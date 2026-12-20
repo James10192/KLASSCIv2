@@ -31,6 +31,9 @@
         @endif
     </article>
 @empty
-    <p class="dip-card">Aucune demande pour le moment.</p>
+    <p class="dip-card dip-empty"><i class="fas fa-inbox" aria-hidden="true"></i><strong>Aucune demande pour le moment.</strong>
+        @if($personnel && request()->filled('q'))Vérifiez le matricule ou affichez toutes les demandes.
+        @elseif(!$personnel)Vos demandes apparaîtront ici après leur envoi.
+        @else Les demandes envoyées par les étudiants apparaîtront ici.@endif</p>
 @endforelse
 @if(empty($fragment) && $demandes->hasMorePages())<a class="dip-btn secondary" data-dip-next href="{{ $demandes->nextPageUrl() }}">Charger plus</a>@endif

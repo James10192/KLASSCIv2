@@ -2,6 +2,12 @@
     const box = document.querySelector('[data-dip-results]');
     if (!box) return;
     const filter = document.querySelector('[data-dip-filter]');
+    const clear = filter?.querySelector('[data-reg-clear]');
+    function choisirEtat(value) {
+        // RadioNodeList.value ignore la chaîne vide de « Tous » dans Chromium.
+        const radios = Array.from(filter.elements.statut);
+        (radios.find(radio => radio.value === value) || radios[0]).checked = true;
+    }
     const lot = document.querySelector('[data-dip-lot]');
     const filters = () => new URLSearchParams(new FormData(filter)).toString();
     let applied = lot ? filters() : null;
@@ -43,11 +49,25 @@
             status.textContent = '';
             watch();
         } catch (e) {
+            if (active === request && !append && clear) {
+                const params = new URLSearchParams(location.search);
+                choisirEtat(params.get('statut') || '');
+                filter.elements.q.value = params.get('q') || '';
+            }
             if (active === request) status.textContent = 'Chargement impossible. Réessayez ou actualisez la page.';
         } finally {
             if (active === request) { request = null; box.removeAttribute('aria-busy'); }
         }
     }
+    clear?.addEventListener('click', () => {
+        choisirEtat('');
+        filter.elements.q.value = '';
+        filter.requestSubmit();
+        filter.elements.q.focus();
+    });
+    filter?.addEventListener('change', event => {
+        if (event.target.matches('input[type="radio"][name="statut"]')) filter.requestSubmit();
+    });
     filter?.addEventListener('submit', e => {
         e.preventDefault();
         if (!saving) load(location.pathname+'?'+filters());

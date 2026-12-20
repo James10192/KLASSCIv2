@@ -1,9 +1,10 @@
 @extends('layouts.app')
 @section('title', 'Dossier de diplôme')
+@include('diplomes.presentation')
 @section('content')
-<main class="dip-wrap">
+<main class="dip-wrap dip-parcours">
     <div class="dip-line">
-        <a href="{{ route('esbtp.diplomes.index') }}">← Registre des diplômes</a>
+        <a href="{{ route('esbtp.diplomes.index') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> Registre des diplômes</a>
         @if($dossier->session_id)
             <a href="{{ route('esbtp.diplomes.sessions.show',$dossier->session_id) }}">Retour au PV {{ $dossier->reference_pv }}</a>
         @endif
@@ -12,16 +13,19 @@
     @include('diplomes.retour')
     <section class="dip-card">
         <div class="dip-line">
-            <h2>{{ $dossier->identiteAffichee() }}</h2>
+            <h2><i class="fas fa-user-graduate" aria-hidden="true"></i>{{ $dossier->identiteAffichee() }}</h2>
                 @if($dossier->identiteModifiee())<p class="dip-alert">La fiche étudiant diffère de l’identité validée affichée.</p>@endif
             <span class="dip-badge">{{ ['valide'=>'Validé','a_verifier'=>'À vérifier','correction'=>'En correction'][$dossier->statut] }}</span>
         </div>
         @if($motif = $dossier->blocage())<p class="dip-alert">{{ $motif }}</p>@endif
-        <div class="dip-grid">
+        <div class="dip-grid dip-facts">
             @php $fiche = $dossier->statut === 'valide' ? $dossier->donnees_approuvees : $dossier->donnees(); @endphp
             <div><strong>Civilité</strong><p>{{ ($fiche['civilite'] ?? '') ?: '—' }}</p></div>
             <div><strong>Date et lieu de naissance</strong><p>{{ ($fiche['date_naissance'] ?? '') ?: '—' }} · {{ ($fiche['lieu_naissance'] ?? '') ?: '—' }}</p></div>
             <div><strong>Nationalité</strong><p>{{ ($fiche['nationalite'] ?? '') ?: '—' }}</p></div>
+            </div>
+        <h3 class="dip-facts-title">Décision et formation</h3>
+        <div class="dip-grid dip-facts">
             <div><strong>Type de jury</strong><p>{{ ($fiche['type_jury'] ?? '') ?: '—' }}</p></div>
             <div><strong>Décision du jury</strong><p>{{ $dossier::DECISIONS[$dossier->decision] }}</p></div>
             <div><strong>Diplôme</strong><p>{{ $dossier->diplome }}</p></div>
@@ -49,7 +53,7 @@
     @can('diplomes.approve')
         @if($dossier->statut === 'a_verifier')
             <section class="dip-card">
-                <h2>Contrôle de la direction</h2>
+                <h2><i class="fas fa-clipboard-check" aria-hidden="true"></i>Contrôle de la direction</h2>
                 @php $participant = \App\Domain\Diplomes\CircuitValidation::participant($dossier, auth()->id()); @endphp
                 @if($participant && \App\Domain\Diplomes\CircuitValidation::mode() === 'independante')
                     <p>Un autre responsable doit contrôler ce dossier car vous avez participé à la saisie ou au dépôt de la pièce.</p>
@@ -80,7 +84,7 @@
     @endcan
     @include('diplomes.emission.actions', ['dossier' => $dossier, 'blocage' => $motif])
     <section class="dip-card">
-        <h2>Historique du dossier</h2>
+        <h2><i class="fas fa-history" aria-hidden="true"></i>Historique du dossier</h2>
         <div data-dip-results id="dip-journal">@include('diplomes.registre.historique')</div>
         <p id="dip-journal-etat" role="status"></p>
     </section>

@@ -3,7 +3,7 @@
     $bands = ['Moins de 8', '8 à moins de 10', '10 à moins de 14', '14 et plus'];
     $note = static fn ($value) => $value === null ? '—' : number_format($value, 2, ',', ' ');
 @endphp
-<section class="rp-detail rp-sem">
+<section class="rp-detail rp-sem" id="rp-principal">
     <h2>Évaluations par classe · {{ $report['periode_label'] }}</h2>
     @if(count($report['detail']))
         @if($stats)
@@ -61,47 +61,48 @@
                     <summary>Détail des matières par classe ({{ count($lignes) }})</summary>
                 <div class="rp-filter">
                     <label>Classe ou matière <input type="search" placeholder="Rechercher…" data-rp-search></label>
-                    <label>Afficher
-                        <select data-rp-mode>
-                            <option value="all">Toutes les matières</option>
-                            <option value="missing">Sans saisie</option>
-                            <option value="partial">À vérifier</option>
-                            <option value="low">Moyenne sous 10/20</option>
-                            <option value="absent">Avec absences</option>
-                        </select>
-                    </label>
+                    <div class="rp-control">
+                    <span>Suivi</span>
+                    <x-au-select data-rp-mode label="Suivi des matières" value="all" :placeholder-is-first-option="false"
+                        :options=" ['all'=>'Toutes les matières', 'missing'=>'Sans saisie', 'partial'=>'À vérifier', 'low'=>'Moyenne sous 10/20', 'absent'=>'Avec absences']" />
+                </div>
                     <output aria-live="polite">{{ count($lignes) }} / {{ count($lignes) }}</output>
                     <small>Ces filtres concernent uniquement le tableau. Le PDF couvre tout le semestre.</small>
                 </div>
             @endif
             <div class="table-responsive" role="region" aria-label="{{ $titre }} du semestre" tabindex="0">
-                <table class="rp-matrix">
-                    <thead><tr>
-                        <th scope="col">Classe</th>
-                        @if($parMatiere)<th scope="col">Matière</th>@endif
-                        <th scope="col">Évaluations passées</th>
-                        <th scope="col">Sans saisie</th>
-                        @if($stats)
-                            <th scope="col">Avec saisie</th>
-                            <th scope="col">À vérifier*</th>
-                            <th scope="col">Notes</th>
-                            <th scope="col">Absences</th>
-                            <th scope="col">Moyenne / 20</th>
-                        @endif
+                @php
+                    $colonnes = ['classe' => 'Classe'];
+                    if ($parMatiere) {
+                        $colonnes['matiere'] = 'Matière';
+                    }
+                    $colonnes += ['evaluations' => 'Évaluations passées', 'vides' => 'Sans saisie'];
+                    if ($stats) {
+                        $colonnes += [
+                            'saisies' => 'Avec saisie', 'partielles' => 'À vérifier*',
+                            'notes' => 'Notes', 'absences' => 'Absences', 'moyenne' => 'Moyenne / 20',
+                        ];
+                    }
+                @endphp
+                <table class="rp-matrix" role="table">
+                    <thead role="rowgroup"><tr role="row">
+                        @foreach($colonnes as $libelle)
+                            <th scope="col" role="columnheader">{{ $libelle }}</th>
+                        @endforeach
                     </tr></thead>
-                    <tbody>
+                    <tbody role="rowgroup">
                     @foreach($lignes as $ligne)
-                        <tr @if($parMatiere) data-missing="{{ (int) ($ligne['vides'] > 0) }}" data-partial="{{ (int) ($ligne['partielles'] > 0) }}" data-low="{{ (int) ($ligne['moyenne'] !== null && $ligne['moyenne'] < 10) }}" data-absent="{{ (int) ($ligne['absences'] > 0) }}" @endif>
-                            <th scope="row">{{ $ligne['classe'] }}</th>
-                            @if($parMatiere)<td>{{ $ligne['matiere'] }}</td>@endif
-                            <td>{{ $ligne['evaluations'] }}</td>
-                            <td @class(['rp-gap' => $ligne['vides']])>{{ $ligne['vides'] }}</td>
+                        <tr role="row" @if($parMatiere) data-missing="{{ (int) ($ligne['vides'] > 0) }}" data-partial="{{ (int) ($ligne['partielles'] > 0) }}" data-low="{{ (int) ($ligne['moyenne'] !== null && $ligne['moyenne'] < 10) }}" data-absent="{{ (int) ($ligne['absences'] > 0) }}" @endif>
+                            <th scope="row" role="rowheader">{{ $ligne['classe'] }}</th>
+                            @if($parMatiere)<td role="cell" data-label="{{ $colonnes['matiere'] }}" class="rp-subject">{{ $ligne['matiere'] }}</td>@endif
+                            <td role="cell" data-label="{{ $colonnes['evaluations'] }}">{{ $ligne['evaluations'] }}</td>
+                            <td role="cell" data-label="{{ $colonnes['vides'] }}" @class(['rp-gap' => $ligne['vides']])>{{ $ligne['vides'] }}</td>
                             @if($stats)
-                                <td>{{ $taux($ligne['evaluations'] - $ligne['vides'], $ligne['evaluations']) }}</td>
-                                <td @class(['rp-gap' => $ligne['partielles']])>{{ $ligne['partielles'] }}</td>
-                                <td>{{ $ligne['notes'] }}</td>
-                                <td>{{ $ligne['absences'] }}</td>
-                                <td>
+                                <td role="cell" data-label="{{ $colonnes['saisies'] }}">{{ $taux($ligne['evaluations'] - $ligne['vides'], $ligne['evaluations']) }}</td>
+                                <td role="cell" data-label="{{ $colonnes['partielles'] }}" @class(['rp-gap' => $ligne['partielles']])>{{ $ligne['partielles'] }}</td>
+                                <td role="cell" data-label="{{ $colonnes['notes'] }}">{{ $ligne['notes'] }}</td>
+                                <td role="cell" data-label="{{ $colonnes['absences'] }}">{{ $ligne['absences'] }}</td>
+                                <td role="cell" data-label="{{ $colonnes['moyenne'] }}">
                                     @if($ligne['moyenne'] !== null)
                                         <meter min="0" max="20" value="{{ $ligne['moyenne'] }}" aria-hidden="true"></meter>
                                     @endif
@@ -120,7 +121,7 @@
             <p>Chaque note, publiée ou non, est ramenée sur 20 et compte une fois, sans coefficient. Les absences et les notes hors barème sont exclues. Un tiret indique une moyenne indisponible.</p>
         @endif
     @else
-        <p role="status">Aucune évaluation passée pour ce semestre de {{ $report['annee'] }}.</p>
+        <p class="rp-empty" role="status"><i class="fas fa-calendar-minus" aria-hidden="true"></i>Aucune évaluation passée pour ce semestre de {{ $report['annee'] }}.</p>
     @endif
     <p>Évaluations antérieures au {{ now()->format('d/m/Y') }}, hors brouillons et annulations. « Sans saisie » signifie qu’aucune note active n’est enregistrée.</p>
 </section>

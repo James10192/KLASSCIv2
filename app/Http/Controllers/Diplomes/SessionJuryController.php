@@ -96,7 +96,12 @@ class SessionJuryController extends Controller
             });
         });
 
-        return to_route('esbtp.diplomes.sessions.show', $session)->with('message', 'PV signé archivé. Vérifiez les décisions par rapport au scan.');
+        $message = 'PV signé archivé. Vérifiez les décisions par rapport au scan.';
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $message]);
+        }
+
+        return to_route('esbtp.diplomes.sessions.show', $session)->with('message', $message);
     }
 
     public function preuve(SessionJury $session)

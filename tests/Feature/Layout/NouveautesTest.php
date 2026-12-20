@@ -25,6 +25,22 @@ class NouveautesTest extends TestCase
         ],
     ];
 
+    public function test_les_annonces_lmd_distinguent_les_demandes_et_le_parametrage(): void
+    {
+        $contenu = require resource_path('data/nouveautes.php');
+        $attendus = [
+            'diplomes.request_own' => 'Suivre une demande de diplôme',
+            'diplomes.templates' => 'Attestations LMD aux couleurs de votre école',
+            'system.manage' => 'Choisir qui valide les diplômes',
+        ];
+        foreach ($attendus as $permission => $titre) {
+            $compte = User::factory()->create();
+            $compte->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+            $titres = array_column(Nouveautes::pour($compte, $contenu)['entrees'], 'titre');
+            $this->assertSame([$titre], array_values(array_intersect($attendus, $titres)));
+        }
+    }
+
     public function test_une_entree_n_apparait_qu_a_qui_a_une_de_ses_permissions(): void
     {
         foreach (['paiements.create', 'paiements.create.non_cash', 'students.view'] as $p) {

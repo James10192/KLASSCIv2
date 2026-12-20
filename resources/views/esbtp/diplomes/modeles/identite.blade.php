@@ -1,5 +1,8 @@
 <section class="dm-identity" aria-label="Identité de l’établissement">
     <div class="dm-brand">
+        @if($logoInstance)
+            <img class="dm-school-logo" src="{{ $logoInstance }}" alt="">
+        @endif
         <span aria-hidden="true" class="dm-palette">
             @foreach(['couleur', 'encre', 'accent_cadre'] as $cle)
                 @if(preg_match('/^#[a-f0-9]{6}$/i', $identite[$cle] ?? ''))
@@ -23,5 +26,5 @@
             </a>
         @endcan
     </div>
-    <p class="dm-muted">Les modifications seront enregistrées dans une nouvelle version. Les documents déjà émis restent inchangés.</p>
+
 </section>

@@ -12,6 +12,37 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Résultats par classe sur téléphone et tablette
+
+Dans les rapports de rentrée, de semestre et de fin d’année, chaque valeur apparaît avec son libellé sous le nom de la classe. Le détail des matières se lit sans défilement latéral. Le tableau classique reste visible à l’impression et quand la largeur disponible le permet.
+
+### Lecture mobile des attestations
+
+À fort agrandissement, le logo passe au-dessus du nom de l’établissement sur la page de vérification du CEV. Dans le studio, une pression sur le libellé permet de cocher un champ. Les dernières lignes des dossiers et rapports peuvent défiler au-dessus de l’assistant.
+
+### Consultation des dossiers et lecture des rapports
+
+Le registre permet de filtrer les décisions par état, puis d’effacer la recherche en conservant la session ou l’étudiant. Sur téléphone, le bouton Actions regroupe les commandes du jury. La recherche et ses boutons tiennent sur une ligne. L’année et le semestre se choisissent côte à côte. Les rapports distinguent la synthèse, les détails et les calculs. L’impression rassemble les trois sections. Le studio reprend l’identité disponible dans la maquette et donne accès aux réglages par rubrique.
+
+### Registre, rapports et studio de documents
+
+Les équipes de scolarité peuvent comparer les décisions du jury dans des colonnes alignées et consulter les indicateurs de chaque rapport sur une même feuille. Dans le studio, une maquette indicative suit la saisie du titre et le changement de format. L’aperçu PDF reste la référence avant publication. La vérification du CEV distingue le résultat, l’établissement et les références du document. Les sélecteurs du studio et du circuit de validation reprennent les commandes clavier du registre.
+
+### Affichage mobile et aide contextuelle
+
+Les rapports et listes LMD affichent leurs actions plus haut sur téléphone. Les indicateurs passent au-dessus de leur libellé sur les écrans de moins de 360 px. Les sélecteurs distinguent le suivi des matières et des classes. L’aide du studio reprend les commandes visibles.
+
+### Scolarité et diplômes · comparatifs de décembre
+
+Captures Chromium en CI sur données fictives. Le dépôt du procès-verbal signé actualise la fiche du jury sur place. Les CEV distinguent les simulations des pièces émises.
+
+- Le guide accompagne la préparation des modèles LMD. (`public/images/nouveautes/2026-12/dec19-modeles-avant.webp`, `public/images/nouveautes/2026-12/dec19-modeles-apres.webp`)
+- Les demandes, les modèles et les émissions par lot sont regroupés en haut du registre. (`public/images/nouveautes/2026-12/dec19-registre-avant.webp`, `public/images/nouveautes/2026-12/dec19-registre-apres.webp`)
+- Le bilan distingue les dossiers finalisés et les classes à organiser. (`public/images/nouveautes/2026-12/dec19-rentree-avant.webp`, `public/images/nouveautes/2026-12/dec19-rentree-apres.webp`)
+- Le bilan annuel regroupe les effectifs et les évaluations de l’année choisie. (`public/images/nouveautes/2026-12/dec19-annuel-avant.webp`, `public/images/nouveautes/2026-12/dec19-annuel-apres.webp`)
+- Le filtre de semestre permet de repérer les évaluations sans saisie. (`public/images/nouveautes/2026-12/dec19-semestre-avant.webp`, `public/images/nouveautes/2026-12/dec19-semestre-apres.webp`)
+- Les six filtres tiennent sur deux colonnes sur téléphone. (`public/images/nouveautes/2026-12/dec19-inscriptions-avant.webp`, `public/images/nouveautes/2026-12/dec19-inscriptions-apres.webp`)
+
 ### Émission simultanée des attestations LMD
 
 Correction du blocage qui pouvait interrompre une première émission lorsque deux agents travaillaient sur des dossiers différents.

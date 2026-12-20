@@ -14,6 +14,12 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- Résultats des trois rapports lisibles par classe et par matière sur téléphone et tablette.
+- Lecture à fort agrandissement des CEV, cases du studio et dégagement des dernières lignes sur mobile.
+- Filtres d’état du registre, recherche et actions du jury sur mobile, choix de l’année et du semestre côte à côte, navigation dans les bilans, fiches de scolarité et aperçu du modèle avec identité de l’école.
+- Registre LMD, rapports et studio de modèles réorganisés, avec maquette indicative, aide au choix du circuit de validation et vérification du CEV plus lisible. Les sélecteurs du studio et du circuit de validation reprennent les commandes clavier du registre.
+- 2026-12-19 · #2096 · Sur téléphone, les bandeaux bleus donnent accès plus vite aux filtres du registre et aux bilans. Les boutons gardent une hauteur de 44 px. L’aide des modèles ne propose la simulation du CEV que si elle est disponible.
+
 - 2026-12-19 · codex/fiabilite-emission · Les premières attestations LMD de dossiers distincts peuvent être émises simultanément.
 
 - 2026-12-19 · codex/validation-lmd · Circuit de validation des diplômes configurable par établissement et consultation des PDF émis.

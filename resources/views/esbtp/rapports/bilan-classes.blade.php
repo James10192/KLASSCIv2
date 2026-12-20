@@ -14,22 +14,27 @@
                 : ['Classes avec enseignant', $report['classes'] - $sansProf, $report['classes'], 'classes avec inscrits'],
     ];
 @endphp
-<section class="rp-detail rp-sem rp-bilan">
+<section class="rp-detail rp-sem rp-bilan" id="rp-principal">
     <h2>{{ $annuel ? 'Bilan pédagogique' : 'Préparation de la rentrée' }} · {{ $report['annee'] }}</h2>
+    @if(!$report['actifs'] && !$report['classes'] && !$report['evaluations'])
+        <p class="rp-empty" role="status"><i class="fas fa-calendar-minus" aria-hidden="true"></i>Aucun dossier actif ni évaluation passée pour cette année. Sélectionnez une autre année pour consulter les données disponibles.</p>
+    @else
     <div class="rp-ratios">
         @foreach($mesures as [$libelle, $part, $total, $unite])
             <div>
-                <div>{{ $libelle }} <strong>{{ $taux($part, $total) }}</strong></div>
+                <span>{{ $libelle }}</span>
+                <strong>{{ $taux($part, $total) }}</strong>
                 @if($total)
                     <progress aria-label="{{ $libelle }}" value="{{ $part }}" max="{{ $total }}"></progress>
                     <small>{{ $part }} sur {{ $total }} {{ $unite }}</small>
                 @else
-                    <small>Calcul indisponible · 0 {{ $unite }}</small>
+                    <small>0 {{ $unite }}</small>
                 @endif
             </div>
         @endforeach
     </div>
-    @if($annuel && $stats)
+    @endif
+    @if($annuel && $stats && $report['evaluations'])
         <div class="rp-overview">
             <div>
                 <span>Moyenne des {{ $stats['notes'] }} notes exploitables</span>
@@ -55,6 +60,7 @@
             @endif
         </div>
     @endif
+    @if($report['actifs'] || $report['classes'] || $report['evaluations'])
     <div class="rp-actions">
         <strong>Suivi des dossiers</strong>
         <span>{{ $report['non_finalises'] }} à finaliser</span>
@@ -63,49 +69,47 @@
             <span>Étudiants avec solde restant · {{ $report['etudiants_non_soldes'] ?? 'Indisponible' }}</span>
         @endif
     </div>
+    @endif
     @if(!$annuel && $report['evaluations'])
         <p>Depuis la rentrée, {{ $saisies }} évaluations sur {{ $report['evaluations'] }} ont au moins une saisie. Sans saisie · {{ $report['notes_manquantes'] }}.</p>
     @endif
 </section>
-<section class="rp-detail rp-sem rp-bilan">
+<section class="rp-detail rp-sem rp-bilan" id="rp-detail">
     <h2>{{ $annuel ? 'Résultats par classe' : 'Organisation des classes' }}</h2>
     @if($lignes->isEmpty())
-        <p>Aucune classe à afficher pour cette année.</p>
+        <p class="rp-empty"><i class="fas fa-school" aria-hidden="true"></i>Aucune classe à afficher pour cette année.</p>
     @else
         <div class="rp-filter">
             <label>Classe<input type="search" data-rp-search placeholder="Rechercher une classe"></label>
-            <label>Suivi
-                <select data-rp-mode>
-                    <option value="all">Toutes les classes</option>
-                    <option value="unplanned">Sans planning ({{ $report['edt_manquants'] }})</option>
-                    <option value="unstaffed">Sans enseignant ({{ $sansProf }})</option>
-                    @if($annuel)
-                        <option value="missing">Saisies manquantes</option>
-                        <option value="partial">Saisies à vérifier</option>
-                        <option value="low">Moyenne sous 10/20</option>
-                        <option value="absent">Avec absences</option>
-                    @endif
-                </select>
-            </label>
+            <div class="rp-control">
+                    <span>Suivi</span>
+                    <x-au-select data-rp-mode label="Suivi des classes" value="all" :placeholder-is-first-option="false"
+                        :options=" ['all'=>'Toutes les classes', 'unplanned'=>'Sans planning ('.$report['edt_manquants'].')', 'unstaffed'=>'Sans enseignant ('.$sansProf.')']
+                        + ($annuel ? ['missing'=>'Saisies manquantes', 'partial'=>'Saisies à vérifier', 'low'=>'Moyenne sous 10/20', 'absent'=>'Avec absences'] : [])" />
+                </div>
             <output aria-live="polite">{{ $lignes->count() }} / {{ $lignes->count() }}</output>
             <small>Le filtre s’applique au tableau. Le PDF conserve toutes les classes.</small>
         </div>
         <div class="table-responsive" role="region" aria-label="Classes de l’année" tabindex="0">
-            <table class="rp-matrix">
-                <thead><tr>
-                    <th scope="col">Classe</th><th scope="col">Inscriptions</th>
-                    <th scope="col">Planning</th><th scope="col">Enseignants</th>
-                    @if($annuel)
-                        @foreach(['Évaluations', 'Sans saisie', 'À vérifier', 'Notes', 'Absences', 'Moy. / 20'] as $col)
-                            <th scope="col">{{ $col }}</th>
-                        @endforeach
-                    @else
-                        <th scope="col">Part des inscriptions</th>
-                    @endif
+            @php
+                $colonnes = [
+                    'classe' => 'Classe', 'inscriptions' => 'Inscriptions',
+                    'planning' => 'Planning', 'enseignants' => 'Enseignants',
+                ];
+                $colonnes += $annuel ? [
+                    'evaluations' => 'Évaluations', 'vides' => 'Sans saisie', 'partielles' => 'À vérifier',
+                    'notes' => 'Notes', 'absences' => 'Absences', 'moyenne' => 'Moy. / 20',
+                ] : ['part' => 'Part des inscriptions'];
+            @endphp
+            <table class="rp-matrix" role="table">
+                <thead role="rowgroup"><tr role="row">
+                    @foreach($colonnes as $libelle)
+                        <th scope="col" role="columnheader">{{ $libelle }}</th>
+                    @endforeach
                 </tr></thead>
-                <tbody>
+                <tbody role="rowgroup">
                 @foreach($lignes as $ligne)
-                    <tr data-unplanned="{{ (int) ($ligne['inscriptions'] && !$ligne['planning']) }}"
+                    <tr role="row" data-unplanned="{{ (int) ($ligne['inscriptions'] && !$ligne['planning']) }}"
                         data-unstaffed="{{ (int) ($ligne['inscriptions'] && !$ligne['enseignants']) }}"
                         @if($annuel)
                             data-missing="{{ (int) ($ligne['vides'] > 0) }}"
@@ -113,18 +117,18 @@
                             data-low="{{ (int) ($ligne['moyenne'] !== null && $ligne['moyenne'] < 10) }}"
                             data-absent="{{ (int) ($ligne['absences'] > 0) }}"
                         @endif>
-                        <th scope="row">{{ $ligne['classe'] }}</th>
-                        <td>{{ $ligne['inscriptions'] }}</td>
-                        <td @class(['rp-gap' => !$ligne['planning']])>{{ $ligne['planning'] ? 'Enregistré' : 'Absent' }}</td>
-                        <td @class(['rp-gap' => !$ligne['enseignants']])>{{ $ligne['enseignants'] }}</td>
+                        <th scope="row" role="rowheader">{{ $ligne['classe'] }}</th>
+                        <td role="cell" data-label="{{ $colonnes['inscriptions'] }}">{{ $ligne['inscriptions'] }}</td>
+                        <td role="cell" data-label="{{ $colonnes['planning'] }}" @class(['rp-gap' => !$ligne['planning']])>{{ $ligne['planning'] ? 'Enregistré' : 'Absent' }}</td>
+                        <td role="cell" data-label="{{ $colonnes['enseignants'] }}" @class(['rp-gap' => !$ligne['enseignants']])>{{ $ligne['enseignants'] }}</td>
                         @if($annuel)
-                            <td>{{ $ligne['evaluations'] }}</td>
-                            <td @class(['rp-gap' => $ligne['vides']])>{{ $ligne['vides'] }}</td>
-                            <td @class(['rp-gap' => $ligne['partielles']])>{{ $ligne['partielles'] }}</td>
-                            <td>{{ $ligne['notes'] }}</td><td>{{ $ligne['absences'] }}</td>
-                            <td><strong>{{ $moyenne($ligne['moyenne']) }}</strong></td>
+                            <td role="cell" data-label="{{ $colonnes['evaluations'] }}">{{ $ligne['evaluations'] }}</td>
+                            <td role="cell" data-label="{{ $colonnes['vides'] }}" @class(['rp-gap' => $ligne['vides']])>{{ $ligne['vides'] }}</td>
+                            <td role="cell" data-label="{{ $colonnes['partielles'] }}" @class(['rp-gap' => $ligne['partielles']])>{{ $ligne['partielles'] }}</td>
+                            <td role="cell" data-label="{{ $colonnes['notes'] }}">{{ $ligne['notes'] }}</td><td role="cell" data-label="{{ $colonnes['absences'] }}">{{ $ligne['absences'] }}</td>
+                            <td role="cell" data-label="{{ $colonnes['moyenne'] }}"><strong>{{ $moyenne($ligne['moyenne']) }}</strong></td>
                         @else
-                            <td>
+                            <td role="cell" data-label="{{ $colonnes['part'] }}">
                                 @if($report['inscrits_valides'])
                                     <meter aria-hidden="true" min="0" max="{{ $report['inscrits_valides'] }}" value="{{ $ligne['inscriptions'] }}"></meter>
                                 @endif

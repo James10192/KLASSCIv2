@@ -29,14 +29,12 @@
     if ($semestriel) {
         $params['periode'] = $report['periode'];
         $indicateurs = [[
-            'icon' => 'fa-calendar-xmark',
             'label' => 'Classes sans planning annuel',
             'value' => $report['edt_manquants'],
             'hint' => 'Aucun planning enregistré',
         ]];
         if ($report['avec_solde']) {
             $indicateurs[] = [
-                'icon' => 'fa-user-clock',
                 'label' => 'Étudiants avec solde restant',
                 'value' => $report['etudiants_non_soldes'],
                 'hint' => 'Solde de l’année, échéances à venir incluses',
@@ -55,17 +53,17 @@
     <x-role-hero
         :icon="$heroIcon"
         :title="$title"
-        :subtitle="$semestriel ? $report['periode_label'].' · '.($report['annee'] ?? 'Année non sélectionnée') : ($kind === 'annuel' ? 'Résultats et suivi des évaluations' : 'Inscriptions, plannings et affectations').' · '.($report['annee'] ?? 'Année non sélectionnée')"
+        :subtitle="$semestriel ? $report['periode_label'].' · '.($report['annee'] ?? 'Année non sélectionnée') : ($report['annee'] ?? 'Année non sélectionnée')"
         :kpis="$semestriel ? [
             [
                 'icon' => 'fa-calendar-check',
                 'value' => $report['evaluations'] ?? '—',
-                'label' => 'Évaluations passées du semestre',
+                'label' => 'Évaluations passées',
             ],
             [
                 'icon' => 'fa-pen-clip',
                 'value' => $report['notes_manquantes'] ?? '—',
-                'label' => 'Sans saisie ce semestre',
+                'label' => 'Sans saisie',
                 'tone' => $report['notes_manquantes'] > 0 ? 'alert' : null,
             ],
         ] : [
@@ -102,47 +100,67 @@
         @endif
     </x-role-hero>
 
-    <form method="get" id="rp-annee" class="d-flex align-items-center gap-2 mb-3 flex-wrap">
-        <label for="rp-selection">Année du rapport</label>
+    <form method="get" id="rp-annee" class="rp-toolbar">
+        <div class="rp-control">
+        <label for="rp-selection">Année<span class="rp-label-context"> du rapport</span></label>
         <x-au-select :native-fallback="true" id="rp-selection" name="annee" label="Année du rapport" required
             :value="$report['annee_id']" :placeholder-is-first-option="!$report['annee_id']"
             placeholder="Sélectionner une année" :options="$annees->pluck('name', 'id')" />
+        </div>
         @if($semestriel)
+            <div class="rp-control">
             <label for="rp-periode">Semestre</label>
             <x-au-select :native-fallback="true" id="rp-periode" name="periode" label="Semestre" required
                 :value="$report['periode']" :placeholder-is-first-option="false" :options="$report['periodes']" />
+            </div>
         @endif
-        <button class="btn-acasi primary" type="submit">Afficher</button>
+        <button class="rp-submit" type="submit" aria-label="Afficher le rapport"><i class="fas fa-sliders" aria-hidden="true"></i> <span>Afficher</span></button>
         <span role="status"></span>
     </form>
+    <div class="rp-sheet">
     @if($report['annee_id'])
+        <fieldset class="rp-views">
+            <legend class="visually-hidden">Section du rapport</legend>
+            <label><input type="radio" name="rp-view" value="principal" aria-controls="rp-principal" checked>
+                <span><i class="fas fa-chart-bar" aria-hidden="true"></i>{{ $semestriel ? 'Semestre' : 'Synthèse' }}</span>
+            </label>
+            <label><input type="radio" name="rp-view" value="detail" aria-controls="rp-detail">
+                <span><i class="fas fa-table" aria-hidden="true"></i>{{ $semestriel ? 'Année' : 'Classes' }}</span>
+            </label>
+            <label><input type="radio" name="rp-view" value="calcul" aria-controls="rp-calcul">
+                <span><i class="fas fa-calculator" aria-hidden="true"></i>Calculs</span>
+            </label>
+        </fieldset>
     @if($semestriel)
         @include('esbtp.rapports.suivi-semestre')
-        <h2 class="rp-year">Bilan annuel · {{ $report['annee'] }}</h2>
-        <p>{{ $report['inscrits_valides'] }} inscriptions validées · {{ $report['classes'] }} classes · {{ $report['enseignants'] }} enseignants</p>
-    <div class="rp-grid">
-        @foreach($indicateurs as $ind)
-            @php $alerte = $ind['value'] > 0; @endphp
-            <div class="rp-card {{ $alerte ? 'rp-card--warn' : '' }}">
-                <div class="rp-card-icon"><i class="fas {{ $ind['icon'] }}"></i></div>
-                <div class="rp-card-value">{{ $ind['value'] ?? '—' }}</div>
-                <div class="rp-card-label">{{ $ind['label'] }}</div>
-                <div class="rp-card-hint">{{ $ind['hint'] }}</div>
-                @if($alerte)
-                    <span class="rp-card-badge">À traiter</span>
-                @elseif($ind['value'] === null)
-                    <span class="rp-card-badge">Indisponible</span>
-                @else
-                    <span class="rp-card-badge rp-card-badge--ok">Aucun cas</span>
-                @endif
-            </div>
-        @endforeach
-    </div>
+        <section class="rp-detail" id="rp-detail">
+            <h2>Bilan annuel · {{ $report['annee'] }}</h2>
+            <p>{{ $report['inscrits_valides'] }} inscriptions validées · {{ $report['classes'] }} classes · {{ $report['enseignants'] }} enseignants</p>
+            <ul class="rp-checks">
+                @foreach($indicateurs as $ind)
+                    <li>
+                        <strong>{{ $ind['value'] ?? '—' }}</strong>
+                        <div>{{ $ind['label'] }}<small>{{ $ind['hint'] }}</small></div>
+                        @if($ind['value'] > 0)
+                            <span class="rp-pending">À traiter</span>
+                        @else
+                            <span>{{ $ind['value'] === null ? 'Indisponible' : 'Aucun cas' }}</span>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        </section>
     @else
         @include('esbtp.rapports.bilan-classes')
     @endif
+    @else
+        <section class="rp-detail">
+            <h2>Choisissez une année pour afficher le rapport</h2>
+            <p>Les résultats et les options d’export PDF apparaîtront après sélection.</p>
+        </section>
     @endif
     @include('esbtp.rapports.rapprochement')
+    </div>
 </div>
 @endsection
 
@@ -180,7 +198,13 @@ document.addEventListener('submit', async function (event) {
         if (!response.ok || response.redirected) throw new Error();
         const next = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('rapport-pedagogique');
         if (!next) throw new Error();
-        document.getElementById('rapport-pedagogique').replaceWith(next);
+        const current = document.getElementById('rapport-pedagogique');
+        const active = current.querySelector('.rp-views input:checked');
+        if (active) {
+            const choice = [...next.querySelectorAll('.rp-views input')].find(input => input.value === active.value);
+            if (choice) choice.checked = true;
+        }
+        current.replaceWith(next);
         history.replaceState(null, '', url);
         requestAnimationFrame(() => next.querySelector('.au-select-trigger')?.focus());
     } catch {
@@ -198,55 +222,7 @@ document.addEventListener('submit', async function (event) {
 @push('styles')
 <style>
     /* Namespace rp-* : rapports de pilotage académique */
-    .rp-sem { min-width: 0; color: #193350; font-variant-numeric: tabular-nums; }
-    .rp-sem h2 { color: #153253; font-weight: 700; }
-    .rp-sem p { font-size: .84rem; margin: .45rem 0 0; }
-    .rp-progress, .rp-filter { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; padding:1rem; margin:1rem 0; background:#eff6fc; border-radius:10px; font-size:.88rem; }
-    .rp-progress > div { flex:1 1 240px; min-width:0; overflow-wrap:anywhere; }
-    .rp-progress strong { display:block; font-size:1.05rem; margin-bottom:.4rem; }
-    .rp-progress progress { width:100%; display:block; accent-color:#08796d; margin-bottom:.4rem; }
-    .rp-filter label { display:grid; gap:.3rem; margin:0; max-width:100%; }
-    .rp-filter input, .rp-filter select { min-width:0; width:100%; background:white; color:#153253; border:1px solid #9ab2ca; border-radius:6px; padding:.55rem; }
-    .rp-filter small { flex:1 1 200px; }
-    .rp-matrix tr[hidden] { display:none; }
-    @media print { .rp-filter { display:none; } .rp-matrix tr[hidden] { display:table-row !important; } }
-    .rp-ratios { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr)); gap:1.5rem; margin:1.25rem 0; }
-    .rp-ratios > div > div { display:flex; justify-content:space-between; gap:.5rem; flex-wrap:wrap; }
-    .rp-ratios strong { color:#075985; }
-    .rp-ratios progress { display:block; width:100%; height:.9rem; margin:.4rem 0; accent-color:#08796d; }
-    .rp-ratios small { color:#475569; }
-    .rp-actions { display:flex; align-items:baseline; flex-wrap:wrap; gap:.45rem 1.4rem; font-size:.86rem; padding:.85rem 1rem; background:#edf5ff; border-left:3px solid #0453cb; }
-    .rp-bilan tbody tr:hover { background:#f3f8fd; }
-    .rp-overview { display:grid; grid-template-columns: minmax(220px, 2fr) 3fr; gap: 1.25rem; align-items: center; margin: 1rem 0; }
-    .rp-overview span, .rp-key { font-size: .84rem; color: #445974; }
-    .rp-mean { font-size: 2rem; font-weight: 700; line-height: 1.25; }
-    .rp-mean small { font-size: 1rem; font-weight: 500; }
-    .rp-spectrum { display:flex; height: 16px; border-radius: 4px; overflow: hidden; margin: .6rem 0; }
-    .rp-key { display:grid; grid-template-columns: 1fr 1fr; gap: .3rem 1.4rem; padding:0; margin:0; }
-    .rp-key li { display:flex; align-items:center; gap:.45rem; }
-    .rp-key strong { margin-left:auto; }
-    .rp-key i { width:10px; height:10px; border-radius:2px; }
-    .rp-band-0 { background:#aa4658; }
-    .rp-band-1 { background:#de9935; }
-    .rp-band-2 { background:#3683c6; }
-    .rp-band-3 { background:#097267; }
-    .rp-matrix { width:100%; font-size:.875rem; }
-    .rp-matrix :is(th,td) { padding:.7rem; text-align:right; border-bottom:1px solid #dce4ef; white-space:nowrap; }
-    .rp-matrix th:first-child { text-align:left; position:sticky; left:0; background:#fff; }
-    .rp-matrix thead th { background:#edf3fa; color:#304966; font-weight:600; font-size:.81rem; }
-    .rp-matrix thead th:first-child { background:#edf3fa; }
-    .rp-matrix .rp-gap { color:#98470a; background:#fff7e9; font-weight:700; }
-    .rp-matrix meter { width:5rem; vertical-align:middle; margin-right:.5rem; }
-    .rp-matrix meter::-webkit-meter-optimum-value { background:#097267; }
-    .rp-sem summary { padding:.8rem 0; font-weight:600; color:#064fa7; cursor:pointer; }
-    @media (max-width: 850px) {
-        .rp-overview { grid-template-columns:1fr; }
-        .rp-key { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
-        .rp-matrix th:first-child { min-width:7rem; max-width:8rem; white-space:normal; overflow-wrap:break-word; }
-    }
-    @media screen and (max-width: 480px) {
-        .rp-matrix th:first-child { position:static; }
-    }
+    @include('esbtp.rapports.styles-pilotage')
     @media print {
         .rp-sem .rp-matrix { table-layout:fixed; font-size:9pt; }
         .rp-sem .rp-matrix :is(th,td) {
@@ -257,48 +233,8 @@ document.addEventListener('submit', async function (event) {
         .rp-sem .rp-matrix meter { display:none; }
         .rp-sem .rp-matrix tr { break-inside:avoid; }
     }
-    #rp-annee .au-select { flex: 0 1 185px; }
-    .rp-detail { margin-top: 12px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 14px; background: white; }
-    .rp-year, .rp-detail h2 { font-size: 1.1rem; color: #0453cb; }
-    .rp-detail p { line-height: 1.6; color: #475569; }
-    .rp-year { margin-top: 16px; }
-    @media print { #rp-annee { display: none !important; } .rp-detail .table-responsive { overflow: visible; } }
-    .rp-grid {
-        display: grid; gap: 1rem;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-    }
-    @media (max-width: 1200px) {
-        .rp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    .rp-card {
-        position: relative;
-        background: #fff; border: 1px solid #e2e8f0; border-radius: 14px;
-        padding: 12px 16px;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
-        transition: box-shadow .2s ease;
-    }
-    .rp-card:hover { box-shadow: 0 8px 24px rgba(4, 83, 203, .07); }
-    .rp-card--warn { border-color: rgba(245, 158, 11, .35); background: rgba(245, 158, 11, .03); }
-    .rp-card-icon {
-        width: 36px; height: 36px; border-radius: 10px; float: left; margin-right: 12px;
-        background: rgba(4, 83, 203, .08); color: #0453cb;
-        display: flex; align-items: center; justify-content: center; font-size: .92rem;
-    }
-    .rp-card--warn .rp-card-icon { background: rgba(245, 158, 11, .12); color: #b45309; }
-    .rp-card-value { font-size: 2rem; font-weight: 700; color: #1e293b; line-height: 1; }
-    .rp-card--warn .rp-card-value { color: #b45309; }
-    .rp-card-label { font-size: .84rem; font-weight: 600; color: #1e293b; margin-top: .4rem; }
-    .rp-card-hint { font-size: .74rem; color: #64748b; margin-top: .15rem; }
-    .rp-card-badge {
-        position: absolute; top: 1rem; right: 1rem;
-        font-size: .66rem; font-weight: 700; letter-spacing: .3px;
-        padding: .15rem .45rem; border-radius: 5px;
-        background: rgba(245, 158, 11, .14); color: #b45309;
-    }
-    .rp-card-badge--ok { background: rgba(16, 185, 129, .12); color: #047857; }
 
-    @media (max-width: 768px) {
-        .rp-grid { grid-template-columns: 1fr; }
-    }
+
+    @media print { #rp-annee { display: none !important; } .rp-detail .table-responsive { overflow: visible; } }
 </style>
 @endpush
