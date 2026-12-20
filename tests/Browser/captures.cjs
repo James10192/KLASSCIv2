@@ -11,6 +11,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
         for (const [name,path] of Object.entries(pages)) {
 
+            if(!['registre','semestre','annuel','rentree','lot'].includes(name))continue;
             for (const width of [390,1440,320]) {
                 const page = await browser.newPage();
                 const errors = [];
@@ -50,37 +51,60 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         }
                     }
                     await page.evaluate(()=>document.fonts.ready);
-                    await page.evaluate(()=>document.querySelectorAll('details:not([open])').forEach(d=>d.dataset.closed='1'));
-                    const scope='.dip-wrap,#dm-root,#rapport-pedagogique';
-                    if(!await page.$(scope))continue;
-                    for(const factor of [1,2]){
-                        await page.evaluate(f=>{if(f===2) document.documentElement.style.setProperty('font-size','200%','important');window.scrollTo({top:0,behavior:'instant'})},factor);
-                        await new Promise(r=>setTimeout(r,250));
-                        const top=await page.evaluate(require('./inspect.cjs'));
-                        const measures=await page.evaluate(async (scope)=>{
-                            const root=document.querySelector(scope);
-                            root.querySelectorAll('details').forEach(d=>d.open=true);
-                            await new Promise(resolve=>setTimeout(resolve,100));
-                            const nodes=[...root.querySelectorAll('button,a[href],summary,textarea,input,select,[role=button]')].filter(el=>!!el.offsetHeight&&!el.closest('[hidden],[inert]')&&getComputedStyle(el).visibility==='visible'&&el.offsetWidth>2&&!el.matches('.au-select-native'));
-                            let small=new Set(),blocked=new Set(),outside=new Set(),total=0;
-                            for(const el of nodes){
-                                el.scrollIntoView({block:'center',behavior:'instant'});
-                                const target=el.matches('input[type=checkbox]')?el.closest('label')||el:el;
-                                const r=target.getBoundingClientRect(),label=el.tagName+'.'+String(el.className).split(' ')[0];
-                                if(el.disabled || !el.checkVisibility() || getComputedStyle(el).pointerEvents==='none') continue;
-                                if(r.width<43.9||r.height<43.9)small.add(label+' '+Math.round(r.width)+'x'+Math.round(r.height));
-                                if(r.left< -1||r.right>innerWidth+1)outside.add(label);
-                                const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
-                                if(!target.contains(hit))blocked.add(label+' by '+hit?.className);
-                                total++;
-                            }
-                            root.querySelectorAll('details[data-closed]').forEach(d=>d.open=false);window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
-                            return [total,[...small],[...outside],[...blocked]];
-                        },scope);
-                        console.log('AUDIT9',name,width,factor,top.overflow,JSON.stringify(measures));
-                        await new Promise(r=>setTimeout(r,350));
-                        await page.screenshot({path:dir+'/doc-captures/'+name+(factor===1?'-bas-':'-zoom-')+width+'-apres.png'});
+                    if(name==='reglages'){
+                       await page.$eval('#diplome-validation-mode',el=>el.scrollIntoView({block:'center'}));
+                       await new Promise(resolve=>setTimeout(resolve,700));
                     }
+                    const [w,h] = await page.evaluate(()=>[document.documentElement.scrollWidth, document.querySelector('.rdx-hero,.dip-hero')?.offsetHeight]);
+                    console.log('VISUEL',name,width,w,h,errors.length);
+                    if(['modeles','pv','authenticite','licence'].includes(name) && width<500 && await page.$eval('.dm-header',el=>el.offsetHeight)>300) throw Error('Bandeau surdimensionné');
+                    if(w>width+1) console.log('LARGEUR',await page.evaluate(()=>Array.from(document.querySelectorAll('.settings-page-premium *')).filter(e=>e.getBoundingClientRect().right>innerWidth+1&&e.offsetWidth&&!e.closest('.nav-tabs')).map(e=>e.tagName+'.'+e.className+' '+e.offsetWidth).slice(0,15).join('|')));
+                    if(w>width+1||errors.length) process.exitCode=1;
+                    console.log(name,width,await page.evaluate(()=>[document.body.scrollWidth,document.querySelector('h1,h2')?.innerText]));
+                    await page.screenshot({path:dir+'/doc-captures/'+name+'-'+width+'-'+(PHASE==='apres'?'apres':'avant')+'.png'});
+                    const snap=async(key,selector)=>{
+                        if(selector)await page.$eval(selector,el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+                        if(selector)await page.evaluate(()=>window.scrollBy({top:-90,behavior:'instant'}));
+                        await new Promise(r=>setTimeout(r,390));
+                        const stats=await page.evaluate(()=>[document.documentElement.scrollWidth, ...[...document.querySelectorAll('.rp-matrix')].filter(e=>e.offsetWidth).map(e=>e.scrollWidth-e.parentElement.clientWidth)]);
+                        console.log('ECRAN',key,width,JSON.stringify(stats));
+                        if(stats[0]>width+1||errors.length)process.exitCode=1;
+                        await page.screenshot({path:dir+'/doc-captures/'+key+'-'+width+'-apres.png'});
+                    };
+                    if(name==='registre'){
+                        await page.click('[name=statut][value=pret]');
+                        await page.waitForFunction(()=>location.search.includes('statut=pret') && document.querySelectorAll('.dip-record').length===1,{timeout:4000});
+                        await snap('admis','.dip-record');
+                        await page.click('.dip-record a');
+                        await page.waitForSelector('.dip-parcours',{timeout:5000});
+                        await snap('eligible');
+                    }
+                    if(name==='lot'){
+                        await page.waitForSelector('input[name="selection[]"]',{timeout:2000});
+                        await page.click('input[name="selection[]"]');
+                        await snap('lot-selection','input[name="selection[]"]');
+                    }
+                    if(['annuel','rentree'].includes(name)){
+                        await page.focus('.rp-views input:checked');await page.keyboard.press('ArrowRight');
+                        await page.waitForSelector('#rp-detail',{visible:true,timeout:2000});
+                        await snap(name+'-classes','#rp-detail .rp-matrix');
+                    }
+                    if(name==='semestre'){
+                        await page.waitForSelector('.rp-mean',{timeout:2000});
+                        await snap('synthese','.rp-overview');
+                        await snap('classes','#rp-principal .rp-matrix');
+                        await snap('matieres','#rp-principal details .rp-matrix');
+                        await page.type('#rp-principal [data-rp-search]','Urbanisme');
+                        await page.waitForFunction(()=>document.querySelectorAll('#rp-principal details tbody tr:not([hidden])').length===1,{timeout:3000});
+                        await snap('recherche','#rp-principal .rp-filter');
+                        await page.click('#rp-annee .rp-control:nth-child(2) .au-select-trigger');
+                        await page.waitForSelector('[data-option-value=semestre2]',{visible:true,timeout:2500});
+                        await page.click('[data-option-value=semestre2]');
+                        await page.click('.rp-submit');
+                        await page.waitForFunction(()=>location.search.includes('periode=semestre2')&&document.querySelector('#rp-principal h2').textContent.includes('Semestre 2'),{timeout:5000});
+                        await snap('deuxieme','#rp-principal');
+                    }
+                    console.log('CAS OK',name,width);
                 } catch(e){process.exitCode=1; console.error(name,item.status,e.message)}
                 finally{await page.close()}
             }

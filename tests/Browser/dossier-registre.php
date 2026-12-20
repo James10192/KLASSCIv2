@@ -50,3 +50,27 @@ foreach (['Bâtiment et travaux publics','Géomètre topographe','Urbanisme et a
             'reinscription_validated_at'=>null,'workflow_step'=>'etudiant_cree']);
     }
 }
+
+$matiere = App\Models\ESBTPMatiere::factory()->create(['name'=>'Conception et dimensionnement des structures en béton armé']);
+$classes=App\Models\ESBTPClasse::where('annee_universitaire_id',$annee->id)->where('name','like','BTS %')->orderBy('id')->get();
+foreach ($classes as $i=>$section) {
+    $eleves=App\Models\ESBTPInscription::where('classe_id',$section->id)->pluck('etudiant_id');
+    foreach ([1,2] as $semestre) {
+        $ev=App\Models\ESBTPEvaluation::factory()->create(['classe_id'=>$section->id,'annee_universitaire_id'=>$annee->id,'matiere_id'=>$matiere->id,'date_evaluation'=>today()->subDays(8-$semestre),'type'=>'Devoir','status'=>'completed','periode'=>'semestre'.$semestre]);
+        if($i===3 && $semestre===1)continue;
+        foreach ($eleves as $j=>$id){
+            if ($i===1 && $j>3)break;
+            $note=($j*3+$semestre*4)%18+2;
+            App\Models\ESBTPNote::factory()->create(['evaluation_id'=>$ev->id,'etudiant_id'=>$id,'note'=>$note,'valeur'=>$note]);
+        }
+    }
+}
+$etudiant=App\Models\ESBTPEtudiant::factory()->create(['nom'=>'EXEMPLE-DÉMONSTRATION','prenoms'=>'Anne-Marie Emmanuelle Dominique','matricule'=>'DOC-DEMO-999']);
+$piece=Illuminate\Http\UploadedFile::fake()->createWithContent('justificatif.png',file_get_contents(public_path('images/LOGO-KLASSCI-PNG.png')));
+$prêt=app(App\Domain\Diplomes\SaisieDiplome::class)->enregistrer(['matricule'=>$etudiant->matricule,'decision'=>'admis','diplome'=>'Licence','specialite'=>'Génie civil et aménagement du territoire','annee'=>'2025-2026','date_jury'=>today()->subDays(12)->format('Y-m-d')],$piece);
+$direction=App\Models\User::factory()->create();
+$direction->givePermissionTo('diplomes.approve');
+auth()->setUser($direction);
+app(App\Domain\Diplomes\ApprobationDiplome::class)->traiter($prêt,$prêt->revision,null,$prêt->empreinteControle());
+auth()->setUser($agent);
+if(!$prêt->refresh()->eligible())throw new RuntimeException('Dossier non éligible');
