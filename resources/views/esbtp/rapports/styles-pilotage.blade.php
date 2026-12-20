@@ -238,3 +238,43 @@
 @media screen and (max-width:767px) {
     body:has(.ast-launcher) #rapport-pedagogique { padding-bottom:96px }
 }
+
+@media screen and (min-width:768px) {
+    #rapport-pedagogique .rp-matrix thead th {
+        white-space:normal; line-height:1.3; overflow-wrap:normal; word-break:normal;
+    }
+    #rapport-pedagogique .rp-matrix :is(th,td) {padding-inline:8px}
+    #rapport-pedagogique .rp-matrix:has(.rp-subject) thead th:nth-child(2) {text-align:left}
+    .rp-matrix .rp-subject {min-width:10rem;max-width:18rem;white-space:normal;overflow-wrap:anywhere;text-align:left}
+}
+
+/* Une seule table pour le filtrage, la lecture vocale et l’impression. */
+@media screen and (max-width:767px) {
+    #rapport-pedagogique .rp-matrix,
+    #rapport-pedagogique .rp-matrix tbody {display:block}
+    #rapport-pedagogique .rp-matrix thead {
+        position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+    }
+    #rapport-pedagogique .rp-matrix tbody tr:not([hidden]) {
+        display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));
+        gap:0 12px; padding:12px 0;
+    }
+    #rapport-pedagogique .rp-matrix tbody tr+tr {border-top:1px solid var(--rp-line)}
+    #rapport-pedagogique .rp-matrix tbody :is(th,td) {
+        position:static; max-width:none; min-width:0; text-align:left; white-space:normal;
+        overflow-wrap:anywhere; padding:6px; border:0; background:transparent;
+    }
+    #rapport-pedagogique .rp-matrix tbody th,
+    #rapport-pedagogique .rp-matrix .rp-subject {grid-column:1/-1; font-weight:650; color:#033a8e}
+    #rapport-pedagogique .rp-matrix tbody th {font-size:1rem; background:#eff6ff; border-radius:6px; padding:10px}
+    #rapport-pedagogique .rp-matrix td:not(.rp-subject) {
+        display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between;
+        gap:2px 8px; font-weight:600; font-variant-numeric:tabular-nums;
+    }
+    body:has(.ast-launcher) #rapport-pedagogique .rp-matrix td:not(.rp-subject) {padding-right:20px}
+    #rapport-pedagogique .rp-matrix td:not(.rp-subject)::before {
+        content:attr(data-label); content:attr(data-label) / ""; color:var(--rp-muted); font-weight:400;
+    }
+    #rapport-pedagogique .rp-matrix .rp-gap {background:#fff7ed; border-radius:6px}
+    #rapport-pedagogique .rp-matrix meter {display:none}
+}

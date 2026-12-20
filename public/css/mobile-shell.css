@@ -89,9 +89,6 @@ html { color-scheme: light; }
    reste fond brièvement. Un seul élément par nom dans une page : le layout
    ne rend qu'une .nextadmin-navbar et qu'une .m-bottomnav. Sur bureau
    (≥ 992px) et avec prefers-reduced-motion, tout est immédiat. */
-@media (max-width: 991.98px) and (prefers-reduced-motion: no-preference) {
-    @view-transition { navigation: auto; }
-}
 ::view-transition-old(root),
 ::view-transition-new(root) { animation-duration: 200ms; }
 ::view-transition-group(m-appbar),

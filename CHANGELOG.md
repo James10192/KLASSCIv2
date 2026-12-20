@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Résultats par classe sur téléphone
+
+Dans les rapports de rentrée, de semestre et de fin d’année, chaque valeur apparaît avec son libellé sous le nom de la classe. Le détail des matières se lit sans défilement latéral. L’impression et la version de bureau conservent le tableau.
+
 ### Lecture mobile des attestations
 
 À fort agrandissement, le logo passe au-dessus du nom de l’établissement sur la page de vérification du CEV. Dans le studio, une pression sur le libellé permet de cocher un champ. Les dernières lignes des dossiers et rapports peuvent défiler au-dessus de l’assistant.

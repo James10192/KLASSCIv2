@@ -91,21 +91,25 @@
             <small>Le filtre s’applique au tableau. Le PDF conserve toutes les classes.</small>
         </div>
         <div class="table-responsive" role="region" aria-label="Classes de l’année" tabindex="0">
-            <table class="rp-matrix">
-                <thead><tr>
-                    <th scope="col">Classe</th><th scope="col">Inscriptions</th>
-                    <th scope="col">Planning</th><th scope="col">Enseignants</th>
-                    @if($annuel)
-                        @foreach(['Évaluations', 'Sans saisie', 'À vérifier', 'Notes', 'Absences', 'Moy. / 20'] as $col)
-                            <th scope="col">{{ $col }}</th>
-                        @endforeach
-                    @else
-                        <th scope="col">Part des inscriptions</th>
-                    @endif
+            @php
+                $colonnes = [
+                    'classe' => 'Classe', 'inscriptions' => 'Inscriptions',
+                    'planning' => 'Planning', 'enseignants' => 'Enseignants',
+                ];
+                $colonnes += $annuel ? [
+                    'evaluations' => 'Évaluations', 'vides' => 'Sans saisie', 'partielles' => 'À vérifier',
+                    'notes' => 'Notes', 'absences' => 'Absences', 'moyenne' => 'Moy. / 20',
+                ] : ['part' => 'Part des inscriptions'];
+            @endphp
+            <table class="rp-matrix" role="table">
+                <thead role="rowgroup"><tr role="row">
+                    @foreach($colonnes as $libelle)
+                        <th scope="col" role="columnheader">{{ $libelle }}</th>
+                    @endforeach
                 </tr></thead>
-                <tbody>
+                <tbody role="rowgroup">
                 @foreach($lignes as $ligne)
-                    <tr data-unplanned="{{ (int) ($ligne['inscriptions'] && !$ligne['planning']) }}"
+                    <tr role="row" data-unplanned="{{ (int) ($ligne['inscriptions'] && !$ligne['planning']) }}"
                         data-unstaffed="{{ (int) ($ligne['inscriptions'] && !$ligne['enseignants']) }}"
                         @if($annuel)
                             data-missing="{{ (int) ($ligne['vides'] > 0) }}"
@@ -113,18 +117,18 @@
                             data-low="{{ (int) ($ligne['moyenne'] !== null && $ligne['moyenne'] < 10) }}"
                             data-absent="{{ (int) ($ligne['absences'] > 0) }}"
                         @endif>
-                        <th scope="row">{{ $ligne['classe'] }}</th>
-                        <td>{{ $ligne['inscriptions'] }}</td>
-                        <td @class(['rp-gap' => !$ligne['planning']])>{{ $ligne['planning'] ? 'Enregistré' : 'Absent' }}</td>
-                        <td @class(['rp-gap' => !$ligne['enseignants']])>{{ $ligne['enseignants'] }}</td>
+                        <th scope="row" role="rowheader">{{ $ligne['classe'] }}</th>
+                        <td role="cell" data-label="{{ $colonnes['inscriptions'] }}">{{ $ligne['inscriptions'] }}</td>
+                        <td role="cell" data-label="{{ $colonnes['planning'] }}" @class(['rp-gap' => !$ligne['planning']])>{{ $ligne['planning'] ? 'Enregistré' : 'Absent' }}</td>
+                        <td role="cell" data-label="{{ $colonnes['enseignants'] }}" @class(['rp-gap' => !$ligne['enseignants']])>{{ $ligne['enseignants'] }}</td>
                         @if($annuel)
-                            <td>{{ $ligne['evaluations'] }}</td>
-                            <td @class(['rp-gap' => $ligne['vides']])>{{ $ligne['vides'] }}</td>
-                            <td @class(['rp-gap' => $ligne['partielles']])>{{ $ligne['partielles'] }}</td>
-                            <td>{{ $ligne['notes'] }}</td><td>{{ $ligne['absences'] }}</td>
-                            <td><strong>{{ $moyenne($ligne['moyenne']) }}</strong></td>
+                            <td role="cell" data-label="{{ $colonnes['evaluations'] }}">{{ $ligne['evaluations'] }}</td>
+                            <td role="cell" data-label="{{ $colonnes['vides'] }}" @class(['rp-gap' => $ligne['vides']])>{{ $ligne['vides'] }}</td>
+                            <td role="cell" data-label="{{ $colonnes['partielles'] }}" @class(['rp-gap' => $ligne['partielles']])>{{ $ligne['partielles'] }}</td>
+                            <td role="cell" data-label="{{ $colonnes['notes'] }}">{{ $ligne['notes'] }}</td><td role="cell" data-label="{{ $colonnes['absences'] }}">{{ $ligne['absences'] }}</td>
+                            <td role="cell" data-label="{{ $colonnes['moyenne'] }}"><strong>{{ $moyenne($ligne['moyenne']) }}</strong></td>
                         @else
-                            <td>
+                            <td role="cell" data-label="{{ $colonnes['part'] }}">
                                 @if($report['inscrits_valides'])
                                     <meter aria-hidden="true" min="0" max="{{ $report['inscrits_valides'] }}" value="{{ $ligne['inscriptions'] }}"></meter>
                                 @endif

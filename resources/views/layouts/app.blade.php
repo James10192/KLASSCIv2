@@ -21,6 +21,12 @@
     <meta name="app-debug" content="{{ config('app.debug') ? '1' : '0' }}">
     <meta name="navbar-mark-all-read-url" content="{{ url('/navbar/notifications/mark-all-read') }}">
 
+    {{-- Déclarer la transition des deux côtés avant le chargement des feuilles externes. --}}
+    <style>
+        @media (max-width: 991.98px) and (prefers-reduced-motion: no-preference) {
+            @view-transition { navigation: auto; }
+        }
+    </style>
     <title>@yield('title', 'KLASSCI')</title>
 
     <!-- Favicon -->

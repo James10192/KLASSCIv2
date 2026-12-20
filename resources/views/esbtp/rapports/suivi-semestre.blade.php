@@ -71,33 +71,38 @@
                 </div>
             @endif
             <div class="table-responsive" role="region" aria-label="{{ $titre }} du semestre" tabindex="0">
-                <table class="rp-matrix">
-                    <thead><tr>
-                        <th scope="col">Classe</th>
-                        @if($parMatiere)<th scope="col">Matière</th>@endif
-                        <th scope="col">Évaluations passées</th>
-                        <th scope="col">Sans saisie</th>
-                        @if($stats)
-                            <th scope="col">Avec saisie</th>
-                            <th scope="col">À vérifier*</th>
-                            <th scope="col">Notes</th>
-                            <th scope="col">Absences</th>
-                            <th scope="col">Moyenne / 20</th>
-                        @endif
+                @php
+                    $colonnes = ['classe' => 'Classe'];
+                    if ($parMatiere) {
+                        $colonnes['matiere'] = 'Matière';
+                    }
+                    $colonnes += ['evaluations' => 'Évaluations passées', 'vides' => 'Sans saisie'];
+                    if ($stats) {
+                        $colonnes += [
+                            'saisies' => 'Avec saisie', 'partielles' => 'À vérifier*',
+                            'notes' => 'Notes', 'absences' => 'Absences', 'moyenne' => 'Moyenne / 20',
+                        ];
+                    }
+                @endphp
+                <table class="rp-matrix" role="table">
+                    <thead role="rowgroup"><tr role="row">
+                        @foreach($colonnes as $libelle)
+                            <th scope="col" role="columnheader">{{ $libelle }}</th>
+                        @endforeach
                     </tr></thead>
-                    <tbody>
+                    <tbody role="rowgroup">
                     @foreach($lignes as $ligne)
-                        <tr @if($parMatiere) data-missing="{{ (int) ($ligne['vides'] > 0) }}" data-partial="{{ (int) ($ligne['partielles'] > 0) }}" data-low="{{ (int) ($ligne['moyenne'] !== null && $ligne['moyenne'] < 10) }}" data-absent="{{ (int) ($ligne['absences'] > 0) }}" @endif>
-                            <th scope="row">{{ $ligne['classe'] }}</th>
-                            @if($parMatiere)<td>{{ $ligne['matiere'] }}</td>@endif
-                            <td>{{ $ligne['evaluations'] }}</td>
-                            <td @class(['rp-gap' => $ligne['vides']])>{{ $ligne['vides'] }}</td>
+                        <tr role="row" @if($parMatiere) data-missing="{{ (int) ($ligne['vides'] > 0) }}" data-partial="{{ (int) ($ligne['partielles'] > 0) }}" data-low="{{ (int) ($ligne['moyenne'] !== null && $ligne['moyenne'] < 10) }}" data-absent="{{ (int) ($ligne['absences'] > 0) }}" @endif>
+                            <th scope="row" role="rowheader">{{ $ligne['classe'] }}</th>
+                            @if($parMatiere)<td role="cell" data-label="{{ $colonnes['matiere'] }}" class="rp-subject">{{ $ligne['matiere'] }}</td>@endif
+                            <td role="cell" data-label="{{ $colonnes['evaluations'] }}">{{ $ligne['evaluations'] }}</td>
+                            <td role="cell" data-label="{{ $colonnes['vides'] }}" @class(['rp-gap' => $ligne['vides']])>{{ $ligne['vides'] }}</td>
                             @if($stats)
-                                <td>{{ $taux($ligne['evaluations'] - $ligne['vides'], $ligne['evaluations']) }}</td>
-                                <td @class(['rp-gap' => $ligne['partielles']])>{{ $ligne['partielles'] }}</td>
-                                <td>{{ $ligne['notes'] }}</td>
-                                <td>{{ $ligne['absences'] }}</td>
-                                <td>
+                                <td role="cell" data-label="{{ $colonnes['saisies'] }}">{{ $taux($ligne['evaluations'] - $ligne['vides'], $ligne['evaluations']) }}</td>
+                                <td role="cell" data-label="{{ $colonnes['partielles'] }}" @class(['rp-gap' => $ligne['partielles']])>{{ $ligne['partielles'] }}</td>
+                                <td role="cell" data-label="{{ $colonnes['notes'] }}">{{ $ligne['notes'] }}</td>
+                                <td role="cell" data-label="{{ $colonnes['absences'] }}">{{ $ligne['absences'] }}</td>
+                                <td role="cell" data-label="{{ $colonnes['moyenne'] }}">
                                     @if($ligne['moyenne'] !== null)
                                         <meter min="0" max="20" value="{{ $ligne['moyenne'] }}" aria-hidden="true"></meter>
                                     @endif
