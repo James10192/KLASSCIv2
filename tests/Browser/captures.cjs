@@ -11,8 +11,8 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
         for (const [name,path] of Object.entries(pages)) {
 
-            if(!['registre','semestre','annuel','rentree','lot'].includes(name))continue;
-            for (const width of [390,1440,320]) {
+            if(PHASE==='avant'&&!['semestre','annuel','rentree'].includes(name))continue;
+            for (const width of [390,1440,320,768]) {
                 const page = await browser.newPage();
                 const errors = [];
                 await page.evaluateOnNewDocument(()=>{
@@ -73,10 +73,20 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         const stats=await page.evaluate(()=>[document.documentElement.scrollWidth, ...[...document.querySelectorAll('.rp-matrix')].filter(e=>e.offsetWidth).map(e=>e.scrollWidth-e.parentElement.clientWidth)]);
                         console.log('ECRAN',key,width,JSON.stringify(stats),JSON.stringify(errors));
                         if(key==='lot-selection' && !await page.$eval('input[name="selection[]"]',e=>e.checked))throw Error('Case non cochée');
-                        if(stats[0]>width+1||errors.length||(width<768&&stats.slice(1).some(dx=>dx>1)))process.exitCode=1;
-                        await page.screenshot({path:dir+'/doc-captures/'+key+'-'+width+'-apres.png'});
+                        if(stats[0]>width+1||errors.length||(PHASE==='apres'&&width<768&&stats.slice(1).some(dx=>dx>1)))process.exitCode=1;
+                        await page.screenshot({path:dir+'/doc-captures/'+key+'-'+width+'-'+PHASE+'.png'});
                     };
                     if(name==='registre'){
+                        if(width<500){
+                           await page.click('.reg-toggle');
+                           await page.waitForSelector('#reg-actions a',{visible:true,timeout:2000});
+                           await page.screenshot({path:dir+'/doc-captures/actions-'+width+'-apres.png'});
+                           await page.click('.reg-toggle');
+                           await page.waitForSelector('#reg-actions',{hidden:true,timeout:2000});
+                        }
+                        await page.click('input[name="statut"][value="correction"]');
+                        await page.waitForFunction(()=>location.search.includes('statut=correction') && document.querySelectorAll('.dip-record').length===2,{timeout:4000});
+                        await page.screenshot({path:dir+'/doc-captures/corrections-'+width+'-apres.png'});
                         await page.click('[name=statut][value=pret]');
                         await page.waitForFunction(()=>location.search.includes('statut=pret') && document.querySelectorAll('.dip-record').length===1,{timeout:4000});
                         await snap('admis','.dip-record');
@@ -109,7 +119,61 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         await page.waitForFunction(()=>location.search.includes('periode=semestre2')&&document.querySelector('#rp-principal h2').textContent.includes('Semestre 2'),{timeout:5000});
                         await snap('deuxieme','#rp-principal');
                     }
-                    console.log('CAS OK',name,width);
+                    if(['reglages','licence','authenticite'].includes(name)){
+                        const trigger = name==='reglages'?'.settings-diplomes .au-select-trigger':'#dm-form .au-select-trigger[aria-label="Style"]';
+                        await page.$eval(trigger,b=>b.scrollIntoView({block:'center'}));
+                        await new Promise(r=>setTimeout(r,700));
+                        await page.focus(trigger);
+                        await page.keyboard.press('ArrowDown');
+                        await page.waitForSelector(trigger+'[aria-expanded="true"]',{timeout:2200});
+                        await new Promise(r=>setTimeout(r,400));
+                        await page.screenshot({path:dir+'/doc-captures/menu-'+name+'-'+width+'-apres.png'});
+                        await page.keyboard.press('Escape');
+                        await page.waitForSelector(trigger+'[aria-expanded="false"]',{timeout:2200});
+                        if(name!=='reglages'){
+                            await page.$eval('[data-dm-apply]',b=>b.click());
+                            await page.$eval('#dm-accept',b=>b.click());
+                            await new Promise(r=>setTimeout(r,300));
+                            if(!await page.evaluate(()=>[...document.querySelectorAll('#dm-form .dm-choice select')].every(s=>s.closest('.au-select').querySelector('.au-select-value').textContent.trim()===s.selectedOptions[0].textContent.trim()))) throw Error('choix désynchronisé');
+                        }
+                        if(errors.length) throw Error('erreur interaction '+errors.length);
+                        console.log('MENU OK',name,width);
+                    }
+                    if(['pv','authenticite','licence'].includes(name)){
+                        await page.evaluate(()=>{
+                           for (const [key,value] of [['format','Letter'],['orientation','landscape']]){
+                              const e=document.querySelector('[name="config['+key+']"]');
+                              e.value=value;
+                              e.dispatchEvent(new Event('input',{bubbles:true}));
+                           }
+                           if(document.querySelector('#dm-paper').textContent!=='Lettre US · Paysage'||getComputedStyle(document.querySelector('.dm-sheet')).aspectRatio.replace(/ /g,'')!=='22/17') throw Error('format non actualisé');
+                           const t=document.querySelector('[name="config[titre]"]');
+                           t.value='Exemple';
+                           t.dispatchEvent(new Event('input',{bubbles:true}));
+                           if(document.querySelector('[data-dm-text="titre"]').textContent!=='Exemple') throw Error('titre non actualisé');
+                        });
+                    }
+                    if(name==='modeles' && PHASE==='apres'){
+                        for(const [key,action] of [['help','aide'],['tour','guide']]){
+                            await page.click('[data-page-'+key+'-open]');
+                            await page.waitForSelector('#dm-guide[open]',{timeout:2500});
+                            await page.screenshot({path:dir+'/doc-captures/'+action+'-'+width+'-apres.png'});
+                            await page.keyboard.press('Escape');
+                            await page.waitForSelector('#dm-guide[open]',{hidden:true,timeout:2500});
+                        }
+                    }
+
+                    if(['annuel','rentree','semestre'].includes(name)){
+                        await page.focus('.rp-views input[value=principal]');
+                        await page.keyboard.press('Space');
+                        for(const key of ['detail','calcul']){
+                            await page.keyboard.press('ArrowRight');
+                            await page.waitForSelector('#rp-'+key,{visible:true,timeout:2000});
+                            await snap(name+'-'+key,'.rp-views');
+                        }
+                    }
+                    if(errors.length)throw Error(JSON.stringify(errors));
+                    console.log('CAS OK',PHASE,name,width);
                 } catch(e){process.exitCode=1; console.error(name,item.status,e.message)}
                 finally{await page.close()}
             }

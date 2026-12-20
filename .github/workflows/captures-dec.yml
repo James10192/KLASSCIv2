@@ -90,17 +90,16 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
-          git fetch --depth=1 origin da635f7a5b5cab334a5f419ee3442bee98ba233b
+          git fetch --depth=1 origin 83019e08e526bb9f91ec15369eefcc3d78f8bea3 c21ad1dd59933a09b5e96418ed72b131267082ca
           mkdir -p "$RUNNER_TEMP/doc-captures"
           cp .env.testing .env
           failed=0
-          for phase in apres; do
-            if [ "$phase" != apres ]; then
-              source="da635f7a5b5cab334a5f419ee3442bee98ba233b"
-              if [ "$phase" = avant-finance ]; then source="$FINANCE"; fi
-              git restore --source="$source" -- app routes resources/views public/js public/css config resources/data bootstrap/app.php
-              php artisan view:clear
-            fi
+          for phase in apres avant; do
+            source=c21ad1dd59933a09b5e96418ed72b131267082ca
+            if [ "$phase" = avant ]; then source=83019e08e526bb9f91ec15369eefcc3d78f8bea3; fi
+            echo "RENDER $phase $source"
+            git restore --source="$source" -- app routes resources/views public/js public/css config resources/data bootstrap/app.php public/images/nouveautes
+            php artisan view:clear
             (cd public && APP_ENV=local exec php -d opcache.enable_cli=0 -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php) >"$RUNNER_TEMP/doc-server.log" 2>&1 &
             server=$!
             trap 'kill "$server" || true; rm -f "$SESSION_COOKIES"' EXIT
@@ -150,6 +149,11 @@ jobs:
         with:
           name: bureau
           path: ${{ runner.temp }}/web1440/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tablette
+          path: ${{ runner.temp }}/web768/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
