@@ -39,3 +39,14 @@ foreach (['Génie civil', 'Topographie', 'Bâtiment et urbanisme', 'Travaux publ
     ],null);
     if($i%3===1) $record->forceFill(['statut'=>'correction','motif_retour'=>'Vérifier la page du procès-verbal.'])->save();
 }
+
+foreach (['Bâtiment et travaux publics','Géomètre topographe','Urbanisme et aménagement du territoire','Génie civil'] as $i => $specialite) {
+    $section = App\Models\ESBTPClasse::factory()->create(['annee_universitaire_id'=>$annee->id,'name'=>'BTS '.(1+$i%2).' · '.$specialite]);
+    for ($j=0;$j<7+$i*3;$j++) {
+        $student=App\Models\ESBTPEtudiant::factory()->create(['nom'=>'EXEMPLE','prenoms'=>'Élève '.$i.'-'.$j,'matricule'=>'RAP-DEMO-'.$i.'-'.$j]);
+        App\Models\ESBTPInscription::factory()->create(['etudiant_id'=>$student->id,'annee_universitaire_id'=>$annee->id,
+            'classe_id'=>$section->id,'filiere_id'=>$section->filiere_id,'niveau_id'=>$section->niveau_etude_id,
+            'created_by'=>$agent->id,'status'=>'active','is_sous_reserve'=>false,'date_validation'=>null,
+            'reinscription_validated_at'=>null,'workflow_step'=>'etudiant_cree']);
+    }
+}
