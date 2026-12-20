@@ -31,12 +31,22 @@
     .dip-register .reg-columns span:last-child {text-align:right}
     .dip-wrap.dip-register>[data-dip-results]>article.dip-record {grid-template-columns:var(--reg-cols)}
 }
+ .dip-register .reg-tools .reg-toggle,.dip-register .reg-search button>i {display:none}
 @container dip-work (max-width:40rem) {
+    .dip-register .reg-tools .reg-toggle:not([x-cloak]) {display:inline-flex}
+    .dip-register .reg-tools #reg-actions.reg-collapsed {display:none}
+    .dip-register .reg-tools>.dip-line {padding:0;gap:.25rem}
+    .dip-register .reg-tools h2 {font-size:1rem;flex:1 1 8rem;overflow-wrap:anywhere}
+    .dip-register .reg-tools h2 i,.dip-register .reg-search label i,.dip-register .reg-search button>span {display:none}
+    .dip-register .reg-search button>i {display:inline;margin:0}
+    .dip-register .reg-tools .reg-search>button.dip-btn {flex:0 0 44px;padding:0}
+    .dip-register .reg-search>a {flex-basis:100%}
+    .dip-register .reg-tools>[data-dip-filter] {padding-top:.5rem}
     .dip-register .reg-tools {padding:1rem .75rem 0}
     .dip-register .reg-tools>.dip-line>.dip-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;width:100%}
     .dip-register .reg-tools>.dip-line>.dip-actions>a:last-child:nth-child(odd) {grid-column:1/-1}
     .dip-register .reg-tools .dip-btn {font-size:.875rem;padding:.5rem;justify-content:center}
-    .dip-register .reg-search label {flex-basis:100%}
+    .dip-register .reg-search label {flex-basis:7rem;padding-inline:.5rem}
     .dip-register .reg-search>.dip-btn {flex:auto}
     .dip-register .reg-states {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.25rem;margin:.75rem 0}
     .dip-register .reg-states label {grid-column:span 2}

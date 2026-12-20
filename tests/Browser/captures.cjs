@@ -72,6 +72,14 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         console.log('RAPPORT OK',name,width);
                     }
                     if(name==='registre'){
+                        console.log('PREMIER',width,await page.$eval('.dip-record',el=>el.getBoundingClientRect().top));
+                        if(width<500){
+                           await page.click('.reg-toggle');
+                           await page.waitForSelector('#reg-actions a',{visible:true,timeout:2000});
+                           await page.screenshot({path:dir+'/doc-captures/actions-'+width+'-apres.png'});
+                           await page.click('.reg-toggle');
+                           await page.waitForSelector('#reg-actions',{hidden:true,timeout:2000});
+                        }
                         await page.click('input[name="statut"][value="correction"]');
                         await page.waitForFunction(()=>location.search.includes('statut=correction') && document.querySelectorAll('.dip-record').length===2,{timeout:4000});
                         await page.screenshot({path:dir+'/doc-captures/corrections-'+width+'-apres.png'});

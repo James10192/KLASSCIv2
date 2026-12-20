@@ -16,9 +16,13 @@
     </header>
     @include('diplomes.retour')
     <section class="reg-tools">
-        <div class="dip-line">
+        <div class="dip-line" x-data="{ expanded: false }">
             <h2><i class="fas fa-gavel" aria-hidden="true"></i> {{ $session ? 'PV '.$session->reference : ($etudiant?->nom_complet ?? 'Décisions de jury') }}</h2>
-            <div class="dip-actions">
+            <button type="button" class="dip-btn secondary reg-toggle" aria-controls="reg-actions" x-cloak
+                    :aria-expanded="expanded" @click="expanded = !expanded">
+                Actions <i class="fas" :class="expanded ? 'fa-chevron-up' : 'fa-chevron-down'" aria-hidden="true"></i>
+            </button>
+            <div class="dip-actions" id="reg-actions" :class="{'reg-collapsed': !expanded}">
                 <a class="dip-btn secondary" href="{{ route('esbtp.diplomes.sessions.index') }}"><i class="fas fa-folder-open"></i> Sessions et PV</a>
                 @can('diplomes.create')
                     @unless($session)
@@ -37,8 +41,8 @@
                 <label><i class="fas fa-search" aria-hidden="true"></i>
                     <input type="search" aria-label="Recherche dans le registre" placeholder="Matricule, diplôme ou PV" name="q" maxlength="100" value="{{ request('q') }}">
                 </label>
-                <button class="dip-btn">Rechercher</button>
-                <button type="button" class="dip-btn secondary" data-reg-clear>Effacer</button>
+                <button class="dip-btn" aria-label="Rechercher"><i class="fas fa-search" aria-hidden="true"></i><span>Rechercher</span></button>
+                <button type="button" class="dip-btn secondary" data-reg-clear aria-label="Effacer"><i class="fas fa-times" aria-hidden="true"></i><span>Effacer</span></button>
                 @if($session || $etudiant)
                     <a class="dip-btn secondary" href="{{ route('esbtp.diplomes.index') }}">Tout afficher</a>
                 @endif
