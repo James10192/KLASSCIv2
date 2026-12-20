@@ -195,3 +195,28 @@
     #rapport-pedagogique .rdx-kpi-body { flex-direction:column; align-items:flex-start; gap:.125rem; }
     #rapport-pedagogique .rdx-kpi-body .rdx-kpi-label { flex:none; width:100%; hyphens:auto; }
 }
+
+@media screen and (max-width:767px) {
+    #rapport-pedagogique :is(.rp-sheet,.rp-toolbar) {background:#fff;backdrop-filter:none;border-radius:14px}
+    #rapport-pedagogique #rp-annee {
+        display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:end;
+        padding:12px;gap:8px;margin-bottom:12px;
+    }
+    #rp-annee .rp-control {gap:6px}
+    #rp-annee .rp-control label {font-size:.875rem;margin:0}
+    #rp-annee .au-select-trigger {padding-inline:8px;gap:4px;min-height:44px}
+    #rp-annee .au-select-value {white-space:normal;overflow-wrap:anywhere}
+    #rp-annee .rp-submit {min-height:44px;padding:0}
+    #rp-annee .rp-submit span {display:none}
+    #rp-annee .rp-submit i {margin:0}
+    #rp-annee [role=status] {grid-column:1/-1}
+    #rapport-pedagogique #rp-annee:has(#rp-periode) {grid-template-columns:repeat(2,minmax(0,1fr))}
+    #rp-annee:has(#rp-periode) .rp-submit {grid-column:1/-1}
+    #rp-annee:has(#rp-periode) .rp-submit span {display:inline}
+    #rp-annee:has(#rp-periode) .rp-submit i {margin-right:6px}
+    #rapport-pedagogique .rp-detail {padding:14px}
+}
+@media screen and (min-width:440px) and (max-width:767px) {
+    #rapport-pedagogique #rp-annee:has(#rp-periode) {grid-template-columns:repeat(2,minmax(0,1fr)) minmax(100px,auto)}
+    #rp-annee:has(#rp-periode) .rp-submit {grid-column:auto;padding-inline:8px}
+}

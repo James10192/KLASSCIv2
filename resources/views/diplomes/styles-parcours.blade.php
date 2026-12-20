@@ -48,3 +48,13 @@
     .dip-parcours.dip-wrap [data-dip-filter] .dip-field {flex-basis:100%}
     .dip-parcours.dip-wrap [data-dip-lot]>.dip-btn {width:100%;white-space:normal}
 }
+
+@media screen and (max-width:767px) {
+    .dip-wrap.dip-parcours .dip-card,.dip-wrap.dip-parcours [data-dip-results] {background:#fff;backdrop-filter:none}
+    .dip-wrap.dip-parcours>.dip-card {padding:16px;margin-block:12px}
+    .dip-wrap.dip-parcours .dip-card h2 {font-size:1.0625rem;margin-bottom:12px}
+    .dip-wrap.dip-parcours form.dip-card>.dip-grid {gap:12px}
+    .dip-wrap.dip-parcours .dip-field input:not([type=checkbox],[type=radio],[type=hidden]),.dip-wrap.dip-parcours .dip-field textarea {font-size:1rem;background:#f8fafc;min-height:44px}
+    .dip-wrap.dip-parcours .dip-form-head {gap:4px}
+    .dip-wrap.dip-parcours .dip-facts>div {padding-block:12px}
+}

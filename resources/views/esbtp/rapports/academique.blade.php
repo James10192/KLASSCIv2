@@ -114,7 +114,7 @@
                 :value="$report['periode']" :placeholder-is-first-option="false" :options="$report['periodes']" />
             </div>
         @endif
-        <button class="rp-submit" type="submit"><i class="fas fa-sliders" aria-hidden="true"></i> Afficher</button>
+        <button class="rp-submit" type="submit" aria-label="Afficher le rapport"><i class="fas fa-sliders" aria-hidden="true"></i> <span>Afficher</span></button>
         <span role="status"></span>
     </form>
     <div class="rp-sheet">

@@ -157,4 +157,17 @@
 #dm-root .dm-choice .au-select-trigger {border-color:#8393a8;min-height:44px;font-size:1rem}
 #dm-root .dm-choice .au-select-value {white-space:normal;overflow-wrap:anywhere}
 #dm-root .dm-grid .main-card {overflow:visible}
+
+@media screen and (max-width:767px) {
+    #dm-root .dm-grid {gap:12px}
+    #dm-root .dm-grid .main-card {background:#fff;backdrop-filter:none;padding:14px}
+    #dm-root .dm-grid h2 {font-size:1.0625rem;line-height:1.3}
+    #dm-root #dm-preview .dm-empty:not([hidden]) {background:none;border-top:1px solid #e2e8f0;margin-top:10px;padding:10px 0 0;border-radius:0;gap:14px}
+    #dm-root .dm-tabs {background:#e1e9f5;border-radius:12px;padding:3px}
+    #dm-root .dm-tabs a {min-height:44px;display:flex;align-items:center;justify-content:center}
+    #dm-root .dm-tabs a[aria-current=page] {background:white;color:#033a8e;box-shadow:0 1px 4px #17386326}
+    #dm-root .dm-jump {gap:6px}
+    #dm-root .dm-school-logo {width:56px;height:56px}
+}
+
 </style>

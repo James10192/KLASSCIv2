@@ -39,7 +39,7 @@
             @if($etudiant)<input type="hidden" name="etudiant_id" value="{{ $etudiant->id }}">@endif
             <div class="reg-search">
                 <label><i class="fas fa-search" aria-hidden="true"></i>
-                    <input type="search" aria-label="Recherche dans le registre" placeholder="Matricule, diplôme ou PV" name="q" maxlength="100" value="{{ request('q') }}">
+                    <input type="search" aria-label="Recherche dans le registre par matricule, diplôme ou PV" placeholder="Rechercher…" enterkeyhint="search" name="q" maxlength="100" value="{{ request('q') }}">
                 </label>
                 <button class="dip-btn" aria-label="Rechercher"><i class="fas fa-search" aria-hidden="true"></i><span>Rechercher</span></button>
                 <button type="button" class="dip-btn secondary" data-reg-clear aria-label="Effacer"><i class="fas fa-times" aria-hidden="true"></i><span>Effacer</span></button>
