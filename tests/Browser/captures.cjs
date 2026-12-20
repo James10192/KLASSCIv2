@@ -50,6 +50,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         }
                     }
                     await page.evaluate(()=>document.fonts.ready);
+                    await page.evaluate(()=>document.querySelectorAll('details:not([open])').forEach(d=>d.dataset.closed='1'));
                     const scope='.dip-wrap,#dm-root,#rapport-pedagogique';
                     if(!await page.$(scope))continue;
                     for(const factor of [1,2]){
@@ -58,18 +59,22 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         const top=await page.evaluate(require('./inspect.cjs'));
                         const measures=await page.evaluate(async (scope)=>{
                             const root=document.querySelector(scope);
+                            root.querySelectorAll('details').forEach(d=>d.open=true);
+                            await new Promise(resolve=>setTimeout(resolve,100));
                             const nodes=[...root.querySelectorAll('button,a[href],summary,textarea,input,select,[role=button]')].filter(el=>!!el.offsetHeight&&!el.closest('[hidden],[inert]')&&getComputedStyle(el).visibility==='visible'&&el.offsetWidth>2&&!el.matches('.au-select-native'));
                             let small=new Set(),blocked=new Set(),outside=new Set(),total=0;
                             for(const el of nodes){
                                 el.scrollIntoView({block:'center',behavior:'instant'});
-                                const r=el.getBoundingClientRect(),label=el.tagName+'.'+String(el.className).split(' ')[0];
+                                const target=el.matches('input[type=checkbox]')?el.closest('label')||el:el;
+                                const r=target.getBoundingClientRect(),label=el.tagName+'.'+String(el.className).split(' ')[0];
+                                if(el.disabled || !el.checkVisibility() || getComputedStyle(el).pointerEvents==='none') continue;
                                 if(r.width<43.9||r.height<43.9)small.add(label+' '+Math.round(r.width)+'x'+Math.round(r.height));
                                 if(r.left< -1||r.right>innerWidth+1)outside.add(label);
                                 const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
-                                if(!el.contains(hit))blocked.add(label+' by '+hit?.className);
+                                if(!target.contains(hit))blocked.add(label+' by '+hit?.className);
                                 total++;
                             }
-                            window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
+                            root.querySelectorAll('details[data-closed]').forEach(d=>d.open=false);window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
                             return [total,[...small],[...outside],[...blocked]];
                         },scope);
                         console.log('AUDIT9',name,width,factor,top.overflow,JSON.stringify(measures));

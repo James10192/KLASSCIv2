@@ -170,4 +170,18 @@
     #dm-root .dm-school-logo {width:56px;height:56px}
 }
 
+
+#dm-root label:has(>input[type=checkbox]) {
+    display:flex; align-items:center; gap:10px; min-height:44px; cursor:pointer;
+}
+#dm-root label>input[type=checkbox] { flex:none; width:20px; height:20px; margin:0 }
+#dm-root label:has(>input[type=checkbox]:focus-visible) { outline:2px solid var(--dm-blue); outline-offset:2px }
+#dm-root input[type=file]::file-selector-button {
+    background:#e7f0ff; color:#033a8e; border:0; border-radius:6px;
+    padding:6px 8px; font-weight:600; max-width:100%; white-space:normal; cursor:pointer;
+}
+@media screen and (max-width:767px) {
+    body:has(.ast-launcher) #dm-root { padding-bottom:96px }
+}
+
 </style>

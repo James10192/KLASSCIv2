@@ -147,5 +147,12 @@
     .dip-wrap .dip-hero,.dip-wrap .dip-heading :is(h1,p) {color:CanvasText;background:Canvas}
 }
 @include('diplomes.styles-parcours')
+
+@media screen and (max-width:767px) {
+    body:has(.ast-launcher) .dip-wrap { padding-bottom:96px }
+    .dip-wrap .dip-field input[type=file]::file-selector-button {max-width:100%;white-space:normal}
+    .dip-wrap [data-dip-results]>p.dip-card.dip-empty {padding:24px 12px}
+}
+
 </style>
 @endpush

@@ -16,7 +16,7 @@
         * { box-sizing:border-box }
         body { margin:0; font:1rem/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;
             color:var(--ink); background:var(--surface); font-variant-numeric:tabular-nums }
-        main { width:min(54rem,100%); margin:clamp(1rem,6vh,4rem) auto; padding:0 1rem; overflow-wrap:anywhere }
+        main { container:cev / inline-size; width:min(54rem,100%); margin:clamp(1rem,6vh,4rem) auto; padding:0 1rem; overflow-wrap:anywhere }
         article { --space:clamp(1.125rem,5vw,2.5rem); background:var(--paper); border-radius:16px;
             box-shadow:0 12px 36px #0b245411; padding:0 var(--space) 1.5rem; overflow:hidden }
         article:before { content:""; display:block; margin-inline:calc(-1 * var(--space)); height:8px;
@@ -61,6 +61,16 @@
             main{padding:0 .75rem; margin:1rem auto}
             header{padding:1rem 0; gap:.75rem}
             h1{margin-top:1.2rem}
+        }
+        /* La largeur disponible en rem tient compte du grossissement du texte. */
+        @container cev (max-width:18rem) {
+            article { --space:4cqi }
+            header, .outcome h1 { flex-direction:column; align-items:flex-start; gap:.5rem }
+            header img { width:min(30cqi,5rem); height:auto; max-height:5rem }
+            header div { width:100% }
+            .outcome { padding-block:1rem }
+            .warning { padding:.5rem .35rem }
+            .details dl div { grid-template-columns:minmax(0,1fr) }
         }
         @media(prefers-color-scheme:dark){:root{--paper:#172233;--surface:#0e1624;--ink:#f8fafc;--label:#d2dbea;--line:#42526a;--ok:#74e6ae;--warn:#ffd083;--error:#ffa9b0}}
         @media(forced-colors:active){article{border:1px solid CanvasText}}
