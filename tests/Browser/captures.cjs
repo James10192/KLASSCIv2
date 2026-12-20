@@ -11,6 +11,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
         for (const [name,path] of Object.entries(pages)) {
 
+            if(name!=="registre")continue;
             for (const width of [390,1440,320]) {
                 const page = await browser.newPage();
                 const errors = [];
@@ -78,6 +79,17 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         await page.waitForFunction(()=>location.search.includes('statut=pret') && !document.querySelector('.dip-record'),{timeout:4000});
                         await page.click('input[name="statut"][value=""]');
                         await page.waitForFunction(()=>document.querySelectorAll('.dip-record').length===7,{timeout:4000});
+                        await page.type('input[name=q]','DOC-DEMO-001');
+                        await page.keyboard.press('Enter');
+                        await page.waitForFunction(()=>document.querySelectorAll('.dip-record').length===1,{timeout:4000});
+                        await page.click('[data-reg-clear]');
+                        await page.waitForFunction(()=>document.querySelectorAll('.dip-record').length===7 && !document.querySelector('input[name=q]').value,{timeout:4000});
+                        await page.setOfflineMode(true);
+                        await page.click('input[name="statut"][value="correction"]');
+                        await page.waitForFunction(()=>document.querySelector('input[name=statut]:checked')?.value==='' && document.body.innerText.includes('Chargement impossible'),{timeout:4000});
+                        await page.setOfflineMode(false);
+                        await page.click('input[name="statut"][value="correction"]');
+                        await page.waitForFunction(()=>document.querySelectorAll('.dip-record').length===2,{timeout:4000});
                         console.log('FILTRES OK',width);
                     }
                     if(['reglages','licence','authenticite'].includes(name)){

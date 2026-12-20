@@ -2,6 +2,7 @@
     const box = document.querySelector('[data-dip-results]');
     if (!box) return;
     const filter = document.querySelector('[data-dip-filter]');
+    const clear = filter?.querySelector('[data-reg-clear]');
     const lot = document.querySelector('[data-dip-lot]');
     const filters = () => new URLSearchParams(new FormData(filter)).toString();
     let applied = lot ? filters() : null;
@@ -43,11 +44,22 @@
             status.textContent = '';
             watch();
         } catch (e) {
+            if (active === request && !append && clear) {
+                const params = new URLSearchParams(location.search);
+                filter.elements.statut.value = params.get('statut') || '';
+                filter.elements.q.value = params.get('q') || '';
+            }
             if (active === request) status.textContent = 'Chargement impossible. Réessayez ou actualisez la page.';
         } finally {
             if (active === request) { request = null; box.removeAttribute('aria-busy'); }
         }
     }
+    clear?.addEventListener('click', () => {
+        filter.elements.statut.value = '';
+        filter.elements.q.value = '';
+        filter.requestSubmit();
+        filter.elements.q.focus();
+    });
     filter?.addEventListener('change', event => {
         if (event.target.matches('input[type="radio"][name="statut"]')) filter.requestSubmit();
     });

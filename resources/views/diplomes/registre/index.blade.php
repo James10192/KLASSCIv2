@@ -38,6 +38,7 @@
                     <input type="search" aria-label="Recherche dans le registre" placeholder="Matricule, diplôme ou PV" name="q" maxlength="100" value="{{ request('q') }}">
                 </label>
                 <button class="dip-btn">Rechercher</button>
+                <button type="button" class="dip-btn secondary" data-reg-clear>Effacer</button>
                 @if($session || $etudiant)
                     <a class="dip-btn secondary" href="{{ route('esbtp.diplomes.index') }}">Tout afficher</a>
                 @endif
