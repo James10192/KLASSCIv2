@@ -61,7 +61,7 @@ foreach ($classes as $i=>$section) {
         foreach ($eleves as $j=>$id){
             if ($i===1 && $j>3)break;
             $note=($j*3+$semestre*4)%18+2;
-            App\Models\ESBTPNote::factory()->create(['evaluation_id'=>$ev->id,'etudiant_id'=>$id,'note'=>$note,'valeur'=>$note]);
+            App\Models\ESBTPNote::factory()->create(['evaluation_id'=>$ev->id,'matiere_id'=>$matiere->id,'classe_id'=>$section->id,'annee_universitaire'=>$annee->name,'is_absent'=>false,'etudiant_id'=>$id,'note'=>$note,'valeur'=>$note]);
         }
     }
 }
@@ -74,3 +74,6 @@ auth()->setUser($direction);
 app(App\Domain\Diplomes\ApprobationDiplome::class)->traiter($prêt,$prêt->revision,null,$prêt->empreinteControle());
 auth()->setUser($agent);
 if(!$prêt->refresh()->eligible())throw new RuntimeException('Dossier non éligible');
+
+if($classes->count()!==4 || App\Models\ESBTPNote::count() < 64)throw new RuntimeException('Notes incomplètes');
+file_put_contents(getenv('RUNNER_TEMP').'/recette-prete','OK');

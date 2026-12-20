@@ -75,6 +75,7 @@ jobs:
           echo "::add-mask::$APP_KEY"
           echo "APP_KEY=$APP_KEY" >> "$GITHUB_ENV"
           php tests/Browser/dossier-registre.php
+          test -s "$RUNNER_TEMP/recette-prete"
       - name: Vérifier les pages Blade réelles avant et après
         env:
           APP_URL: http://127.0.0.1:8000

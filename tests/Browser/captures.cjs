@@ -68,7 +68,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         await new Promise(r=>setTimeout(r,390));
                         const stats=await page.evaluate(()=>[document.documentElement.scrollWidth, ...[...document.querySelectorAll('.rp-matrix')].filter(e=>e.offsetWidth).map(e=>e.scrollWidth-e.parentElement.clientWidth)]);
                         console.log('ECRAN',key,width,JSON.stringify(stats));
-                        if(stats[0]>width+1||errors.length)process.exitCode=1;
+                        if(stats[0]>width+1||errors.length||(width<768&&stats.slice(1).some(dx=>dx>1)))process.exitCode=1;
                         await page.screenshot({path:dir+'/doc-captures/'+key+'-'+width+'-apres.png'});
                     };
                     if(name==='registre'){
