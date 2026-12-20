@@ -234,3 +234,7 @@
     #rapport-pedagogique .rp-views {gap:2px}
     #rapport-pedagogique .rp-ratios strong {font-size:1rem}
 }
+
+@media screen and (max-width:767px) {
+    body:has(.ast-launcher) #rapport-pedagogique { padding-bottom:96px }
+}

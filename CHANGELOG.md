@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Lecture mobile des attestations
+
+À fort agrandissement, le logo passe au-dessus du nom de l’établissement sur la page de vérification du CEV. Dans le studio, une pression sur le libellé permet de cocher un champ. Les dernières lignes des dossiers et rapports peuvent défiler au-dessus de l’assistant.
+
 ### Consultation des dossiers et lecture des rapports
 
 Le registre permet de filtrer les décisions par état, puis d’effacer la recherche en conservant la session ou l’étudiant. Sur téléphone, le bouton Actions regroupe les commandes du jury. La recherche et ses boutons tiennent sur une ligne. L’année et le semestre se choisissent côte à côte. Les rapports distinguent la synthèse, les détails et les calculs. L’impression rassemble les trois sections. Le studio reprend l’identité disponible dans la maquette et donne accès aux réglages par rubrique.
