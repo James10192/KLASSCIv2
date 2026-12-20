@@ -63,7 +63,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                     console.log(name,width,await page.evaluate(()=>[document.body.scrollWidth,document.querySelector('h1,h2')?.innerText]));
                     await page.screenshot({path:dir+'/doc-captures/'+name+'-'+width+'-'+(PHASE==='apres'?'apres':'avant')+'.png'});
                     if(['annuel','rentree','semestre'].includes(name)){
-                        if(!await page.evaluate(()=>document.querySelector('.rdx-hero').innerText.includes('46'))) throw Error('Effectif attendu 46 absent');
+                        if(!await page.evaluate(()=>document.querySelector('#rapport-pedagogique').textContent.includes('46'))) throw Error('Effectif attendu 46 absent');
                         await page.focus('.rp-views input:checked');
                         for(const key of ['detail','calcul']){
                            await page.keyboard.press('ArrowRight');
