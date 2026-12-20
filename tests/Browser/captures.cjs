@@ -15,6 +15,10 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
             for (const width of [390,1440,320]) {
                 const page = await browser.newPage();
                 const errors = [];
+                await page.evaluateOnNewDocument(()=>{
+                    window.addEventListener('pagereveal',e=>console.log('REVEAL',!!e.viewTransition,location.pathname,matchMedia('(max-width: 991.98px)').matches));
+                });
+                page.on('console',m=>{if(m.text().startsWith('REVEAL'))console.log(m.text())});
                 const item = {name,width,phase:PHASE,errors};
                 report.push(item);
                 try {
@@ -76,7 +80,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         await page.click('[name=statut][value=pret]');
                         await page.waitForFunction(()=>location.search.includes('statut=pret') && document.querySelectorAll('.dip-record').length===1,{timeout:4000});
                         await snap('admis','.dip-record');
-                        await page.click('.dip-record a');
+                        await Promise.all([page.waitForNavigation({waitUntil:'networkidle2'}),page.click('.dip-record a')]);
                         await page.waitForSelector('.dip-parcours',{timeout:5000});
                         await snap('eligible');
                     }

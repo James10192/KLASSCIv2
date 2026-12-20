@@ -240,7 +240,11 @@
 }
 
 @media screen and (min-width:768px) {
-    .rp-matrix thead th {white-space:normal;line-height:1.3}
+    #rapport-pedagogique .rp-matrix thead th {
+        white-space:normal; line-height:1.3; overflow-wrap:normal; word-break:normal;
+    }
+    #rapport-pedagogique .rp-matrix :is(th,td) {padding-inline:8px}
+    #rapport-pedagogique .rp-matrix:has(.rp-subject) thead th:nth-child(2) {text-align:left}
     .rp-matrix .rp-subject {min-width:10rem;max-width:18rem;white-space:normal;overflow-wrap:anywhere;text-align:left}
 }
 
@@ -267,6 +271,7 @@
         display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between;
         gap:2px 8px; font-weight:600; font-variant-numeric:tabular-nums;
     }
+    body:has(.ast-launcher) #rapport-pedagogique .rp-matrix td:not(.rp-subject) {padding-right:20px}
     #rapport-pedagogique .rp-matrix td:not(.rp-subject)::before {
         content:attr(data-label); content:attr(data-label) / ""; color:var(--rp-muted); font-weight:400;
     }
