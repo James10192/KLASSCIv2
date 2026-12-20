@@ -117,6 +117,38 @@ jobs:
             grep -hE 'ERROR:' storage/logs/laravel*.log | cut -c1-350 | tail -5 || true
           fi
           exit "$failed"
+      - name: Compresser les captures
+        if: always()
+        run: |
+          python3 -m venv "$RUNNER_TEMP/image"
+          "$RUNNER_TEMP/image/bin/pip" install Pillow -q
+          "$RUNNER_TEMP/image/bin/python" - <<'PYTHON'
+          from PIL import Image
+          import os, pathlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          for f in (root/'doc-captures').glob('*.png'):
+              w=f.name.split('-')[-2]
+              dst=root/('web'+w)
+              dst.mkdir(exist_ok=True)
+              im=Image.open(f).convert('RGB')
+              im.thumbnail((int(w),2200),Image.Resampling.LANCZOS)
+              im.save(dst/(f.stem+'.webp'),quality=85)
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile
+          path: ${{ runner.temp }}/web390/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: petit
+          path: ${{ runner.temp }}/web320/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bureau
+          path: ${{ runner.temp }}/web1440/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
