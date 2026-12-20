@@ -100,10 +100,9 @@
         @endif
     </x-role-hero>
 
-    <div class="rp-sheet">
     <form method="get" id="rp-annee" class="rp-toolbar">
         <div class="rp-control">
-        <label for="rp-selection">Année du rapport</label>
+        <label for="rp-selection">Année<span class="rp-label-context"> du rapport</span></label>
         <x-au-select :native-fallback="true" id="rp-selection" name="annee" label="Année du rapport" required
             :value="$report['annee_id']" :placeholder-is-first-option="!$report['annee_id']"
             placeholder="Sélectionner une année" :options="$annees->pluck('name', 'id')" />
@@ -115,13 +114,26 @@
                 :value="$report['periode']" :placeholder-is-first-option="false" :options="$report['periodes']" />
             </div>
         @endif
-        <button class="rp-submit" type="submit"><i class="fas fa-sliders" aria-hidden="true"></i> Afficher</button>
+        <button class="rp-submit" type="submit" aria-label="Afficher le rapport"><i class="fas fa-sliders" aria-hidden="true"></i> <span>Afficher</span></button>
         <span role="status"></span>
     </form>
+    <div class="rp-sheet">
     @if($report['annee_id'])
+        <fieldset class="rp-views">
+            <legend class="visually-hidden">Section du rapport</legend>
+            <label><input type="radio" name="rp-view" value="principal" aria-controls="rp-principal" checked>
+                <span><i class="fas fa-chart-bar" aria-hidden="true"></i>{{ $semestriel ? 'Semestre' : 'Synthèse' }}</span>
+            </label>
+            <label><input type="radio" name="rp-view" value="detail" aria-controls="rp-detail">
+                <span><i class="fas fa-table" aria-hidden="true"></i>{{ $semestriel ? 'Année' : 'Classes' }}</span>
+            </label>
+            <label><input type="radio" name="rp-view" value="calcul" aria-controls="rp-calcul">
+                <span><i class="fas fa-calculator" aria-hidden="true"></i>Calculs</span>
+            </label>
+        </fieldset>
     @if($semestriel)
         @include('esbtp.rapports.suivi-semestre')
-        <section class="rp-detail">
+        <section class="rp-detail" id="rp-detail">
             <h2>Bilan annuel · {{ $report['annee'] }}</h2>
             <p>{{ $report['inscrits_valides'] }} inscriptions validées · {{ $report['classes'] }} classes · {{ $report['enseignants'] }} enseignants</p>
             <ul class="rp-checks">
@@ -186,7 +198,13 @@ document.addEventListener('submit', async function (event) {
         if (!response.ok || response.redirected) throw new Error();
         const next = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('rapport-pedagogique');
         if (!next) throw new Error();
-        document.getElementById('rapport-pedagogique').replaceWith(next);
+        const current = document.getElementById('rapport-pedagogique');
+        const active = current.querySelector('.rp-views input:checked');
+        if (active) {
+            const choice = [...next.querySelectorAll('.rp-views input')].find(input => input.value === active.value);
+            if (choice) choice.checked = true;
+        }
+        current.replaceWith(next);
         history.replaceState(null, '', url);
         requestAnimationFrame(() => next.querySelector('.au-select-trigger')?.focus());
     } catch {

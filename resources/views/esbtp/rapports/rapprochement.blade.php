@@ -1,5 +1,5 @@
 @if($report['annee_id'])
-    <section class="rp-detail rp-method">
+    <section class="rp-detail rp-method" id="rp-calcul">
         <h2>Comment lire les effectifs</h2>
         <p><strong>{{ $report['actifs'] }} dossiers actifs − {{ $report['non_finalises'] }} non finalisés = {{ $report['inscrits_valides'] }} inscriptions validées.</strong>
             Ces inscriptions concernent {{ $report['etudiants_distincts'] }} étudiants distincts.</p>

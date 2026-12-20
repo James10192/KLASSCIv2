@@ -2,7 +2,7 @@
 @section('title', 'Sessions et procès-verbaux')
 @include('diplomes.presentation')
 @section('content')
-<main class="dip-wrap dip-register">
+<main class="dip-wrap dip-parcours dip-register">
     <a href="{{ route('esbtp.diplomes.index') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> Registre des diplômes</a>
     <header class="dip-hero">
         <div class="dip-heading"><i class="fas fa-folder-open" aria-hidden="true"></i><div><h1>Sessions et procès-verbaux</h1><p>Suivi des PV signés par promotion.</p></div></div>
@@ -15,8 +15,8 @@
         <label class="dip-field">Référence du PV ou promotion
             <input type="search" name="q" maxlength="100" value="{{ request('q') }}">
         </label>
-        <button class="dip-btn">Rechercher</button>
-        <a href="{{ route('esbtp.diplomes.sessions.index') }}">Tout afficher</a>
+        <button class="dip-btn"><i class="fas fa-search" aria-hidden="true"></i>Rechercher</button>
+        <a href="{{ route('esbtp.diplomes.sessions.index') }}"><i class="fas fa-undo" aria-hidden="true"></i>Tout afficher</a>
     </form>
     <div data-dip-results aria-live="polite">@include('diplomes.registre.sessions-liste')</div>
 </main>

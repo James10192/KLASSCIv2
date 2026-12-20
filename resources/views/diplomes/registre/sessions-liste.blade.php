@@ -13,6 +13,6 @@
         </div>
     </article>
 @empty
-    <p class="dip-card"><strong>Aucune session à afficher.</strong> Vérifiez la référence du PV ou la promotion.</p>
+    <p class="dip-card dip-empty"><i class="fas fa-folder-open" aria-hidden="true"></i><strong>Aucune session à afficher.</strong> Vérifiez la référence du PV ou la promotion.</p>
 @endforelse
 @include('diplomes.registre.suite', ['pages' => $sessions])

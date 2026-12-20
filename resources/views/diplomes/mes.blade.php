@@ -2,7 +2,7 @@
 @section('title', 'Mes attestations de diplôme')
 @include('diplomes.presentation')
 @section('content')
-<main class="dip-wrap">
+<main class="dip-wrap dip-parcours">
     <header class="dip-hero"><div class="dip-heading"><i class="fas fa-graduation-cap" aria-hidden="true"></i><div><h1>Mes attestations de diplôme</h1><p>Originaux et demandes à la scolarité.</p></div></div></header>
     @include('diplomes.retour')
     @foreach($dossiers as $dossier)
@@ -29,7 +29,7 @@
     <section class="dip-card">
         <h2><i class="fas fa-search" aria-hidden="true"></i>Diplôme introuvable ?</h2>
         <p>Indiquez le diplôme et la promotion. La scolarité vérifiera vos archives avant toute délivrance.</p>
-        <form class="dip-grid" action="{{ route('esbtp.diplomes.mes.store') }}" method="post">@csrf
+        <form class="dip-grid dip-ask" action="{{ route('esbtp.diplomes.mes.store') }}" method="post">@csrf
             <div class="dip-field">Document souhaité
                 <x-au-select name="type" label="Document souhaité" :options="\App\Domain\Diplomes\AttestationDiplome::TYPES" :value="old('type', array_key_first(\App\Domain\Diplomes\AttestationDiplome::TYPES))" :placeholder-is-first-option="false" />
             </div>

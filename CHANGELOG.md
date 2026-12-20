@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Consultation des dossiers et lecture des rapports
+
+Le registre permet de filtrer les décisions par état, puis d’effacer la recherche en conservant la session ou l’étudiant. Sur téléphone, le bouton Actions regroupe les commandes du jury. La recherche et ses boutons tiennent sur une ligne. L’année et le semestre se choisissent côte à côte. Les rapports distinguent la synthèse, les détails et les calculs. L’impression rassemble les trois sections. Le studio reprend l’identité disponible dans la maquette et donne accès aux réglages par rubrique.
+
 ### Registre, rapports et studio de documents
 
 Les équipes de scolarité peuvent comparer les décisions du jury dans des colonnes alignées et consulter les indicateurs de chaque rapport sur une même feuille. Dans le studio, une maquette indicative suit la saisie du titre et le changement de format. L’aperçu PDF reste la référence avant publication. La vérification du CEV distingue le résultat, l’établissement et les références du document. Les sélecteurs du studio et du circuit de validation reprennent les commandes clavier du registre.

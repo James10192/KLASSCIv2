@@ -3,7 +3,7 @@
     $bands = ['Moins de 8', '8 à moins de 10', '10 à moins de 14', '14 et plus'];
     $note = static fn ($value) => $value === null ? '—' : number_format($value, 2, ',', ' ');
 @endphp
-<section class="rp-detail rp-sem">
+<section class="rp-detail rp-sem" id="rp-principal">
     <h2>Évaluations par classe · {{ $report['periode_label'] }}</h2>
     @if(count($report['detail']))
         @if($stats)
@@ -116,7 +116,7 @@
             <p>Chaque note, publiée ou non, est ramenée sur 20 et compte une fois, sans coefficient. Les absences et les notes hors barème sont exclues. Un tiret indique une moyenne indisponible.</p>
         @endif
     @else
-        <p role="status">Aucune évaluation passée pour ce semestre de {{ $report['annee'] }}.</p>
+        <p class="rp-empty" role="status"><i class="fas fa-calendar-minus" aria-hidden="true"></i>Aucune évaluation passée pour ce semestre de {{ $report['annee'] }}.</p>
     @endif
     <p>Évaluations antérieures au {{ now()->format('d/m/Y') }}, hors brouillons et annulations. « Sans saisie » signifie qu’aucune note active n’est enregistrée.</p>
 </section>

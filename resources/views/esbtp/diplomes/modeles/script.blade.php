@@ -54,6 +54,14 @@
         champ.value = valeur ?? '';
         if (champ.tagName === 'SELECT') champ.dispatchEvent(new Event('change', {bubbles:true}));
     }
+    function synchroniserLogo() {
+        const modele = trouver('.dm-letterhead img');
+        if (!modele) return;
+        const champs = trouver('#dm-form').elements;
+        modele.hidden = !champs.import_logo?.checked || Boolean(champs.logo?.files?.length);
+        if (!modele.hidden && !modele.hasAttribute('src')) modele.src = trouver('.dm-school-logo').src;
+    }
+    synchroniserLogo();
     function invalider() {
         trouver('#dm-confirm').hidden = true;
         modifie = true;
@@ -71,6 +79,9 @@
         const orientation = champs.namedItem('config[orientation]');
         const feuille = trouver('.dm-sheet');
         feuille.dataset.format = format.value;
+        feuille.dataset.border = champs.namedItem('config[bordure]').value;
+        trouver('.dm-letterhead').dataset.position = champs.namedItem('config[position_logo]').value;
+        synchroniserLogo();
         feuille.dataset.orientation = orientation.value;
         trouver('#dm-paper').textContent = [format, orientation].map(champ => champ.selectedOptions[0].textContent).join(' · ');
         trouver('#dm-hint').textContent = 'Enregistrez les modifications avant de vérifier le nouvel aperçu.';
@@ -114,6 +125,7 @@
         const html = await (await charger(url)).text();
         liberer();
         zone.innerHTML = html;
+        synchroniserLogo();
         modifie = false;
         history.replaceState(null, '', url);
         suivreHistorique();
@@ -191,6 +203,14 @@
         }
     });
     zone.addEventListener('click', event => {
+        const raccourci = event.target.closest('[data-dm-jump]');
+        if (raccourci) {
+            const cible = trouver('#' + raccourci.dataset.dmJump);
+            if (cible.closest('details')) cible.closest('details').open = true;
+            cible.scrollIntoView({block:'start'});
+            cible.focus({preventScroll:true});
+            return;
+        }
         const identite = event.target.closest('[data-dm-identity]');
         if (identite) {
             const form = identite.form;
