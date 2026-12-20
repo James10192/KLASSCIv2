@@ -37,10 +37,11 @@ const fragments = JSON.parse(execFileSync('php', ['-r', String.raw`
         const page = await browser.newPage();
         for (const [kind, html] of Object.entries(fragments.html)) {
             await page.setContent('<style>*{box-sizing:border-box}' + fragments.styles + '</style><main id="rapport-pedagogique">' + html + '</main>');
-            for (const [width, media] of [[320,'screen'], [390,'screen'], [1440,'screen'], [390,'print']]) {
+            for (const [width, media, constrained] of [[320,'screen'], [390,'screen'], [768,'screen'], [1440,'screen',true], [1440,'screen'], [390,'print']]) {
                 await page.setViewport({width, height: 844});
                 await page.emulateMediaType(media);
-                const mobile = media === 'screen' && width < 768;
+                await page.$eval('main', (el, narrow) => el.style.maxWidth = narrow ? '640px' : '', !!constrained);
+                const compact = media === 'screen' && (width <= 768 || constrained);
                 const tables = await page.$$eval('.rp-matrix', nodes => nodes.map(table => {
                     const row = table.tBodies[0].rows[0];
                     const labels = [...row.cells].slice(1).map(cell => cell.dataset.label);
@@ -53,8 +54,8 @@ const fragments = JSON.parse(execFileSync('php', ['-r', String.raw`
                 for (const table of tables) {
                     const info = JSON.stringify({kind, width, media, table});
                     assert.deepEqual(table.labels, table.headings, info);
-                    assert.equal(table.layout, mobile ? 'grid' : 'table-row', info);
-                    if (mobile) assert(table.overflow <= 1 && !table.cellOverflow, info);
+                    assert.equal(table.layout, compact ? 'grid' : 'table-row', info);
+                    if (compact) assert(table.overflow <= 1 && !table.cellOverflow, info);
                 }
             }
         }

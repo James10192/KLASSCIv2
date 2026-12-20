@@ -12,9 +12,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
-### Résultats par classe sur téléphone
+### Résultats par classe sur téléphone et tablette
 
-Dans les rapports de rentrée, de semestre et de fin d’année, chaque valeur apparaît avec son libellé sous le nom de la classe. Le détail des matières se lit sans défilement latéral. L’impression et la version de bureau conservent le tableau.
+Dans les rapports de rentrée, de semestre et de fin d’année, chaque valeur apparaît avec son libellé sous le nom de la classe. Le détail des matières se lit sans défilement latéral. Le tableau classique reste visible à l’impression et quand la largeur disponible le permet.
 
 ### Lecture mobile des attestations
 

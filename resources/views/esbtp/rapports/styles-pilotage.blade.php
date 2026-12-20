@@ -249,14 +249,17 @@
 }
 
 /* Une seule table pour le filtrage, la lecture vocale et l’impression. */
-@media screen and (max-width:767px) {
+@media screen {
+    #rapport-pedagogique .table-responsive:has(> .rp-matrix) {container:rp-table / inline-size}
+}
+@container rp-table (max-width:56rem) {
     #rapport-pedagogique .rp-matrix,
     #rapport-pedagogique .rp-matrix tbody {display:block}
     #rapport-pedagogique .rp-matrix thead {
         position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
     }
     #rapport-pedagogique .rp-matrix tbody tr:not([hidden]) {
-        display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));
+        display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));
         gap:0 12px; padding:12px 0;
     }
     #rapport-pedagogique .rp-matrix tbody tr+tr {border-top:1px solid var(--rp-line)}
