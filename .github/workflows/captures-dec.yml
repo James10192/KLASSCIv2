@@ -90,12 +90,12 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
-          git fetch --depth=1 origin 83019e08e526bb9f91ec15369eefcc3d78f8bea3 c21ad1dd59933a09b5e96418ed72b131267082ca
+          git fetch --depth=1 origin 83019e08e526bb9f91ec15369eefcc3d78f8bea3 4100dcb7aab97abafb799d93a18c3f5f05cf7e4a
           mkdir -p "$RUNNER_TEMP/doc-captures"
           cp .env.testing .env
           failed=0
           for phase in apres avant; do
-            source=c21ad1dd59933a09b5e96418ed72b131267082ca
+            source=4100dcb7aab97abafb799d93a18c3f5f05cf7e4a
             if [ "$phase" = avant ]; then source=83019e08e526bb9f91ec15369eefcc3d78f8bea3; fi
             echo "RENDER $phase $source"
             git restore --source="$source" -- app routes resources/views public/js public/css config resources/data bootstrap/app.php public/images/nouveautes

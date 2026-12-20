@@ -73,7 +73,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         const stats=await page.evaluate(()=>[document.documentElement.scrollWidth, ...[...document.querySelectorAll('.rp-matrix')].filter(e=>e.offsetWidth).map(e=>e.scrollWidth-e.parentElement.clientWidth)]);
                         console.log('ECRAN',key,width,JSON.stringify(stats),JSON.stringify(errors));
                         if(key==='lot-selection' && !await page.$eval('input[name="selection[]"]',e=>e.checked))throw Error('Case non cochée');
-                        if(stats[0]>width+1||errors.length||(PHASE==='apres'&&width<768&&stats.slice(1).some(dx=>dx>1)))process.exitCode=1;
+                        if(stats[0]>width+1||errors.length||(PHASE==='apres'&&width<=768&&stats.slice(1).some(dx=>dx>1)))process.exitCode=1;
                         await page.screenshot({path:dir+'/doc-captures/'+key+'-'+width+'-'+PHASE+'.png'});
                     };
                     if(name==='registre'){
