@@ -153,6 +153,61 @@ class EncaissementDepuisLaListeTest extends TestCase
         $this->assertSame(1, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
     }
 
+    public function test_premier_paiement_sur_dossier_non_finalise_ouvre_la_validation(): void
+    {
+        $this->inscription->update(['workflow_step' => 'documents_complets']);
+        $response = $this->postJson(
+            route('esbtp.inscriptions.valider-avec-paiement', $this->inscription),
+            $this->versement(50000, $this->scolarite)
+        )->assertOk();
+
+        $this->assertSame('en_validation', $this->inscription->refresh()->workflow_step);
+        $this->assertEquals($response->json('paiement_id'), $this->inscription->paiement_validation_id);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('modesDeVersement')]
+    public function test_versement_sur_dossier_finalise_preserve_la_validation(bool $valider, bool $auto): void
+    {
+        foreach (['paiements.validate.self_override', 'inscriptions.validate'] as $permission) {
+            Permission::findOrCreate($permission, 'web');
+        }
+        $this->caissier->givePermissionTo(['paiements.validate', 'paiements.validate.self_override', 'inscriptions.validate']);
+        $url = route('esbtp.inscriptions.valider-avec-paiement', $this->inscription);
+        $initial = $this->postJson($url, $this->versement(50000, $this->scolarite) + [
+            'validate_payment' => true,
+        ])->assertOk()->json('paiement_id');
+        $this->inscription->refresh()->update([
+            'workflow_step' => 'etudiant_cree',
+            'paiement_validation_id' => $initial,
+            'date_validation' => now()->subDays(5),
+            'validated_by' => $this->caissier->id,
+        ]);
+        $fields = ['status', 'workflow_step', 'paiement_validation_id', 'date_validation', 'validated_by'];
+        $before = $this->inscription->refresh()->only($fields);
+        $payload = $this->versement(30000, $this->scolarite) + [
+            'validate_payment' => $valider,
+            'auto_validate_inscription' => $auto,
+        ];
+        $response = $this->postJson($url, $payload)->assertOk()->assertJsonPath('success', true)
+            ->assertJsonPath('paiement_status', $valider ? 'validé' : 'en_attente');
+        $this->assertNotEquals($initial, $response->json('paiement_id'));
+        $this->assertEquals($before, $this->inscription->refresh()->only($fields));
+        $this->assertDatabaseHas('esbtp_inscription_workflow_histories', [
+            'inscription_id' => $this->inscription->id,
+            'action' => 'paiement_associe',
+            'etape_from' => 'etudiant_cree',
+            'etape_to' => 'etudiant_cree',
+        ]);
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('duplicate', true);
+        $this->assertEquals($before, $this->inscription->refresh()->only($fields));
+        $this->assertSame(2, $this->inscription->paiements()->count());
+    }
+
+    public static function modesDeVersement(): array
+    {
+        return [[false, false], [true, false], [true, true]];
+    }
+
     public function test_le_reste_du_tient_compte_de_ce_qui_est_deja_encaisse(): void
     {
         $this->postJson(

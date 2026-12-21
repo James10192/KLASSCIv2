@@ -252,6 +252,8 @@ class ESBTPInscriptionPaiementController extends Controller
             );
         }
 
+        // Le dossier est verrouillé depuis le début de la transaction.
+        $dejaFinalisee = $inscription->workflow_step === 'etudiant_cree';
         $validationResult = null;
         if ($result["success"] && $paiement && $validatePayment) {
             // Rejeu du même envoi : le versement est déjà validé.
@@ -260,7 +262,7 @@ class ESBTPInscriptionPaiementController extends Controller
                     ->execute($paiement, $request->user(), false);
             }
 
-            if ($autoValidateInscription) {
+            if ($autoValidateInscription && !$dejaFinalisee) {
                 $validationResult = $this->workflowService->convertProspectToStudent(
                     $inscription->fresh(),
                     $request->input("observations") ?:
@@ -278,7 +280,7 @@ class ESBTPInscriptionPaiementController extends Controller
         $message = $duplicate ? 'Paiement déjà enregistré. Aucun nouveau versement créé.' : 'Paiement enregistré.';
         $message .= $paiement->status === 'validé' ? ' Paiement validé.' : ' En attente de validation.';
         $message .= ' Référence du paiement : ' . $paiement->getKey() . '.';
-        $complete = !$autoValidateInscription || !empty($validationResult['success']);
+        $complete = !$autoValidateInscription || $dejaFinalisee || !empty($validationResult['success']);
         if ($autoValidateInscription) {
             $message .= $complete
                 ? ' Inscription validée.'

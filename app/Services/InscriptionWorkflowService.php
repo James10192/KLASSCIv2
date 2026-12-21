@@ -447,20 +447,25 @@ class InscriptionWorkflowService
                 'created_by' => Auth::id(),
             ], $paiementData['organisme_financeur_id'] ?? null);
 
-            // Mettre à jour l'inscription
+            // Un versement complémentaire ne rouvre pas un dossier finalisé.
+            // Le paiement reste lié par inscription_id, sans remplacer la référence initiale.
             $oldWorkflowStep = $inscription->workflow_step;
-            $inscription->update([
-                'paiement_validation_id' => $paiement->id,
-                'workflow_step' => 'en_validation',
-                'comptabilite_activee' => true,
-                'updated_by' => Auth::id(),
-            ]);
+            $changes = ['comptabilite_activee' => true];
+            if ($oldWorkflowStep !== 'etudiant_cree') {
+                $changes['paiement_validation_id'] = $paiement->id;
+                $changes['workflow_step'] = 'en_validation';
+            }
+            $inscription->fill($changes);
+            if ($inscription->isDirty(array_keys($changes))) {
+                $inscription->updated_by = Auth::id();
+                $inscription->save();
+            }
 
             // Enregistrer dans l'historique
             ESBTPInscriptionWorkflowHistory::createEntry(
                 $inscription->id,
                 $oldWorkflowStep,
-                'en_validation',
+                $inscription->workflow_step,
                 'paiement_associe',
                 Auth::id(),
                 'Paiement associé - ' . ($paiementData['observations'] ?? ''),
