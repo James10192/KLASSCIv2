@@ -26,7 +26,7 @@ Chaque instance a sa **propre branche** dans ce repo, du même nom que le code t
 | `esbtp-yakro` | `esbtp-yakro` | **Élite** | > 2000 |
 | `ephrata` | `ephrata` | **Partenaire** | en cours |
 | `hetec` | `hetec` | Test (vise Élite) | en cours |
-| `rostan` | `rostan` | Test (vise Élite) | en cours |
+| `rostan` | ISLG (`rostan`) | Production | en cours |
 | `usat` | `usat` | Université LMD | ouverture 2026-2027 |
 | `ucao-benin` | `ucao-benin` | Université LMD (**Bénin**) | ouverture en cours |
 
@@ -55,7 +55,7 @@ git push -u origin {tenant}
 git checkout presentation
 ```
 
-→ **Ne pas committer** sur la branche tenant après création (sauf cas exceptionnel justifié). Tout code va sur `presentation`, puis sync.
+→ **Ne pas committer** sur la branche tenant après création. Tout code va sur `presentation`, puis sync.
 
 **Ce que je dois faire EN PLUS** :
 - Mettre à jour `CLAUDE.md` ligne « Instances actives » pour ajouter le nouveau tenant + son offre.
@@ -72,58 +72,21 @@ doivent avoir leur capture réelle prise sur presentation. Une fusion faite en
 `PASS — capture en attente` ne part vers aucune école sans elle (commandement 0 de
 `pre-merge-checklist.md`).
 
-### ✅ Option A — push direct cross-branch (PREFERRED, le plus simple)
+### Procédure unique du 21 décembre 2026
 
-**Une seule commande par tenant**, depuis le repo local sans changer de branche :
+**Les quatre écoles en production** sont ESBTP Abidjan (`esbtp-abidjan`), ESBTP Yakro (`esbtp-yakro`), USAT (`usat`) et ISLG (`rostan`). Pour ISLG, le code tenant et la branche restent `rostan`, le domaine est `islg.klassci.com` et le dossier serveur est `~/public_html/islg`.
+
+Toute livraison vers une instance KLASSCI, y compris en urgence, se fait exclusivement par fast-forward vers le commit exact testé sur `presentation`. Les PR et les commits de correction vont sur `presentation`. Aucune PR sur les écoles ni vers une autre instance, aucun commit distinct, cherry-pick, merge local, rebase ou push forcé sur sa branche. Si les historiques divergent, si la version testée a changé ou si des changements empêchent la livraison, arrêter et signaler le blocage. Ne jamais contourner les contrôles de publication.
+
+Pour chaque instance demandée, définir `tenant` et `sha_teste` (SHA complet validé en recette). Vérifier les références et arrêter au premier échec.
 
 ```bash
-git push origin presentation:esbtp-abidjan
-git push origin presentation:esbtp-yakro
-git push origin presentation:ephrata
-git push origin presentation:hetec
-git push origin presentation:rostan
+git fetch origin presentation "$tenant" &&
+test "$(git rev-parse origin/presentation)" = "$sha_teste" &&
+git merge-base --is-ancestor "origin/$tenant" "$sha_teste" &&
+git push origin "refs/remotes/origin/presentation:refs/heads/$tenant" &&
+test "$(git ls-remote origin "refs/heads/$tenant" | cut -f1)" = "$sha_teste"
 ```
-
-Ou en boucle pour tous d'un coup :
-```bash
-for tenant in esbtp-abidjan esbtp-yakro ephrata hetec rostan usat ucao-benin; do
-    echo "=== $tenant ==="
-    git push origin presentation:$tenant
-done
-```
-
-**Pourquoi c'est le pattern à utiliser** :
-- Pas de `checkout` (pas de risque d'auto-stash de modifs en cours)
-- Pas de `merge` local (rien dans la working tree ne change)
-- Git refuse automatiquement si non-fast-forward (tenant divergent) — sécurité par défaut
-- Une seule round-trip réseau par tenant
-
-Le push est un **fast-forward serveur-side** : `presentation` doit être en avance sur `{tenant}` sans divergence. Si divergent, git renvoie l'erreur `Updates were rejected (non-fast-forward)` — voir section divergence ci-dessous.
-
-### Option B — checkout + merge local (LEGACY, à éviter sauf besoin spécifique)
-
-Plus verbeux et plus risqué (touche le working tree, peut auto-stash). À utiliser SEULEMENT si on a besoin de tester localement la branche tenant avant push :
-```bash
-git checkout {tenant}
-git merge --ff-only origin/presentation
-git push origin {tenant}
-git checkout presentation  # revenir en posture dev
-```
-
-### Si la branche tenant a divergé (hotfix direct urgent)
-
-Le `git push origin presentation:{tenant}` échoue avec `Updates were rejected (non-fast-forward)`. Workflow de récupération :
-1. **Worktree dédié** pour ne pas perturber le main repo :
-   ```bash
-   git worktree add ../KLASSCIv2-{tenant} {tenant}
-   cd ../KLASSCIv2-{tenant}
-   git rebase origin/presentation   # ou merge si on veut garder l'historique
-   # Résoudre les conflits
-   git push --force-with-lease origin {tenant}
-   cd -
-   git worktree remove ../KLASSCIv2-{tenant}
-   ```
-2. Ou créer un PR `presentation` → `{tenant}` sur GitHub pour résolution visible et reviewable.
 
 ### Côté serveur prod après push
 
@@ -150,10 +113,10 @@ klassci cache:clear {tenant}
 ## Anti-patterns à BLOQUER
 
 1. ❌ **Pousser du code tenant-spécifique dans la branche tenant** : nom d'école hardcodé, logo en dur, settings figés. → Tout passe par les variables d'env, settings DB, ou conditional rendering basé sur `tenants.config`.
-2. ❌ **Force-push sur une branche tenant** : casse le déploiement. Si rebase nécessaire, passer par un PR review.
+2. ❌ **Force-push sur une branche tenant** : casse le déploiement. Signaler la divergence et arrêter.
 3. ❌ **Préfixer la branche** (`feat/ephrata`, `tenant/ephrata`) : la convention est juste le code tenant.
 4. ❌ **Créer la branche depuis autre chose que `presentation`** : casse le pattern de sync.
-5. ❌ **Committer sur la branche tenant en local** depuis ce repo : sauf urgence absolue (hotfix prod), tout code va sur `presentation` d'abord.
+5. ❌ **Committer sur la branche tenant en local** depuis ce repo : interdit même en urgence.
 6. ❌ **Oublier de mettre à jour `CLAUDE.md`** quand un nouveau tenant arrive — la liste « Instances actives » doit refléter la réalité.
 7. ❌ **Confondre `tenants.git_branch` avec le nom de la branche prod** : le master DB pilote quel tenant pull quelle branche, mais c'est sur l'app `adminKlassci`, pas ici.
 
