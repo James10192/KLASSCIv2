@@ -246,12 +246,6 @@ class ESBTPInscriptionPaiementController extends Controller
         );
 
         $paiement = $result["data"]["paiement"] ?? null;
-        if (!$paiement && !empty($result["duplicate_id"])) {
-            $paiement = \App\Models\ESBTPPaiement::find(
-                $result["duplicate_id"],
-            );
-        }
-
         // Le dossier est verrouillé depuis le début de la transaction.
         $dejaFinalisee = $inscription->workflow_step === 'etudiant_cree';
         $validationResult = null;

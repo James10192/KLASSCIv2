@@ -358,6 +358,22 @@ class InscriptionWorkflowService
         }
     }
 
+    private function actualiserDossierApresVersement(ESBTPInscription $inscription, ESBTPPaiement $paiement): void
+    {
+        // Un versement complémentaire ne rouvre pas un dossier finalisé.
+        // Le paiement reste lié par inscription_id, sans remplacer la référence initiale.
+        $changes = ['comptabilite_activee' => true];
+        if ($inscription->workflow_step !== 'etudiant_cree') {
+            $changes['paiement_validation_id'] = $paiement->id;
+            $changes['workflow_step'] = 'en_validation';
+        }
+        $inscription->fill($changes);
+        if ($inscription->isDirty(array_keys($changes))) {
+            $inscription->updated_by = Auth::id();
+            $inscription->save();
+        }
+    }
+
     /**
      * Associer un paiement à une inscription.
      *
@@ -414,6 +430,7 @@ class InscriptionWorkflowService
                     'message' => 'Paiement enregistré avec succès. Numéro de reçu : ' . $duplicateCheck->numero_recu,
                     'duplicate' => true,
                     'duplicate_id' => $duplicateCheck->id,
+                    'data' => ['paiement' => $duplicateCheck],
                 ];
             }
 
@@ -447,19 +464,8 @@ class InscriptionWorkflowService
                 'created_by' => Auth::id(),
             ], $paiementData['organisme_financeur_id'] ?? null);
 
-            // Un versement complémentaire ne rouvre pas un dossier finalisé.
-            // Le paiement reste lié par inscription_id, sans remplacer la référence initiale.
             $oldWorkflowStep = $inscription->workflow_step;
-            $changes = ['comptabilite_activee' => true];
-            if ($oldWorkflowStep !== 'etudiant_cree') {
-                $changes['paiement_validation_id'] = $paiement->id;
-                $changes['workflow_step'] = 'en_validation';
-            }
-            $inscription->fill($changes);
-            if ($inscription->isDirty(array_keys($changes))) {
-                $inscription->updated_by = Auth::id();
-                $inscription->save();
-            }
+            $this->actualiserDossierApresVersement($inscription, $paiement);
 
             // Enregistrer dans l'historique
             ESBTPInscriptionWorkflowHistory::createEntry(
