@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Versements complémentaires sur une inscription finalisée
+
+Un versement supplémentaire conserve le statut de l’étudiant, la date de validation et le paiement de référence. Le versement reste enregistré dans l’historique sans interrompre la saisie des notes.
+
 ### Suivi des classes et résultats (17 décembre)
 - Les cartes Classes et Notes affichent l’année consultée. Les effectifs et les résultats utilisent les inscriptions validées par défaut. Sans bulletin, les cartes Notes distinguent la moyenne provisoire des évaluations. Les autres inscriptions restent consultables sur demande.
 
