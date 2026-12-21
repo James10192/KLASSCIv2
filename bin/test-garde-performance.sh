@@ -93,4 +93,40 @@ elif [ "${GITHUB_ACTIONS:-}" = true ]; then
 else
     echo "Historique #2053 absent de ce clone : rejouer sur un clone complet" >&2
 fi
+# Fusion #2076, vérifier les deux plages dans le dépôt source.
+fusion=c3102ef79e9fcaed720ac98ee190a408b84e3d8f
+if git cat-file -e "$fusion^{commit}" 2>/dev/null; then
+    sh "$guard" range "$fusion^1..$fusion"
+    sh "$guard" range "$fusion^2..$fusion"
+elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+    echo "Historique #2076 indisponible en CI" >&2
+    exit 1
+fi
+# Fusion #2079, vérifier les deux plages dans le dépôt source.
+fusion=aa9899abdefc4dad1a1712f061975f97801a3645
+if git cat-file -e "$fusion^{commit}" 2>/dev/null; then
+    sh "$guard" range "$fusion^1..$fusion"
+    sh "$guard" range "$fusion^2..$fusion"
+elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+    echo "Historique #2079 indisponible en CI" >&2
+    exit 1
+fi
+# Fusion #2090, vérifier les deux plages dans le dépôt source.
+fusion=23cde7fd228f1e48aba9eeda5057056b44f87b94
+if git cat-file -e "$fusion^{commit}" 2>/dev/null; then
+    sh "$guard" range "$fusion^1..$fusion"
+    sh "$guard" range "$fusion^2..$fusion"
+elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+    echo "Historique #2090 indisponible en CI" >&2
+    exit 1
+fi
+# Fusion #2099, vérifier les deux plages dans le dépôt source.
+fusion=7762bed904556cc44384fe8ebb5fe643f55a5a2b
+if git cat-file -e "$fusion^{commit}" 2>/dev/null; then
+    sh "$guard" range "$fusion^1..$fusion"
+    sh "$guard" range "$fusion^2..$fusion"
+elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+    echo "Historique #2099 indisponible en CI" >&2
+    exit 1
+fi
 echo "Garde performance : tests OK"
