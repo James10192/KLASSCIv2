@@ -358,6 +358,22 @@ class InscriptionWorkflowService
         }
     }
 
+    private function actualiserDossierApresVersement(ESBTPInscription $inscription, ESBTPPaiement $paiement): void
+    {
+        // Un versement complémentaire ne rouvre pas un dossier finalisé.
+        // Le paiement reste lié par inscription_id, sans remplacer la référence initiale.
+        $changes = ['comptabilite_activee' => true];
+        if ($inscription->workflow_step !== 'etudiant_cree') {
+            $changes['paiement_validation_id'] = $paiement->id;
+            $changes['workflow_step'] = 'en_validation';
+        }
+        $inscription->fill($changes);
+        if ($inscription->isDirty(array_keys($changes))) {
+            $inscription->updated_by = Auth::id();
+            $inscription->save();
+        }
+    }
+
     /**
      * Associer un paiement à une inscription.
      *
@@ -414,6 +430,7 @@ class InscriptionWorkflowService
                     'message' => 'Paiement enregistré avec succès. Numéro de reçu : ' . $duplicateCheck->numero_recu,
                     'duplicate' => true,
                     'duplicate_id' => $duplicateCheck->id,
+                    'data' => ['paiement' => $duplicateCheck],
                 ];
             }
 
@@ -447,20 +464,14 @@ class InscriptionWorkflowService
                 'created_by' => Auth::id(),
             ], $paiementData['organisme_financeur_id'] ?? null);
 
-            // Mettre à jour l'inscription
             $oldWorkflowStep = $inscription->workflow_step;
-            $inscription->update([
-                'paiement_validation_id' => $paiement->id,
-                'workflow_step' => 'en_validation',
-                'comptabilite_activee' => true,
-                'updated_by' => Auth::id(),
-            ]);
+            $this->actualiserDossierApresVersement($inscription, $paiement);
 
             // Enregistrer dans l'historique
             ESBTPInscriptionWorkflowHistory::createEntry(
                 $inscription->id,
                 $oldWorkflowStep,
-                'en_validation',
+                $inscription->workflow_step,
                 'paiement_associe',
                 Auth::id(),
                 'Paiement associé - ' . ($paiementData['observations'] ?? ''),

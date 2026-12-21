@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Versements complémentaires sur une inscription finalisée
+
+Un versement supplémentaire conserve le statut de l’étudiant, la date de validation et le paiement de référence. Le versement reste enregistré dans l’historique sans interrompre la saisie des notes.
+
 ### Émission simultanée des attestations LMD
 
 Correction du blocage qui pouvait interrompre une première émission lorsque deux agents travaillaient sur des dossiers différents.
