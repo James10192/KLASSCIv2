@@ -56,7 +56,8 @@ KLASSCI suit une architecture SaaS multi-instance avec **isolation complète par
 | esbtp-yakro | esbtp-yakro | esbtp-yakro.klassci.com | **Élite** | > 2000 | ~/public_html/esbtp-yakro |
 | ephrata | ephrata | ephrata.klassci.com | **Partenaire** | en cours | ~/public_html/ephrata |
 | hetec | hetec | hetec.klassci.com | Test (Élite) | en cours | ~/public_html/hetec |
-| rostan | rostan | islg.klassci.com | Test (Élite) | en cours | **~/public_html/islg** |
+| usat | usat | usat.klassci.com | Université LMD | en cours | ~/public_html/usat |
+| rostan | rostan | islg.klassci.com | Élite | en cours | **~/public_html/islg** |
 | ucao-benin | ucao-benin | ucao-benin.klassci.com | Élite | en cours | ~/public_html/ucao-benin |
 
 **Serveur prod** : LWS web44.lws-hosting.com (CloudLinux + LiteSpeed) — `c2569688c@web44.lws-hosting.com`
@@ -476,23 +477,11 @@ Pages disponibles :
 2. Mettre un secret partagé multi-tenant dans le code (incompatible avec multi-instance)
 3. Lire un secret directement dans le repo (env, JSON committé) — toujours via DB encrypted ou env .gitignored
 
-## Cross-branch push pattern (pour tenant updates)
+## Livraison des instances
 
-Depuis la branche `presentation` (canonique), pousser vers les 5 autres tenants :
+**Les quatre écoles en production** sont ESBTP Abidjan (`esbtp-abidjan`), ESBTP Yakro (`esbtp-yakro`), USAT (`usat`) et ISLG (`rostan`). Pour ISLG, le code tenant et la branche restent `rostan`, le domaine est `islg.klassci.com` et le dossier serveur est `~/public_html/islg`.
 
-```bash
-git push origin presentation:esbtp-yakro
-git push origin presentation:esbtp-abidjan
-git push origin presentation:rostan
-git push origin presentation:hetec
-git push origin presentation:ephrata
-git push origin presentation:ucao-benin
-```
-
-**Discipline cross-branch** :
-- Toujours faire `git push origin presentation:<tenant>` (pas checkout + merge local)
-- Si conflit non-fast-forward → utiliser worktree dédié (cf. `multi-agent-git-safety.md`)
-- Ne JAMAIS force-push une branche tenant en prod
+Toute livraison vers une instance KLASSCI, y compris en urgence, se fait exclusivement par fast-forward vers le commit exact testé sur `presentation`. Les PR et les commits de correction vont sur `presentation`. Aucune PR sur les écoles ni vers une autre instance, aucun commit distinct, cherry-pick, merge local, rebase ou push forcé sur sa branche. Si les historiques divergent, si la version testée a changé ou si des changements empêchent la livraison, arrêter et signaler le blocage. Ne jamais contourner les contrôles de publication. Voir [la procédure](tenant-branches.md).
 
 ## Onboarding nouveau tenant (étapes coordonnées)
 

@@ -6,6 +6,14 @@
 
 ---
 
+## Livraison aux instances — règle du 21 décembre 2026
+
+**Les quatre écoles en production** sont ESBTP Abidjan (`esbtp-abidjan`), ESBTP Yakro (`esbtp-yakro`), USAT (`usat`) et ISLG (`rostan`). Pour ISLG, le code tenant et la branche restent `rostan`, le domaine est `islg.klassci.com` et le dossier serveur est `~/public_html/islg`.
+
+Toute livraison vers une instance KLASSCI, y compris en urgence, se fait exclusivement par fast-forward vers le commit exact testé sur `presentation`. Les PR et les commits de correction vont sur `presentation`. Aucune PR sur les écoles ni vers une autre instance, aucun commit distinct, cherry-pick, merge local, rebase ou push forcé sur sa branche. Si les historiques divergent, si la version testée a changé ou si des changements empêchent la livraison, arrêter et signaler le blocage. Ne jamais contourner les contrôles de publication.
+
+Voir [la procédure de synchronisation](.claude/rules/tenant-branches.md).
+
 ## ⚠️ RÈGLES IA
 
 - **Migrations** → TOUJOURS utiliser `php artisan make:migration nom_migration` pour créer les fichiers. Ne JAMAIS créer les fichiers de migration manuellement avec Write/cat/echo. La commande artisan génère le bon timestamp et le bon format.
@@ -33,10 +41,12 @@ Dès que la demande a **plusieurs points**, produit du code, un audit ou un livr
 - `esbtp-abidjan` — offre **Élite**, > 2000 inscriptions
 - `esbtp-yakro` — offre **Élite**, > 2000 inscriptions
 - `ephrata` — offre **Partenaire**
-- `hetec`, `rostan` — phase test (visent l'offre Élite)
+- `hetec` — phase test
+- `rostan` — ISLG, production
+- `usat` — USAT, production
 - `presentation` — instance démo (Free, test)
 
-Chaque instance a sa propre branche Git du même nom (snapshot de `presentation` synchronisé périodiquement). Voir [.Codex/rules/tenant-branches.md](.Codex/rules/tenant-branches.md).
+Chaque instance a sa propre branche Git du même nom (snapshot de `presentation` synchronisé périodiquement). Voir [.claude/rules/tenant-branches.md](.claude/rules/tenant-branches.md).
 
 **Stack** : Laravel 12.x · MySQL 8.x · Blade + Alpine.js + Chart.js + DataTables · DomPDF · Sanctum · Gemini 2.0 Flash
 
