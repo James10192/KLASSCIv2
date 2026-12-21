@@ -176,6 +176,10 @@ class ClassStudentService
                     'updated_by' => Auth::id(),
                 ];
 
+                if ($classe->niveau_etude_id !== null) {
+                    $attributes['niveau_id'] = $classe->niveau_etude_id;
+                }
+
                 if ($classe->filiere_id !== null) {
                     $attributes['filiere_id'] = $classe->filiere_id;
                 }
@@ -282,6 +286,10 @@ class ClassStudentService
                         'affectation_status' => 'réaffecté',
                         'updated_by' => Auth::id(),
                     ];
+
+                    if ($destinationClasse->niveau_etude_id !== null) {
+                        $attributes['niveau_id'] = $destinationClasse->niveau_etude_id;
+                    }
 
                     if ($destinationClasse->filiere_id !== null) {
                         $attributes['filiere_id'] = $destinationClasse->filiere_id;

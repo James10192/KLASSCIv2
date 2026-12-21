@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Transfert entre niveaux
+
+Lors d’un transfert ou d’un ajout à une classe, le niveau de l’inscription suit celui de la classe de destination. Les anciens dossiers restent inchangés.
+
 ### Versements complémentaires sur une inscription finalisée
 
 Un versement supplémentaire conserve le statut de l’étudiant, la date de validation et le paiement de référence. Le versement reste enregistré dans l’historique sans interrompre la saisie des notes.

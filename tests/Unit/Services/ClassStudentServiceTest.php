@@ -50,6 +50,26 @@ class ClassStudentServiceTest extends TestCase
         $this->assertSame($specialisationClasse->filiere_id, $updated->filiere_id);
     }
 
+    public function test_transfer_and_return_by_addition_follow_the_destination_level(): void
+    {
+        [$inscription, $source] = $this->makeActiveSpecialisationFixture();
+        ESBTPInscriptionPhase::where('inscription_id', $inscription->id)->update(['is_active' => false]);
+        $destination = ESBTPClasse::factory()->create([
+            'filiere_id' => $source->filiere_id,
+            'niveau_etude_id' => ESBTPNiveauEtude::factory()->create(['year' => 2, 'type' => 'BTS'])->id,
+            'annee_universitaire_id' => $source->annee_universitaire_id,
+        ]);
+        $service = app(ClassStudentService::class);
+        $ids = [$inscription->etudiant_id];
+        $service->removeStudents($source, $ids, $destination->id);
+        $this->assertEquals($destination->id, $inscription->refresh()->classe_id);
+        $this->assertEquals($destination->niveau_etude_id, $inscription->niveau_id);
+
+        $service->addStudents($source, $ids);
+        $this->assertEquals($source->id, $inscription->refresh()->classe_id);
+        $this->assertEquals($source->niveau_etude_id, $inscription->niveau_id);
+    }
+
     private function makeActiveSpecialisationFixture(): array
     {
         $annee = ESBTPAnneeUniversitaire::factory()->create(['is_current' => true]);
