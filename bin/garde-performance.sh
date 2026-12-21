@@ -51,6 +51,26 @@ historical_attestation() {
             tree='41a545aae95200721e6cd55d9ba4d31cf6f751b2'
             attestation='Performance: verifie | suivi des demandes de diplômes #2083 | fusion sans modification du code testé | arbre identique au candidat 8f997d2d8, 24 tests MySQL et 392 assertions, démarrage 50425462119'
             ;;
+        c3102ef79e9fcaed720ac98ee190a408b84e3d8f)
+            parents='e8cf845ce53eee49ce241ea6a8ae1dd44d174f6d 901a2194c92a38f11ec8ee55a08ac2b3908d30b8'
+            tree='f87ee602ddf7e7d6406954bc67021eccc28053c4'
+            attestation='Performance: verifie | dépendances Composer | aucune requête métier ajoutée | audit Composer et CI Laravel (#2076, arbre identique à 901a2194c)'
+            ;;
+        aa9899abdefc4dad1a1712f061975f97801a3645)
+            parents='2829414f9b3b99a2290dd3b71276dc4e83df1ae7 29850305e2619e26ae1df16972ca36f1782cd449'
+            tree='fc1fca186f0372fe44ec2a6b1a5caeb93c53f572'
+            attestation='Performance: optimise | inscriptions, frais, notes et plannings | comptage groupé des places et activation ciblée en deux écritures | AnneeDuPlanningTest et DemandesInscriptionTest (#2079, arbre identique à 29850305e)'
+            ;;
+        23cde7fd228f1e48aba9eeda5057056b44f87b94)
+            parents='03724aa20ae16105fd75730803f11705096e62e1 0731fb45c24cda19c9b2a95899b91bf3ff311615'
+            tree='23791869675fd0dd5d4b0b748a3254c9ec4ebeac'
+            attestation='Performance: verifie | attestations configurables | aucun appel additionnel au registre | rendu local des six combinaisons (#2090, arbre identique à 0731fb45c)'
+            ;;
+        7762bed904556cc44384fe8ebb5fe643f55a5a2b)
+            parents='809098acda521e735f0b139b0a450c48cbcbf931 073146235af1afb8845003cfe48d3515543906cf'
+            tree='249b70d46c3a583781b112bb758d895b06627166'
+            attestation='Performance: verifie | transfert et nouveautés | même mise à jour SQL et captures WebP | 17 tests, 374 assertions (#2099, arbre identique à 073146235)'
+            ;;
         *) return 1 ;;
     esac
     [ "$(git rev-list --parents -n 1 "$1")" = "$1 $parents" ] || return 1
