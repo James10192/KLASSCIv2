@@ -75,6 +75,7 @@ a.cpa-hero-scope:hover { color: #fff; background: rgba(255,255,255,.2); }
 .cpa-kpi-label { color: #64748b; font-size: .72rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0; }
 .cpa-kpi-value { color: #0f172a; font-size: 1.55rem; line-height: 1.1; font-weight: 900; margin-top: .25rem; font-variant-numeric: tabular-nums; }
 .cpa-kpi small { color: #64748b; font-weight: 600; }
+.cpa-sheet-pages { display: flex; align-items: center; justify-content: center; gap: .5rem; flex-wrap: wrap; margin-block: .75rem; }
 .cpa-list { display: grid; gap: .6rem; }
 .cpa-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: center; border: 1px solid #e8ecf1; border-radius: 10px; padding: .8rem; background: #fff; }
 .cpa-row:hover { border-color: #cbd5e1; background: #fbfdff; }

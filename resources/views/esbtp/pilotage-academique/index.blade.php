@@ -264,6 +264,18 @@
                     </div>
                 </template>
             </section>
+            <nav class="cpa-sheet-pages" aria-label="Pages des fiches de notes"
+                 x-show="data.sheets_pagination?.has_more || data.sheets_pagination?.current_page > 1" x-cloak>
+                <button type="button" class="cpa-btn" @click="changeSheetPage(-1)"
+                        :disabled="loading || transitioning || sheetWorkspace.loading || !(data.sheets_pagination?.current_page > 1)">
+                    <i class="fas fa-chevron-left" aria-hidden="true"></i> Précédente
+                </button>
+                <span aria-live="polite" x-text="loading ? 'Chargement…' : 'Page ' + (data.sheets_pagination?.current_page ?? 1)"></span>
+                <button type="button" class="cpa-btn" @click="changeSheetPage(1)"
+                        :disabled="loading || transitioning || sheetWorkspace.loading || !data.sheets_pagination?.has_more">
+                    Suivante <i class="fas fa-chevron-right" aria-hidden="true"></i>
+                </button>
+            </nav>
             <div class="cpa-list" x-show="data.sheets?.length">
                 <template x-for="sheet in data.sheets" :key="sheet.id">
                     <article class="cpa-row cpa-sheet-card">

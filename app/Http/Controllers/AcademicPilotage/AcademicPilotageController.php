@@ -97,6 +97,15 @@ class AcademicPilotageController extends Controller
             abort(403);
         }
 
+        $page = $request->validate(['sheets_page' => 'sometimes|integer|min:1|max:2147483647'])['sheets_page'] ?? 1;
+        $sheetPage = $this->sheets(
+            $year?->id, $period, $system, $classId, 10, $classIds, $request->user(), page: (int) $page,
+        );
+
+        if ($request->boolean('sheets_only')) {
+            return response()->json(['ok' => true] + $sheetPage);
+        }
+
         return response()->json([
             'ok' => true,
             'filters' => [
@@ -113,7 +122,7 @@ class AcademicPilotageController extends Controller
             ],
             'summary' => $this->summary->summarize($year?->id, $period, $system, $classId, $classIds),
             'alerts' => $this->alerts($year?->id, $period, $classId, 10, null, $classIds),
-            'sheets' => $this->sheets($year?->id, $period, $system, $classId, 10, $classIds, $request->user()),
+            ...$sheetPage,
             'note_coverage' => $this->noteCoverage->summarize($year?->id, $period, $system, $classId, $classIds),
             'my_sheets' => $this->sheets($year?->id, $period, $system, $classId, 8, $classIds, $request->user(), true),
             'actor_activity' => $this->actorActivity->summarize(
@@ -280,6 +289,7 @@ class AcademicPilotageController extends Controller
         ?Collection $classIds,
         User $actor,
         bool $actorOnly = false,
+        ?int $page = null,
     ): array
     {
         $query = $this->scopeClasses($this->sheetQuery($yearId, $period, $system, $classId), $classIds);
@@ -287,7 +297,7 @@ class AcademicPilotageController extends Controller
             $this->scopeActorSheets($query, $actor, $yearId);
         }
 
-        $sheets = $query
+        $query
             ->with([
                 'assignedProcessor:id,name,email',
                 'classe:id,name,code',
@@ -305,12 +315,30 @@ class AcademicPilotageController extends Controller
                 'entries',
                 'entries as entered_entries_count' => fn ($query) => $query->where('status', 'entered'),
                 'entries as resolved_entries_count' => fn ($query) => $query->whereIn('status', ['entered', 'absent', 'exempt', 'not_applicable']),
-            ])
-            ->latest('updated_at')
-            ->limit($limit)
-            ->get();
+            ]);
 
-        return $this->gradeSheetSummary->collection($sheets, $actor);
+        if ($page === null) {
+            $sheets = $query->latest('updated_at')->orderByDesc('id')->limit($limit)->get();
+
+            return $this->gradeSheetSummary->collection($sheets, $actor);
+        }
+
+        $paginator = $this->paginateSheets($query, $limit, $page);
+
+        return [
+            'sheets' => $this->gradeSheetSummary->collection($paginator->getCollection(), $actor),
+            'sheets_pagination' => [
+                'current_page' => $paginator->currentPage(),
+                'per_page' => $paginator->perPage(),
+                'has_more' => $paginator->hasMorePages(),
+            ],
+        ];
+    }
+
+    private function paginateSheets(Builder $query, int $limit, int $page): \Illuminate\Pagination\Paginator
+    {
+        // Une validation modifie updated_at. Garder les fiches sur leur page pendant le traitement.
+        return $query->orderByDesc('id')->simplePaginate($limit, ['*'], 'sheets_page', $page);
     }
 
     private function scopeActorSheets(Builder $query, User $actor, ?int $yearId): void
