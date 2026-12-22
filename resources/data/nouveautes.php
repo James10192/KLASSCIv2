@@ -23,6 +23,18 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Affectation en lot des enseignants',
+            'icone' => 'fa-chalkboard-teacher',
+            'texte' => 'Dans la maquette LMD, le professeur choisi en lot est enregistré sur les matières cochées. Pour retirer une affectation, choisissez « Aucun enseignant ».',
+            'permissions' => ['lmd.planning.view'],
+        ],
+        [
+            'titre' => 'Mentions du jury dans le PV annuel',
+            'icone' => 'fa-graduation-cap',
+            'texte' => 'Quand le jury rend une décision sans mention, la colonne reste vide dans Excel et affiche un tiret dans le PDF.',
+            'permissions' => ['lmd.pv.export', 'lmd.bulletins.export.bulk'],
+        ],
+        [
             'titre' => 'PV annuel et préparation du jury LMD',
             'icone' => 'fa-graduation-cap',
             'texte' => 'Depuis le détail des résultats, la classe, l’année et le semestre sont déjà sélectionnés et verrouillés. Le PV annuel en PDF et Excel présente la synthèse et le détail des notes de chaque semestre.',

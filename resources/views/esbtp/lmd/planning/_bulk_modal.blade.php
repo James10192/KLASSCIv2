@@ -66,6 +66,7 @@
                     <div :style="enabled.enseignant_principal_id ? '' : 'opacity:.5; pointer-events:none;'">
                         <x-au-user-picker
                             name="lpb_user_id"
+                            x-model="teacherChoice"
                             :users="$enseignants"
                             placeholder="— Sélectionner un enseignant —"
                             empty-label="Aucun enseignant"
@@ -93,7 +94,7 @@
             <button type="button"
                     class="lpb-btn lpb-btn-primary"
                     @click="commit()"
-                    :disabled="saving || enabledCount === 0">
+                    :disabled="!canApply">
                 <span x-show="!saving">
                     <i class="fas fa-check"></i>
                     Appliquer aux <span x-text="ecueIds.length"></span> ECUE

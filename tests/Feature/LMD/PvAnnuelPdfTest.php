@@ -26,11 +26,16 @@ class PvAnnuelPdfTest extends TestCase
         self::assertStringContainsString('Moy S3', $summary);
         self::assertStringNotContainsString('CECT', $summary);
 
+        $payload['rows'][] = array_replace($payload['rows'][0], [
+            'ordre' => 2, 'matricule' => 'ESSAI2', 'moy_s1' => 6, 'moy_s2' => 8, 'moy_annuelle' => 7,
+            'credits_annuels' => 0, 'decision' => 'Admis au rattrapage', 'mention_annuelle' => null,
+        ]);
         $payload['details'] = [3 => [87 => [
             'name' => 'Mathématiques', 'code' => 'MAT', 'credit' => 5,
             'ecues' => [5 => 'Analyse', 10 => 'Algèbre', 11 => 'Statistiques'],
         ]], 4 => []];
         $html = view($view, compact('school', 'payload'))->render();
+        self::assertStringContainsString('7,00 0 Admis au rattrapage —', preg_replace('/\s+/u', ' ', strip_tags($html)));
         self::assertStringContainsString('Partie 2 / 2', $html);
         self::assertStringContainsString('Semestre 4', $html);
         self::assertStringContainsString('5 CECT', $html);

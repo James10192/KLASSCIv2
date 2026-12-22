@@ -90,7 +90,7 @@ class LmdPvAnnuelAssembler
                 'credits_annuels' => $s1 && $s2 && AgregatDeLaPeriode::creditsDisponibles($byEtudiant)
                     ? AgregatDeLaPeriode::creditsObtenus($byEtudiant) : null,
                 'decision' => ESBTPLMDJuryDecision::libelleDecision($annuelle?->decision),
-                'mention_annuelle' => $this->mention($annuelle?->mention, $moyAnnuelle, $bareme),
+                'mention_annuelle' => $this->mention($annuelle, $moyAnnuelle, $bareme),
                 'details' => $details,
                 'ues' => $this->mapUes($byEtudiant),
                 'ues_non_validees' => $this->uesNonValidees($byEtudiant),
@@ -214,10 +214,14 @@ class LmdPvAnnuelAssembler
         return $failed;
     }
 
-    private function mention(?string $mention, ?float $note, array $bareme): ?string
+    private function mention(?ESBTPLMDJuryDecision $decision, ?float $note, array $bareme): ?string
     {
-        return ESBTPLMDJuryDecision::libelleMention($mention)
-            ?? ($note === null ? null : AppreciationScaleService::classificationDansBareme($note, $bareme)['label']);
+        // Une décision sans mention reste sans mention, même si le barème qualifie la note.
+        if ($decision !== null) {
+            return blank($decision->mention) ? null : ESBTPLMDJuryDecision::libelleMention($decision->mention);
+        }
+
+        return $note === null ? null : AppreciationScaleService::classificationDansBareme($note, $bareme)['label'];
     }
 
     private function detailSemestre(ESBTPLMDBulletin $b, array &$entetes, ?string $annee, array $acquises, array $bareme, ?ESBTPLMDJuryDecision $decision): array
@@ -268,7 +272,7 @@ class LmdPvAnnuelAssembler
         return [
             'ues' => $ues, 'moyenne' => $b->moyenne_generale, 'credits' => $b->credits_capitalises,
             'decision' => ESBTPLMDJuryDecision::libelleDecision($decision?->decision),
-            'mention' => $this->mention($decision?->mention, $b->moyenne_generale, $bareme),
+            'mention' => $this->mention($decision, $b->moyenne_generale, $bareme),
             'annee' => $annee, 'session' => $rattrapage ? PvSemestreDetailleAssembler::SESSION_RATTRAPAGE : PvSemestreDetailleAssembler::SESSION_NORMALE,
         ];
     }
