@@ -8,7 +8,7 @@
 
 ## Livraison aux instances — règle du 21 décembre 2026
 
-**Les quatre écoles en production** sont ESBTP Abidjan (`esbtp-abidjan`), ESBTP Yakro (`esbtp-yakro`), USAT (`usat`) et ISLG (`rostan`). Pour ISLG, le code tenant et la branche restent `rostan`, le domaine est `islg.klassci.com` et le dossier serveur est `~/public_html/islg`.
+**Les quatre écoles en production** sont ESBTP Abidjan (`esbtp-abidjan`), ESBTP Yakro (`esbtp-yakro`), USAT (`usat`) et ISLG (`islg`). Pour ISLG, le code tenant dans KLASSCI Master est `islg` et la branche Git est `rostan`. Le domaine est `islg.klassci.com` et le dossier serveur est `~/public_html/islg`.
 
 Toute livraison vers une instance KLASSCI, y compris en urgence, se fait exclusivement par fast-forward vers le commit exact testé sur `presentation`. Les PR et les commits de correction vont sur `presentation`. Aucune PR sur les écoles ni vers une autre instance, aucun commit distinct, cherry-pick, merge local, rebase ou push forcé sur sa branche. Si les historiques divergent, si la version testée a changé ou si des changements empêchent la livraison, arrêter et signaler le blocage. Ne jamais contourner les contrôles de publication.
 
@@ -42,11 +42,11 @@ Dès que la demande a **plusieurs points**, produit du code, un audit ou un livr
 - `esbtp-yakro` — offre **Élite**, > 2000 inscriptions
 - `ephrata` — offre **Partenaire**
 - `hetec` — phase test
-- `rostan` — ISLG, production
+- `islg` — ISLG, production, branche Git `rostan`
 - `usat` — USAT, production
 - `presentation` — instance démo (Free, test)
 
-Chaque instance a sa propre branche Git du même nom (snapshot de `presentation` synchronisé périodiquement). Voir [.claude/rules/tenant-branches.md](.claude/rules/tenant-branches.md).
+Chaque instance a sa propre branche Git (snapshot de `presentation` synchronisé périodiquement). Voir [.claude/rules/tenant-branches.md](.claude/rules/tenant-branches.md).
 
 **Stack** : Laravel 12.x · MySQL 8.x · Blade + Alpine.js + Chart.js + DataTables · DomPDF · Sanctum · Gemini 2.0 Flash
 
