@@ -66,6 +66,11 @@ historical_attestation() {
             tree='23791869675fd0dd5d4b0b748a3254c9ec4ebeac'
             attestation='Performance: verifie | attestations configurables | aucun appel additionnel au registre | rendu local des six combinaisons (#2090, arbre identique à 0731fb45c)'
             ;;
+        f2457b8361ba2166c616db2e173511ad0709f8d8)
+            parents='a55f9e1ad420c709bb41be33de38f3abaee6d21b c03ac5ceec58f8cebe53bd55191543191ca17c3f'
+            tree='209694ddd03a6c1e86ffdbe2e140f24843ae0238'
+            attestation='Performance: verifie | jury et exports LMD #2103 | relations préchargées et décisions groupées | 45 tests, 201 assertions, arbre identique à c03ac5cee et recette web sur presentation'
+            ;;
         7762bed904556cc44384fe8ebb5fe643f55a5a2b)
             parents='809098acda521e735f0b139b0a450c48cbcbf931 073146235af1afb8845003cfe48d3515543906cf'
             tree='249b70d46c3a583781b112bb758d895b06627166'
