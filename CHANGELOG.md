@@ -12,6 +12,12 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Préparation du jury et PV annuel LMD
+
+Depuis les résultats d’une classe, « Préparer un jury » reprend l’année, la classe et le semestre affichés. On peut ajouter les autres semestres disponibles. Depuis la liste générale, le choix reste libre.
+
+Le PV annuel Excel réunit une synthèse et deux feuilles semestrielles. Le PDF détaille les UE et les ECUE. Les notes de contrôle continu et d’examen restent vides si le bulletin ne conserve pas leur détail. Une année incomplète reste sans moyenne annuelle.
+
 ### Transfert entre niveaux
 
 Lors d’un transfert ou d’un ajout à une classe, le niveau de l’inscription suit celui de la classe de destination. Les anciens dossiers restent inchangés.

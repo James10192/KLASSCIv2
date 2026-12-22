@@ -1,5 +1,5 @@
 {{-- Bouton et fenêtre « Préparer un jury ». Paramètres : $bouton (classes CSS du
-     bouton), $annees, $annee (celle affichée), $choix (« classe-semestre » à cocher). --}}
+     bouton), $annees, $annee (celle affichée), $classeJury et $semestreJury (contexte de la fiche). --}}
 @can('lmd.bulletins.view')
 @can('lmd.bulletins.export.bulk')
 <button type="button" class="{{ $bouton }}" data-prj-ouvrir><i class="fas fa-table-list" aria-hidden="true"></i> Préparer un jury</button>
@@ -25,6 +25,8 @@
 .prj-filtres label{display:block;margin-bottom:.3rem;font-size:.8rem;font-weight:600}
 .prj-filtres .au-select{display:flex;width:100%}
 .prj-filtres input{width:100%;min-height:44px;padding:.5rem .75rem;border:1px solid #dce3ef;border-radius:10px;font-size:.9rem}
+.prj-filtres input:disabled,.prj-semestre:has(input:disabled){background:#f1f5f9;color:#475569;opacity:1;cursor:not-allowed;border-radius:8px}
+.prj-semestre:has(input:disabled){padding:0 .6rem}
 .prj-tout{min-height:44px;padding:0;border:0;background:none;color:#0453cb;font-size:.84rem;font-weight:600}
 .prj-classe{margin:0;padding:.7rem 0;border:0;border-top:1px solid #e2e8f0}
 .prj-classe legend{float:none;width:auto;margin:0;padding:.5rem 0 0;font-size:.9rem;font-weight:700}
@@ -44,7 +46,7 @@
 </style>
 @endpush
 @push('scripts')
-<dialog class="prj-dialog" id="prj-dialog" aria-labelledby="prj-titre" data-url="{{ route('esbtp.lmd.preparation-jury.perimetres') }}" data-choix="{{ $choix ?? '' }}">
+<dialog class="prj-dialog" id="prj-dialog" aria-labelledby="prj-titre" data-url="{{ route('esbtp.lmd.preparation-jury.perimetres') }}" @isset($classeJury) data-classe="{{ $classeJury->id }}" data-semestre="{{ $semestreJury }}" @endisset>
     <form>
         <header><h2 id="prj-titre">Préparer un jury</h2><button type="button" class="prj-fermer" data-prj-fermer aria-label="Fermer"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
         <div class="prj-corps">
@@ -55,10 +57,19 @@
                 <label><input type="radio" name="presentation" value="fiches"><span><strong>Fiche par étudiant</strong><small>Une page ou une feuille chacun, avec chaque évaluation.</small></span></label>
             </fieldset>
             <div class="prj-filtres">
+                @isset($classeJury)
+                    <input type="hidden" name="annee_universitaire_id" value="{{ $anneeId }}">
+                    <div><label for="prj-annee">Année universitaire</label><input id="prj-annee" disabled value="{{ $annee?->display_name ?? $annee?->name ?? $annee?->libelle ?? $anneeId }}"></div>
+                    <div><label for="prj-classe">Classe</label><input id="prj-classe" disabled value="{{ $classeJury->name }}"></div>
+                @else
                 <div><label>Année universitaire</label><x-au-select name="annee_universitaire_id" :value="$annee?->id" icon="fa-calendar-alt" :placeholder-is-first-option="false" :options="$annees->mapWithKeys(fn ($a) => [$a->id => $a->display_name ?? $a->name ?? $a->libelle])->all()" /></div>
                 <div><label for="prj-recherche">Classe ou filière</label><input id="prj-recherche" type="search" autocomplete="off" placeholder="Rechercher"></div>
+                @endisset
             </div>
-            <button type="button" class="prj-tout" data-prj-tout>Tout cocher</button>
+            @isset($classeJury)
+                <p>Le semestre {{ $semestreJury }} est fixé par la fiche de classe. Vous pouvez ajouter un autre semestre disponible.</p>
+            @endisset
+            <button hidden type="button" class="prj-tout" data-prj-tout>Tout cocher</button>
             <div data-prj-liste aria-live="polite"></div>
         </div>
         <footer>

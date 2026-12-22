@@ -9,7 +9,8 @@ use App\Models\ESBTPClasse;
 use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPFiliere;
 use App\Models\ESBTPInscription;
-use AppModelsSBTPMatiere;
+use App\Models\ESBTPLMDJury;
+use App\Services\LMD\LmdPvAnnuelAssembler;
 use App\Models\ESBTPMatiere;
 use App\Models\ESBTPNiveauEtude;
 use App\Models\User;
@@ -159,6 +160,48 @@ final class PreparationJuryTest extends TestCase
         $un = $this->classeur([$classe->id.'-1'], ['presentation' => 'fiches', 'etudiant_id' => $bulletins[1]->etudiant_id]);
         $this->assertSame(['YAO Fictif - S1'], $un->getSheetNames());
         $this->get($this->url('pdf', [$classe->id.'-1'], ['presentation' => 'fiches']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+
+    public function test_le_pv_annuel_reunit_les_deux_semestres_sans_inventer_le_second(): void
+    {
+        $classe = $this->classe('Licence de droit');
+        $this->bulletin($classe, 1, 'EXEMPLE', [['DRO', [10, 14]]], 12, 30);
+        $this->bulletin($classe, 1, 'INCOMPLET', [['DRO', [0, 8]]], 4, 0);
+        $id = DB::table('esbtp_lmd_bulletins')->where('classe_id', $classe->id)->min('etudiant_id');
+        DB::table('esbtp_lmd_bulletins')->insert([
+            'classe_id' => $classe->id, 'annee_universitaire_id' => $this->annee->id, 'etudiant_id' => $id,
+            'semestre' => 2, 'moyenne_generale' => 16, 'credits_capitalises' => 30, 'credits_totaux' => 30,
+        ]);
+        $jury = new ESBTPLMDJury(['annee_universitaire_id' => $this->annee->id, 'classe_id' => $classe->id]);
+        $avant = $this->empreinte();
+        $p = app(LmdPvAnnuelAssembler::class)->forJury($jury);
+        self::assertCount(2, $p['rows']);
+        self::assertCount(1, $p['details'][1]);
+        self::assertEquals(14, $p['rows'][0]['moy_annuelle']);
+        self::assertEquals(60, $p['rows'][0]['credits_annuels']);
+        self::assertNull($p['rows'][1]['moy_annuelle']);
+        self::assertNull($p['rows'][1]['credits_annuels']);
+        self::assertSame($avant, $this->empreinte());
+    }
+
+    public function test_la_fiche_fixe_la_classe_et_le_semestre_sans_affecter_la_liste_globale(): void
+    {
+        $classe = $this->classe('L1 Communication');
+        $autre = $this->classe('L1 Autre');
+        $this->bulletin($classe, 1, 'KOFFI', [['CHI', [14]]], 14, 30);
+        $this->bulletin($classe, 2, 'YAO', [['MAT', [12]]], 12, 30);
+        $this->bulletin($autre, 1, 'ZADI', [['INF', [11]]], 11, 30);
+        $liste = route('esbtp.lmd.preparation-jury.perimetres', ['annee_universitaire_id' => $this->annee->id]);
+
+        $this->get($liste)->assertOk()->assertSee('L1 Autre')->assertSee('L1 Communication')
+            ->assertDontSee('checked disabled', false)->assertDontSee('type="hidden"', false);
+        $this->get($liste.'&classe_id='.$classe->id.'&semestre=2')->assertOk()
+            ->assertDontSee('L1 Autre')->assertSee('Semestre 1')
+            ->assertSee('checked disabled value="'.$classe->id.'-2"', false)
+            ->assertSee('type="hidden" name="selection[]" value="'.$classe->id.'-2"', false);
+        $this->get($liste.'&classe_id='.$autre->id.'&semestre=2')->assertOk()
+            ->assertSee('Aucun bulletin LMD calculé pour le semestre 2')->assertDontSee('type="checkbox"', false);
+        $this->getJson($liste.'&classe_id='.$classe->id)->assertStatus(422);
     }
 
     public function test_droits_perimetre_et_volume(): void

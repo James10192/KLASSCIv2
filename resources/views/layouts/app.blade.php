@@ -2942,7 +2942,7 @@
                              data-rappels='@json($rappelsDuGabarit)'></div>
                     @endif
 
-                    @include('layouts.partials.nouveautes', ['cleVersion' => 'whatsNew.v2026_12_21'])
+                    @include('layouts.partials.nouveautes', ['cleVersion' => 'whatsNew.v2026_12_22'])
                 @endauth
 
             {{-- Alerte expiration mot de passe --}}
@@ -3135,7 +3135,7 @@
                     ouvrirRappelDuMoment();
                 }
                 if (whatsNewModalElement && typeof bootstrap !== 'undefined') {
-                    const prefKey = whatsNewModalElement.dataset.prefKey || 'whatsNew.v2026_12_21';
+                    const prefKey = whatsNewModalElement.dataset.prefKey || 'whatsNew.v2026_12_22';
                     const now = Date.now();
                     const remindDelayMs = 2 * 24 * 60 * 60 * 1000;
 
