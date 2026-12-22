@@ -57,12 +57,12 @@ KLASSCI suit une architecture SaaS multi-instance avec **isolation complète par
 | ephrata | ephrata | ephrata.klassci.com | **Partenaire** | en cours | ~/public_html/ephrata |
 | hetec | hetec | hetec.klassci.com | Test (Élite) | en cours | ~/public_html/hetec |
 | usat | usat | usat.klassci.com | Université LMD | en cours | ~/public_html/usat |
-| rostan | rostan | islg.klassci.com | Élite | en cours | **~/public_html/islg** |
+| islg | rostan | islg.klassci.com | Élite | en cours | **~/public_html/islg** |
 | ucao-benin | ucao-benin | ucao-benin.klassci.com | Élite | en cours | ~/public_html/ucao-benin |
 
 **Serveur prod** : LWS web44.lws-hosting.com (CloudLinux + LiteSpeed) — `c2569688c@web44.lws-hosting.com`
 
-**ISLG / Rostan (vérifié le 03/12/2026, #1947)** : conserver le code tenant et la branche `rostan`. L'administrateur a confirmé le répertoire `~/public_html/islg`, le domaine `https://islg.klassci.com` et le SHA exécuté `3722125cd`. L'ancien lien absolu `public/storage` pointait vers un dossier disparu après déplacement ; l'administrateur l'a remplacé par `../storage/app/public` et confirmé le retour du logo. Le rôle éventuel de l'ancien domaine n'a pas été vérifié : ne pas supprimer d'alias DNS ni renommer la branche sur cette seule preuve. Les chemins de base de données et autres paramètres ne sont pas déduits du nom du dossier.
+**ISLG (fiche Master nº 7, vérifiée le 22/12/2026)** utilise `tenants.code = islg` et `tenants.git_branch = rostan`. Pour le déploiement, conserver `APP_URL=https://islg.klassci.com`. Lors du contrôle du 03/12/2026 (#1947), l'administrateur a confirmé le répertoire `~/public_html/islg`, le domaine `https://islg.klassci.com` et le SHA exécuté `3722125cd`. L'ancien lien absolu `public/storage` pointait vers un dossier disparu après déplacement ; l'administrateur l'a remplacé par `../storage/app/public` et confirmé le retour du logo. Le rôle éventuel de l'ancien domaine n'a pas été vérifié : ne pas supprimer d'alias DNS ni renommer la branche sur cette seule preuve. Les chemins de base de données et autres paramètres ne sont pas déduits du nom du dossier.
 
 Avant toute recette tenant sur LWS, exécuter depuis la racine `php bin/deploy/verifier-stockage.php` (lecture seule, code 1 si stockage absent, lien cassé ou cible étrangère ; avertissement si lien absolu valide). Un échec bloque la recette ; le script n'effectue aucune réparation. Puis vérifier le document root, `pwd -P`, le SHA et `readlink -f public/storage` ; le lien doit résoudre vers `storage/app/public` de la même instance. Ne jamais ouvrir récursivement les permissions ou relier le stockage d'une autre école. Si le lien est absent, incorrect ou cassé, diagnostiquer puis corriger uniquement le lien concerné ; préférer un lien relatif sur LWS.
 
@@ -479,7 +479,7 @@ Pages disponibles :
 
 ## Livraison des instances
 
-**Les quatre écoles en production** sont ESBTP Abidjan (`esbtp-abidjan`), ESBTP Yakro (`esbtp-yakro`), USAT (`usat`) et ISLG (`rostan`). Pour ISLG, le code tenant et la branche restent `rostan`, le domaine est `islg.klassci.com` et le dossier serveur est `~/public_html/islg`.
+**Les quatre écoles en production** sont ESBTP Abidjan (`esbtp-abidjan`), ESBTP Yakro (`esbtp-yakro`), USAT (`usat`) et ISLG (`islg`). Pour ISLG, le code tenant dans KLASSCI Master est `islg` et la branche Git est `rostan`. Le domaine est `islg.klassci.com` et le dossier serveur est `~/public_html/islg`.
 
 Toute livraison vers une instance KLASSCI, y compris en urgence, se fait exclusivement par fast-forward vers le commit exact testé sur `presentation`. Les PR et les commits de correction vont sur `presentation`. Aucune PR sur les écoles ni vers une autre instance, aucun commit distinct, cherry-pick, merge local, rebase ou push forcé sur sa branche. Si les historiques divergent, si la version testée a changé ou si des changements empêchent la livraison, arrêter et signaler le blocage. Ne jamais contourner les contrôles de publication. Voir [la procédure](tenant-branches.md).
 
