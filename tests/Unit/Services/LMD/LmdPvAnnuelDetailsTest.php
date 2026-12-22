@@ -3,6 +3,7 @@
 namespace Tests\Unit\Services\LMD;
 
 use App\Models\ESBTPLMDBulletin;
+use App\Models\ESBTPLMDJuryDecision;
 use App\Models\ESBTPLMDResultatECUE;
 use App\Models\ESBTPLMDResultatUE;
 use App\Services\LMD\LmdPvAnnuelAssembler;
@@ -11,6 +12,25 @@ use Tests\TestCase;
 
 class LmdPvAnnuelDetailsTest extends TestCase
 {
+    public function test_le_bareme_ne_remplace_pas_une_mention_absente_du_jury(): void
+    {
+        $assembleur = new LmdPvAnnuelAssembler;
+        $mention = new ReflectionMethod($assembleur, 'mention');
+        $bareme = [['min' => 0, 'max' => 10, 'slug' => 'insuffisant', 'label' => 'Insuffisant']];
+        self::assertSame('Insuffisant', $mention->invoke($assembleur, null, 7, $bareme));
+        self::assertNull($mention->invoke($assembleur, null, null, $bareme));
+
+        $decision = new ESBTPLMDJuryDecision;
+        $decision->decision = 'rattrapage';
+        foreach ([null, '', ' '] as $vide) {
+            $decision->mention = $vide;
+            self::assertNull($mention->invoke($assembleur, $decision, 7, $bareme));
+        }
+        $decision->decision = 'admis';
+        $decision->mention = 'bien';
+        self::assertSame('Bien', $mention->invoke($assembleur, $decision, 15, $bareme));
+    }
+
     public function test_les_notes_figees_et_les_ecues_restent_alignees_par_identifiant(): void
     {
         $assembleur = new LmdPvAnnuelAssembler;
@@ -38,7 +58,7 @@ class LmdPvAnnuelDetailsTest extends TestCase
             $ue->setRelation('resultatsECUEs', collect([$e]));
             $b->setRelation('resultatsUEs', collect([$ue]));
             $b->decision_deliberation = 'admis';
-            $s2 = new \App\Models\ESBTPLMDJuryDecision;
+            $s2 = new ESBTPLMDJuryDecision;
             $s2->decision = 'ajourne';
             $avecDecision = $methode->invokeArgs($assembleur, [$b, &$entetes, '2026', [], [], $s2]);
             self::assertSame('Ajourné', $avecDecision['decision']);

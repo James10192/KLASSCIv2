@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Corrections du jury et du planning LMD
+
+Les exports Excel et PDF respectent désormais les décisions sans mention. Dans le planning, la modification en lot transmet le professeur sélectionné. Pour retirer une affectation, choisissez explicitement « Aucun enseignant ».
+
 ### Préparation du jury et PV annuel LMD
 
 Depuis les résultats d’une classe, « Préparer un jury » reprend l’année, la classe et le semestre affichés. On peut ajouter les autres semestres disponibles. Depuis la liste générale, le choix reste libre.

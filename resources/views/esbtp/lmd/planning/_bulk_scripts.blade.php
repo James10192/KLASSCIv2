@@ -190,6 +190,14 @@
                 return Object.values(this.enabled).filter(Boolean).length;
             },
 
+            // null = pas de choix, chaîne vide = retrait explicitement sélectionné.
+            teacherChoice: null,
+            get canApply() {
+                return !this.saving && this.enabledCount > 0
+                    && (!this.enabled.enseignant_principal_id || this.teacherChoice === ''
+                        || /^[1-9]\d*$/.test(String(this.teacherChoice)));
+            },
+
             contextAtOpen: null,
             onOpen(detail) {
                 this.contextAtOpen = document.querySelector('[data-lpe-context]')?.dataset.lpeContext;
@@ -199,15 +207,8 @@
                 // Reset toggles + values a chaque ouverture pour eviter sticky state.
                 Object.keys(this.enabled).forEach((k) => { this.enabled[k] = false; });
                 Object.keys(this.values).forEach((k) => { this.values[k] = ''; });
+                this.teacherChoice = null;
                 this.open = true;
-                this.$nextTick(() => {
-                    const native = this.$el.querySelector('input[name="lpb_user_id"]');
-                    if (native) native.value = '';
-                    const picker = this.$el.querySelector('.au-up');
-                    if (picker && picker._x_dataStack && picker._x_dataStack[0]) {
-                        picker._x_dataStack[0].currentValue = '';
-                    }
-                });
             },
 
             buildPayloadFields() {
@@ -223,15 +224,13 @@
                     if (!Number.isNaN(num)) out[f.key] = num;
                 });
                 if (this.enabled.enseignant_principal_id) {
-                    const native = this.$el.querySelector('input[name="lpb_user_id"]');
-                    const v = native ? String(native.value || '').trim() : '';
-                    out.enseignant_principal_id = v === '' ? null : parseInt(v, 10);
+                    out.enseignant_principal_id = this.teacherChoice === '' ? null : Number(this.teacherChoice);
                 }
                 return out;
             },
 
             async commit() {
-                if (this.saving || this.enabledCount === 0 || this.ecueIds.length === 0) return;
+                if (!this.canApply || this.ecueIds.length === 0) return;
                 const fields = this.buildPayloadFields();
                 if (Object.keys(fields).length === 0) {
                     window.lpeShowToast && window.lpeShowToast('Aucun champ valide a appliquer', 'error');

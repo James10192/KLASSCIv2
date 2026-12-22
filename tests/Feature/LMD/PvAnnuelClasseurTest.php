@@ -27,7 +27,8 @@ final class PvAnnuelClasseurTest extends TestCase
                 4 => ['ues' => [2 => ['ecues' => [15 => ['moyenne' => 14]]]], 'moyenne' => 14],
             ],
             'moy_annuelle' => 13, 'credits_annuels' => 52, 'decision' => 'Admis', 'mention_annuelle' => 'Assez bien',
-        ], ['ordre' => 2, 'details' => [4 => ['credits' => 0]]]];
+        ], ['ordre' => 2, 'moy_annuelle' => 7, 'decision' => 'Admis au rattrapage', 'mention_annuelle' => null,
+            'details' => [4 => ['credits' => 0]]]];
 
         $path = tempnam(sys_get_temp_dir(), 'jury');
         try {
@@ -42,7 +43,7 @@ final class PvAnnuelClasseurTest extends TestCase
             foreach (['B13' => '0003', 'D5' => 'Droit', 'I10' => 'SEMESTRE 3', 'BE10' => 'SEMESTRE 4',
                 'I13' => null, 'O13' => null, 'P13' => 9, 'AY13' => 12, 'BD13' => 'SR', 'BK13' => 14,
                 'CU13' => 14, 'CV14' => 0, 'DA13' => 13, 'DB13' => 52, 'DC13' => 'Admis',
-                'DD13' => 'Assez bien', 'DA14' => null] as $cell => $value) {
+                'DD13' => 'Assez bien', 'DA14' => 7, 'DC14' => 'Admis au rattrapage', 'DD14' => null] as $cell => $value) {
                 self::assertSame($value, $annual->getCell($cell)->getValue(), $cell);
             }
             $first = $doc->getSheet(1);
