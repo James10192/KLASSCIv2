@@ -29,10 +29,9 @@
     $creditsObtenus = $totaux['credits_earned'] ?? null;
     $creditsAttendus = $totaux['credits_expected'] ?? null;
 
-    // La decision de l'annee : celle du dernier semestre delibere, faute d'une
-    // decision annuelle propre dans l'instantane. Elle n'est imprimee que si
-    // elle existe — un releve ne conclut pas a la place du jury.
-    $decisionAnnee = collect($semestres)->pluck('decision')->filter()->last();
+    // Seuls les anciens instantanés reprennent la décision du dernier semestre.
+    $avecDecision = array_key_exists('decision', $totaux);
+    $decisionAnnee = $avecDecision ? $totaux['decision'] : collect($semestres)->pluck('decision')->filter()->last();
 
     $rangAnnuel = collect($semestres)->pluck('rank')->filter()->last();
     $effectif = collect($semestres)->pluck('headcount')->filter()->last();
@@ -246,7 +245,11 @@
     Total des crédits cumulés pour l'année : <strong>{{ $creditsObtenus ?? '—' }} / {{ $creditsAttendus ?? '—' }}</strong>
 </div>
 
-@if($decisionAnnee)
+@if($avecDecision)
+    <div class="decision-annee">
+        Mention : {{ $texte($totaux['mention'] ?? null) }} &nbsp; · &nbsp; Décision annuelle : {{ $texte($decisionAnnee) }}
+    </div>
+@elseif($decisionAnnee)
     <div class="decision-annee">
         Décision : {{ $decision(strtolower(trim($decisionAnnee)) === 'admis' ? 'admis' : 'ajourne') }}
     </div>

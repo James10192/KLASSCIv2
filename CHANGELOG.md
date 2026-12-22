@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Relevés annuels LMD
+
+Les relevés émis après publication reprennent la décision et la mention du jury annuel. Une mention non attribuée reste vide. La décision annuelle apparaît dans la synthèse, sans se substituer à une décision semestrielle.
+
 ### Fiches de notes
 
 Dans le pilotage académique, les boutons Précédente et Suivante permettent de consulter les fiches au-delà des dix premières. La validation conserve la page en cours.
