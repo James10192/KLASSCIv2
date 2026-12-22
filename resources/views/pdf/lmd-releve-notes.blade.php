@@ -7,6 +7,7 @@
     $libelleDomaine = $scope['domain_nature'] ?? $rangs['domaine'];
     $semesters = $snapshot['semesters'] ?? [];
     $totals = $snapshot['totals'] ?? [];
+    $avecDecision = array_key_exists('decision', $totals);
     $rules = $snapshot['rules'] ?? [];
 
     $note = static fn ($value): string => $value === null ? '—' : number_format((float) $value, 2, ',', ' ');
@@ -170,18 +171,24 @@
 {{-- Cumul de l'année --}}
 <table class="rn-total">
     <tr>
-        <td style="width: 34%;">
+        <td style="width: {{ $avecDecision ? 23 : 34 }}%;">
             <div class="rn-k">Crédits capitalisés</div>
             <div class="rn-big">{{ $totals['credits_earned'] ?? 0 }} / {{ $totals['credits_expected'] ?? 0 }}</div>
         </td>
-        <td style="width: 33%;">
+        <td style="width: {{ $avecDecision ? 23 : 33 }}%;">
             <div class="rn-k">Moyenne annuelle</div>
             <div class="rn-big">{{ $note($totals['average'] ?? null) }}</div>
         </td>
-        <td style="width: 33%;">
+        <td style="width: {{ $avecDecision ? 20 : 33 }}%;">
             <div class="rn-k">Mention</div>
             <div class="rn-big">{{ $texte($totals['mention'] ?? null) }}</div>
         </td>
+        @if($avecDecision)
+            <td style="width: 34%;">
+                <div class="rn-k">Décision annuelle</div>
+                <div class="rn-big" style="font-size: 12px;">{{ $texte($totals['decision']) }}</div>
+            </td>
+        @endif
     </tr>
 </table>
 

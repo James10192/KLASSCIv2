@@ -4,6 +4,7 @@ namespace App\Domain\OfficialDocuments\Services;
 
 use App\Helpers\SettingsHelper;
 use App\Models\ESBTPInscription;
+use App\Models\ESBTPLMDJuryDecision;
 use App\Models\ESBTPLMDResultatUE;
 use App\Models\User;
 use App\Services\LMD\LmdAcademicRuleProfile;
@@ -69,10 +70,14 @@ class LmdTranscriptSnapshotBuilder
     public function build(array $state, array $identity, User $actor, CarbonInterface $issuedAt): array
     {
         $bulletins = $state['bulletins'];
-        $semesters = $bulletins->map(fn ($bulletin) => $this->semesterData($bulletin))->values()->all();
+        $decisions = $this->publishedDecisions($state['student']->id, $state['year']->id, $bulletins->pluck('id')->all());
+        $annual = $decisions->firstWhere('semestre', '===', null);
+        $semesters = $bulletins->map(fn ($bulletin) => $this->semesterData(
+            $bulletin, $this->semesterDecision($bulletin, $decisions)
+        ))->values()->all();
 
         $snapshot = [
-            'schema' => 'lmd-transcript-snapshot-v3',
+            'schema' => 'lmd-transcript-snapshot-v4',
             'document' => [
                 'reference' => $identity['reference'],
                 'version' => $identity['version'],
@@ -83,7 +88,7 @@ class LmdTranscriptSnapshotBuilder
             'student' => $this->studentData($state['student'], $state['year']),
             'scope' => $this->scopeData($state['year'], $bulletins->first()),
             'semesters' => $semesters,
-            'totals' => $this->totals($semesters),
+            'totals' => $this->totals($semesters, $annual),
             'rules' => $this->rules(),
             'issuance' => [
                 'actor_id' => $actor->id,
@@ -171,7 +176,35 @@ class LmdTranscriptSnapshotBuilder
         ];
     }
 
-    private function semesterData($bulletin): array
+    private function publishedDecisions(int $student, int $year, array $bulletins): \Illuminate\Support\Collection
+    {
+        return ESBTPLMDJuryDecision::query()
+            ->join('esbtp_lmd_jurys as j', 'j.id', '=', 'esbtp_lmd_jury_decisions.jury_id')
+            ->where('esbtp_lmd_jury_decisions.etudiant_id', $student)
+            ->whereIn('esbtp_lmd_jury_decisions.bulletin_id', $bulletins)
+            ->where('j.annee_universitaire_id', $year)
+            ->whereNull('j.deleted_at')
+            ->whereIn('j.status', ['publie', 'archive'])
+            ->whereNotNull('j.publie_at')
+            ->orderByDesc('j.publie_at')->orderByDesc('j.id')
+            ->get(['esbtp_lmd_jury_decisions.bulletin_id', 'esbtp_lmd_jury_decisions.decision',
+                'esbtp_lmd_jury_decisions.mention', 'j.semestre']);
+    }
+
+    private function semesterDecision($bulletin, \Illuminate\Support\Collection $decisions): ?string
+    {
+        $linked = $decisions->where('bulletin_id', $bulletin->id);
+        $semester = $linked->firstWhere('semestre', $bulletin->semestre);
+        if ($semester !== null) {
+            return ESBTPLMDJuryDecision::libelleDecision($semester->decision);
+        }
+
+        // La publication annuelle écrit aussi son code sur le dernier bulletin.
+        return $linked->containsStrict('semestre', null)
+            ? null : ESBTPLMDJuryDecision::libelleDecision($bulletin->decision_deliberation);
+    }
+
+    private function semesterData($bulletin, ?string $decision): array
     {
         $units = $bulletin->resultatsUEs
             ->map(fn ($resultat) => $this->unitData($resultat))
@@ -188,7 +221,7 @@ class LmdTranscriptSnapshotBuilder
             'credits_expected' => (int) $bulletin->credits_totaux,
             'rank' => $bulletin->rang !== null ? (int) $bulletin->rang : null,
             'headcount' => $bulletin->effectif !== null ? (int) $bulletin->effectif : null,
-            'decision' => $bulletin->decision_deliberation,
+            'decision' => $decision,
             'units' => $units,
         ];
     }
@@ -292,7 +325,7 @@ class LmdTranscriptSnapshotBuilder
      * moyenne arithmetique — et le document dit laquelle des deux il montre,
      * pour qu'aucun lecteur n'ait a le deviner.
      */
-    private function totals(array $semesters): array
+    private function totals(array $semesters, ?ESBTPLMDJuryDecision $annual = null): array
     {
         $earned = 0;
         $expected = 0;
@@ -335,9 +368,10 @@ class LmdTranscriptSnapshotBuilder
             'credits_expected' => $expected,
             'average' => $average,
             'average_method' => $method,
-            'mention' => $average !== null
-                ? app(\App\Services\AppreciationScaleService::class)->labelFor($average, 'lmd', '')
-                : null,
+            'decision' => ESBTPLMDJuryDecision::libelleDecision($annual?->decision),
+            'mention' => $annual !== null
+                ? (blank($annual->mention) ? null : ESBTPLMDJuryDecision::libelleMention($annual->mention))
+                : ($average === null ? null : app(\App\Services\AppreciationScaleService::class)->labelFor($average, 'lmd', '')),
         ];
     }
 

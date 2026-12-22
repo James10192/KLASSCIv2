@@ -23,6 +23,12 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Décisions du jury sur les relevés LMD',
+            'icone' => 'fa-graduation-cap',
+            'texte' => 'Après publication du jury, les nouveaux relevés affichent sa décision en clair dans la synthèse annuelle et respectent les mentions non attribuées. Les relevés déjà émis restent inchangés.',
+            'permissions' => ['lmd.bulletins.view', 'lmd.jury.view'],
+        ],
+        [
             'titre' => 'Toutes les fiches de notes accessibles',
             'icone' => 'fa-clipboard-list',
             'texte' => 'Dans le pilotage académique, utilisez Précédente et Suivante au-dessus des fiches. Après validation, vous restez sur la même page.',
