@@ -12,7 +12,7 @@
     let chargee = null, ticket = 0, occupe = false;
 
     const cases = () => [...liste.querySelectorAll('input[type=checkbox]')];
-    const visibles = () => cases().filter(c => !c.closest('[data-prj-classe]').hidden);
+    const visibles = () => cases().filter(c => !c.disabled && !c.closest('[data-prj-classe]').hidden);
     const dire = (texte, erreur = false) => { etat.textContent = texte; etat.classList.toggle('prj-etat--erreur', erreur); };
     const actualiser = () => {
         const n = cases().filter(c => c.checked).length;
@@ -32,14 +32,18 @@
         liste.textContent = 'Chargement…';
         actualiser();
         try {
-            const reponse = await fetch(dialog.dataset.url + '?annee_universitaire_id=' + encodeURIComponent(chargee), {headers: {Accept: 'application/json'}});
+            const params = new URLSearchParams({annee_universitaire_id: chargee});
+            if (dialog.dataset.classe) {
+                params.set('classe_id', dialog.dataset.classe);
+                params.set('semestre', dialog.dataset.semestre);
+            }
+            const reponse = await fetch(dialog.dataset.url + '?' + params, {headers: {Accept: 'application/json'}});
             if (!reponse.ok) throw Error(await message(reponse, 'Impossible de charger les classes. Réessayez.'));
             const html = await reponse.text();
             if (numero !== ticket) return;
             liste.innerHTML = html;
-            const voulue = cases().find(c => c.value === dialog.dataset.choix);
-            if (voulue) { voulue.checked = true; voulue.scrollIntoView({block: 'nearest'}); }
-            filtrer();
+            if (recherche) filtrer();
+            else actualiser();
         } catch (e) {
             if (numero !== ticket) return;
             chargee = null;
@@ -78,7 +82,7 @@
         if (!e.target.closest('[data-prj-ouvrir]')) return;
         dialog.showModal();
         history.pushState({prj: true}, '');
-        if (chargee !== annee.value) charger();
+        if (dialog.dataset.classe || chargee !== annee.value) charger();
     });
     dialog.querySelector('[data-prj-fermer]').addEventListener('click', () => dialog.close());
     // Le bouton Retour du téléphone ferme la fenêtre, il ne quitte pas la page.
@@ -87,7 +91,7 @@
     form.addEventListener('submit', e => e.preventDefault());
     annee.addEventListener('change', () => { if (chargee !== annee.value) charger(); });
     liste.addEventListener('change', actualiser);
-    recherche.addEventListener('input', filtrer);
+    recherche?.addEventListener('input', filtrer);
     tout.addEventListener('click', () => {
         const cocher = !visibles().every(c => c.checked);
         visibles().forEach(c => { c.checked = cocher; });

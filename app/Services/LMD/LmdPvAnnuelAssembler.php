@@ -3,16 +3,20 @@
 namespace App\Services\LMD;
 
 use App\Helpers\SettingsHelper;
+use App\Models\ESBTPEvaluation;
 use App\Models\ESBTPLMDBulletin;
 use App\Models\ESBTPLMDJury;
 use App\Models\ESBTPLMDJuryDecision;
+use App\Services\AppreciationScaleService;
 use Illuminate\Support\Collection;
 
 class LmdPvAnnuelAssembler
 {
+    use AnneesAcquisitionPv;
+
     public function forJury(ESBTPLMDJury $jury): array
     {
-        $jury->loadMissing(['anneeUniversitaire', 'parcours', 'classe.filiere', 'classe.niveau']);
+        $jury->loadMissing(['anneeUniversitaire', 'parcours.filiere', 'classe.filiere', 'classe.niveau']);
 
         $bulletins = ESBTPLMDBulletin::query()
             ->with(['etudiant', 'resultatsUEs.uniteEnseignement', 'resultatsUEs.resultatsECUEs.matiere'])
@@ -26,13 +30,28 @@ class LmdPvAnnuelAssembler
 
         $decisions = ESBTPLMDJuryDecision::query()
             ->where('jury_id', $jury->id)
-            ->pluck('decision', 'etudiant_id');
-
-        $ues = $bulletins->flatten()->pluck('resultatsUEs')->flatten()
-            ->unique('unite_enseignement_id')
-            ->values();
+            ->get(['etudiant_id', 'decision', 'mention'])
+            ->keyBy('etudiant_id');
 
         [$premierSemestre, $secondSemestre] = $this->semestresDeLAnnee($jury, $bulletins);
+        $entetes = [$premierSemestre => [], $secondSemestre => []];
+        $bulletins = $bulletins->map(fn ($groupe) => collect(AgregatDeLaPeriode::parSemestre($groupe))
+            ->keyBy('semestre')->only(array_keys($entetes)))->filter->isNotEmpty();
+        // La publication annuelle peut projeter sa décision sur le dernier bulletin.
+        $semestrielles = ESBTPLMDJuryDecision::query()
+            ->whereIn('bulletin_id', $bulletins->flatten(1)->pluck('id'))
+            ->whereHas('jury', fn ($q) => $q->whereIn('semestre', array_keys($entetes))
+                ->where('annee_universitaire_id', $jury->annee_universitaire_id)
+                ->whereIn('status', ['publie', 'archive'])->whereNotNull('publie_at'))
+            ->with('jury:id,semestre,publie_at')
+            ->get(['jury_id', 'etudiant_id', 'bulletin_id', 'decision', 'mention'])
+            ->filter(fn ($d) => $d->jury !== null)
+            ->sortBy('jury.publie_at')
+            ->keyBy(fn ($d) => "{$d->bulletin_id}:{$d->etudiant_id}:{$d->jury->semestre}");
+
+        $annee = $this->anneeCivile($jury->anneeUniversitaire);
+        $acquises = $this->anneesDAcquisitionAnterieures((int) $jury->annee_universitaire_id, $bulletins->flatten(1), $annee);
+        $bareme = app(AppreciationScaleService::class)->scale('lmd');
 
         $rows = [];
         $ordre = 1;
@@ -41,11 +60,18 @@ class LmdPvAnnuelAssembler
             if (! $etudiant) {
                 continue;
             }
-            $s1 = $byEtudiant->first(fn ($b) => (int) $b->semestre === $premierSemestre);
-            $s2 = $byEtudiant->first(fn ($b) => (int) $b->semestre === $secondSemestre);
-            $moyAnnuelle = ($s1 && $s2)
-                ? round(((float) $s1->moyenne_generale + (float) $s2->moyenne_generale) / 2, 2)
-                : ($s2?->moyenne_generale ?? $s1?->moyenne_generale);
+            $s1 = $byEtudiant->get($premierSemestre);
+            $s2 = $byEtudiant->get($secondSemestre);
+            $moyAnnuelle = $s1 && $s2 ? AgregatDeLaPeriode::moyenne($byEtudiant) : null;
+            $decision = $decisions->get($etudiantId);
+            $annuelle = $jury->semestre === null ? $decision : null;
+            $details = [];
+            foreach ($byEtudiant as $semestre => $bulletin) {
+                $details[$semestre] = $this->detailSemestre(
+                    $bulletin, $entetes[$semestre], $annee, $acquises, $bareme,
+                    $jury->semestre === $semestre ? $decision : $semestrielles->get("{$bulletin->id}:{$etudiantId}:{$semestre}")
+                );
+            }
 
             $rows[] = [
                 'ordre' => $ordre++,
@@ -61,15 +87,22 @@ class LmdPvAnnuelAssembler
                 'moy_s2' => $s2?->moyenne_generale,
                 'credits_s2' => $s2?->credits_capitalises,
                 'moy_annuelle' => $moyAnnuelle,
-                'credits_annuels' => (int) $s1?->credits_capitalises + (int) $s2?->credits_capitalises,
-                // Le PV est un document officiel : il imprime « Admis sous
-                // condition », jamais le code « admis_sous_condition ».
-                'decision' => ESBTPLMDJuryDecision::libelleDecision(
-                    $decisions[$etudiantId] ?? $s2?->decision_deliberation ?? $s1?->decision_deliberation
-                ),
+                'credits_annuels' => $s1 && $s2 && AgregatDeLaPeriode::creditsDisponibles($byEtudiant)
+                    ? AgregatDeLaPeriode::creditsObtenus($byEtudiant) : null,
+                'decision' => ESBTPLMDJuryDecision::libelleDecision($annuelle?->decision),
+                'mention_annuelle' => $this->mention($annuelle?->mention, $moyAnnuelle, $bareme),
+                'details' => $details,
                 'ues' => $this->mapUes($byEtudiant),
                 'ues_non_validees' => $this->uesNonValidees($byEtudiant),
             ];
+        }
+
+        foreach ($entetes as $numero => $unites) {
+            uasort($unites, fn ($a, $b) => strcmp((string) $a['code'], (string) $b['code']));
+            foreach ($unites as $id => $unite) {
+                asort($unites[$id]['ecues'], SORT_STRING);
+            }
+            $entetes[$numero] = $unites;
         }
 
         $logo = SettingsHelper::resolveLogoBase64();
@@ -84,11 +117,9 @@ class LmdPvAnnuelAssembler
             'semestres' => ['premier' => $premierSemestre, 'second' => $secondSemestre],
             'primary' => $pdfSettings['primary_color'] ?? '#0453cb',
             'logo_binary' => $logo ? base64_decode($logo['b64'], true) : null,
-            'ues_header' => $ues->map(fn ($r) => [
-                'code' => $r->uniteEnseignement?->code_affiche,
-                'name' => $r->uniteEnseignement?->name,
-                'credit' => $r->credit,
-            ])->all(),
+            'departement' => $jury->classe?->filiere?->name ?? $jury->parcours?->filiere?->name,
+            'details' => $entetes,
+            'ues_header' => array_merge(...array_map('array_values', array_values($entetes))),
             'rows' => $rows,
         ];
     }
@@ -145,7 +176,7 @@ class LmdPvAnnuelAssembler
         $out = [];
         foreach ($bulletins as $bulletin) {
             foreach ($bulletin->resultatsUEs as $ue) {
-                $out[$ue->unite_enseignement_id] = [
+                $out[] = [
                     'code' => $ue->uniteEnseignement?->code_affiche,
                     'name' => $ue->uniteEnseignement?->name,
                     'moyenne' => $ue->moyenne,
@@ -181,5 +212,93 @@ class LmdPvAnnuelAssembler
         }
 
         return $failed;
+    }
+
+    private function mention(?string $mention, ?float $note, array $bareme): ?string
+    {
+        return ESBTPLMDJuryDecision::libelleMention($mention)
+            ?? ($note === null ? null : AppreciationScaleService::classificationDansBareme($note, $bareme)['label']);
+    }
+
+    private function detailSemestre(ESBTPLMDBulletin $b, array &$entetes, ?string $annee, array $acquises, array $bareme, ?ESBTPLMDJuryDecision $decision): array
+    {
+        $traces = [];
+        $preuve = $b->generation_proof;
+        if (($preuve['schema'] ?? null) === 2 && ($preuve['bulletin_id'] ?? null) === $b->id
+            && is_array($preuve['unites'] ?? null)) {
+            foreach ($preuve['unites'] ?? [] as $unite) {
+                if (! isset($unite['ue_id']) || ! is_array($unite['ecues'] ?? null)) {
+                    continue;
+                }
+                foreach ($unite['ecues'] as $ecue) {
+                    if (! isset($ecue['matiere_id']) || ! is_array($ecue['session_normale']['notes'] ?? null)) {
+                        continue;
+                    }
+                    $traces[$unite['ue_id']][$ecue['matiere_id']] = $ecue['session_normale']['notes'];
+                }
+            }
+        }
+
+        $ues = [];
+        $rattrapage = false;
+        foreach ($b->resultatsUEs as $ue) {
+            $id = $ue->unite_enseignement_id;
+            $entetes[$id] ??= [
+                'name' => $ue->uniteEnseignement?->name,
+                'code' => $ue->uniteEnseignement?->code_affiche,
+                'credit' => $ue->credit,
+                'ecues' => [],
+            ];
+            $ecues = [];
+            $sr = false;
+            foreach ($ue->resultatsECUEs as $e) {
+                $mid = $e->matiere_id;
+                $entetes[$id]['ecues'][$mid] ??= $e->matiere?->code_affiche ?: ($e->matiere?->name ?: "ECUE $mid");
+                $sr = $sr || $e->note_rattrapage !== null;
+                $ecues[$mid] = ['moyenne' => $e->moyenne] + $this->composantes($traces[$id][$mid] ?? []);
+            }
+            $rattrapage = $rattrapage || $sr;
+            $ues[$id] = [
+                'ecues' => $ecues, 'moyenne' => $ue->moyenne, 'mention' => $ue->mention,
+                'annee' => $ue->isValidee() ? ($acquises[$b->etudiant_id.':'.$id] ?? $annee) : null,
+                'session' => $sr ? PvSemestreDetailleAssembler::SESSION_RATTRAPAGE : PvSemestreDetailleAssembler::SESSION_NORMALE,
+            ];
+        }
+
+        return [
+            'ues' => $ues, 'moyenne' => $b->moyenne_generale, 'credits' => $b->credits_capitalises,
+            'decision' => ESBTPLMDJuryDecision::libelleDecision($decision?->decision),
+            'mention' => $this->mention($decision?->mention, $b->moyenne_generale, $bareme),
+            'annee' => $annee, 'session' => $rattrapage ? PvSemestreDetailleAssembler::SESSION_RATTRAPAGE : PvSemestreDetailleAssembler::SESSION_NORMALE,
+        ];
+    }
+
+    /** Ne jamais remplacer des notes historiques absentes par les évaluations actuelles. */
+    private function composantes(array $notes): array
+    {
+        $sommes = $poids = ['cc' => 0, 'cm' => 0];
+        foreach ($notes as $note) {
+            if (! ($note['comptee'] ?? false)) {
+                continue;
+            }
+            if (! is_string($note['type'] ?? null) || ! is_bool($note['absent'] ?? null)
+                || ! is_numeric($note['coefficient_effectif'] ?? null) || ! is_numeric($note['bareme_effectif'] ?? null)
+                || (! $note['absent'] && ! is_numeric($note['valeur'] ?? null))) {
+                return ['cc' => null, 'cm' => null];
+            }
+            $type = $note['type'] === ESBTPEvaluation::TYPE_EXAMEN ? 'cm' : 'cc';
+            $coefficient = $note['coefficient_effectif'];
+            $valeur = $note['absent'] ? 0 : $note['valeur'];
+            if ($valeur === null || $note['bareme_effectif'] <= 0 || $coefficient <= 0) {
+                return ['cc' => null, 'cm' => null];
+            }
+            $sommes[$type] += $valeur / $note['bareme_effectif'] * 20 * $coefficient;
+            $poids[$type] += $coefficient;
+        }
+
+        return [
+            'cc' => $poids['cc'] ? round($sommes['cc'] / $poids['cc'], 2) : null,
+            'cm' => $poids['cm'] ? round($sommes['cm'] / $poids['cm'], 2) : null,
+        ];
     }
 }

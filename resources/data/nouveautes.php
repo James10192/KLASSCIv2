@@ -23,6 +23,12 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'PV annuel et préparation du jury LMD',
+            'icone' => 'fa-graduation-cap',
+            'texte' => 'Depuis le détail des résultats, la classe, l’année et le semestre sont déjà sélectionnés et verrouillés. Le PV annuel en PDF et Excel présente la synthèse et le détail des notes de chaque semestre.',
+            'permissions' => ['lmd.pv.export', 'lmd.bulletins.export.bulk'],
+        ],
+        [
             'titre' => 'Attestations LMD aux couleurs de votre école',
             'icone' => 'fa-graduation-cap',
             'texte' => 'Les attestations de licence et d’authenticité reprennent le logo, le nom et les couleurs de votre établissement. Ajustez le sous-titre, les libellés, l’ordre des blocs et la position du CEV. Vérifiez le résultat dans l’aperçu PDF.',

@@ -32,11 +32,23 @@ class ESBTPLMDPreparationJuryController extends Controller
     public function perimetres(Request $request)
     {
         $annee = $this->annee($request);
-        $perimetres = $this->effectifs($annee->id)->toBase()->get();
+        $contexte = $request->validate([
+            'classe_id' => ['required_with:semestre', 'integer', 'min:1'],
+            'semestre' => ['required_with:classe_id', 'integer', 'between:1,10'],
+        ]);
+        $classeId = $contexte['classe_id'] ?? null;
+        $semestreFixe = isset($contexte['semestre']) ? (int) $contexte['semestre'] : null;
+        $perimetres = $this->effectifs($annee->id)
+            ->when($classeId, fn ($query) => $query->where('classe_id', $classeId))
+            ->toBase()->get();
+        if ($semestreFixe && ! $perimetres->contains('semestre', $semestreFixe)) {
+            $perimetres = collect();
+        }
         $classes = ESBTPClasse::with(['filiere:id,name', 'niveau:id,name'])->whereKey($perimetres->pluck('classe_id')->unique())->get()->keyBy('id');
         $inscrits = $this->inscrits($annee->id, $classes->keys());
 
         return response()->view('esbtp.lmd.partials.preparation-jury-perimetres', [
+            'semestreFixe' => $semestreFixe,
             'groupes' => $perimetres->filter(fn ($p) => $classes->has($p->classe_id))
                 ->groupBy('classe_id')
                 ->map(fn (Collection $lignes, int $id) => ['classe' => $classes[$id], 'inscrits' => (int) ($inscrits[$id] ?? 0), 'semestres' => $lignes->sortBy('semestre')])
