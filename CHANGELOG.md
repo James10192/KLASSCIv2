@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Fiches de notes
+
+Dans le pilotage académique, les boutons Précédente et Suivante permettent de consulter les fiches au-delà des dix premières. La validation conserve la page en cours.
+
 ### Corrections du jury et du planning LMD
 
 Les exports Excel et PDF respectent désormais les décisions sans mention. Dans le planning, la modification en lot transmet le professeur sélectionné. Pour retirer une affectation, choisissez explicitement « Aucun enseignant ».

@@ -65,7 +65,6 @@ document.addEventListener('alpine:init', () => {
             this.applyFilters();
         },
         applyFilters() {
-            if (this.loading) return;
             this.closeFilterMenus();
             this.syncResult = null;
             this.filters = this.formFilters();
@@ -118,21 +117,39 @@ document.addEventListener('alpine:init', () => {
             });
             this.$nextTick(() => { this.suppressFilterChange = false; });
         },
-        async load() {
+        loadVersion: 0,
+        async changeSheetPage(offset) {
+            const pages = this.data.sheets_pagination;
+            if (!pages || this.loading || this.transitioning || this.sheetWorkspace.loading) return;
+            const page = pages.current_page + offset;
+            if (page < 1 || (offset > 0 && !pages.has_more)) return;
+            await this.load(page, true);
+        },
+        async load(page = 1, sheetsOnly = false) {
+            const version = ++this.loadVersion;
             this.filters = this.formFilters();
             this.loading = true;
             this.error = null;
             try {
                 const params = new URLSearchParams(this.compactFilters(this.filters));
+                if (page > 1) params.set('sheets_page', page);
+                if (sheetsOnly) params.set('sheets_only', '1');
                 const payload = await this.fetchJson(`${config.dataUrl}?${params.toString()}`);
+                if (version !== this.loadVersion) return;
+                if (sheetsOnly) {
+                    this.data.sheets = payload.sheets;
+                    this.data.sheets_pagination = payload.sheets_pagination;
+                    this.sheetWorkspace = { id: null, loading: false, error: null, success: null, data: null };
+                    return;
+                }
                 this.data = payload;
                 this.$nextTick(() => this.dessinerGraphiques());
                 if (this.tab === 'direction') this.chargerTendances();
                 if (config.canManageAssignments) await this.loadAssignments();
             } catch (e) {
-                this.error = e.message;
+                if (version === this.loadVersion) this.error = e.message;
             } finally {
-                this.loading = false;
+                if (version === this.loadVersion) this.loading = false;
             }
         },
         async openClass(id) {
@@ -223,7 +240,7 @@ document.addEventListener('alpine:init', () => {
                 });
                 this.sheetWorkspace.success = payload.message || 'La fiche a été mise à jour.';
                 this.closeTransitionModal(true);
-                await Promise.all([this.openSheet(sheet.id, true), this.load()]);
+                await Promise.all([this.openSheet(sheet.id, true), this.load(this.data.sheets_pagination?.current_page ?? 1)]);
             } catch (e) {
                 this.transitionModal.error = e.message;
                 if (e.status === 409) await this.openSheet(sheet.id, true);

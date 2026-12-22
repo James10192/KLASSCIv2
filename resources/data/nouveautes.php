@@ -23,6 +23,12 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Toutes les fiches de notes accessibles',
+            'icone' => 'fa-clipboard-list',
+            'texte' => 'Dans le pilotage académique, utilisez Précédente et Suivante au-dessus des fiches. Après validation, vous restez sur la même page.',
+            'permissions' => ['module.academic_pilotage.access'],
+        ],
+        [
             'titre' => 'Affectation en lot des enseignants',
             'icone' => 'fa-chalkboard-teacher',
             'texte' => 'Dans la maquette LMD, le professeur choisi en lot est enregistré sur les matières cochées. Pour retirer une affectation, choisissez « Aucun enseignant ».',
