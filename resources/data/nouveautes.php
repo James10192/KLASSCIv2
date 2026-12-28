@@ -23,6 +23,18 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Fonction choisie dans la démo',
+            'icone' => 'fa-school',
+            'texte' => 'Dans la démonstration de mise en service, Nanan indique la fonction déjà cochée pour l’invitation. Vous pouvez modifier ce choix sans perdre les autres champs. Une proposition ne remplace votre sélection qu’après confirmation.',
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/nanan-fonction-demo-avant.webp',
+                'apres' => 'images/nouveautes/2026-12/nanan-fonction-demo-apres.webp',
+                'format' => 'bureau',
+                'legende' => 'Nanan reprend la fonction sélectionnée dans le formulaire d’invitation. Données fictives.',
+            ],
+            'permissions' => ['system.manage'],
+        ],
+        [
             'titre' => 'Délibérations LMD',
             'icone' => 'fa-scale-balanced',
             'texte' => 'Regroupez les domaines, mentions et parcours par département. Dans Jurys, ouvrez Harmonisation pour examiner les ajustements de TD ou de CM, projeter les résultats anonymisés ou exporter la synthèse Excel. Ces outils nécessitent une activation et les permissions correspondantes. Les nouveaux PV indiquent l’année et la période délibérée.',
