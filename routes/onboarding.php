@@ -17,6 +17,7 @@ Route::prefix('onboarding/demo')->name('demo.')->middleware(['auth', 'installed'
     ->group(function () {
         $controller = \App\Http\Controllers\Onboarding\DemonstrationController::class;
         Route::get('/', $controller)->name('index');
+        Route::post("/dialogue", \App\Http\Controllers\Onboarding\DialogueDemoController::class)->middleware("throttle:12,1")->name("dialogue");
         Route::post('/{action}', $controller)->whereIn('action', [
             'mode', 'brouillon', 'apercu', 'confirmer', 'inscription', 'personnel', 'finish', 'reset',
         ])->name('action');

@@ -47,7 +47,7 @@ final class DemonstrationController
         if ($action === 'mode') {
             $choice = $request->validate(['mode' => 'required|in:bts,lmd,mixte'])['mode'];
             if ($mode !== $choice) {
-                $data = ['mode' => $choice, 'classes' => []];
+                $data = ['mode' => $choice, 'classes' => [], 'dialogue' => $data['dialogue'] ?? []];
             }
             $data['step'] = 'academique';
         } elseif (! $mode) {

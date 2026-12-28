@@ -1,4 +1,4 @@
-@extends('onboarding.layout')
+@extends('onboarding.demo-layout')
 @section('title', 'Démonstration avec Nanan')
 @section('content')
 @php
@@ -6,10 +6,8 @@
     $i = array_search($step,array_keys($steps)) + 1;
     $url = fn ($s) => route('demo.index',['step'=>$s]);
 @endphp
-<div class="ob-meta">Démonstration · Nanan · {{ $i }}/5 · {{ $steps[$step] }}</div>
-<progress value="{{ $i }}" max="5" aria-label="Progression"></progress>
-<section class="ob-sheet">
-    <p role="status">Simulation dans cette session. Utilisez des données fictives. Aucun dossier réel, aucun envoi.</p>
+<section class="card ob-sheet">
+    @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
     @if($step === 'academique')
         @include('onboarding.academique')
         <div class="ob-actions">
@@ -21,9 +19,9 @@
             @csrf
             @if($step === 'mode')
                 <h1>Quelles formations votre école propose-t-elle ?</h1>
-                <p>Je suis Nanan. Je vous accompagne jusqu’à l’ouverture de votre première classe.</p>
+
                 @foreach(['bts'=>'BTS','lmd'=>'LMD','mixte'=>'BTS et LMD'] as $key=>$label)
-                    <label class="ob-choice"><input type="radio" name="mode" value="{{ $key }}" required @checked($mode===$key)> {{ $label }}</label>
+                    <label class="ob-choice"><input type="radio" name="mode" value="{{ $key }}" required @checked($mode===$key)><span><strong>{{ $label }}</strong><small>{{ ['bts'=>'Filière et niveau d’études', 'lmd'=>'Domaine, mention et parcours éventuel','mixte'=>'Une année commune aux deux systèmes'][$key] }}</small></span></label>
                 @endforeach
                 @if($mode)<p class="mt-3">Changer de système recommence la simulation.</p>@endif
                 <div class="ob-actions"><button class="ob-primary">Continuer</button></div>

@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Dialogue de démonstration
+
+La démonstration reprend les étapes visuelles de l’installation. Nanan propose des valeurs à vérifier, sans accès aux outils métier. Les échanges restent en session et seule la consommation technique est comptabilisée.
+
 ### Démonstration de la mise en route
 
 Sur presentation, le superadmin peut tester le parcours depuis les paramètres. La simulation conserve les choix dans la session sans créer de données scolaires ni envoyer de courriel.
