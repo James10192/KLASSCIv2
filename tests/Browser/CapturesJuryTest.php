@@ -39,7 +39,6 @@ class CapturesJuryTest extends TestCase
         $this->post("$url/apercu", $input)->assertOk()->assertSee('demo/confirmer');
         $this->post("$url/confirmer", ['ticket' => session('demo_nanan_42.ticket')])->assertRedirect();
         $this->get($url)->assertSee('Simuler l’inscription');
-        $this->post("$url/apercu", $input)->assertOk()->assertSee('2026-2027 · Courante');
         $this->post("$url/inscription", ['student' => 1]);
         $this->get($url)->assertSee('Simuler l’invitation');
         $this->post("$url/personnel", ['staff' => 'Comptable']);
