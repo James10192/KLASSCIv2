@@ -23,6 +23,54 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Délibérations LMD',
+            'icone' => 'fa-scale-balanced',
+            'texte' => 'Regroupez les domaines, mentions et parcours par département. Dans Jurys, ouvrez Harmonisation pour examiner les ajustements de TD ou de CM, projeter les résultats anonymisés ou exporter la synthèse Excel. Ces outils nécessitent une activation et les permissions correspondantes. Les nouveaux PV indiquent l’année et la période délibérée.',
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/dec28-jury-avant.webp',
+                'apres' => 'images/nouveautes/2026-12/dec28-jury-apres.webp',
+                'format' => 'bureau',
+                'legende' => 'Le jury accède aux propositions depuis le bouton Harmonisation. Données fictives.',
+            ],
+            'permissions' => ['lmd.harmonisation.view', 'lmd.departements.view', 'lmd.jury.view'],
+        ],
+        [
+            'titre' => 'Mise en service avec Nanan',
+            'icone' => 'fa-school',
+            'texte' => 'À la première ouverture, choisissez le BTS, le LMD ou les deux. Nanan vous accompagne dans le même panneau que sur le tableau de bord. Si votre école est déjà configurée, vous pouvez prévisualiser son affichage dans les paramètres.',
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/dec28-depart-avant.webp',
+                'apres' => 'images/nouveautes/2026-12/dec28-depart-apres.webp',
+                'format' => 'bureau',
+                'legende' => 'Nanan accompagne le choix des formations dès la première étape. Données fictives.',
+            ],
+            'permissions' => ['system.manage'],
+        ],
+        [
+            'titre' => 'Création des classes',
+            'icone' => 'fa-school',
+            'texte' => 'Le guide apparaît au-dessus du formulaire de chaque étape. Il précise où rattacher une classe de tronc commun à sa mention. Vous pouvez aussi préparer les invitations de votre équipe.',
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/dec28-formation-avant.webp',
+                'apres' => 'images/nouveautes/2026-12/dec28-formation-apres.webp',
+                'format' => 'bureau',
+                'legende' => 'Les conseils restent visibles au-dessus des champs de la classe. Données fictives.',
+            ],
+            'permissions' => ['system.manage'],
+        ],
+        [
+            'titre' => 'Bilan de rentrée',
+            'icone' => 'fa-school',
+            'texte' => 'Retrouvez les formations prêtes et les étapes à compléter. Dans la démonstration, Nanan réessaie si une réponse est interrompue. La simulation ne crée ni inscription ni invitation réelle.',
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/dec28-bilan-avant.webp',
+                'apres' => 'images/nouveautes/2026-12/dec28-bilan-apres.webp',
+                'format' => 'bureau',
+                'legende' => 'Le bilan distingue les formations prêtes de celles à compléter. Données fictives.',
+            ],
+            'permissions' => ['system.manage'],
+        ],
+        [
             'titre' => 'Décisions du jury sur les relevés LMD',
             'icone' => 'fa-graduation-cap',
             'texte' => 'Après publication du jury, les nouveaux relevés affichent sa décision en clair dans la synthèse annuelle et respectent les mentions non attribuées. Les relevés déjà émis restent inchangés.',

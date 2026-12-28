@@ -33,7 +33,11 @@
 <body>
 @include('pdf.partials.banner', [
     'title' => 'Procès-verbal de délibération',
-    'subtitle' => ($snapshot['jury']['year']['label'] ?? '').' · Semestre '.($snapshot['jury']['semester'] ?? '—'),
+    'subtitle' => ($snapshot['jury']['year']['label'] ?? '').' · '.(
+        ($snapshot['issuance']['template_version'] ?? null) === 'lmd-jury-pv-v5' && !isset($snapshot['jury']['semester'])
+            ? 'Délibération annuelle'
+            : 'Semestre '.($snapshot['jury']['semester'] ?? '—')
+    ),
 ])
 <div style="height:8px;"></div>
 
