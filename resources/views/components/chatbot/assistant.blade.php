@@ -48,6 +48,7 @@
                 <button type="button" class="ast-icon-btn" x-on:click="nouvelleConversation()" title="Nouvelle conversation" aria-label="Nouvelle conversation">
                     <i class="fas fa-pen-to-square" aria-hidden="true"></i>
                 </button>
+@unless($simulation ?? false)
                 <button type="button" class="ast-icon-btn" x-on:click="ouvrirHistorique()" title="Conversations" aria-label="Conversations précédentes"
                         x-bind:aria-pressed="vue === 'historique'">
                     <i class="fas fa-clock-rotate-left" aria-hidden="true"></i>
@@ -56,6 +57,7 @@
                         x-bind:aria-pressed="vue === 'preferences'">
                     <i class="fas fa-sliders" aria-hidden="true"></i>
                 </button>
+@endunless
                 <button type="button" class="ast-icon-btn ast-only-desktop" x-on:click="basculerTaille()"
                         x-bind:title="large ? 'Réduire' : 'Agrandir'" x-bind:aria-label="large ? 'Réduire le panneau' : 'Agrandir le panneau'">
                     <i class="fas" x-bind:class="large ? 'fa-down-left-and-up-right-to-center' : 'fa-up-right-and-down-left-from-center'" aria-hidden="true"></i>
@@ -76,7 +78,11 @@
                             <svg class="ast-nanan" viewBox="0 0 24 24" width="30" height="30" fill="none"><rect x="2.5" y="3" width="19" height="18" rx="8" fill="currentColor"/><g class="ast-nanan-yeux"><circle cx="9" cy="11" r="1.6" fill="#fff"/><circle cx="15" cy="11" r="1.6" fill="#fff"/></g><path class="ast-nanan-bouche" d="M9.2 15.2c1.6 1.3 4 1.3 5.6 0" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></svg>
                         </span>
                         <h3 class="ast-empty-title" x-text="cfg.prenom ? 'Bonjour ' + cfg.prenom : 'Bonjour'">Bonjour</h3>
+                        @if($simulation ?? false)
+                        <p class="ast-empty-text">Je suis Nanan. Je vous guide dans cette simulation. Utilisez des exemples fictifs. Aucune donnée de l’école ne sera modifiée.</p>
+                        @else
                         <p class="ast-empty-text">Je suis Nanan. Posez-moi une question sur l'école : je consulte KLASSCI avec les accès de votre compte, je vous montre ce que j'ai trouvé, et je ne modifie rien sans votre accord.</p>
+                        @endif
                         <div class="ast-suggestions" x-show="cfg.suggestions.length">
                             <template x-for="s in cfg.suggestions.slice(0, 4)" x-bind:key="s">
                                 <button type="button" class="ast-suggestion" x-on:click="proposer(s)">
@@ -256,11 +262,13 @@
                               x-bind:maxlength="cfg.maxLength" x-bind:disabled="envoiEnCours"
                               placeholder="Demandez à Nanan…" aria-describedby="ast-hint"></textarea>
                     <div class="ast-composer-row">
+@unless($simulation ?? false)
                         <label class="ast-icon-btn ast-joindre" title="Joindre un fichier Excel, CSV ou Word" x-show="pieces.length < 3">
                             <input type="file" class="ast-sr" accept=".xlsx,.xls,.csv,.docx" multiple x-on:change="joindre($event)"
                                    x-bind:disabled="envoiEnCours" aria-label="Joindre un fichier Excel, CSV ou Word">
                             <i class="fas fa-paperclip" aria-hidden="true"></i>
                         </label>
+@endunless
                         <template x-if="cfg.modeles && cfg.modeles.liste">
                             <div class="ast-model" x-on:click.outside="menuModele = false" x-on:keydown.escape.stop="menuModele = false">
                                 <button type="button" class="ast-model-btn" x-on:click="menuModele = !menuModele"

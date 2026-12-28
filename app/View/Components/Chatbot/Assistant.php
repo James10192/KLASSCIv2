@@ -20,6 +20,8 @@ class Assistant extends Component
 {
     private const MAX_SUGGESTIONS = 6;
 
+    public function __construct(public ?array $simulation = null) {}
+
     public function render()
     {
         return view('components.chatbot.assistant', [
@@ -29,6 +31,16 @@ class Assistant extends Component
 
     private function configuration(): array
     {
+        if ($this->simulation !== null) {
+            return [
+                'simulation' => $this->simulation,
+                'csrfToken' => csrf_token(),
+                'routes' => ['message' => route('demo.dialogue')],
+                'maxLength' => 900,
+                'suggestions' => ['Quelle différence entre BTS et LMD ?', 'Comment créer une classe en tronc commun ?', 'Que dois-je remplir à cette étape ?'],
+            ];
+        }
+
         $user = auth()->user();
 
         return [
