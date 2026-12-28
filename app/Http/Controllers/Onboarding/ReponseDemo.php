@@ -22,7 +22,7 @@ final class ReponseDemo
     }
 
     /** Seule l'interface sait si une proposition reste applicable au moment de l'affichage. */
-    public static function adapter(array $reponse, array $formulaire): array
+    public static function adapter(array $reponse, array $formulaire, string $question): array
     {
         $modifications = [];
         foreach ($reponse['champs'] as $cle => $valeur) {
@@ -33,6 +33,27 @@ final class ReponseDemo
             $valeur = trim((string) $valeur);
             if ($valeur !== '' && $valeur !== trim((string) $formulaire[$cle])) {
                 $modifications[$cle] = $valeur;
+            }
+        }
+
+        // Une ancienne proposition n'autorise pas à remplacer une sélection manuelle.
+        $actuelle = $formulaire['staff'] ?? null;
+        if (in_array($actuelle, ['Secrétaire', 'Enseignant', 'Comptable'], true)) {
+            $demande = \Illuminate\Support\Str::ascii(mb_strtolower($question));
+            $cible = match ($modifications['staff'] ?? null) {
+                'Comptable' => 'compta',
+                'Secrétaire' => 'secretai|secretar',
+                'Enseignant' => 'enseign|profess|prof\b',
+                default => null,
+            };
+            $lecture = preg_match('/\b(quel(?:le)? (fonction|role|choix|poste)|qu.est.ce qui est coche|qu.ai.je (choisi|coche)|que dois.je faire|quelle est la suite)\b/', $demande);
+            $suggestionNonDemandee = isset($modifications['staff'])
+                && (! $cible || ! preg_match('/\b('.$cible.')/', $demande));
+            if ($suggestionNonDemandee || ($lecture && ! isset($modifications['staff']))) {
+                return [
+                    'texte' => 'La fonction cochée pour Camille est « '.$actuelle.' ». Si ce choix vous convient, cliquez sur « Simuler l’invitation ».',
+                    'champs' => [],
+                ];
             }
         }
 
