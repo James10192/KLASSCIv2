@@ -58,7 +58,12 @@
         panel.controleur = new AbortController();
         const response = await fetch(panel.cfg.routes.message, {
             method: 'POST', headers: panel.enTetes('application/json'), signal: panel.controleur.signal,
-            body: JSON.stringify({message: question, step: demo.step, action, fields: values, nouveau: !!demo.nouveau})
+            body: JSON.stringify({
+                message: question, step: demo.step, action, fields: values, nouveau: !!demo.nouveau,
+                branche: sheet.querySelector('input[name="branche"]')?.value,
+                recap: !!sheet.querySelector('input[name="ticket"]'),
+                section: Array.from(sheet.querySelectorAll('legend')).find(el => el.offsetWidth)?.textContent.trim()
+            })
         });
         if (!response.ok || response.redirected) throw panel.erreurHttp(response.status);
         const result = await response.json();
