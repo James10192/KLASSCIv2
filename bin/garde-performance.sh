@@ -76,6 +76,36 @@ historical_attestation() {
             tree='249b70d46c3a583781b112bb758d895b06627166'
             attestation='Performance: verifie | transfert et nouveautés | même mise à jour SQL et captures WebP | 17 tests, 374 assertions (#2099, arbre identique à 073146235)'
             ;;
+        34850d807fd22a81b4de7d394c371a2296f19d08)
+            parents='84f2d048b8c89910ba810266f3e1155a4ea484fb c7df82d508b754ddeee05499a17c82f4bf8637b7'
+            tree='349bf3becfb5643887598d1b8d7b9b876c636f47'
+            attestation='Performance: verifie | bilan Nanan #2119 | réponses limitées à deux tentatives sans lecture SQL supplémentaire | CI 52366342053 et 52366342205, arbre identique à c7df82d50'
+            ;;
+        f518dad9b2f18a1c173a89697f922f1217e313ca)
+            parents='7d570ba285cd86bdffdc4bf7b28fda10d50bc619 a1bf27c2d159455a4e55f2593ac23d248b73107c'
+            tree='d5235706dedbe8f1a469b55ec8412567f58aea00'
+            attestation='Performance: verifie | guide Nanan #2116 | composant réutilisé sans appel IA automatique | CI 52357842959 et 52357842946, arbre identique à a1bf27c2d'
+            ;;
+        b35fdbcffeefc53d3fd3d9dce73c9ec7910c91ac)
+            parents='234d1adc4ed433d2cb1942ee7abd4c7c3ed6f075 8265eb3d0a75edcc1051c7c9bfca483f8ee5d1a0'
+            tree='9dbab6a9c2c500dcafe6d30ff2d1a12821179c77'
+            attestation='Performance: verifie | mise en route #2111 | ressources versionnées selon leur date de modification | CI 52306453459, arbre identique à 8265eb3d0'
+            ;;
+        958b42a7a3bb77bc28a50fe1d101249e4076b34d)
+            parents='b35fdbcffeefc53d3fd3d9dce73c9ec7910c91ac a338bdd204e26123f40a9952168f52a53d263f11'
+            tree='0b8a81f6f8116ca15a6c3f62d9604cbab6882192'
+            attestation='Performance: verifie | démo Nanan #2112 | simulation en session sans appel IA | CI 52314280556, arbre identique à a338bdd20'
+            ;;
+        3fe386aa97d2ace34dd312d310aa6b8f95d26403)
+            parents='958b42a7a3bb77bc28a50fe1d101249e4076b34d e5fa74039fdf06c6c92f7942a35b69797150d88b'
+            tree='2d0bd914345f828658734e8b84824686cda23708'
+            attestation='Performance: verifie | dialogue et validation des adresses #2113 | dépendance de validation ciblée | CI 52325948811, arbre identique à e5fa74039'
+            ;;
+        7d570ba285cd86bdffdc4bf7b28fda10d50bc619)
+            parents='8fe42f999d0700c0e164df70fd4e4cde8968ddfd 476603db3f505806f9f2cf35114cc009f42c70b1'
+            tree='60612f936f14bd157f1b3bd5b032df05123677dc'
+            attestation='Performance: verifie | règles Nanan #2115 | règle partagée sans lecture supplémentaire | CI 52351550406, arbre identique à 476603db3'
+            ;;
         *) return 1 ;;
     esac
     [ "$(git rev-list --parents -n 1 "$1")" = "$1 $parents" ] || return 1
