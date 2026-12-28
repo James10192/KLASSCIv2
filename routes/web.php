@@ -203,6 +203,8 @@ Route::middleware(['auth'])->prefix('contract-expiry')->name('contract-expiry.')
     Route::post('/dismiss', [\App\Http\Controllers\ContractExpiryController::class, 'dismiss'])->name('dismiss');
 });
 
+require __DIR__.'/onboarding.php';
+
 // Routes accessibles uniquement aprÃ¨s authentification
 Route::middleware(['auth', 'installed', 'force.password.change'])->group(function () {
     // Dashboard - Route principale qui redirige vers le tableau de bord appropriÃ© selon le rÃ´le

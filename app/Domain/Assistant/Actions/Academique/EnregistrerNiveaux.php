@@ -88,6 +88,13 @@ class EnregistrerNiveaux extends ActionAgent
 
         $plan = app(ReferentielAcademique::class)->planNiveaux($lot);
         $manques = $plan['refus'];
+        $display = app(\App\Services\AcademicDisplay::class);
+        foreach ($plan['lignes'] as $ligne) {
+            if ($ligne['action'] === 'creation'
+                && ! $display->allows(\App\Services\ClasseManagementService::determinerSystemeAcademique($ligne['type']))) {
+                $manques[] = 'Ce niveau est hors des formations affichées. Vérifiez les systèmes académiques dans les paramètres.';
+            }
+        }
         $misesAJour = array_filter($plan['lignes'], fn ($l) => $l['action'] === 'mise a jour');
         if ($misesAJour !== [] && ! $user->can('niveaux.edit')) {
             $manques[] = "Ces niveaux existent déjà et vous n'avez pas le droit de les modifier : "

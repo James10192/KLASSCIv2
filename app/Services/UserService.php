@@ -104,8 +104,31 @@ class UserService
      */
     public function createUserWithAutoCredentials(array $userData, string $roleType): User
     {
+        $username = $this->identifiantDisponible($userData['name'], $roleType);
+
+        // Générer le mot de passe par défaut
+        $defaultPassword = $this->generateDefaultPassword();
+
+        // Créer l'utilisateur
+        $user = User::create([
+            'name' => $userData['name'],
+            'email' => $userData['email'],
+            'username' => $username,
+            'password' => Hash::make($defaultPassword),
+            'phone' => $userData['phone'] ?? null,
+            'is_active' => true,
+            'must_change_password' => true,
+            'created_by' => auth()->id(),
+        ]);
+
+        return $user;
+    }
+
+    /** Le parcours par invitation ne crée jamais de mot de passe générique. */
+    public function identifiantDisponible(string $nomComplet, string $roleType): string
+    {
         // Extraire prenom et nom du nom complet
-        $nameParts = $this->extractNameParts($userData['name']);
+        $nameParts = $this->extractNameParts($nomComplet);
         
         // Générer le username selon le type
         switch ($roleType) {
@@ -140,22 +163,7 @@ class UserService
                 throw new \InvalidArgumentException("Type de rôle non supporté: {$roleType}");
         }
 
-        // Générer le mot de passe par défaut
-        $defaultPassword = $this->generateDefaultPassword();
-
-        // Créer l'utilisateur
-        $user = User::create([
-            'name' => $userData['name'],
-            'email' => $userData['email'],
-            'username' => $username,
-            'password' => Hash::make($defaultPassword),
-            'phone' => $userData['phone'] ?? null,
-            'is_active' => true,
-            'must_change_password' => true,
-            'created_by' => auth()->id(),
-        ]);
-
-        return $user;
+        return $username;
     }
 
     /**
@@ -197,7 +205,7 @@ class UserService
         $originalUsername = $username;
         $counter = 1;
 
-        while (User::where('username', $username)->exists()) {
+        while (User::withTrashed()->where('username', $username)->exists()) {
             $username = $originalUsername . '.' . $counter;
             $counter++;
         }

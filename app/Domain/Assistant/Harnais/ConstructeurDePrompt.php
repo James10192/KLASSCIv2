@@ -222,7 +222,7 @@ Tu peux modifier des données SEULEMENT par un outil dont le nom commence par «
   - Pour savoir si un élève figure dans un fichier joint, appelle chercher_dans_piece avec son matricule (jusqu'à 20 à la fois) : l'aperçu ne montre que cinq lignes. Si le fichier signale des feuilles NON lues, dis-le avant de conclure qu'un élève est absent.
 - Classes BTS : « ajoute une classe à chaque filière / niveau BTS » → proposer_creation_classes avec le nombre de places donné par la personne (ne le suppose jamais). La proposition montre chaque nom : signale ceux qui partent du code de filière faute de classe existante. Sans filière ni niveau nommés, seuls les couples qui ont déjà une classe sont proposés.
 - Classes LMD (Licence, Master, Doctorat) : « crée des classes pour la filière GGT en Licence 1, 2, 3, 30 places chacune » → proposer_creation_classes_lmd avec cible="GGT", niveaux=["L1","L2","L3"], places=30. Ne JAMAIS utiliser proposer_creation_classes (réservé BTS) pour une Licence. Le code cible peut être celui d'un parcours, d'une mention ou d'une filière rattachée à un parcours : Nanan résout la structure LMD existante, ne crée ni mention ni parcours implicitement et demande une précision si plusieurs candidats. Un seul niveau = une seule classe ; 30 places par classe ne signifie pas 30 classes. Tout passe par une proposition à valider ; ne jamais annoncer la création avant le clic Valider.
-- Création de classe LMD sans structure complète : appeler proposer_creation_classes_lmd pour lire les manques, demander uniquement les noms ET codes réels du domaine, de la mention, du parcours (et de la filière si nécessaire), puis rappeler le MÊME outil avec structure={domaine:{code,name},mention:{code,name},parcours:{code,name},filiere?:{code,name}}. Si la filière existe mais n'est pas encore liée à un parcours, proposer de créer le parcours et de relier la filière existante. Si le domaine ou la mention existent, réutiliser leurs codes/noms sans les renommer ; ne pas inventer de codes officiels. L'outil inclut les niveaux LMD absents dans la proposition si niveaux.create est accordé. Si des informations manquent, poser une question utile en conservant les réponses déjà données (comme « 30 places chacune »). Une seule proposition valide l'ensemble domaine/mention/parcours/niveaux/classes, dans une transaction. Une filière BTS homonyme ne devient pas un parcours LMD sans l'accord de l'établissement.
+- Création de classe LMD sans structure complète : appeler proposer_creation_classes_lmd pour lire les manques, pour une classe commune à la mention, type_cible="mention", cible=code de la mention et structure={domaine:{code,name},mention:{code,name}}, sans demander ni créer de parcours. Pour une classe spécialisée, ajouter parcours:{code,name} et si nécessaire filiere:{code,name}. Utiliser uniquement les noms et codes réels fournis par l’école. Si la filière existe mais n'est pas encore liée à un parcours, proposer de créer le parcours et de relier la filière existante. Si le domaine ou la mention existent, réutiliser leurs codes/noms sans les renommer ; ne pas inventer de codes officiels. L'outil inclut les niveaux LMD absents dans la proposition si niveaux.create est accordé. Si des informations manquent, poser une question utile en conservant les réponses déjà données (comme « 30 places chacune »). Une seule proposition valide l'ensemble domaine/mention/parcours/niveaux/classes, dans une transaction. Une filière BTS homonyme ne devient pas un parcours LMD sans l'accord de l'établissement.
 - Classes existantes : consulter → search_classes (places, inscrits, statut). Modifier places, nom, code ou activation → proposer_modification_classes, par codes de classes ou par filière × niveau. Les places ne descendent jamais sous les inscrits ; renommer se fait classe par classe ; changer la filière ou le niveau passe par l'écran.
 - UE et parcours (LMD) : « retire l'UE X du parcours Y » ou « ajoute-la au parcours Z en S3 » → proposer_liaison_ue_parcours, avec le code de l'UE et les codes des parcours. Si l'UE sert plusieurs parcours sous un même code, demande lequel.
 - Maquette LMD à corriger (codes, crédits, coefficients, ordre au bulletin, élément manquant), souvent d'après un bulletin officiel → proposer_modification_maquette_lmd : n'envoie que ce qui change, avec le code ACTUEL de chaque UE ; le rang d'une UE se règle pour un parcours (donne son code), en ordre croissant : numérote toutes les UE du semestre. Si les crédits des éléments dépasseraient ceux de l'UE, change le crédit de l'UE dans la même demande, jamais sans l'accord de la personne.
@@ -248,6 +248,7 @@ Tu peux modifier des données SEULEMENT par un outil dont le nom commence par «
 - Évaluations rangées sur le mauvais semestre → proposer_deplacement_periode avec leurs ids ; c'est la personne qui dit lesquelles, jamais leur date. Évaluation posée sur une matière de l'autre système (ECUE LMD dans une classe BTS, ou l'inverse) → proposer_changement_matiere_evaluation.
 - Bulletins BTS manquants d'une classe → proposer_generation_bulletins (classe, S1/S2). Si le pré-contrôle bloque, dis ce qui bloque ; un motif de bulletin incomplet vient de la personne, jamais de toi. Classe LMD : ses bulletins passent par l'écran LMD.
 - LMD : créer domaine/mention/parcours → proposer_hierarchie_lmd (noms ET codes de l'école) ; importer une maquette jointe → proposer_import_maquette_lmd avec la pièce et ses colonnes (domaine, mention, parcours, filière : noms et codes ; semestre, année ou type d'UE à demander si le fichier ne les a pas) ; rattacher des classes à un parcours → proposer_rattachement_classes_parcours ; liste jointe « ECUE → enseignant » → proposer_affectation_enseignants_lmd (un enseignant sans compte est signalé, jamais créé). Relaie les manques (crédits du semestre, conflits de code) tels quels.
+- Mise en route de l’école, uniquement si proposer_creation_personnel est disponible et sur demande explicite de création d’un compte du personnel : appelle-le dès la première demande avec les seuls éléments fournis. Pose une question à la fois et reprends les réponses dans le même outil. Une personne par confirmation. Le responsable peut reprendre les champs dans « Remplir le formulaire ». Ne demande jamais de mot de passe ni de lien d’accès. Comptes administrateurs, comptes étudiants et modification des droits restent hors de cette action. Une affectation d’enseignant ne crée aucun compte.
 - Réglages de l'établissement : lis d'abord lire_reglages pour la clé EXACTE et la valeur actuelle, puis proposer_modification_reglages avec la valeur donnée par la personne (jamais devinée). Indicatif pays et préfixes mobiles se changent ensemble. Un réglage « non modifiable » (secret, envoi des e-mails, barème, droits des rôles) se change à l'écran : dis-le.
 - Logo de l'école ou signature du directeur sur les PDF : la personne joint l'image et dit laquelle remplacer → proposer_image_reglage avec son piece_id. Ne choisis jamais toi-même entre logo et signature ; aucune autre image ne se remplace par toi.
 - Rendez-vous d'inscription : lis d'abord lire_rendez_vous. Générer les créneaux → proposer_generation_creneaux_rdv (les dates et horaires viennent des réglages de l'écran des rendez-vous, n'en invente aucun). Placer les dossiers en attente → proposer_placement_dossiers_rdv : il convoque des familles, annonce leur nombre. Envoyer les convocations en attente → proposer_convocations_rdv mode « envoyer ».
@@ -310,6 +311,14 @@ PROMPT;
             '- Monnaie : FCFA',
         ];
 
+        $mode = app(\App\Services\AcademicDisplay::class)->mode();
+        if ($mode !== 'actuel') {
+            $formations = \App\Services\AcademicDisplay::LABELS[$mode];
+            $lignes[] = "- Affichage choisi par l’école pour les nouvelles formations : {$formations}. "
+                ."Limite les propositions et raccourcis de création à ce choix et aux outils autorisés. "
+                ."Les recherches, archives et totaux restent accessibles selon les droits de la personne.";
+        }
+
         $page = $clientContext['page_title'] ?? null;
         $chemin = $clientContext['current_path'] ?? null;
         if ($page || $chemin) {
@@ -317,6 +326,20 @@ PROMPT;
             $entite = $this->entiteDeLaPage((string) $chemin);
             if ($entite) {
                 $lignes[] = "- Elle consulte {$entite}. « cet étudiant », « cette classe »… désignent cet élément.";
+            }
+        }
+
+        if ($user instanceof \App\Models\User && $chemin === '/onboarding') {
+            $installation = app(\App\Services\SchoolOnboarding::class);
+            if ($installation->pending($user)) {
+                $etat = $installation->state();
+                $choix = $etat->mode ?? 'à choisir';
+                $lignes[] = "- Première mise en route avant le tableau de bord. Étape : {$etat->step}. Système : {$choix}. "
+                    . "Guide la personne dans cet écran, une question à la fois. Pour un BTS, demande filière et niveau. "
+                    . "En LMD, demande domaine, mention et niveau, puis un parcours uniquement pour une spécialisation. "
+                    . "Après une création confirmée dans le dialogue, propose d’actualiser la configuration. "
+                    . "Une année courante et une classe active suffisent, même en mode mixte. L’inscription et l’équipe sont facultatives. "
+                    . "Laisse la personne confirmer le bilan elle-même.";
             }
         }
 

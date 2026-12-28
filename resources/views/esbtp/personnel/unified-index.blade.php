@@ -1483,6 +1483,10 @@
 <div class="dashboard-acasi">
     <div class="main-content">
 
+        @if(!empty($invitations))
+            @include('onboarding.invitations-personnel')
+        @endif
+
         {{-- ═══ Hero ═══ --}}
         <div class="pu-hero pu-animate">
             <div class="pu-hero-deco" aria-hidden="true"></div>

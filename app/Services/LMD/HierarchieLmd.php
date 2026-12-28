@@ -58,6 +58,12 @@ class HierarchieLmd
         }
         $lignes[] = $this->ligne('Mention', $codes['mention'], $mention?->name, $spec['mention']['name']);
 
+        // Un tronc commun s'arrête à la mention. La CLI de maquette impose
+        // toujours le parcours via ReglesDeMaquette::hierarchie().
+        if ($codes['parcours'] === null) {
+            return compact('lignes', 'conflits');
+        }
+
         if ($codes['filiere'] !== null) {
             $filiere = ESBTPFiliere::where('code', $codes['filiere'])->first();
             $lignes[] = $this->ligne('Filière', $codes['filiere'], $filiere?->name, $spec['filiere']['name']);
@@ -76,7 +82,7 @@ class HierarchieLmd
      * Ecrit dans une transaction. Leve ConflitDeMaquette sans rien ecrire si
      * un code designe deja une fiche rattachee ailleurs.
      *
-     * @return array{domaine: ESBTPLMDDomaine, mention: ESBTPLMDMention, filiere: ?ESBTPFiliere, parcours: ESBTPLMDParcours}
+     * @return array{domaine: ESBTPLMDDomaine, mention: ESBTPLMDMention, filiere: ?ESBTPFiliere, parcours: ?ESBTPLMDParcours}
      */
     public function installer(array $spec, ?int $userId): array
     {
@@ -92,6 +98,10 @@ class HierarchieLmd
                 ['code' => $codes['mention']],
                 ['name' => $spec['mention']['name'], 'domaine_id' => $domaine->id, 'is_active' => true, 'created_by' => $existante?->created_by ?? $userId, 'updated_by' => $userId]
             );
+
+            if ($codes['parcours'] === null) {
+                return compact('domaine', 'mention') + ['parcours' => null, 'filiere' => null];
+            }
 
             $filiere = $codes['filiere'] !== null
                 ? ESBTPFiliere::updateOrCreate(
@@ -129,13 +139,13 @@ class HierarchieLmd
 
     public const FORME_IMPORT = 'import';
 
-    /** @return array{domaine: string, mention: string, parcours: string, filiere: ?string} */
+    /** @return array{domaine: string, mention: string, parcours: ?string, filiere: ?string} */
     public function codes(array $spec): array
     {
         return [
             'domaine' => self::codeDeduit(ESBTPLMDDomaine::class, $spec['domaine'], self::FORME_SETUP),
             'mention' => self::codeDeduit(ESBTPLMDMention::class, $spec['mention'], self::FORME_SETUP),
-            'parcours' => self::codeDeduit(ESBTPLMDParcours::class, $spec['parcours'], self::FORME_SETUP),
+            'parcours' => isset($spec['parcours']) ? self::codeDeduit(ESBTPLMDParcours::class, $spec['parcours'], self::FORME_SETUP) : null,
             'filiere' => isset($spec['filiere']['name']) && $spec['filiere']['name'] !== ''
                 ? self::codeDeduit(ESBTPFiliere::class, $spec['filiere'], self::FORME_SETUP)
                 : null,

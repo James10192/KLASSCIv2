@@ -19,6 +19,7 @@
 
 @php
     $isEdit = isset($classe) && $classe->id;
+    $formDisplay = $isEdit ? 'actuel' : app(\App\Services\AcademicDisplay::class)->mode();
     $formId = $isModal ? ($isEdit ? 'modal-edit-classe-form' : 'modal-create-classe-form') : ($isEdit ? 'edit-classe-form' : 'create-classe-form');
     $formAction = $isEdit ? route('esbtp.classes.update', ['classe' => $classe->id]) : route('esbtp.classes.store');
 
@@ -124,7 +125,11 @@
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
                             @if(!$isEdit)
-                                <small class="form-text text-muted">Ex: Licence 1 Droit / 1ère année BTS Génie Civil</small>
+                                <small class="form-text text-muted">{{ match ($formDisplay) {
+                                    'lmd' => 'Exemple · Licence 1 Droit',
+                                    'bts' => 'Exemple · 1ʳᵉ année BTS Génie civil',
+                                    default => 'Exemples · Licence 1 Droit ou 1ʳᵉ année BTS Génie civil',
+                                } }}</small>
                             @endif
                         </div>
 
@@ -140,7 +145,9 @@
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
                             @if(!$isEdit)
-                                <small class="form-text text-muted">Ex: L1-DRT ou 1BTS-GC-BAT</small>
+                                <small class="form-text text-muted">Exemple · {{ match ($formDisplay) {
+                                    'lmd' => 'L1-DRT', 'bts' => '1BTS-GC-BAT', default => 'L1-DRT ou 1BTS-GC-BAT',
+                                } }}</small>
                             @endif
                         </div>
                     </div>
@@ -194,6 +201,7 @@
                         </div>
                     </div>
 
+                    @if($formDisplay !== 'lmd')
                     {{-- BTS : Filiere classique.
                          Wrapped in <fieldset :disabled> so filiere_id BTS does NOT submit
                          when the form is in LMD mode (avoid name conflict with mention picker).
@@ -228,6 +236,8 @@
                         </div>
                     </fieldset>
 
+                    @endif
+                    @if($formDisplay !== 'bts')
                     {{-- LMD : Mention + Domaine read-only + Parcours optionnel.
                          Wrapped in <fieldset :disabled> to prevent the picker hidden input
                          AND parcours_id from submitting when mode !== LMD.
@@ -300,12 +310,17 @@
                         @endif
                     </fieldset>
 
+                    @endif
                     {{-- Etat "niveau pas encore choisi" --}}
                     <div class="row" x-show="!mode" x-cloak>
                         <div class="col-12 mb-3">
                             <div class="alert alert-info d-flex align-items-center gap-2 mb-0">
                                 <i class="fas fa-info-circle"></i>
-                                <span>Sélectionnez un niveau d'études pour voir les champs spécifiques (Filière en BTS, Mention/Parcours en LMD).</span>
+                                <span>{{ match ($formDisplay) {
+                                    'lmd' => 'Choisissez un niveau, puis une mention et si nécessaire un parcours.',
+                                    'bts' => 'Choisissez un niveau, puis une filière.',
+                                    default => 'Choisissez un niveau pour afficher la filière BTS ou la mention LMD.',
+                                } }}</span>
                             </div>
                         </div>
                     </div>

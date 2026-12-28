@@ -696,9 +696,11 @@
                     <div class="sec-kpi-icon"><i class="fas fa-file-alt"></i></div>
                     <div class="sec-kpi-label">Bulletins generes</div>
                     <div class="sec-kpi-value">{{ $totalBulletins }}</div>
-                    <a href="{{ route('esbtp.resultats.index') }}" class="sec-kpi-link">
-                        Traiter <i class="fas fa-arrow-right"></i>
+                    @foreach(app(\App\Services\AcademicDisplay::class)->shortcuts('esbtp.resultats.index', 'Traiter', 'esbtp.lmd.resultats.index', 'Résultats LMD') as $shortcutRoute => $shortcutTitle)
+                    <a href="{{ route($shortcutRoute) }}" class="sec-kpi-link">
+                        {{ $shortcutTitle }} <i class="fas fa-arrow-right"></i>
                     </a>
+                    @endforeach
                 </div>
             @endif
         </div>

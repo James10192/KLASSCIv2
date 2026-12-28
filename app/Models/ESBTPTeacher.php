@@ -97,12 +97,29 @@ class ESBTPTeacher extends Model implements Auditable
         });
     }
 
+    /**
+     * Generate a unique matricule for the teacher.
+     */
+    public static function generateMatricule(): string
+    {
+        $year = date("Y");
+        $lastTeacher = self::whereYear("created_at", $year)
+            ->orderBy("id", "desc")
+            ->first(['matricule']);
+
+        $sequence = $lastTeacher
+            ? (int) substr($lastTeacher->matricule, -4) + 1
+            : 1;
+
+        return sprintf("ENS-%s-%04d", $year, $sequence);
+    }
+
     protected static function generateEmployeeId()
     {
         $year = Carbon::now()->format('Y');
         $lastTeacher = self::whereYear('created_at', $year)
             ->orderBy('id', 'desc')
-            ->first();
+            ->first(['employee_id']);
 
         $sequence = $lastTeacher ? (int)substr($lastTeacher->employee_id, -4) + 1 : 1;
         return sprintf('EMP-%s-%04d', $year, $sequence);

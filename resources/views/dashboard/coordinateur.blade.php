@@ -919,7 +919,9 @@
                             <a href="{{ route('esbtp.planning-general.coordinateur') }}" class="cd-action-btn"><i class="fas fa-calendar-alt"></i> Planning</a>
                             <a href="{{ route('esbtp.emploi-temps.index') }}" class="cd-action-btn"><i class="fas fa-table"></i> Emplois du temps</a>
                             <a href="{{ route('esbtp.evaluations.index') }}" class="cd-action-btn"><i class="fas fa-clipboard-list"></i> Evaluations</a>
-                            <a href="{{ route('esbtp.notes.index') }}" class="cd-action-btn"><i class="fas fa-edit"></i> Notes</a>
+                            @foreach(app(\App\Services\AcademicDisplay::class)->shortcuts('esbtp.notes.index', 'Notes', 'esbtp.lmd.notes.index', 'Notes LMD') as $shortcutRoute => $shortcutTitle)
+                            <a href="{{ route($shortcutRoute) }}" class="cd-action-btn"><i class="fas fa-edit"></i> {{ $shortcutTitle }}</a>
+                            @endforeach
                             <a href="{{ route('esbtp.etudiants.index') }}" class="cd-action-btn"><i class="fas fa-user-graduate"></i> Etudiants</a>
                             <a href="{{ route('esbtp.enseignants.index') }}" class="cd-action-btn"><i class="fas fa-chalkboard-teacher"></i> Enseignants</a>
                             <a href="{{ route('esbtp.annonces.index') }}" class="cd-action-btn"><i class="fas fa-bullhorn"></i> Annonces</a>

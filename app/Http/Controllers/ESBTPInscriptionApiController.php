@@ -96,6 +96,11 @@ class ESBTPInscriptionApiController extends Controller
             )
             ->where("esbtp_classes.is_active", true);
 
+        // Le sélecteur de nouvelle inscription partage sa route avec les dossiers antérieurs.
+        if ($request->boolean('pour_creation')) {
+            app(\App\Services\AcademicDisplay::class)->limitClasses($query);
+        }
+
         // Appliquer les filtres seulement s'ils sont fournis
         if ($filiereId) {
             $query->where("esbtp_classes.filiere_id", $filiereId);

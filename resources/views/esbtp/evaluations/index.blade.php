@@ -59,9 +59,11 @@
                     </button>
                     @endcan
                     @can('evaluations.create')
-                    <a href="{{ route('esbtp.evaluations.create', ['annee_universitaire_id' => $anneeUniversitaire?->id]) }}" class="ev-btn ev-btn--white">
-                        <i class="fas fa-plus-circle"></i><span>Nouvelle évaluation</span>
+                    @foreach(app(\App\Services\AcademicDisplay::class)->shortcuts('esbtp.evaluations.create', 'Nouvelle évaluation', 'esbtp.lmd.notes.index', 'Évaluations LMD') as $shortcutRoute => $shortcutTitle)
+                    <a href="{{ route($shortcutRoute, ['annee_universitaire_id' => $anneeUniversitaire?->id]) }}" class="ev-btn ev-btn--white">
+                        <i class="fas fa-plus-circle"></i><span>{{ $shortcutTitle }}</span>
                     </a>
+                    @endforeach
                     @endcan
                 </div>
             </div>

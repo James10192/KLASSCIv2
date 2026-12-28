@@ -3,8 +3,8 @@
 <div class="form-group">
     <label for="classe_display">Classe <span class="text-danger">*</span></label>
     <div class="km-class-trigger">
-        <input type="hidden" id="classe_id" name="classe_id" value="{{ old('classe_id') }}">
-        <input type="text" id="classe_display" name="classe_display" class="form-control @error('classe_id') is-invalid @enderror" value="{{ old('classe_display') }}" readonly placeholder="Aucune classe sélectionnée">
+        <input type="hidden" id="classe_id" name="classe_id" value="{{ old('classe_id', request()->attributes->get('setup_class')?->id) }}">
+        <input type="text" id="classe_display" name="classe_display" class="form-control @error('classe_id') is-invalid @enderror" value="{{ old('classe_display', request()->attributes->get('setup_class')?->name) }}" readonly placeholder="Aucune classe sélectionnée">
         <button class="btn btn-primary" type="button" id="selectClasseBtn" 
                 data-bs-toggle="modal" data-bs-target="#classeSelectorModal" 
                 >
@@ -328,7 +328,7 @@
         document.getElementById('km-class-mobile').replaceChildren();
         const anneePlaces = anneeDesPlaces();
         try {
-            const response = await fetch('/esbtp/inscriptions/getClasses' + (anneePlaces ? '?annee_places=' + encodeURIComponent(anneePlaces) : ''), {
+            const response = await fetch('/esbtp/inscriptions/getClasses?pour_creation=1' + (anneePlaces ? '&annee_places=' + encodeURIComponent(anneePlaces) : ''), {
                 signal: request.signal, headers: {Accept: 'application/json'}
             });
             if (!response.ok) throw new Error('HTTP ' + response.status);

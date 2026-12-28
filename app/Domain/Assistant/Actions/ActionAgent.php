@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Actions;
 
+use App\Services\AcademicDisplay;
 use App\Services\Chatbot\Tools\ChatbotTool;
 
 /**
@@ -37,7 +38,22 @@ abstract class ActionAgent extends ChatbotTool
 
     public function isAvailableFor($user): bool
     {
-        return (bool) config('assistant.actions.actives', true) && parent::isAvailableFor($user);
+        if (! config('assistant.actions.actives', true) || ! parent::isAvailableFor($user)) {
+            return false;
+        }
+
+        // La même décision est relue à la confirmation des propositions.
+        $system = match ($this->cle()) {
+            'creation_classes', 'filieres', 'configuration_maquette_bts', 'retrait_maquette_bts',
+            'tronc_commun_filiere', 'sortie_tronc_commun', 'orientation_bts', 'saisie_moyennes',
+            'generation_bulletins' => 'bts',
+            'creation_classes_lmd', 'releve_notes_lmd', 'requalification_examen', 'liaison_ue_parcours',
+            'modification_maquette_lmd', 'retrait_ecue_lmd', 'hierarchie_lmd', 'import_maquette_lmd',
+            'rattachement_classes_parcours', 'affectation_enseignants_lmd', 'professeur_classe_lmd' => 'lmd',
+            default => null,
+        };
+
+        return $system === null || app(AcademicDisplay::class)->allows($system);
     }
 
     final public function execute(array $args, $user): array

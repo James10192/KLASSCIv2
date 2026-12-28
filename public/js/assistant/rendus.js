@@ -712,7 +712,7 @@
         var etat = el('div', 'ast-approval-state');
         etat.setAttribute('role', 'status');
         var actions = el('div', 'ast-approval-actions');
-        var ok = el('button', 'ast-btn ast-btn--primary', 'Valider');
+        var ok = el('button', 'ast-btn ast-btn--primary', data.action === 'creation_personnel' ? 'Créer le compte' : 'Valider');
         ok.type = 'button';
         var non = el('button', 'ast-btn ast-btn--ghost', 'Refuser');
         non.type = 'button';
@@ -740,6 +740,9 @@
             ctx.repondreProposition(url, corps).then(function (res) {
                 if (res.ok || ETATS_PROPOSITION[res.statut] !== undefined) {
                     clore(res.statut, res.message, res.lien);
+                    if (data.action === 'creation_personnel' && res.statut === 'executee') {
+                        document.dispatchEvent(new CustomEvent('klassci:personnel-cree', { detail: { message: res.message } }));
+                    }
                     if (etat.scrollIntoView) { etat.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
                 } else {
                     // Refus récupérable (réseau, droit) : on laisse la main.

@@ -224,7 +224,7 @@ class ESBTPEnseignantController extends Controller
 
             $teacher = ESBTPTeacher::create([
                 "user_id" => $user->id,
-                "matricule" => $this->generateMatricule(),
+                "matricule" => ESBTPTeacher::generateMatricule(),
                 "title" => $request->titre_academique,
                 "specialization" => $request->specialization,
                 "grade" => $request->grade_academique,
@@ -304,7 +304,7 @@ class ESBTPEnseignantController extends Controller
 
             $teacher = ESBTPTeacher::create([
                 "user_id" => $user->id,
-                "matricule" => $this->generateMatricule(),
+                "matricule" => ESBTPTeacher::generateMatricule(),
                 "title" => $request->titre_academique,
                 "specialization" => $request->specialization,
                 "grade" => $request->grade_academique,
@@ -670,23 +670,6 @@ class ESBTPEnseignantController extends Controller
                         $e->getMessage(),
                 );
         }
-    }
-
-    /**
-     * Generate a unique matricule for the teacher.
-     */
-    private function generateMatricule()
-    {
-        $year = date("Y");
-        $lastTeacher = ESBTPTeacher::whereYear("created_at", $year)
-            ->orderBy("id", "desc")
-            ->first();
-
-        $sequence = $lastTeacher
-            ? (int) substr($lastTeacher->matricule, -4) + 1
-            : 1;
-
-        return sprintf("ENS-%s-%04d", $year, $sequence);
     }
 
     /**

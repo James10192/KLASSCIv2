@@ -7,6 +7,8 @@ use App\Models\ESBTPTeacher;
 use App\Models\User;
 use App\Rules\MotDePasseChoisi;
 use App\Services\PermissionRegistry;
+use App\Services\Personnel\CreationPersonnel;
+use App\Services\Personnel\InvitationsPersonnel;
 use App\Services\UserService;
 use App\Services\UserLifecycle\SuperAdminLifecycleGuard;
 use App\Support\PorteDeRoute;
@@ -268,7 +270,18 @@ class ESBTPPersonnelUnifiedController extends Controller
             }
         }
 
+        $fonctions = [];
+        $invitations = null;
+        // Seul le responsable a pu envoyer des invitations pendant la mise en route.
+        if (auth()->user()->hasRole('superAdmin')
+            && \Illuminate\Support\Facades\Schema::hasTable('invitations_personnel')
+            && DB::table('invitations_personnel')->where('created_by', auth()->id())->whereNull('activee_le')->exists()) {
+            $fonctions = app(CreationPersonnel::class)->fonctions(auth()->user());
+            $invitations = app(InvitationsPersonnel::class)->enAttente(auth()->user(), $fonctions);
+        }
+
         return view('esbtp.personnel.unified-index', compact(
+            'fonctions', 'invitations',
             'directeursEtudes',
             'coordinateurs',
             'enseignants',

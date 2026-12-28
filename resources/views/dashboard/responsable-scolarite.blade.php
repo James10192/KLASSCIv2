@@ -63,9 +63,11 @@
             ],
         ]">
         <x-slot:actions>
-            <a class="rdx-btn" href="{{ route('esbtp.bulletins.index') }}">
-                <i class="fas fa-file-lines"></i>Bulletins
+            @foreach(app(\App\Services\AcademicDisplay::class)->shortcuts('esbtp.bulletins.index', 'Bulletins', 'esbtp.lmd.bulletins.index', 'Bulletins LMD') as $shortcutRoute => $shortcutTitle)
+            <a class="rdx-btn" href="{{ route($shortcutRoute) }}">
+                <i class="fas fa-file-lines"></i>{{ $shortcutTitle }}
             </a>
+            @endforeach
             <a class="rdx-btn rdx-btn--white" href="{{ route('esbtp.inscriptions.index') }}">
                 <i class="fas fa-folder-open"></i>Inscriptions
             </a>

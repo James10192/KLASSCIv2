@@ -13,7 +13,7 @@
         <div class="dashboard-header">
             <div class="header-left">
                 <h1>Créer une nouvelle classe</h1>
-                <p class="header-subtitle">Formulaire de création (LMD-aware : Mention/Parcours en Licence/Master, Filière en BTS)</p>
+                <p class="header-subtitle">Choisissez un niveau et indiquez la capacité de la classe.</p>
             </div>
             <div class="header-actions">
                 <a href="{{ route('esbtp.student.classes.index') }}" class="btn-acasi secondary">

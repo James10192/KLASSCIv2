@@ -81,11 +81,11 @@ class NavigateToPageTool extends ChatbotTool
                 . "- Le bouton **Ajouter une séance** permet de créer un cours : matière, enseignant, jour, horaire, salle\n"
                 . "- Tu peux aussi **exporter en PDF** l'emploi du temps",
             'inscriptions.create' => "Pour créer une nouvelle inscription :\n"
-                . "1. **Remplir les infos personnelles** : nom, prénoms, genre, date/lieu de naissance, nationalité, téléphone, email, photo, matricule\n"
-                . "2. **Sélectionner la classe** (la filière, niveau et année s'associent automatiquement)\n"
+                . "1. **Remplir les infos personnelles** : nom, prénoms, genre, date/lieu de naissance, nationalité, téléphone, ville et commune. Le courriel et la photo sont facultatifs. Saisir le matricule en mode manuel.\n"
+                . "2. **Sélectionner la classe** (filière et niveau associés) et vérifier l’année de l’inscription\n"
                 . "3. **Définir le statut d'affectation** : affecté, réaffecté ou non affecté\n"
                 . "4. **Ajouter les parents/tuteurs** (optionnel)\n"
-                . "5. Les **frais obligatoires** se chargent automatiquement avec les pré-sélectionnés",
+                . "5. Vérifier les **frais** et enregistrer le dossier. Une inscription en attente reste à valider.",
             'etudiants.certificat.preview' => "Sur la prévisualisation du certificat de scolarité :\n"
                 . "- Vérifie l'identité et les informations scolaires affichées\n"
                 . "- Utilise **Aperçu PDF** pour contrôler le document puis **Imprimer** pour l'éditer\n"

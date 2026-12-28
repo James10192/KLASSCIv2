@@ -1,0 +1,30 @@
+.ob {background:#f4f7fc;color:#142847;--accent:#064fb9;accent-color:var(--accent);min-height:100vh}
+.ob [x-cloak],.ob .ast-launcher {display:none!important}
+.ob .ast-panel {inset-inline:0;margin:auto;width:min(100%,46rem)}
+.ob .ast-scrim {display:block;background:#11264466}
+.ob-bar,.ob-actions,.ob-choice {display:flex;align-items:center;gap:1rem}
+.ob-bar {padding:1rem 4vw;border-bottom:1px solid #dae1ed;background:white;gap:.5rem}
+.ob-bar strong {color:var(--accent);margin-right:auto;letter-spacing:.06em}
+.ob-wrap {width:min(94%,48rem);margin:clamp(1.5rem,6vh,5rem) auto}
+.ob-meta {color:var(--accent);font-weight:600}
+.ob progress {width:100%;height:.5rem;margin:.6rem 0 1.3rem}
+.ob-sheet {background:white;border:1px solid #dae1ed;border-radius:1.5rem;padding:clamp(1rem,4vw,2.6rem);box-shadow:0 12px 36px #102f6209}
+.ob-sheet h1 {font-size:clamp(1.55rem,4vw,2rem);letter-spacing:-.025em;font-weight:700;text-wrap:balance;margin-bottom:1rem}
+.ob-sheet p,.ob-foot {color:#475974}
+.ob-foot {margin:1rem;font-size:.93rem;text-align:center}
+.ob-choice {cursor:pointer;line-height:1.55;padding:1rem;border:1px solid #bdcada;margin-top:.8rem;border-radius:.9rem}
+.ob-choice:has(:checked),.ob-choice:hover {border-color:var(--accent);background:#eef6ff}
+.ob-choice input {width:1.25rem;height:1.25rem;flex-shrink:0}
+.ob-actions {justify-content:space-between;flex-wrap:wrap;margin-top:1.6rem}
+.ob-primary,.ob-secondary {display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border-radius:.7rem;padding:.65rem 1rem;font-weight:600;min-height:44px;border:1px solid transparent}
+.ob-primary {background:var(--accent);color:white;margin-left:auto}
+.ob-primary:hover {background:#003982;color:white}
+.ob-secondary {background:#eff5ff;color:#074590}
+.ob-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}
+.ob-field {display:grid;gap:.35rem;align-content:start;min-width:0}
+.ob-field :is(input:not([type=radio],[type=checkbox]),select,textarea) {width:100%;min-height:44px;border:1px solid #879bb5;border-radius:.5rem;padding:.5rem;background:white}
+.ob :focus-visible {outline:3px solid #125dc7;outline-offset:3px}
+@media(max-width:520px){.ob-bar .ob-secondary{font-size:.88rem;padding:.45rem}.ob-actions>*{width:100%;text-align:center}}
+.ob [hidden]{display:none!important}
+.ob .ast-scrim {position:fixed;inset:0;z-index:1090}
+.ob .dashboard-acasi .main-content {margin-left:0;width:100%}

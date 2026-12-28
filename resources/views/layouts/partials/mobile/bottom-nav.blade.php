@@ -11,6 +11,7 @@
 --}}
 @php
     $mUser = auth()->user();
+    $mAcademicDisplay = app(\App\Services\AcademicDisplay::class);
     $mProfil = $mobileProfile ?? null;
     if (!\App\Services\Mobile\MobileProfileResolver::estUnProfil(is_string($mProfil) ? $mProfil : null)) {
         $mProfil = null;
@@ -110,7 +111,7 @@
                 $mScoOuverts = [];
                 foreach ($mScoOrdre as $cle) {
                     $lien = $mScoCatalogue[$cle];
-                    if ($r($lien['route']) && \App\Support\PorteDeRoute::ouverte($lien['route'], $mUser)) {
+                    if ($mAcademicDisplay->allowsRoute($lien['route']) && $r($lien['route']) && \App\Support\PorteDeRoute::ouverte($lien['route'], $mUser)) {
                         $mScoOuverts[] = $lien;
                     }
                 }
@@ -196,6 +197,10 @@
     @if($mHasPlus)
         <x-m.sheet id="m-plus" title="Plus" :sub="trim($mUser->name . ($mRoleLabel ? ' · ' . $mRoleLabel : ''))">
             <div class="m-menu">
+                @can('system.manage')
+                    <a href="{{ route('esbtp.settings.academic-display.index') }}"><x-m.icon name="settings" />Systèmes académiques<span class="ch"><x-m.icon name="chr" /></span></a>
+                @endcan
+                @if($mAcademicDisplay->allows('lmd'))
                 @if($mUser->can('module.lmd.access') && $mUser->can('diplomes.view'))
                     <a href="{{ route('esbtp.diplomes.index') }}"><x-m.icon name="file" />Registre des diplômes LMD<span class="ch"><x-m.icon name="chr" /></span></a>
                 @endif
@@ -204,6 +209,7 @@
                 @endif
                 @if($mUser->can('module.lmd.access') && $mUser->can('diplomes.templates'))
                     <a href="{{ route('esbtp.diplomes.modeles.index') }}"><x-m.icon name="file" />Modèles d’attestations et PV LMD<span class="ch"><x-m.icon name="chr" /></span></a>
+                @endif
                 @endif
                 @if($mProfil === 'comptable')
                     @if(Route::has('esbtp.comptabilite.relances.index'))

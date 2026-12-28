@@ -109,13 +109,18 @@
             <div class="ne-form-grid">
                 <div class="ne-field">
                     <label for="ne-type" class="ne-label">Type de formation<span class="req">*</span></label>
+                    @php
+                        $display = app(\App\Services\AcademicDisplay::class);
+                        $types = array_filter(['BTS' => 'BTS', 'Bachelor' => 'Bachelor', 'Licence' => 'Licence', 'Master' => 'Master', 'Doctorat' => 'Doctorat', 'Diplôme' => 'Diplôme', 'Certificat' => 'Certificat'],
+                            fn ($type) => $display->allows(\App\Services\ClasseManagementService::determinerSystemeAcademique($type)));
+                    @endphp
                     <x-au-select
                         name="type"
                         :value="old('type')"
                         icon="fa-tag"
                         placeholder="Sélectionner un type"
                         :searchable="false"
-                        :options="['BTS' => 'BTS', 'Bachelor' => 'Bachelor', 'Licence' => 'Licence', 'Master' => 'Master', 'Doctorat' => 'Doctorat', 'Diplôme' => 'Diplôme', 'Certificat' => 'Certificat']" />
+                        :options="$types" />
                     @error('type')<div class="ne-error"><i class="fas fa-exclamation-circle"></i>{{ $message }}</div>@enderror
                 </div>
                 <div class="ne-field">
