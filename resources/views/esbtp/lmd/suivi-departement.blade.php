@@ -19,7 +19,13 @@
         <a class="jhm-btn jhm-glass" href="{{ route('departements.index') }}">Départements</a>
     </header>
     @if(!$classe)
-        <p class="jhm-info">Aucune classe dans votre périmètre pour les années activées.</p>
+        <p class="jhm-info">Aucune classe à afficher pour les années actives.
+            @can('lmd.departements.manage')
+                Ouvrez « Départements » pour vérifier l’année et les formations rattachées.
+            @else
+                Demandez à la scolarité de vérifier vos affectations et les classes rattachées.
+            @endcan
+        </p>
     @else
     <div class="dsu-layout">
         <aside class="jhm-sheet jhm-stack dsu-controls" x-data="{q:''}">

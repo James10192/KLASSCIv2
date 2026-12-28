@@ -53,13 +53,21 @@
                 @include('esbtp.lmd.harmonisation.synthese')
             @endif
         @endcan
-        <section class="jhm-sheet jhm-stack" x-show="enabled" x-cloak>
-            <div class="jhm-bar"><h2>Ordre de passage</h2><label>Rechercher<input type="search" placeholder="Département, classe, jury" x-model.debounce.200ms="classeSearch"></label></div>
-            @forelse(collect($jurys)->groupBy('departement') as $department=>$group)
-                <details open x-show="@js($group->map(fn($j)=>implode(' ', [$j['departement'],$j['classe'],$j['libelle']]))->implode(' ')).toLowerCase().includes(classeSearch.toLowerCase())">
+        @php($groupes = collect($jurys)->groupBy('departement')->values())
+        @php($libelles = $groupes->map(fn($g) => $g->map(fn($j) => implode(' ', [$j['departement'], $j['classe'], $j['libelle']]))->values()))
+        <section class="jhm-sheet jhm-stack" x-show="enabled" x-cloak x-data="{ groupes: @js($libelles) }">
+            <div class="jhm-bar">
+                <h2>Ordre de passage</h2>
+                @if(count($jurys))
+                    <label>Rechercher<input type="search" x-ref="jurySearch" placeholder="Département, classe, jury" x-model.debounce.200ms="classeSearch"></label>
+                @endif
+            </div>
+            @forelse($groupes as $i => $group)
+                @php($department = $group->first()['departement'])
+                <details open x-show="groupes[{{ $i }}].some(texte => correspondance(texte))">
                     <summary>{{ $department ?: 'Autres classes' }} · {{ $group->count() }} {{ $group->count()>1 ? 'jurys' : 'jury' }}</summary>
                     @foreach($group as $j)
-                        <div class="jhm-bar py-2 border-bottom" x-show="@js(implode(' ',[$department,$j['classe'],$j['libelle']])).toLowerCase().includes(classeSearch.toLowerCase())">
+                        <div class="jhm-bar py-2 border-bottom" x-show="correspondance(groupes[{{ $i }}][{{ $loop->index }}])">
                             <div><strong>{{ $j['classe'] }} · {{ $j['libelle'] }}</strong>
                                 <small>{{ $j['semestre'] ? 'Semestre '.$j['semestre'] : 'Année' }} · {{ str_replace('_',' ',$j['status']) }} · {{ $j['valides'] }} / {{ $j['total'] }} ajustements validés</small>
                             </div>
@@ -68,8 +76,24 @@
                     @endforeach
                 </details>
             @empty
-                <p>Aucun jury de classe accessible. Vérifiez votre affectation auprès de la scolarité.</p>
+                <div class="jhm-info jhm-bar">
+                    <div>
+                        <h3>Aucun jury à afficher pour le moment</h3>
+                        <p>Les jurys de classe apparaissent ici dès leur création, selon votre périmètre de consultation.</p>
+                    </div>
+                    @can('lmd.jury.view')
+                        @canany(['admin.access', 'identity.direct_studies', 'identity.registrar', 'identity.registrar_clerk'])
+                            <a class="jhm-btn" href="{{ route('esbtp.lmd.jurys.index') }}">Consulter les jurys <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                        @endcanany
+                    @endcan
+                </div>
             @endforelse
+            @if(count($jurys))
+                <div class="jhm-info jhm-bar" x-show="!groupes.some(g => g.some(texte => correspondance(texte)))">
+                    <p role="status">Aucun jury ne correspond à cette recherche.</p>
+                    <button type="button" class="jhm-btn" @click="classeSearch=''; $refs.jurySearch.focus()">Effacer la recherche</button>
+                </div>
+            @endif
         </section>
     @else
         <p role="status" x-show="!ready && busy">Chargement des dossiers…</p>

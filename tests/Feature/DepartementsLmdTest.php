@@ -65,11 +65,48 @@ class DepartementsLmdTest extends TestCase
         ]];
     }
 
+    public function test_les_annees_homonymes_restent_distinctes_sans_renommer_les_donnees(): void
+    {
+        DB::statement("INSERT INTO esbtp_annee_universitaires VALUES(3,'2027',0,'2026-10-01',NULL)");
+        $etat = $this->getJson(route('departements.etat'))->assertOk()->json();
+        $this->assertSame(1, $etat['annee']);
+        $this->assertSame(['2026', '2027 · début le 01/10/2026 (n° 3)', '2027 · début non renseigné (n° 2)'], array_column($etat['annees'], 'nom'));
+        $this->assertSame(2, DB::table('esbtp_annee_universitaires')->where('name', '2027')->count());
+    }
+
     private function enregistrer(array $data): array
     {
         $this->postJson($this->url, ['confirmer' => false] + $data)->assertOk();
 
         return $this->postJson($this->url, ['confirmer' => true] + $data)->assertOk()->json();
+    }
+
+    public function test_apercu_explique_les_erreurs_sans_exposer_les_cles_techniques(): void
+    {
+        $data = ['confirmer' => false] + $this->payload;
+        $data['departements'][0]['nom'] = '';
+        $data['departements'][0]['code'] = '';
+        $data['departements'][0]['responsables'][0]['usages'] = [];
+        $data['departements'][1]['regles'][0]['type'] = 'inconnu';
+        $errors = $this->postJson($this->url, $data)->assertUnprocessable()->json('errors');
+
+        $this->assertSame('Saisissez le nom du département n° 1.', $errors['departements.0.nom'][0]);
+        $this->assertSame('Saisissez le code du département n° 1.', $errors['departements.0.code'][0]);
+        $this->assertStringContainsString('responsable n° 1 du département n° 1', $errors['departements.0.responsables.0.usages'][0]);
+        $this->assertStringContainsString('rattachement n° 1 du département n° 2', $errors['departements.1.regles.0.type'][0]);
+        $this->assertDatabaseCount('lmd_departement_journal', 0);
+    }
+
+    public function test_apercu_signale_les_doublons_et_limites_de_longueur(): void
+    {
+        $data = ['confirmer' => false] + $this->payload;
+        $data['departements'][1]['nom'] = 'scientifique';
+        $data['departements'][1]['code'] = str_repeat('A', 41);
+        $errors = $this->postJson($this->url, $data)->assertUnprocessable()->json('errors');
+
+        $this->assertSame('Choisissez un nom unique pour le département n° 2.', $errors['departements.1.nom'][0]);
+        $this->assertSame('Limitez le code du département n° 2 à 40 caractères.', $errors['departements.1.code'][0]);
+        $this->assertDatabaseCount('lmd_departements', 0);
     }
 
     public function test_retrait_suspend_la_projection_sans_toucher_aux_autres_annees(): void

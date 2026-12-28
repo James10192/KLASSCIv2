@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Départements et harmonisation LMD précisent les champs à corriger et les actions possibles quand une liste est vide. Les années homonymes indiquent leur date de début et leur numéro.
+
 - Dans la démonstration de mise en service, Nanan distingue la classe à confirmer des classes déjà validées et retrouve leurs détails dans une nouvelle conversation.
 
 - En démonstration, Nanan reconnaît les valeurs déjà saisies et propose uniquement les champs à modifier.

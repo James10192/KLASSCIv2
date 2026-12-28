@@ -32,7 +32,7 @@ final class DepartementsLmdController extends Controller
 
     public function personnes(Request $r)
     {
-        $q = $r->validate(['q' => 'required|string|min:2|max:80'])['q'];
+        $q = $r->validate(['q' => 'required|string|min:2|max:80'], [], ['q' => 'recherche de responsable'])['q'];
 
         return User::where('is_active', true)->where('name', 'like', '%'.addcslashes($q, '%_\\').'%')
             ->orderBy('name')->limit(25)->get(['id', 'name as nom']);
@@ -58,7 +58,18 @@ final class DepartementsLmdController extends Controller
         $user = $r->user();
         $droits = ['manage' => $user->can('lmd.departements.manage'), 'assign' => $user->can('lmd.departements.assign')];
         $edition = $droits['manage'] || $droits['assign'];
-        $annees = Annee::orderByDesc('is_current')->orderByDesc('start_date')->get(['id', 'name as nom'])->toArray();
+        $liste = Annee::orderByDesc('is_current')->orderByDesc('start_date')->orderBy('id')
+            ->get(['id', 'name as nom', 'start_date']);
+        $occurrences = $liste->countBy('nom');
+        $annees = $liste->map(function ($a) use ($occurrences) {
+            $nom = $a->nom;
+            if ($occurrences[$nom] > 1) {
+                $nom .= $a->start_date ? ' · début le '.$a->start_date->format('d/m/Y') : ' · début non renseigné';
+                $nom .= ' (n° '.$a->id.')';
+            }
+
+            return ['id' => $a->id, 'nom' => $nom];
+        })->all();
         $annee = $r->integer('annee') ?: ($annees[0]['id'] ?? null);
         abort_if($annee && ! in_array($annee, array_column($annees, 'id')), 404);
         $cfg = DB::table('lmd_departement_annees')->where('annee', $annee)->first();
@@ -131,6 +142,31 @@ final class DepartementsLmdController extends Controller
             'departements.*.responsables' => 'present|array|max:200', 'departements.*.responsables.*.id' => 'required|integer|min:1',
             'departements.*.responsables.*.usages' => 'required|array|min:1|max:4',
             'departements.*.responsables.*.usages.*' => ['string', Rule::in(Departements::USAGES)],
+        ], [
+            'departements.*.nom.required' => 'Saisissez le nom du département n° :position.',
+            'departements.*.code.required' => 'Saisissez le code du département n° :position.',
+            'departements.*.nom.distinct' => 'Choisissez un nom unique pour le département n° :position.',
+            'departements.*.code.distinct' => 'Choisissez un code unique pour le département n° :position.',
+            'departements.*.nom.max' => 'Limitez le nom du département n° :position à :max caractères.',
+            'departements.*.code.max' => 'Limitez le code du département n° :position à :max caractères.',
+            'departements.*.responsables.*.usages.required' => 'Sélectionnez au moins un usage pour le responsable n° :second-position du département n° :position.',
+        ], [
+            'annee' => 'année universitaire',
+            'version' => 'version de l’organisation',
+            'actif' => 'regroupement des jurys',
+            'confirmer' => 'confirmation de l’aperçu',
+            'departements' => 'liste des départements',
+            'departements.*.id' => 'département n° :position',
+            'departements.*.nom' => 'nom du département n° :position',
+            'departements.*.code' => 'code du département n° :position',
+            'departements.*.archive' => 'archivage du département n° :position',
+            'departements.*.origine' => 'référentiel du département n° :position',
+            'departements.*.regles' => 'rattachements du département n° :position',
+            'departements.*.regles.*.*' => 'rattachement n° :second-position du département n° :position',
+            'departements.*.responsables' => 'responsables du département n° :position',
+            'departements.*.responsables.*.id' => 'responsable n° :second-position du département n° :position',
+            'departements.*.responsables.*.usages' => 'usages du responsable n° :second-position du département n° :position',
+            'departements.*.responsables.*.usages.*' => 'usage du responsable n° :second-position du département n° :position',
         ]);
 
         return DB::transaction(function () use ($r, $data) {
