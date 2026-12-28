@@ -30,7 +30,7 @@ class CLILMDJuryE2EController extends BaseApiController
         }
 
         $data = $request->validate([
-            'confirm' => ['required', 'in:presentation-lmd-jury-e2e'],
+            'confirm' => ['required', 'in:presentation-lmd-jury-e2e,presentation-jury-fictif'],
             'classe_id' => ['nullable', 'integer', 'exists:esbtp_classes,id'],
             'semestre' => ['nullable', 'integer', 'between:1,10'],
             'students_limit' => ['nullable', 'integer', 'between:1,12'],
@@ -43,6 +43,10 @@ class CLILMDJuryE2EController extends BaseApiController
                 $actorId = $request->user()->id;
                 $classe = $this->resolveClasse($data['classe_id'] ?? null);
                 $annee = $this->resolveAnnee($classe);
+                $isole = $data['confirm'] === 'presentation-jury-fictif';
+                if ($isole) {
+                    $classe = $this->promotionFictive($classe, $annee);
+                }
                 $semestre = (int) ($data['semestre'] ?? ($classe->getSemestresLMD()[0] ?? 1));
                 $students = $this->studentsForClasse($classe, $annee, (int) ($data['students_limit'] ?? 3));
 
@@ -53,7 +57,10 @@ class CLILMDJuryE2EController extends BaseApiController
                 $this->ensureValidatedGradeSheet($classe, $annee, $semestre, $actorId);
                 $this->ensureBulletins($students, $classe, $annee, $semestre, $actorId);
                 $jury = $this->ensureJury($classe, $annee, $semestre, $actorId, (bool) ($data['force_new'] ?? false));
-                $this->ensureSignedMembers($jury, $actorId);
+                // Les deux comptes de recette doivent signer eux-mêmes dans KLASSCI.
+                if (! $isole) {
+                    $this->ensureSignedMembers($jury, $actorId);
+                }
                 $created = (bool) ($data['apply_decisions'] ?? false)
                     ? $deliberation->appliquerDecisionsAuto($jury->fresh())
                     : 0;
@@ -95,11 +102,54 @@ class CLILMDJuryE2EController extends BaseApiController
 
         $host = $request->getHost();
         $appUrl = (string) config('app.url');
-        if (Str::contains($host, 'presentation.klassci.com') || Str::contains($appUrl, 'presentation.klassci.com')) {
+        if ($host === 'presentation.klassci.com' && parse_url($appUrl, PHP_URL_HOST) === $host) {
             return null;
         }
 
         return $this->errorResponse('Préparation E2E autorisée uniquement sur presentation.klassci.com.', [], 403);
+    }
+
+    /** Copie uniquement la structure pédagogique, sans compte étudiant ni notification. */
+    private function promotionFictive(ESBTPClasse $modele, ESBTPAnneeUniversitaire $annee): ESBTPClasse
+    {
+        $code = 'TEST-'.Str::upper(Str::random(8));
+        $classe = ESBTPClasse::create([
+            'name' => 'PROMOTION FICTIVE '.$code,
+            'code' => $code,
+            'filiere_id' => $modele->filiere_id,
+            'niveau_etude_id' => $modele->niveau_etude_id,
+            'parcours_id' => $modele->parcours_id,
+            'systeme_academique' => 'LMD',
+            'annee_universitaire_id' => $annee->id,
+            'places_totales' => 3,
+            'is_active' => true,
+        ]);
+
+        foreach (range(1, 3) as $i) {
+            $id = DB::table('esbtp_etudiants')->insertGetId([
+                'matricule' => $code.'-'.$i,
+                'nom' => 'TEST FICTIF',
+                'prenoms' => 'Élève '.$i,
+                'sexe' => $i === 2 ? 'F' : 'M',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            DB::table('esbtp_inscriptions')->insert([
+                'etudiant_id' => $id,
+                'classe_id' => $classe->id,
+                'annee_universitaire_id' => $annee->id,
+                'filiere_id' => $classe->filiere_id,
+                'niveau_id' => $classe->niveau_etude_id,
+                'date_inscription' => today(),
+                'montant_scolarite' => 0,
+                'frais_inscription' => 0,
+                'status' => 'active',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        return $classe;
     }
 
     private function resolveClasse(?int $classeId): ESBTPClasse

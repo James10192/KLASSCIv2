@@ -20,6 +20,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ### Départements et délibérations LMD
 
+- En cas de refus de signature, le membre voit désormais le motif précis, notamment lorsqu’il tente de signer pour un autre membre.
 - Regrouper les domaines, mentions et parcours par département et désigner les responsables pour chaque année.
 - Préparer les ajustements du jury par semestre ou à l’année, projeter les simulations et conserver les notes d’origine.
 
