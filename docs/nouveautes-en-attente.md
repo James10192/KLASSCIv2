@@ -13,6 +13,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-28 · PR Nanan · Conseils adaptés aux choix en cours dans la démo de mise en service.
+
 ## Livraison du 28 décembre 2026
 
 Les quatre étapes de mise en service et les jurys figurent dans la fenêtre Nouveautés et le [changelog FR et EN](https://github.com/James10192/klassci-landing/commit/16d0cda9a82d697dc9116cfe1d472fc4d68120ef). Les anciennes vues ne sont plus accessibles sur Présentation. Les [comparatifs Chromium](https://github.com/James10192/KLASSCIv2/actions/runs/52377898373) montrent les vues Blade de 958b42a7a et bde5bafd5 sur données fictives à 1440 × 900, avec cadrage sur l’en-tête pour le jury. La recette sur Présentation a publié les jurys fictifs 10, 11 et 12, vérifié les trois PV et les six bulletins. Les essais de rattachement, projection et export sont distincts de ces captures.

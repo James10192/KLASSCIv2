@@ -21,6 +21,35 @@ final class ReponseDemo
         return ['texte' => trim($reponse['texte']), 'champs' => $reponse['champs'] ?? []];
     }
 
+    /** Seule l'interface sait si une proposition reste applicable au moment de l'affichage. */
+    public static function adapter(array $reponse, array $formulaire): array
+    {
+        $modifications = [];
+        foreach ($reponse['champs'] as $cle => $valeur) {
+            if (! array_key_exists($cle, $formulaire) || $cle === 'specialisation'
+                || (! is_string($valeur) && ! is_numeric($valeur))) {
+                continue;
+            }
+            $valeur = trim((string) $valeur);
+            if ($valeur !== '' && $valeur !== trim((string) $formulaire[$cle])) {
+                $modifications[$cle] = $valeur;
+            }
+        }
+
+        $phrases = preg_split('/(?<=[.!?])\s+|\R+/u', $reponse['texte']);
+        $texte = trim(implode(' ', array_filter($phrases, fn ($phrase) => ! preg_match('/pr[ée][ -]?rempl/iu', $phrase))));
+        if ($texte === '') {
+            $texte = match (true) {
+                (bool) $modifications => 'Voici les changements proposés. Vérifiez-les avant de les appliquer.',
+                ! empty($formulaire['staff']) => 'La fonction '.$formulaire['staff'].' est déjà sélectionnée. Vous pouvez choisir « Simuler l’invitation ».',
+                ! empty($formulaire['mode']) => 'Le mode est déjà sélectionné. Vous pouvez continuer.',
+                default => 'Aucun changement proposé. Vérifiez les informations du formulaire.',
+            };
+        }
+
+        return ['texte' => $texte, 'champs' => $modifications];
+    }
+
     /** Ne pas réinjecter les anciennes réponses JSON incomplètes dans les tours suivants. */
     public static function historique(array $messages): array
     {

@@ -7,6 +7,7 @@ use App\Domain\Assistant\Fournisseurs\EvenementModele;
 use App\Domain\Assistant\Modeles\ModeleIa;
 use App\Domain\Assistant\Routage\Decision;
 use App\Domain\Assistant\Routage\Routeur;
+use App\Http\Controllers\Onboarding\ReponseDemo;
 use App\Models\User;
 use Illuminate\Support\ViewErrorBag;
 use PHPUnit\Framework\Assert;
@@ -56,6 +57,23 @@ class DemonstrationTest extends TestCase
         $this->post('/onboarding/demo/mode', ['mode' => 'bts']);
         $this->get('/onboarding/demo')->assertSee('Voici le BTS')->assertSee('ast-integrated')->assertDontSee('ast-launcher');
         $this->post('/onboarding/demo/reset')->assertSessionMissing('demo_nanan_42');
+    }
+
+    public function test_seules_les_modifications_utiles_sont_proposees(): void
+    {
+        $champs = ['staff' => 'Secrétaire'];
+        $reponse = ReponseDemo::adapter(['texte' => 'Cliquez sur Préremplir.', 'champs' => $champs], $champs);
+        $this->assertSame([], $reponse['champs']);
+        $this->assertStringContainsString('Secrétaire', $reponse['texte']);
+        $this->assertStringContainsString('Simuler l’invitation', $reponse['texte']);
+        $this->assertStringNotContainsString('Préremplir', $reponse['texte']);
+        $autre = ReponseDemo::adapter(['texte' => 'Je propose Comptable.', 'champs' => ['staff' => 'Comptable']], $champs);
+        $this->assertSame(['staff' => 'Comptable'], $autre['champs']);
+        $classe = ReponseDemo::adapter([
+            'texte' => 'La mention est renseignée. Cliquez sur Préremplir.',
+            'champs' => ['mention' => 'Informatique', 'places' => 40, 'classe' => 'L1', 'autre' => 'x'],
+        ], ['mention' => 'Informatique', 'places' => '40', 'classe' => null]);
+        $this->assertSame(['texte' => 'La mention est renseignée.', 'champs' => ['classe' => 'L1']], $classe);
     }
 
     public function test_no_access_for_staff_or_other_tenants(): void
