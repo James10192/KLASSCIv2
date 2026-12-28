@@ -36,6 +36,18 @@ class OfficialDocumentServiceTest extends OfficialDocumentDatabaseTestCase
         self::assertNotNull($jury->fresh()->pv_genere_at);
     }
 
+    public function test_annual_heading_is_explicit_without_relabelling_archived_pvs(): void
+    {
+        $doc = $this->documents()->issueJuryPv($this->seedIssuableJury(), $this->actor());
+        $snapshot = $doc->snapshot;
+        $render = fn ($data) => view('pdf.lmd-jury-pv', ['snapshot' => $data, 'verificationCode' => $doc->reference])->render();
+        self::assertStringContainsString('2025-2026 · Semestre 1', $render($snapshot));
+        $snapshot['jury']['semester'] = null;
+        self::assertStringContainsString('2025-2026 · Délibération annuelle', $render($snapshot));
+        $snapshot['issuance']['template_version'] = 'lmd-jury-pv-v4';
+        self::assertStringContainsString('2025-2026 · Semestre —', $render($snapshot));
+    }
+
     public function test_snapshot_is_complete_canonical_and_pdf_uses_its_identity(): void
     {
         $document = $this->documents()->issueJuryPv($this->seedIssuableJury(), $this->actor());
@@ -47,7 +59,8 @@ class OfficialDocumentServiceTest extends OfficialDocumentDatabaseTestCase
         self::assertSame($document->version, $snapshot['document']['version']);
         self::assertSame($document->snapshot_sha256, hash('sha256', $canonical));
         self::assertSame(2, $snapshot['statistics']['total']);
-        self::assertSame('lmd-jury-pv-v4', $snapshot['issuance']['template_version']);
+        self::assertSame('lmd-jury-pv-v5', $snapshot['issuance']['template_version']);
+        self::assertSame('2025-2026', $snapshot['jury']['year']['label']);
         self::assertSame($snapshot['issuance']['template_version'], $document->fresh()->template_version);
         self::assertSame($snapshot['issuance']['renderer_version'], $document->fresh()->renderer_version);
         self::assertSame(2, $snapshot['calculation_summary']['untraced']);

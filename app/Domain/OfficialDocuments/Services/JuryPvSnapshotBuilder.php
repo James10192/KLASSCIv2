@@ -58,7 +58,7 @@ class JuryPvSnapshotBuilder
             'rules' => $this->rules(),
             'rules_origin' => 'settings_at_issuance_not_calculation_proof',
             'calculation_summary' => $this->calculationSummary($state['decisions']),
-            'issuance' => ['actor_id' => $actor->id, 'actor_name' => $actor->name, 'issued_at' => $issuedAt->toIso8601String(), 'template_version' => 'lmd-jury-pv-v4', 'renderer_version' => 'dompdf-v2'],
+            'issuance' => ['actor_id' => $actor->id, 'actor_name' => $actor->name, 'issued_at' => $issuedAt->toIso8601String(), 'template_version' => 'lmd-jury-pv-v5', 'renderer_version' => 'dompdf-v2'],
         ];
 
         // L'empreinte rattache l'annexe interne au PV sans en publier le contenu.
@@ -81,7 +81,13 @@ class JuryPvSnapshotBuilder
 
     private function juryData($jury): array
     {
-        return ['id' => $jury->id, 'label' => $jury->libelle, 'date' => $jury->date_jury?->toDateString(), 'observations' => $jury->observations, 'year' => ['id' => $jury->annee_universitaire_id, 'label' => $jury->anneeUniversitaire?->libelle], 'session' => ['id' => $jury->session_id, 'label' => $jury->session?->libelle], 'parcours' => ['id' => $jury->parcours_id, 'label' => $jury->parcours?->name, 'code' => $jury->parcours?->code], 'class' => ['id' => $jury->classe_id, 'label' => $jury->classe?->name], 'semester' => $jury->semestre];
+        // Le verrou de périmètre fournit la ligne brute, sans accesseurs Eloquent.
+        $year = $jury->anneeUniversitaire;
+        if ($year instanceof \stdClass) {
+            $year = (new \App\Models\ESBTPAnneeUniversitaire)->setRawAttributes((array) $year, true);
+        }
+
+        return ['id' => $jury->id, 'label' => $jury->libelle, 'date' => $jury->date_jury?->toDateString(), 'observations' => $jury->observations, 'year' => ['id' => $jury->annee_universitaire_id, 'label' => $year?->display_name], 'session' => ['id' => $jury->session_id, 'label' => $jury->session?->libelle], 'parcours' => ['id' => $jury->parcours_id, 'label' => $jury->parcours?->name, 'code' => $jury->parcours?->code], 'class' => ['id' => $jury->classe_id, 'label' => $jury->classe?->name], 'semester' => $jury->semestre];
     }
 
     private function memberData($member): array
