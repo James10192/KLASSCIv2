@@ -2,6 +2,24 @@
     const sheet = document.querySelector('.ob-sheet');
     const fields = () => Array.from(sheet.querySelectorAll('input[name]:not([type=hidden]),select[name]'))
         .filter(el => !el.disabled && !el.closest('form[hidden]'));
+    const snapshot = () => Object.fromEntries(fields()
+        .filter(el => el.checked || !['radio', 'checkbox'].includes(el.type))
+        .map(el => [el.name, el.value.trim()]));
+    const currentValues = () => ({...Object.fromEntries(fields().map(el => [el.name, ''])), ...snapshot()});
+    const clearSuggestion = () => document.querySelector('[data-demo-suggestion]')?.remove();
+    const guide = document.querySelector('.ast-guide');
+    const initial = guide?.textContent;
+    function updateGuide() {
+        if (!guide) return;
+        const {staff, mode} = currentValues();
+        const label = {bts: 'BTS', lmd: 'LMD', mixte: 'BTS et LMD'}[mode];
+        guide.textContent = staff
+            ? 'Camille Exemple · ' + staff + '. Si ce choix vous convient, cliquez sur « Simuler l’invitation ».'
+            : label ? 'Formation sélectionnée · ' + label + '. Vérifiez votre choix puis cliquez sur « Continuer ».' : initial;
+    }
+    sheet.addEventListener('input', clearSuggestion);
+    sheet.addEventListener('change', () => { clearSuggestion(); updateGuide(); });
+    updateGuide();
     function suggest(values, previous, panel) {
         const changes = fields().filter(el => Object.hasOwn(values,el.name)
             && el.type !== 'checkbox' && (el.type !== 'radio' || el.value === values[el.name])
@@ -20,24 +38,27 @@
                 el.dispatchEvent(new Event('change',{bubbles:true}));
             }
             button.remove();
-
             changes.find(el => el.offsetWidth)?.focus();
         };
         panel.$refs.saisie.parentElement.before(button);
     }
     window.dialogueDemo = async (panel, question) => {
-        document.querySelector('[data-demo-suggestion]')?.remove();
-        const values = Object.fromEntries(fields().map(el => [el.name,el.type === 'radio' || el.type === 'checkbox' ? '' : el.value]));
-        fields().filter(el => el.checked).forEach(el => values[el.name] = el.value);
+        clearSuggestion();
+        const values = currentValues();
+        const action = Array.from(sheet.querySelectorAll('button.ob-primary'))
+            .find(button => button.offsetWidth && !button.disabled)?.textContent.trim();
         const demo = panel.cfg.simulation;
         panel.controleur = new AbortController();
         const response = await fetch(panel.cfg.routes.message, {
             method: 'POST', headers: panel.enTetes('application/json'), signal: panel.controleur.signal,
-            body: JSON.stringify({message: question, step: demo.step, fields: values, nouveau: !!demo.nouveau})
+            body: JSON.stringify({message: question, step: demo.step, action, fields: values, nouveau: !!demo.nouveau})
         });
         if (!response.ok || response.redirected) throw panel.erreurHttp(response.status);
         const result = await response.json();
         demo.nouveau = false;
+        if (JSON.stringify(currentValues()) !== JSON.stringify(values)) {
+            return {texte: 'Le formulaire a changé depuis votre question. Je conserve votre saisie. Vous pouvez me demander de la vérifier.'};
+        }
         suggest(result.champs, values, panel);
         return result;
     };
