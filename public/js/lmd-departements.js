@@ -146,9 +146,19 @@ function departementsLmd(initial, routes) {
         },
         async request(url, body) {
             const headers = {Accept:'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]').content};
-            const res=await fetch(url,{headers,cache:'no-store',...(body?{method:'POST',body:JSON.stringify(body),headers:{...headers,'Content-Type':'application/json'}}:{})});
+            const res=await fetch(url,{headers,cache:'no-store',...(body?{method:'POST',body:JSON.stringify(body),headers:{...headers,'Content-Type':'application/json'}}:{})}).catch(() => {
+                throw Error('Connexion interrompue. Vérifiez votre réseau avant de réessayer.');
+            });
+            if (res.redirected || [401, 419].includes(res.status)) throw Error('Votre session a expiré. Reconnectez-vous avant de poursuivre.');
+            if (res.status === 403) throw Error('Vous ne disposez pas des droits nécessaires pour cette action.');
+            if (res.status === 429) throw Error('Trop de demandes. Patientez un instant avant de réessayer.');
             const data=await res.json().catch(()=>null);
-            if (!res.ok || !data) throw Error(Object.values(data?.errors || {}).flat().join(' ') || data?.message || 'Impossible de charger les départements. Vérifiez votre session.');
+            if (res.status === 409) throw Error('Les données ont changé. Vérifiez la version de l’année et refaites l’aperçu avant de confirmer.');
+            if (res.status === 422) {
+                const messages = Object.values(data?.errors || {}).flat().filter(m => typeof m === 'string' && !/departements\.\d+|validation\./i.test(m));
+                throw Error([...new Set(messages)].join(' ') || 'Vérifiez les champs du formulaire et les rattachements avant de réessayer.');
+            }
+            if (!res.ok || !data) throw Error('Impossible de terminer cette action. Vérifiez les départements de l’année avant de réessayer.');
             return data;
         },
         async run(task) {

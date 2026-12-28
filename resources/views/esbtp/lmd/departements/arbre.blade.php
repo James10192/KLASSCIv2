@@ -8,11 +8,14 @@
         <p>Un domaine inclut ses mentions et leurs parcours actuels et futurs. Une règle plus précise reste prioritaire. Utilisez « Hériter » pour retirer une exception.</p>
     @endif
     <div class="jhm-row jhm-controls">
-        <label class="dpt-search">Rechercher une formation ou une classe<input type="search" x-model.debounce.180ms="query" placeholder="Domaine, mention, parcours, classe"></label>
+        <label class="dpt-search">Rechercher une formation ou une classe<input type="search" x-ref="formation" x-model.debounce.180ms="query" placeholder="Domaine, mention, parcours, classe"></label>
         <button class="jhm-btn" @click="openKeys=openKeys.length ? [] : rows.filter(r=>r.children).map(r=>r.key)" x-text="openKeys.length ? 'Tout replier' : 'Tout déplier'" :disabled="!!query || !rows.length"></button>
     </div>
     <div class="dpt-tree">
-        <p x-show="!visible.length" x-text="query ? 'Aucun résultat pour cette recherche.' : 'Aucune formation disponible cette année.'"></p>
+        <div class="jhm-row" x-show="!visible.length" x-cloak>
+            <p role="status" x-text="rows.length ? 'Aucune formation ni classe ne correspond à votre recherche.' : 'Aucune formation disponible dans ce périmètre. Vérifiez l’année et les rattachements avec la scolarité.'"></p>
+            <button type="button" class="jhm-btn" x-show="rows.length && query" @click="query=''; $refs.formation.focus()">Effacer la recherche</button>
+        </div>
         <template x-for="r in visible" :key="r.key">
             <div class="dpt-node" :class="'dpt-level-'+r.parents.length">
                 <button class="dpt-folder" x-show="r.children" :disabled="!!query" @click="expand(r.key)" :aria-expanded="!!query || openKeys.includes(r.key)" :aria-label="'Afficher ou masquer '+r.nom">

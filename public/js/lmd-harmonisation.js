@@ -1,3 +1,25 @@
+// Ne jamais présenter les identifiants internes de validation ni les erreurs serveur.
+window.messageHarmonisation = function (response, data) {
+    if (response.redirected || [401,419].includes(response.status)) return 'Votre session a expiré. Reconnectez-vous pour continuer.';
+    if (response.status === 403) return 'Vous n’avez pas accès à cette action.';
+    if (response.status === 429) return 'Patientez un instant avant de réessayer.';
+    const lisible = texte => typeof texte === 'string' && !/(SQLSTATE|Exception|Stack trace|^The |\w+\.\d+\.|\w+_\w+|^Unprocessable|^validation\.)/i.test(texte);
+    if (response.status === 409) return lisible(data?.message) ? data.message : 'La séance a changé. Actualisez les données.';
+    if (response.status === 422) {
+        const messages = Object.entries(data?.errors || {}).flatMap(([champ, erreurs]) => {
+            if (champ.startsWith('regles.')) return 'Vérifiez les critères, les plafonds et les correspondances de notes.';
+            if (champ === 'user_id') return 'Sélectionnez un membre de la séance.';
+            if (/^ids(\.|$)/.test(champ)) return 'Sélectionnez les dossiers à traiter.';
+            if (/^cibles(\.|$)/.test(champ)) return 'Vérifiez les jurys destinataires.';
+            if (champ === 'signature') return 'Reprenez la comparaison avant de confirmer.';
+            if (!Array.isArray(erreurs)) return [];
+            return erreurs.map(texte => lisible(texte) ? texte : 'Vérifiez les informations saisies.');
+        });
+        return [...new Set(messages)].join('\n') || (lisible(data?.message) ? data.message : 'Vérifiez les informations saisies.');
+    }
+    return 'Impossible de terminer cette opération. Vérifiez votre connexion puis réessayez.';
+};
+
 window.harmonisationJury = function (base, juryId, options) {
     const url = juryId ? base + '/' + juryId : base;
     const numbers = new Intl.NumberFormat('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -10,6 +32,10 @@ window.harmonisationJury = function (base, juryId, options) {
         ids:[], preview:null, nominatif:false, recipient:'', confirmation:null, change:'',
         classeSearch:'', confirmationText:'', rulesDirty:false, roomPage:0,
         init() { if (juryId && options.active) this.run(() => this.read()); },
+        correspondance(libelle) {
+            const terme = this.classeSearch.trim().toLocaleLowerCase('fr');
+            return !terme || libelle.toLocaleLowerCase('fr').includes(terme);
+        },
         fmt(value) { return value == null || value === '' ? '—' : numbers.format(value); },
         identify(d) { return d ? [d.code, d.nom, d.matricule].filter(Boolean).join(' · ') : '—'; },
         label(id) { return this.identify(this.etat.dossiers.find(d=>d.etudiant_id===id)); },
@@ -61,12 +87,12 @@ window.harmonisationJury = function (base, juryId, options) {
             }
             const response = await fetch(root+'/'+path,config);
             const data = await response.json().catch(()=>null);
-            if (!response.ok || !data) {
+            if (!response.ok || response.redirected || !data) {
                 if ([401,403,419].includes(response.status) || response.redirected) {
                     this.ready=false; this.selected=null; this.etat={dossiers:[],lignes:[]}; this.preview=null;this.ids=[];
                 }
                 if (response.status===409) this.stale=true;
-                throw Error(Object.values(data?.errors || {}).flat().join('\n') || data?.message || 'Accès interrompu. Vérifiez votre connexion et votre session.');
+                throw Error(window.messageHarmonisation(response, data));
             }
             return data;
         },
@@ -74,7 +100,7 @@ window.harmonisationJury = function (base, juryId, options) {
             if (this.busy) return;
             this.busy=true; this.error=''; this.message='';
             try { await task(); }
-            catch (e) { this.error=e.message; this.$nextTick(()=>this.$refs.error.focus()); }
+            catch (e) { this.error=e instanceof TypeError ? 'Connexion interrompue. Actualisez les données avant de réessayer.' : e.message; this.$nextTick(()=>this.$refs.error.focus()); }
             finally { this.busy=false; }
         },
         async read(keepRules=false) {

@@ -3,6 +3,9 @@ window.syntheseDepartements = function(url) {
     return {
         bilan:vide(), champ:'', titre:'', recherche:'', charge:false, attente:false, alerte:'', retour:'',
         groupe:null,source:null,cibles:[],comparaison:null,
+        get filtreActif(){
+            return Object.entries(this.bilan.selection).some(([champ, valeur]) => champ !== 'annee' && valeur != null && valeur !== '');
+        },
         get possibilites(){
             return Object.entries(this.bilan.choix[this.champ]||{}).filter(([,v])=>v.toLowerCase().includes(this.recherche.trim().toLowerCase()));
         },
@@ -35,13 +38,13 @@ window.syntheseDepartements = function(url) {
             if(response.ok && !response.redirected) return response;
             if([401,403,419].includes(response.status)||response.redirected){this.bilan=vide();this.reference();this.charge=false;}
             const error=await response.json().catch(()=>null);
-            throw Error(error?.message||'Accès interrompu. Actualisez la synthèse.');
+            throw Error(window.messageHarmonisation(response, error));
         },
         async operation(action){
             if(this.attente)return;
             this.attente=true;this.alerte='';this.retour='';
             try {await action();}
-            catch(e){this.comparaison=null;this.alerte=e.message;}
+            catch(e){this.comparaison=null;this.alerte=(e instanceof TypeError || e instanceof SyntaxError) ? 'Impossible de charger la synthèse. Vérifiez votre connexion puis actualisez.' : e.message;}
             finally{this.attente=false;}
         },
         charger(filtres=this.bilan.selection){

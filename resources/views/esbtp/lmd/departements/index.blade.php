@@ -37,7 +37,7 @@
     </header>
     <div role="alert" tabindex="-1" class="jhm-error" x-ref="error" x-show="error" x-text="error" x-cloak></div>
     <div role="status" class="jhm-info" x-show="message" x-text="message" x-cloak></div>
-    <p class="jhm-info" x-show="!state.annee" x-cloak>Créez une année universitaire pour organiser les départements.</p>
+    <p class="jhm-info" x-show="!state.annee" x-cloak>Aucune année universitaire disponible. Demandez à la scolarité de vérifier le calendrier.</p>
     <div class="jhm-bar jhm-controls" x-show="state.annee">
         <div class="jhm-row" aria-label="Année universitaire" role="group">
             <template x-for="a in state.annees" :key="a.id">
@@ -59,7 +59,7 @@
                             <small x-text="[d.code,d.archive ? 'Archivé' : (counts[i]?.parcours ?? 0)+' parcours · '+(counts[i]?.classes ?? 0)+(counts[i]?.classes===1?' classe':' classes')].filter(Boolean).join(' · ')"></small>
                         </button>
                     </template>
-                    <p x-show="!list.length">Aucun département disponible pour cette année.</p>
+                    <p x-show="!list.length">Aucun département visible pour cette année.</p>
                 </div>
                 @if($etat['droits']['manage'])
                     <details x-show="!list.length && state.annees.length>1">
@@ -81,9 +81,10 @@
             <section class="jhm-sheet jhm-stack" x-show="!item">
                 <h2>Organisation de l’année</h2>
                 @if($etat['droits']['manage'])
-                    <p>Créez un département, puis sélectionnez les domaines, mentions ou parcours qui le composent.</p>
+                    <p><span x-show="state.domaines.length">Choisissez « Nouveau département », puis sélectionnez les domaines, mentions ou parcours à rattacher.</span>
+                        <span x-show="!state.domaines.length">Aucune formation à rattacher pour cette année. Vérifiez l’année sélectionnée et le catalogue des formations LMD avant de créer un département.</span></p>
                 @else
-                    <p>Seuls les départements de votre périmètre sont visibles. Vérifiez vos affectations auprès de votre établissement.</p>
+                    <p>Vérifiez l’année sélectionnée. Si un département manque, demandez à la scolarité de vérifier votre affectation.</p>
                 @endif
             </section>
             <template x-if="item">

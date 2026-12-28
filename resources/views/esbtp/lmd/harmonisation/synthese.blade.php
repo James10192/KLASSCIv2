@@ -35,10 +35,13 @@
                 <template x-for="[k,label] in possibilites" :key="k">
                     <button class="jhm-btn" :aria-pressed="String(bilan.selection[champ])===k" x-text="label" @click="$refs.filtre.close(); filtrer(k)"></button>
                 </template>
-                <p x-show="!possibilites.length">Aucun résultat</p>
+                <p role="status" x-show="!possibilites.length">Aucun résultat. Essayez un autre terme.</p>
             </div>
         </dialog>
-        <p x-show="charge && !bilan.rows.length">Aucun jury accessible pour cette sélection. Vérifiez les rattachements et les droits de consultation des statistiques.</p>
+        <div class="jhm-info jhm-bar" x-show="charge && !attente && !alerte && !bilan.rows.length">
+            <p role="status" x-text="filtreActif ? 'Aucun jury ne correspond aux filtres sélectionnés.' : 'La synthèse sera disponible dès qu’un jury de classe figurera dans votre périmètre.'"></p>
+            <button type="button" class="jhm-btn" x-show="filtreActif" @click="charger({})">Réinitialiser les filtres</button>
+        </div>
         <template x-for="g in bilan.rows" :key="g.id">
             <details>
                 <summary><span x-text="g.nom"></span>
