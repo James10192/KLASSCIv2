@@ -30,7 +30,7 @@ class CLILMDJuryE2EController extends BaseApiController
         }
 
         $data = $request->validate([
-            'confirm' => ['required', 'in:presentation-lmd-jury-e2e,presentation-jury-fictif'],
+            'confirm' => ['required', 'in:presentation-lmd-jury-e2e,presentation-jury-fictif,presentation-jury-annuel-fictif'],
             'classe_id' => ['nullable', 'integer', 'exists:esbtp_classes,id'],
             'semestre' => ['nullable', 'integer', 'between:1,10'],
             'students_limit' => ['nullable', 'integer', 'between:1,12'],
@@ -43,20 +43,31 @@ class CLILMDJuryE2EController extends BaseApiController
                 $actorId = $request->user()->id;
                 $classe = $this->resolveClasse($data['classe_id'] ?? null);
                 $annee = $this->resolveAnnee($classe);
-                $isole = $data['confirm'] === 'presentation-jury-fictif';
+                $annuel = $data['confirm'] === 'presentation-jury-annuel-fictif';
+                $isole = $annuel || $data['confirm'] === 'presentation-jury-fictif';
                 if ($isole) {
                     $classe = $this->promotionFictive($classe, $annee);
                 }
                 $semestre = (int) ($data['semestre'] ?? ($classe->getSemestresLMD()[0] ?? 1));
-                $students = $this->studentsForClasse($classe, $annee, (int) ($data['students_limit'] ?? 3));
+                $students = $this->studentsForClasse($classe, $annee, $annuel ? 3 : (int) ($data['students_limit'] ?? 3));
 
                 if ($students->isEmpty()) {
                     throw new \RuntimeException('Aucun étudiant actif disponible pour préparer le jury LMD E2E.');
                 }
 
-                $this->ensureValidatedGradeSheet($classe, $annee, $semestre, $actorId);
-                $this->ensureBulletins($students, $classe, $annee, $semestre, $actorId);
-                $jury = $this->ensureJury($classe, $annee, $semestre, $actorId, (bool) ($data['force_new'] ?? false));
+                $periodes = $annuel ? array_values(array_unique($classe->getSemestresLMD())) : [$semestre];
+                if ($annuel && (count($periodes) !== 2 || $students->count() !== 3)) {
+                    throw new \RuntimeException('La recette annuelle exige deux semestres et trois inscriptions fictives.');
+                }
+                $jurysSemestriels = [];
+                foreach ($periodes as $index => $periode) {
+                    $this->ensureValidatedGradeSheet($classe, $annee, $periode, $actorId);
+                    $this->ensureBulletins($students, $classe, $annee, $periode, $actorId, $index);
+                    if ($annuel) {
+                        $jurysSemestriels[$periode] = $this->ensureJury($classe, $annee, $periode, $actorId, true)->id;
+                    }
+                }
+                $jury = $this->ensureJury($classe, $annee, $annuel ? null : $semestre, $actorId, $annuel || (bool) ($data['force_new'] ?? false));
                 // Les deux comptes de recette doivent signer eux-mêmes dans KLASSCI.
                 if (! $isole) {
                     $this->ensureSignedMembers($jury, $actorId);
@@ -71,6 +82,7 @@ class CLILMDJuryE2EController extends BaseApiController
                     'created_decisions' => $created,
                     'readiness' => $readiness,
                     'students_count' => $students->count(),
+                    'jurys_semestriels' => $jurysSemestriels,
                 ];
             });
         } catch (\Throwable $exception) {
@@ -81,6 +93,7 @@ class CLILMDJuryE2EController extends BaseApiController
         return $this->successResponse($this->formatStatusPayload($result['jury'], $deliberation, [
             'created_decisions' => $result['created_decisions'],
             'students_count' => $result['students_count'],
+            'jurys_semestriels' => $result['jurys_semestriels'],
             'readiness' => $result['readiness'],
         ]), 'Jury LMD E2E préparé.');
     }
@@ -228,7 +241,7 @@ class CLILMDJuryE2EController extends BaseApiController
         ])->save();
     }
 
-    private function ensureBulletins($students, ESBTPClasse $classe, ESBTPAnneeUniversitaire $annee, int $semestre, int $actorId): void
+    private function ensureBulletins($students, ESBTPClasse $classe, ESBTPAnneeUniversitaire $annee, int $semestre, int $actorId, int $periodeIndex = 0): void
     {
         foreach ($students->values() as $index => $student) {
             ESBTPLMDBulletin::query()->updateOrCreate(
@@ -242,8 +255,8 @@ class CLILMDJuryE2EController extends BaseApiController
                     'parcours_id' => $classe->parcours_id,
                     'niveau' => optional($classe->niveau)->name,
                     'parcours_label' => optional($classe->parcours)->name,
-                    'moyenne_generale' => 14.5 - ($index * 1.2),
-                    'credits_capitalises' => $index === 2 ? 24 : 30,
+                    'moyenne_generale' => $periodeIndex === 1 ? [15.5, 10.7, 8.9][$index] : 14.5 - ($index * 1.2),
+                    'credits_capitalises' => $periodeIndex === 1 ? [30, 30, 12][$index] : ($index === 2 ? 24 : 30),
                     'credits_totaux' => 30,
                     'rang' => $index + 1,
                     'effectif' => $students->count(),
@@ -256,9 +269,9 @@ class CLILMDJuryE2EController extends BaseApiController
         }
     }
 
-    private function ensureJury(ESBTPClasse $classe, ESBTPAnneeUniversitaire $annee, int $semestre, int $actorId, bool $forceNew): ESBTPLMDJury
+    private function ensureJury(ESBTPClasse $classe, ESBTPAnneeUniversitaire $annee, ?int $semestre, int $actorId, bool $forceNew): ESBTPLMDJury
     {
-        $baseLabel = "E2E LMD 360 {$classe->name} S{$semestre}";
+        $baseLabel = "E2E LMD 360 {$classe->name} ".($semestre === null ? 'ANNUEL' : "S{$semestre}");
         $jury = $forceNew ? null : ESBTPLMDJury::query()
             ->where('libelle', $baseLabel)
             ->whereNotIn('status', ['publie', 'archive'])
