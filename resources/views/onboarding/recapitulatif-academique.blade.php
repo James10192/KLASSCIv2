@@ -14,12 +14,14 @@
         </dd>
     @endforeach
 </dl>
-@if(!$plan['annee']['courante'])
+@if($demo ?? false)
+    <p>Simulation uniquement. Aucun changement dans votre école.</p>
+@elseif(!$plan['annee']['courante'])
     <p>Cette année deviendra l’année courante pour toute l’école.</p>
 @endif
-<form action="{{ route('onboarding.academique.confirmer') }}" method="post" class="ob-actions">
+<form action="{{ ($demo ?? false) ? route('demo.action', 'confirmer') : route('onboarding.academique.confirmer') }}" method="post" class="ob-actions">
     @csrf
     <input type="hidden" name="ticket" value="{{ $ticket }}">
-    <a data-correct href="{{ route('onboarding.index', ['step'=>'academique']) }}" class="ob-secondary">Corriger</a>
+    <a data-correct href="{{ route(($demo ?? false) ? 'demo.index' : 'onboarding.index', ['step'=>'academique']) }}" class="ob-secondary">Corriger</a>
     <button class="ob-primary">Confirmer et continuer</button>
 </form>

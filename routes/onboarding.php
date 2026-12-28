@@ -12,3 +12,12 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
 });
 
 require __DIR__.'/onboarding-personnel.php';
+
+Route::prefix('onboarding/demo')->name('demo.')->middleware(['auth', 'installed', 'force.password.change', 'permission:system.manage'])
+    ->group(function () {
+        $controller = \App\Http\Controllers\Onboarding\DemonstrationController::class;
+        Route::get('/', $controller)->name('index');
+        Route::post('/{action}', $controller)->whereIn('action', [
+            'mode', 'brouillon', 'apercu', 'confirmer', 'inscription', 'personnel', 'finish', 'reset',
+        ])->name('action');
+    });

@@ -12,6 +12,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Démonstration de la mise en route
+
+Sur presentation, le superadmin peut tester le parcours depuis les paramètres. La simulation conserve les choix dans la session sans créer de données scolaires ni envoyer de courriel.
+
 ### Mise en route avec Nanan
 
 Le premier responsable d’une nouvelle école choisit BTS, LMD ou les deux, prépare l’année et ouvre sa première classe. Il peut reprendre son brouillon, reporter l’inscription et inviter ses collègues. Les écoles déjà installées gardent leur affichage et peuvent prévisualiser les changements dans les paramètres.
