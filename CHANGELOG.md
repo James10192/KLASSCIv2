@@ -12,12 +12,11 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
-- **Jury LMD** — En cas de refus de signature, le membre voit désormais le motif précis, notamment lorsqu’il tente de signer pour un autre membre.
-
 - Nanan utilise le même panneau dans la démonstration et le tableau de bord. Elle indique comment rattacher une classe de tronc commun à sa mention sans créer de parcours.
 
 ### Départements et délibérations LMD
 
+- En cas de refus de signature, le membre voit désormais le motif précis, notamment lorsqu’il tente de signer pour un autre membre.
 - Regrouper les domaines, mentions et parcours par département et désigner les responsables pour chaque année.
 - Préparer les ajustements du jury par semestre ou à l’année, projeter les simulations et conserver les notes d’origine.
 
