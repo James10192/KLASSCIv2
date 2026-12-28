@@ -529,7 +529,9 @@ class ESBTPLMDJuryController extends Controller
 
     public function genererPv(ESBTPLMDJury $jury): JsonResponse
     {
-        abort_unless(auth()->user()?->can('lmd.jury.publish'), 403);
+        abort_unless(auth()->user()?->can('lmd.jury.publish')
+            || (request()->routeIs('harmonisation.emettre') && auth()->user()?->can('lmd.harmonisation.issue')
+                && \App\Services\LMD\HarmonisationSeance::autorise(auth()->user(), $jury)), 403);
 
         $readiness = $this->delib->verifierReadiness($jury);
         if (! $readiness['ok']) {

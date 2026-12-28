@@ -390,7 +390,7 @@
         </td>
         <td class="lmd-header-document">
             <div class="lmd-header-title">
-                BULLETIN SEMESTRIEL DE NOTES — {{ $semestre }}{{ $semestre == 1 ? 'er' : 'ème' }} semestre
+                BULLETIN SEMESTRIEL DE NOTES — @if(!empty($bulletin->rectification_jury_at))Rectificatif · @endif {{ $semestre }}{{ $semestre == 1 ? 'er' : 'ème' }} semestre
             </div>
             <table class="lmd-header-meta" border="0" cellspacing="0" cellpadding="0">
                 <tr>

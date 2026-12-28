@@ -1,0 +1,183 @@
+window.harmonisationJury = function (base, juryId, options) {
+    const url = juryId ? base + '/' + juryId : base;
+    const numbers = new Intl.NumberFormat('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const clone = value => JSON.parse(JSON.stringify(value));
+    const initial = () => ({groupes: [], mapping: {td: [], cm: [], tp: []}});
+    return {
+        base, url, options, enabled:options.active, busy:false, error:'', message:'', ready:false, stale:false,
+        etat:{dossiers:[], lignes:[], pilote:null, acteur:0}, rules:initial(), pv:'', files:[], file:null,
+        selected:null, mat:null, row:{}, result:null, search:'', subject:'', filter:'all', limit:30,
+        ids:[], preview:null, nominatif:false, recipient:'', confirmation:null, change:'',
+        classeSearch:'', confirmationText:'', rulesDirty:false, roomPage:0,
+        init() { if (juryId && options.active) this.run(() => this.read()); },
+        fmt(value) { return value == null || value === '' ? '—' : numbers.format(value); },
+        identify(d) { return d ? [d.code, d.nom, d.matricule].filter(Boolean).join(' · ') : '—'; },
+        label(id) { return this.identify(this.etat.dossiers.find(d=>d.etudiant_id===id)); },
+        verdict(key) { return (key || 'À vérifier').replaceAll('_',' '); },
+        get pilot() { return !!this.etat.pilote && this.etat.pilote === this.etat.acteur; },
+        get filtered() {
+            const term = this.search.trim().toLocaleLowerCase('fr');
+            const drafts = new Set(this.etat.lignes.filter(l=>l.statut==='brouillon').map(l=>l.etudiant_id));
+            return this.etat.dossiers.filter(d => (!term || this.identify(d).toLocaleLowerCase('fr').includes(term))
+                && (this.filter==='all' || (this.filter==='draft' ? drafts.has(d.etudiant_id) : !!d.eligible === (this.filter==='eligible'))));
+        },
+        get subjects() {
+            const groups = new Map();
+            for (const m of this.selected?.matieres || []) {
+                const name = 'S'+m.semestre+' · '+(m.ue || 'Hors UE');
+                if (!(m.matiere+' '+name).toLowerCase().includes(this.subject.toLowerCase())) continue;
+                if (!groups.has(name)) groups.set(name, []);
+                groups.get(name).push(m);
+            }
+            return Array.from(groups, ([name,items])=>({name,items}));
+        },
+        get drafts() { return this.etat.lignes.filter(l=>l.statut==='brouillon'); },
+        get chosen() { return this.drafts.filter(l=>this.ids.includes(l.id)); },
+        get isolatedException() { return this.chosen.some(l=>l.derogation) && new Set(this.chosen.map(l=>l.etudiant_id)).size>1; },
+        get selfReview() { return this.options.double && this.chosen.some(l=>l.auteur_id===this.etat.acteur); },
+        get conforming() {
+            const separate = new Set(this.drafts.filter(l=>l.derogation || (this.options.double && l.auteur_id===this.etat.acteur)).map(l=>l.etudiant_id));
+            return this.drafts.filter(l=>!separate.has(l.etudiant_id)).map(l=>l.id);
+        },
+        get roomIds() { return this.filtered.slice(this.roomPage*8,this.roomPage*8+8).map(d=>d.etudiant_id); },
+        get exportQuery() {
+            const q = new URLSearchParams({nominatif: this.nominatif ? '1' : '0'});
+            if (this.filtered.length!==this.etat.dossiers.length) q.set('ids', this.filtered.map(d=>d.etudiant_id).join(','));
+            return '?' + q.toString();
+        },
+        resetFilter() { this.limit=30; this.roomPage=0; },
+        async request(path, payload=null, root=url) {
+            const headers = {Accept:'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]').content};
+            const config = {headers,cache:'no-store'};
+            if (payload !== null) {
+                config.method='POST';
+                if (payload instanceof FormData) {
+                    payload.set('version',this.etat.version);
+                    config.body=payload;
+                } else {
+                    headers['Content-Type']='application/json';
+                    config.body=JSON.stringify({...payload,version:this.etat.version});
+                }
+            }
+            const response = await fetch(root+'/'+path,config);
+            const data = await response.json().catch(()=>null);
+            if (!response.ok || !data) {
+                if ([401,403,419].includes(response.status) || response.redirected) {
+                    this.ready=false; this.selected=null; this.etat={dossiers:[],lignes:[]}; this.preview=null;this.ids=[];
+                }
+                if (response.status===409) this.stale=true;
+                throw Error(Object.values(data?.errors || {}).flat().join('\n') || data?.message || 'Accès interrompu. Vérifiez votre connexion et votre session.');
+            }
+            return data;
+        },
+        async run(task) {
+            if (this.busy) return;
+            this.busy=true; this.error=''; this.message='';
+            try { await task(); }
+            catch (e) { this.error=e.message; this.$nextTick(()=>this.$refs.error.focus()); }
+            finally { this.busy=false; }
+        },
+        async read(keepRules=false) {
+            const current=this.selected?.etudiant_id;
+            const data=await this.request('etat');
+            this.etat=data;
+            if (!keepRules || !this.rulesDirty) {
+                this.rules={...initial(),...clone(data.regles)};
+                this.rulesDirty=false;
+            }
+            this.pv=data.reference || '';
+            this.ready=true; this.stale=false; this.ids=[]; this.preview=null;
+            this.open(data.dossiers.find(d=>d.etudiant_id===current) || null);
+        },
+        saveOptions() {
+            this.run(async()=>{
+                await this.request('options',this.options,base);
+                this.message='Paramètres enregistrés.';
+                this.enabled=this.options.active;
+                if (juryId && this.options.active) await this.read();
+                else this.ready=false;
+            });
+        },
+        ask(text, task) {
+            this.confirmationText=text; this.confirmation=task;
+            this.$refs.confirm.showModal();
+        },
+        confirmAction() {
+            this.$refs.confirm.close();
+            const fn=this.confirmation;
+            this.confirmation=null;
+            fn();
+        },
+        open(d,focus=false) {
+            this.selected=d; this.subject=''; this.mat=null; this.row={}; this.result=null;
+            if (d && focus) this.$nextTick(()=>this.$refs.detail.focus());
+        },
+        choose(m) {
+            this.mat=m; this.result=null;
+            this.row={etudiant_id:this.selected.etudiant_id,matiere_id:m.matiere_id,semestre:m.semestre,
+                composante:'td',evaluation_id:null,objectif:'matiere',points:null,motif:'',vote:null,derogation:!this.selected.eligible};
+            this.$nextTick(()=>this.$refs.editor.focus());
+        },
+        issue() {
+            this.ask('Émettre le PV officiel et verrouiller les décisions de ce jury ?',()=>this.run(()=>this.mutate('emettre',{})));
+        },
+        async mutate(path,payload) {
+            const data=await this.request(path,payload);
+            this.message=data.pv ? ('PV émis · '+data.pv.numero) : (data.message || 'Enregistré.');
+            this.stale=true;
+            await this.read(path!=='regles');
+            window.dispatchEvent(new CustomEvent('toast',{detail:{type:'success',message:this.message}}));
+        },
+        simulate() {
+            this.result=null;
+            const input=clone(this.row);
+            if (input.points==='') input.points=null;
+            if (input.composante!=='evaluation') input.evaluation_id=null;
+            this.run(async()=>{
+                const {resultat}=await this.request('simuler',{ligne:input});
+                this.row={...input,points:resultat.points};
+                this.result=resultat;
+            });
+        },
+        save() {
+            if (!this.result) return;
+            this.run(()=>this.mutate('saisir',{ligne:clone(this.row)}));
+        },
+        batch(action) {
+            const ids=Array.from(this.ids);
+            if (!ids.length) return;
+            this.ask((action==='valider'?'Valider':'Annuler')+' les '+ids.length+' propositions cochées ?',
+                ()=>this.run(()=>this.mutate(action,{ids})));
+        },
+        addCondition(group) { group.push({champ:'moyenne',operateur:'>=',valeur:0}); this.rulesDirty=true; },
+        saveRules() {
+            const old=new Map(this.etat.dossiers.map(d=>[d.etudiant_id,d.eligible]));
+            this.ask('Appliquer les conditions et revoir les dossiers concernés ?',()=>this.run(async()=>{
+                await this.mutate('regles',{regles:this.rules});
+                const changed=this.etat.dossiers.filter(d=>old.get(d.etudiant_id)!==d.eligible);
+                this.change=changed.length ? changed.map(d=>d.code+(d.eligible?' entre':' sort')).join(' · ') : 'La liste des bénéficiaires reste identique.';
+            }));
+        },
+        upload() {
+            const form=new FormData(this.$refs.justif);
+            this.run(async()=>{await this.mutate('pv',form);this.$refs.justif.querySelector('[type=file]').value='';});
+        },
+        importSheet(confirm) {
+            const form=new FormData();
+            form.set('fichier',this.file);
+            form.set('confirmer',confirm?'1':'0');
+            if (confirm) this.ask('Créer les brouillons du classeur contrôlé ?',()=>this.run(async()=>{
+                await this.mutate('importer',form);this.file=null;this.$refs.xlsx.value='';
+            }));
+            else this.run(async()=>{this.preview=null;this.preview=(await this.request('importer',form)).lignes;});
+        },
+        project(mode,extra={}) {
+            this.run(async()=>{
+                const data=await this.request('projeter',{mode,...extra});
+                this.message=data.message || 'Projection mise à jour.';
+                if (data.version!=null) this.etat.version=data.version;
+                if (['prendre','ceder','stop'].includes(mode)) await this.read(true);
+            });
+        }
+    };
+};

@@ -61,7 +61,7 @@ final class LmdGenerationEvaluationReplay
         return ['status' => $nombre === 0 ? 'unavailable' : ($incomplet ? 'partial' : 'replay_match'), 'ecue_count' => $nombre];
     }
 
-    private static function session(array $session): ?float
+    public static function session(array $session): ?float
     {
         $mode = $session['mode'] ?? null;
         $notes = $session['notes'] ?? null;
@@ -98,6 +98,32 @@ final class LmdGenerationEvaluationReplay
             $normalisee = $note['absent'] ? 0.0 : (float) $note['valeur'] / (float) $note['bareme_effectif'] * 20;
             $totaux[$partie][0] += $normalisee * $coefficient;
             $totaux[$partie][1] += $coefficient;
+        }
+        // Répartir le supplément sur la composante indiquée, sans récrire
+        // les notes du professeur (toujours comparables aux sources réelles).
+        foreach ($session['harmonisations'] ?? [] as $ajustement) {
+            $cibles = $ajustement['notes'] ?? [];
+            $points = $ajustement['points'] ?? null;
+            if (! is_array($cibles) || ! array_is_list($cibles) || ! $cibles
+                || ! self::nombre($points) || $points <= 0 || $points > 20
+                || round((float) $points, 2) !== (float) $points) {
+                throw new LogicException('Ajustement du jury invalide.');
+            }
+            $compte = 0;
+            foreach ($notes as $note) {
+                if (! in_array($note['note_id'], $cibles, true)) {
+                    continue;
+                }
+                if ($note['absent'] || ! $note['comptee']) {
+                    throw new LogicException('Une absence ou une note manquante ne peut pas être harmonisée.');
+                }
+                $partie = $note['type'] === ESBTPEvaluation::TYPE_EXAMEN ? 'examen' : 'cc';
+                $totaux[$partie][0] += $points * $note['coefficient_effectif'];
+                $compte++;
+            }
+            if ($compte !== count($cibles)) {
+                throw new LogicException('Les notes harmonisées ont changé. Revoir le dossier.');
+            }
         }
         $coeff = $totaux['cc'][1] + $totaux['examen'][1];
         $simple = $coeff > 0 ? round(($totaux['cc'][0] + $totaux['examen'][0]) / $coeff, 2) : null;

@@ -53,6 +53,13 @@
             </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:.5rem;">
+            @can('module.lmd.access')
+                @can('lmd.harmonisation.view')
+                    @if(auth()->user()->can('lmd.harmonisation.configure') || \App\Services\LMD\HarmonisationSeance::options()['active'])
+                        <a class="juy-btn juy-btn--white" href="{{ route('harmonisation.index') }}"><i class="fas fa-scale-balanced"></i> Harmonisation</a>
+                    @endif
+                @endcan
+            @endcan
             @include('esbtp.lmd.partials.preparation-jury', ['bouton' => 'juy-btn juy-btn--glass'])
             @can('lmd.jury.preside')
             <button type="button" @click="modalCreate=true" class="juy-btn juy-btn--white">

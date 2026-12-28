@@ -1,0 +1,271 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ESBTPAnneeUniversitaire as Annee;
+use App\Models\ESBTPLMDDomaine as Domaine;
+use App\Models\ESBTPLMDJury as Jury;
+use App\Models\User;
+use App\Services\LMD\Departements;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+final class DepartementsLmdController extends Controller
+{
+    public function __construct(private Departements $service)
+    {
+        $this->middleware(function ($request, $next) {
+            abort_unless($request->user()?->is_active, 403);
+
+            return $next($request)->header('Cache-Control', 'private, no-store');
+        });
+    }
+
+    public function index(Request $r)
+    {
+        return view('esbtp.lmd.departements.index', ['etat' => $this->etat($r)]);
+    }
+
+    public function personnes(Request $r)
+    {
+        $q = $r->validate(['q' => 'required|string|min:2|max:80'])['q'];
+
+        return User::where('is_active', true)->where('name', 'like', '%'.addcslashes($q, '%_\\').'%')
+            ->orderBy('name')->limit(25)->get(['id', 'name as nom']);
+    }
+
+    private function origines(): array
+    {
+        $liste = [];
+        foreach (['esbtp_departments' => 'Département ESBTP', 'departments' => 'Département', 'ufrs' => 'UFR'] as $table => $type) {
+            if (! Schema::hasTable($table)) {
+                continue;
+            }
+            foreach (DB::table($table)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']) as $row) {
+                $liste[] = ['id' => $table.':'.$row->id, 'nom' => $row->name.' · '.$type];
+            }
+        }
+
+        return $liste;
+    }
+
+    public function etat(Request $r): array
+    {
+        $user = $r->user();
+        $droits = ['manage' => $user->can('lmd.departements.manage'), 'assign' => $user->can('lmd.departements.assign')];
+        $edition = $droits['manage'] || $droits['assign'];
+        $annees = Annee::orderByDesc('is_current')->orderByDesc('start_date')->get(['id', 'name as nom'])->toArray();
+        $annee = $r->integer('annee') ?: ($annees[0]['id'] ?? null);
+        abort_if($annee && ! in_array($annee, array_column($annees, 'id')), 404);
+        $cfg = DB::table('lmd_departement_annees')->where('annee', $annee)->first();
+        $version = (int) ($cfg->version ?? 0);
+        $actif = (bool) ($cfg->actif ?? false);
+        $departements = $this->service->definitions([$annee]);
+        $classes = $this->service->classes([$annee]);
+        $carte = $this->service->affectations($classes, $departements);
+        if (! $edition) {
+            $ids = [];
+            foreach (Departements::USAGES as $usage) {
+                $ids = array_merge($ids, $this->service->idsAutorises($user, $usage));
+            }
+            $departements = array_values(array_filter($departements, fn ($d) => in_array($d['id'], $ids, true)));
+            $carte = array_filter($carte, fn ($d) => in_array($d['id'], $ids, true));
+            $classes = $classes->whereIn('id', array_keys($carte));
+        }
+        $responsables = $edition ? DB::table('lmd_departement_responsables as r')->join('users as u', 'u.id', '=', 'r.user_id')
+            ->whereIn('r.departement_id', array_column($departements, 'id'))->orderBy('r.user_id')
+            ->get(['r.departement_id', 'r.user_id as id', 'u.name as nom', 'r.usages'])->groupBy('departement_id') : collect();
+        foreach ($departements as &$d) {
+            unset($d['annee']);
+            if (! $edition) {
+                $d['regles'] = [];
+                $d['origine'] = null;
+            }
+            $d['responsables'] = $responsables->get($d['id'], collect())->map(fn ($u) => ['id' => $u->id, 'nom' => $u->nom, 'usages' => json_decode($u->usages, true)])->values()->all();
+        }
+        unset($d);
+        $rattachements = [];
+        foreach ($carte as $id => $d) {
+            $rattachements[] = ['classe_id' => $id, 'departement_id' => $d['id']];
+        }
+        $origines = $edition ? $this->origines() : [];
+        $parParcours = $classes->groupBy('parcours_id');
+        $domaines = [];
+        $classe = fn ($c) => ['id' => $c->id, 'nom' => $c->name];
+        $sans_parcours = $classes->filter(fn ($c) => ! $c->parcours?->mention?->domaine)->map($classe)->values()->all();
+        foreach (Domaine::with(['mentions:id,name,domaine_id', 'mentions.parcours:id,name,mention_id'])->orderBy('name')->get(['id', 'name']) as $domaine) {
+            $mentions = [];
+            foreach ($domaine->mentions as $m) {
+                $parcours = [];
+                foreach ($m->parcours as $p) {
+                    $liste = $parParcours->get($p->id, collect())->map($classe)->values()->all();
+                    if ($edition || $liste) {
+                        $parcours[] = ['id' => $p->id, 'nom' => $p->name, 'classes' => $liste];
+                    }
+                }
+                if ($edition || $parcours) {
+                    $mentions[] = ['id' => $m->id, 'nom' => $m->name, 'parcours' => $parcours];
+                }
+            }
+            if ($edition || $mentions) {
+                $domaines[] = ['id' => $domaine->id, 'nom' => $domaine->name, 'mentions' => $mentions];
+            }
+        }
+
+        return compact('annees', 'annee', 'version', 'actif', 'droits', 'domaines', 'departements', 'sans_parcours', 'rattachements', 'origines');
+    }
+
+    public function enregistrer(Request $r): array
+    {
+        $data = $r->validate([
+            'annee' => 'required|integer|min:1', 'version' => 'required|integer|min:0', 'actif' => 'required|boolean', 'confirmer' => 'required|boolean',
+            'departements' => 'present|array|max:500', 'departements.*.id' => 'nullable|integer|min:1',
+            'departements.*.nom' => 'required|string|max:150|distinct:ignore_case', 'departements.*.code' => 'required|string|max:40|distinct:ignore_case',
+            'departements.*.archive' => 'required|boolean', 'departements.*.origine' => 'nullable|string|max:80|distinct',
+            'departements.*.regles' => 'present|array|max:3000', 'departements.*.regles.*.type' => 'required|in:domaine,mention,parcours',
+            'departements.*.regles.*.id' => 'required|integer|min:1', 'departements.*.regles.*.exclure' => 'required|boolean',
+            'departements.*.responsables' => 'present|array|max:200', 'departements.*.responsables.*.id' => 'required|integer|min:1',
+            'departements.*.responsables.*.usages' => 'required|array|min:1|max:4',
+            'departements.*.responsables.*.usages.*' => ['string', Rule::in(Departements::USAGES)],
+        ]);
+
+        return DB::transaction(function () use ($r, $data) {
+            $annee = (int) $data['annee'];
+            Annee::lockForUpdate()->findOrFail($annee);
+            DB::table('lmd_departement_annees')->where('annee', $annee)->lockForUpdate()->first();
+            $etat = $this->etat($r);
+            abort_if((int) $data['version'] !== $etat['version'], 409, 'Configuration modifiée. Rechargez les données.');
+            $actif = $r->boolean('actif');
+            abort_unless($etat['droits']['manage'] || $actif === $etat['actif'], 403);
+            $deps = $this->normaliser($etat, $data['departements']);
+            $classes = $this->service->classes([$annee]);
+            $avant = collect($etat['rattachements'])->pluck('departement_id', 'classe_id');
+            $noms = array_column($etat['departements'], 'nom', 'id');
+            $apres = $this->service->affectations($classes, $deps);
+            $changements = [];
+            foreach ($classes as $c) {
+                $a = $etat['actif'] ? ($noms[$avant->get($c->id)] ?? 'À rattacher') : 'Désactivé';
+                $b = $actif ? ($apres[$c->id]['nom'] ?? 'À rattacher') : 'Désactivé';
+                if ($a !== $b) {
+                    $changements[] = ['classe_id' => $c->id, 'classe' => $c->name, 'avant' => $a, 'apres' => $b];
+                }
+            }
+            $jurys = Jury::where('annee_universitaire_id', $annee)->whereNotNull('classe_id')->where('status', '!=', 'preparation')->get(['id', 'classe_id', 'annee_universitaire_id']);
+            $carte = $this->service->carte($jurys);
+            $figes = count(array_filter($carte, fn ($d) => $d['id']));
+            $cle = 'departements.'.$r->user()->id.'.'.$annee;
+            $hash = hash('sha256', json_encode([$deps, $actif, $etat['version'], $changements, $carte, $etat['domaines']], JSON_THROW_ON_ERROR));
+            if (! $r->boolean('confirmer')) {
+                $r->session()->put($cle, $hash);
+
+                return compact('changements', 'figes');
+            }
+            abort_unless($r->session()->get($cle) === $hash, 409, 'Refaites l’aperçu avant de confirmer les changements.');
+            $this->service->figerCarte($carte);
+            // Une séance suspendue doit être relancée explicitement sous les nouveaux droits.
+            if (Schema::hasTable('lmd_harmonisation_seances')) {
+                DB::table('lmd_harmonisation_seances')
+                    ->whereIn('jury_id', Jury::where('annee_universitaire_id', $annee)->select('id'))
+                    ->where(fn ($q) => $q->whereNotNull('pilote')->orWhereNotNull('projection'))
+                    ->update(['projection' => null, 'pilote' => null, 'version' => DB::raw('version+1')]);
+            }
+            $version = $etat['version'] + 1;
+            DB::table('lmd_departement_annees')->updateOrInsert(compact('annee'), compact('version', 'actif'));
+            foreach ($deps as &$d) {
+                $row = Arr::except($d, ['id', 'responsables']);
+                $row['regles'] = json_encode($row['regles'], JSON_THROW_ON_ERROR);
+                if ($d['id']) {
+                    DB::table('lmd_departements')->where('id', $d['id'])->update($row);
+                } else {
+                    $d['id'] = DB::table('lmd_departements')->insertGetId($row);
+                }
+            }
+            unset($d);
+            if ($etat['droits']['assign']) {
+                DB::table('lmd_departement_responsables')->whereIn('departement_id', array_column($deps, 'id'))->delete();
+                $rows = [];
+                foreach ($deps as $d) {
+                    foreach ($d['responsables'] as $u) {
+                        $rows[] = ['departement_id' => $d['id'], 'user_id' => $u['id'], 'usages' => json_encode($u['usages'], JSON_THROW_ON_ERROR)];
+                    }
+                }
+                foreach (array_chunk($rows, 250) as $lot) {
+                    DB::table('lmd_departement_responsables')->insert($lot);
+                }
+            }
+            DB::table('lmd_departement_journal')->insert(compact('annee', 'version') + ['acteur' => $r->user()->id, 'created_at' => now(),
+                'configuration' => json_encode(compact('actif', 'deps', 'changements'), JSON_THROW_ON_ERROR)]);
+
+            return $this->etat($r);
+        });
+    }
+
+    private function normaliser(array $etat, array $saisie): array
+    {
+        $existants = array_column($etat['departements'], null, 'id');
+        $origines = array_column($etat['origines'], 'id');
+        $catalogue = [];
+        foreach ($etat['domaines'] as $d) {
+            $catalogue['domaine'][$d['id']] = true;
+            foreach ($d['mentions'] as $m) {
+                $catalogue['mention'][$m['id']] = true;
+                foreach ($m['parcours'] as $p) {
+                    $catalogue['parcours'][$p['id']] = true;
+                }
+            }
+        }
+        $resultat = $personnes = [];
+        foreach ($saisie as $i => $item) {
+            $id = isset($item['id']) ? (int) $item['id'] : null;
+            $ancien = $existants[$id] ?? null;
+            if ($id && ! $ancien) {
+                $this->invalide('Département inconnu ou répété.');
+            }
+            unset($existants[$id]);
+            $origine = $item['origine'] ?? null;
+            if ($origine && ! in_array($origine, $origines, true) && $origine !== ($ancien['origine'] ?? null)) {
+                $this->invalide('Origine inconnue.');
+            }
+            $regles = [];
+            foreach ($item['regles'] as $r) {
+                if (! isset($catalogue[$r['type']][$r['id']]) && ! in_array($r, $ancien['regles'] ?? [])) {
+                    $this->invalide('Une formation a été supprimée. Revoyez les rattachements.');
+                }
+                $regles[] = ['type' => $r['type'], 'id' => (int) $r['id'], 'exclure' => (bool) $r['exclure']];
+            }
+            $d = ['id' => $id, 'nom' => $item['nom'], 'code' => $item['code'], 'archive' => (bool) $item['archive'], 'origine' => $origine, 'regles' => $regles];
+            abort_unless($etat['droits']['manage'] || ($ancien && $d['nom'] === $ancien['nom'] && $d['code'] === $ancien['code'] && $d == Arr::except($ancien, 'responsables')), 403);
+            $responsables = [];
+            foreach ($item['responsables'] as $u) {
+                $uid = (int) $u['id'];
+                if (isset($responsables[$uid])) {
+                    $this->invalide('Responsable déjà affecté à ce département.');
+                }
+                $responsables[$uid] = ['id' => $uid, 'usages' => array_values(array_unique($u['usages']))];
+                $personnes[$uid] = true;
+            }
+            ksort($responsables);
+            $d['responsables'] = array_values($responsables);
+            $avant = array_map(fn ($u) => Arr::except($u, 'nom'), $ancien['responsables'] ?? []);
+            abort_unless($etat['droits']['assign'] || $d['responsables'] === $avant, 403);
+            $resultat[] = $d + ['annee' => $etat['annee']];
+        }
+        if ($existants) {
+            $this->invalide('Archivez les départements au lieu de les supprimer.');
+        }
+        if ($etat['droits']['assign'] && $personnes && User::whereIn('id', array_keys($personnes))->where('is_active', true)->count() !== count($personnes)) {
+            $this->invalide('Un responsable est introuvable ou désactivé.');
+        }
+
+        return $resultat;
+    }
+
+    private function invalide(string $message): never
+    {
+        throw ValidationException::withMessages(['departements' => $message]);
+    }
+}

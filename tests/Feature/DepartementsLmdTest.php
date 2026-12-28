@@ -1,0 +1,176 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Middleware\CheckInstalled;
+use App\Http\Middleware\ContractExpiryMiddleware;
+use App\Http\Middleware\FirstSchoolVisit;
+use App\Http\Middleware\PaywallMiddleware;
+use App\Http\Middleware\UpdateLastLogin;
+use App\Models\ESBTPLMDJury;
+use App\Models\User;
+use App\Services\LMD\Departements;
+use Illuminate\Support\Facades\DB;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
+
+class DepartementsLmdTest extends TestCase
+{
+    private User $agent;
+
+    private User $gestion;
+
+    private array $payload;
+
+    private string $url;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['database.default' => 'dep_test', 'database.connections.dep_test' => ['driver' => 'sqlite', 'database' => ':memory:'], 'cache.default' => 'array', 'app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+        $this->withoutMiddleware([CheckInstalled::class, PaywallMiddleware::class, UpdateLastLogin::class, FirstSchoolVisit::class, ContractExpiryMiddleware::class]);
+        DB::statement('CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,is_active INTEGER DEFAULT 1,deleted_at TEXT)');
+        DB::statement('CREATE TABLE esbtp_annee_universitaires(id INTEGER PRIMARY KEY,name TEXT,is_current INTEGER,start_date TEXT,deleted_at TEXT)');
+        DB::statement('CREATE TABLE esbtp_lmd_domaines(id INTEGER PRIMARY KEY,name TEXT,deleted_at TEXT)');
+        DB::statement('CREATE TABLE esbtp_lmd_mentions(id INTEGER PRIMARY KEY,name TEXT,domaine_id INTEGER,deleted_at TEXT)');
+        DB::statement('CREATE TABLE esbtp_lmd_parcours(id INTEGER PRIMARY KEY,name TEXT,mention_id INTEGER,deleted_at TEXT)');
+        DB::statement('CREATE TABLE esbtp_classes(id INTEGER PRIMARY KEY,name TEXT,annee_universitaire_id INTEGER,systeme_academique TEXT,parcours_id INTEGER,deleted_at TEXT)');
+        DB::statement('CREATE TABLE esbtp_lmd_jurys(id INTEGER PRIMARY KEY,classe_id INTEGER,annee_universitaire_id INTEGER,status TEXT,deleted_at TEXT)');
+        require_once database_path('migrations/2023_01_01_000000_create_permission_tables.php');
+        (new \CreatePermissionTables)->up();
+        (require database_path('migrations/2026_12_28_163000_create_lmd_departements.php'))->up();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        DB::statement("INSERT INTO users(id,name) VALUES(1,'Camille'),(2,'Alex')");
+        DB::statement("INSERT INTO esbtp_annee_universitaires VALUES(1,'2026',1,NULL,NULL),(2,'2027',0,NULL,NULL)");
+        DB::statement("INSERT INTO esbtp_lmd_domaines VALUES(1,'Sciences',NULL)");
+        DB::statement("INSERT INTO esbtp_lmd_mentions VALUES(1,'Info',1,NULL),(2,'Maths',1,NULL)");
+        DB::statement("INSERT INTO esbtp_lmd_parcours VALUES(1,'IA',1,NULL),(2,'Logiciel',1,NULL),(3,'Analyse',2,NULL)");
+        DB::statement("INSERT INTO esbtp_classes VALUES(1,'IA L1',1,'LMD',1,NULL),(2,'Logiciel L1',1,'LMD',2,NULL),(3,'Analyse L2',1,'LMD',3,NULL),(4,'Autre',1,'LMD',NULL,NULL),(5,'BTS',1,'BTS',3,NULL),(6,'Futur',2,'LMD',3,NULL)");
+        DB::statement("INSERT INTO esbtp_lmd_jurys VALUES(1,1,1,'en_cours',NULL),(2,2,1,'preparation',NULL)");
+        $this->gestion = User::findOrFail(1);
+        $this->agent = User::findOrFail(2);
+        foreach (['module.lmd.access', 'lmd.departements.view', 'lmd.departements.manage', 'lmd.departements.assign'] as $i => $nom) {
+            $p = Permission::findOrCreate($nom, 'web');
+            $this->gestion->givePermissionTo($p);
+            if ($i < 2) {
+                $this->agent->givePermissionTo($p);
+            }
+        }
+        $this->actingAs($this->gestion);
+        $this->url = route('departements.enregistrer');
+        $this->payload = ['actif' => true, 'annee' => 1, 'version' => 0, 'departements' => [
+            ['nom' => 'Scientifique', 'code' => 'S', 'archive' => false, 'origine' => null, 'regles' => [['type' => 'domaine', 'id' => 1, 'exclure' => false], ['type' => 'parcours', 'id' => 1, 'exclure' => false]], 'responsables' => [['id' => 2, 'usages' => ['jurys', 'pedagogie']]]],
+            ['nom' => 'Numérique', 'code' => 'N', 'archive' => false, 'origine' => null, 'regles' => [['type' => 'mention', 'id' => 1, 'exclure' => false]], 'responsables' => []],
+        ]];
+    }
+
+    private function enregistrer(array $data): array
+    {
+        $this->postJson($this->url, ['confirmer' => false] + $data)->assertOk();
+
+        return $this->postJson($this->url, ['confirmer' => true] + $data)->assertOk()->json();
+    }
+
+    public function test_retrait_suspend_la_projection_sans_toucher_aux_autres_annees(): void
+    {
+        (require database_path('migrations/2026_12_28_155443_create_lmd_harmonisations_tables.php'))->up();
+        $etat = $this->enregistrer($this->payload);
+        DB::statement("INSERT INTO esbtp_lmd_jurys VALUES(3,3,2,'en_cours',NULL)");
+        foreach ([1, 3] as $id) {
+            DB::table('lmd_harmonisation_seances')->insert(['jury_id' => $id, 'pilote' => 2, 'projection' => '{}', 'version' => 8]);
+        }
+        $etat['departements'][0]['responsables'] = [];
+        $this->enregistrer($etat);
+        $this->assertDatabaseHas('lmd_harmonisation_seances', ['jury_id' => 1, 'pilote' => null, 'projection' => null, 'version' => 9]);
+        $this->assertDatabaseHas('lmd_harmonisation_seances', ['jury_id' => 3, 'pilote' => 2, 'projection' => '{}', 'version' => 8]);
+    }
+
+    public function test_herite_et_restreint_les_usages_par_annee(): void
+    {
+        $this->postJson($this->url, ['confirmer' => true] + $this->payload)->assertConflict();
+        $etat = $this->enregistrer($this->payload);
+        self::assertCount(3, $etat['rattachements']);
+        self::assertCount(1, $etat['sans_parcours']);
+        $service = app(Departements::class);
+        self::assertEqualsCanonicalizing([1, 3], $service->idsClasses($this->agent, 'pedagogie'));
+        self::assertSame([], $service->idsClasses($this->agent, 'resultats'));
+        DB::statement("INSERT INTO esbtp_lmd_parcours VALUES(4,'Stat',2,NULL)");
+        DB::statement("INSERT INTO esbtp_classes VALUES(7,'Stat L2',1,'LMD',4,NULL)");
+        self::assertEqualsCanonicalizing([1, 3, 7], $service->idsClasses($this->agent, 'jurys'));
+        $this->actingAs($this->agent);
+        $this->getJson(route('departements.etat'))->assertOk()->assertJsonCount(1, 'departements')->assertDontSee('Logiciel L1');
+        $this->postJson($this->url, ['confirmer' => false] + $etat)->assertForbidden();
+        $this->getJson(route('departements.personnes', ['q' => 'Ca']))->assertForbidden();
+        $this->actingAs($this->gestion);
+        $etat['departements'][0]['responsables'] = [];
+        $this->enregistrer($etat);
+        self::assertSame([], $service->idsClasses($this->agent, 'jurys'));
+        $this->postJson($this->url, ['confirmer' => true] + $etat)->assertConflict();
+    }
+
+    public function test_gel_et_exclusions(): void
+    {
+        $etat = $this->enregistrer($this->payload);
+        $etat['departements'][0]['regles'][1]['exclure'] = true;
+        $etat['departements'][0]['nom'] = 'Sciences appliquées';
+        $etat = $this->enregistrer($etat);
+        $service = app(Departements::class);
+        $carte = $service->carte(ESBTPLMDJury::all());
+        self::assertTrue($carte[1]['fige']);
+        self::assertSame('Scientifique', $carte[1]['nom']);
+        self::assertSame('Numérique', $carte[2]['nom']);
+        self::assertSame([3], $service->idsClasses($this->agent, 'jurys'));
+        $etat['actif'] = false;
+        $this->enregistrer($etat);
+        self::assertSame([], $service->carte(ESBTPLMDJury::all()));
+        self::assertSame([], $service->idsAutorises($this->agent));
+        $this->assertDatabaseCount('lmd_departement_journal', 3);
+    }
+
+    public function test_conflit_et_separation_des_permissions(): void
+    {
+        $p = $this->payload;
+        $p['departements'][1]['regles'][] = $p['departements'][0]['regles'][0];
+        $this->postJson($this->url, ['confirmer' => false] + $p)->assertUnprocessable();
+        $this->gestion->revokePermissionTo('lmd.departements.assign');
+        $this->actingAs($this->gestion->fresh());
+        $this->postJson($this->url, ['confirmer' => false] + $this->payload)->assertForbidden();
+        $this->assertDatabaseCount('lmd_departements', 0);
+    }
+
+    public function test_responsables_multiples_et_reprise_sans_transfert_implicite(): void
+    {
+        $p = $this->payload;
+        $p['departements'][0]['responsables'][] = ['id' => 1, 'usages' => ['resultats']];
+        $etat = $this->enregistrer($p);
+        $service = app(Departements::class);
+        self::assertEqualsCanonicalizing([1, 3], $service->idsClasses($this->gestion, 'resultats'));
+        self::assertSame([], $service->idsClasses($this->gestion, 'jurys'));
+        $copie = $p;
+        $copie['annee'] = 2;
+        $copie['departements'][0]['responsables'] = [];
+        $suivant = $this->enregistrer($copie);
+        self::assertNotSame($suivant['departements'][0]['id'], $etat['departements'][0]['id']);
+        self::assertEqualsCanonicalizing([1, 3], $service->idsClasses($this->agent, 'jurys'));
+        $etat['departements'][0]['archive'] = true;
+        $this->enregistrer($etat);
+        self::assertSame([], $service->idsAutorises($this->agent));
+    }
+
+    public function test_confirmer_refuse_une_modification_apres_apercu_et_l_affectation_seule_ne_modifie_pas_le_perimetre(): void
+    {
+        $p = $this->payload;
+        $this->postJson($this->url, ['confirmer' => false] + $p)->assertOk();
+        $p['departements'][0]['code'] = 'S2';
+        $this->postJson($this->url, ['confirmer' => true] + $p)->assertConflict();
+        $etat = $this->enregistrer($p);
+        $this->gestion->revokePermissionTo('lmd.departements.manage');
+        $this->actingAs($this->gestion->fresh());
+        $etat['departements'][0]['responsables'] = [];
+        $etat = $this->enregistrer($etat);
+        $etat['departements'][0]['regles'] = [];
+        $this->postJson($this->url, ['confirmer' => false] + $etat)->assertForbidden();
+        $this->assertDatabaseCount('lmd_departement_journal', 2);
+    }
+}

@@ -214,6 +214,9 @@ class JuryPvIssuanceGuard
                 $state['annuel'] === null ? [] : $this->annualGradeSheetReasons($state['sheets'], $state['annuel']['semestres'])),
             'composition' => $this->quorumReasons($state['members']),
             'decisions' => array_merge(
+                \Illuminate\Support\Facades\Schema::hasTable('lmd_harmonisations')
+                    && DB::table('lmd_harmonisations')->where('jury_id', $state['jury']->id)->where('statut', 'brouillon')->exists()
+                    ? ['Validez ou annulez les propositions d’harmonisation avant de clôturer ce jury.'] : [],
                 $this->cohortReasons($state['bulletins'], $state['decisions'], $state['inscrits']),
                 $this->concordanceReasons($state['bulletins'], $state['decisions']),
                 $state['referenceReasons'],
