@@ -67,10 +67,19 @@
                 } catch (e) { /* configuration absente : l'assistant reste inerte */ }
                 this.modeleChoisi = (this.cfg.modeles && this.cfg.modeles.defaut) || null;
                 try {
-                    this.conversationId = window.localStorage.getItem(CLE_CONVERSATION) || null;
+                    this.conversationId = this.cfg.simulation ? null : window.localStorage.getItem(CLE_CONVERSATION) || null;
                 } catch (e) { this.conversationId = null; }
 
                 var self = this;
+                if (this.cfg.simulation) {
+                    this.cfg.simulation.messages.forEach(function (m) {
+                        if (m.role === 'user') {
+                            self.messages.push({ key: uid('m'), role: 'user', text: m.texte, pieces: [] });
+                        } else {
+                            vueDe(self.nouveauMessageAssistant(null, 'done')).chargerLegacy({ content: m.texte });
+                        }
+                    });
+                }
                 this._mq = window.matchMedia('(max-width: 767.98px)');
                 this._onMq = function () { self.verrouillerDefilement(); };
                 if (this._mq.addEventListener) { this._mq.addEventListener('change', this._onMq); }
@@ -300,7 +309,12 @@
                 });
 
                 var diffusion = typeof window.ReadableStream === 'function' && typeof window.TextDecoder === 'function';
-                var promesse = diffusion ? this.diffuser(texte, msg) : this.envoyerSansDiffusion(texte, msg);
+                var promesse = this.cfg.simulation
+                    ? window.dialogueDemo(this, texte).then(function (resultat) {
+                        vueDe(msg).chargerLegacy({ content: resultat.texte });
+                        msg.status = 'done';
+                    })
+                    : diffusion ? this.diffuser(texte, msg) : this.envoyerSansDiffusion(texte, msg);
                 // Les fichiers partis avec ce message quittent la zone de saisie une fois la
                 // réponse obtenue ; en cas d'échec, ils restent là pour le prochain essai.
                 var envoyees = this.piecesPretes().map(function (p) { return p.key; });
@@ -712,7 +726,12 @@
                 this.oublier(this.messages);
                 this.messages = [];
                 this.conversationId = null;
-                try { window.localStorage.removeItem(CLE_CONVERSATION); } catch (e) { /* ignore */ }
+                if (this.cfg.simulation) {
+                    this.cfg.simulation.nouveau = true;
+                    document.querySelector('[data-demo-suggestion]')?.remove();
+                } else {
+                    try { window.localStorage.removeItem(CLE_CONVERSATION); } catch (e) { /* ignore */ }
+                }
                 this.vue = 'chat';
                 var self = this;
                 this.$nextTick(function () { if (self.$refs.saisie) { self.$refs.saisie.focus(); } });

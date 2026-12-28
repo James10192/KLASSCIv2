@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Nanan utilise le même panneau dans la démonstration et le tableau de bord. Elle indique comment rattacher une classe de tronc commun à sa mention sans créer de parcours.
+
 ### Départements et délibérations LMD
 
 - Regrouper les domaines, mentions et parcours par département et désigner les responsables pour chaque année.

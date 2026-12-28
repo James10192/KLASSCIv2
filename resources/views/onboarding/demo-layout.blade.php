@@ -9,6 +9,9 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     @include('install.styles')
     <link rel="stylesheet" href="{{ asset('css/demo-nanan.css') }}?v={{ filemtime(public_path('css/demo-nanan.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/assistant.css') }}?v={{ filemtime(public_path('css/assistant.css')) }}">
+    <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/focus@3.17.4/dist/cdn.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.17.4/dist/cdn.min.js"></script>
 </head>
 <body>
 <main class="install-shell">
@@ -43,29 +46,13 @@
                 </div>
             @endforeach
         </nav>
-        <section class="install-stage grid-2">
+        <section class="install-stage">
             @yield('content')
-            <aside class="card" id="dialogue" aria-label="Dialogue avec Nanan">
-                <h2 class="section-title"><i class="fas fa-comments"></i> Nanan</h2>
-                <div id="messages" role="log" aria-live="polite">
-                    <p>{{ ['mode'=>'Bonjour ! Quelles formations proposez-vous ? Je peux vous aider à choisir.', 'academique'=>'Décrivez votre classe et je vous aiderai à remplir les champs.', 'inscription'=>'Voulez-vous simuler une inscription ou la reporter ?', 'personnel'=>'Quel rôle souhaitez-vous donner à Camille ?', 'bilan'=>'Relisons votre configuration. Que souhaitez-vous vérifier ?'][$step] }}</p>
-                    @foreach($data['dialogue'] ?? [] as $message)
-                        <p class="{{ $message['role'] }}">{{ $message['texte'] }}</p>
-                    @endforeach
-                </div>
-                <form id="ask" data-step="{{ $step }}" method="post" action="{{ route('demo.dialogue') }}">
-                    @csrf
-                    <label for="question">Votre message</label>
-                    <textarea class="input" id="question" name="message" rows="2" maxlength="900" placeholder="Posez votre question…" required></textarea>
-                    <div role="status" id="feedback"></div>
-                    <button class="btn btn-primary">Envoyer <i class="fas fa-arrow-up"></i></button>
-                </form>
-                <p class="hint">Dialogue IA réel. Utilisez uniquement des exemples fictifs. Aucun compte créé ni invitation envoyée.</p>
-            </aside>
         </section>
         <footer class="install-footer">Simulation privée · Recommencer ou terminer efface les choix et la conversation de cette session.</footer>
     </section>
 </main>
+<x-chatbot.assistant :simulation="['step' => $step, 'messages' => $data['dialogue'] ?? []]" />
 @stack('scripts')
 <script defer src="{{ asset('js/demo-nanan.js') }}?v={{ filemtime(public_path('js/demo-nanan.js')) }}"></script>
 </body>

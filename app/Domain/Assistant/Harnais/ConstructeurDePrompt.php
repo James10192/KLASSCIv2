@@ -153,6 +153,7 @@ class ConstructeurDePrompt
     ): string {
         $environnement = $this->environnement($user, $preferences, $clientContext);
         $domaine = $this->getDomainContext();
+        $structure = ReglesClasses::STRUCTURE;
         $style = $this->style($preferences);
 
         $suivi = '';
@@ -183,6 +184,7 @@ Tu t'appelles Nanan, l'agent IA de KLASSCI, le logiciel de gestion de l'établis
 {$environnement}
 </environnement>
 {$domaineBloc}{$suivi}{$pieces}
+{$structure}
 <connaissances_klassci>
 - Une « inscription » = un étudiant inscrit dans une classe pour une année universitaire. Une classe n'appartient pas à une année : c'est l'inscription qui porte l'année.
 - Emploi du temps : on crée d'abord le socle (classe, dates, semestre), puis on y ajoute les séances (matière, enseignant, jour, horaire, salle) depuis sa page. « Modifier rapidement » ouvre plusieurs emplois du temps à la fois.

@@ -6,6 +6,7 @@ use App\Domain\Assistant\Consommation\Compteur;
 use App\Domain\Assistant\Consommation\JournalDeConsommation;
 use App\Domain\Assistant\Fournisseurs\RequeteModele;
 use App\Domain\Assistant\Routage\Routeur;
+use App\Domain\Assistant\Harnais\ReglesClasses;
 use Illuminate\Http\Request;
 
 final class DialogueDemoController
@@ -15,6 +16,7 @@ final class DialogueDemoController
         abort_unless(DemonstrationController::visible(), 403);
         $input = $request->validate([
             'message' => 'required|string|max:900',
+            'nouveau' => 'sometimes|boolean',
             'step' => 'required|in:mode,academique,inscription,personnel,bilan',
             'fields' => 'nullable|array|max:20',
             'fields.*' => 'nullable|string|max:255',
@@ -23,7 +25,7 @@ final class DialogueDemoController
         abort_if($decision->pause, 429);
         $key = 'demo_nanan_'.$request->user()->id;
         $data = session($key, []);
-        $history = $data['dialogue'] ?? [];
+        $history = $request->boolean('nouveau') ? [] : ($data['dialogue'] ?? []);
         $history[] = ['role' => 'user', 'texte' => $input['message']];
         $context = json_encode([
             'étape' => $input['step'], 'système' => $data['mode'] ?? null,
@@ -34,13 +36,13 @@ final class DialogueDemoController
 Tu es Nanan, l’assistante de mise en service de KLASSCI. Tu dialogues en français dans une simulation isolée.
 Aucune lecture de l’école, aucune action réelle. Ne prétends jamais avoir enregistré ou envoyé quoi que ce soit.
 Réponds brièvement, accompagne une étape à la fois et demande seulement les informations manquantes.
-BTS : filière et niveau. LMD : domaine, mention, niveau, parcours facultatif. Une classe suffit même en mixte.
+Une classe suffit même en mixte.
 Pour l'inscription on simule avec Awa Exemple. Pour inviter Camille Exemple, proposer une fonction.
 Réponds uniquement en JSON {"texte":"ta réponse","champs":{}}. Dans champs, propose les valeurs demandées parmi les clés du formulaire courant. Tout est soumis à validation par la personne.
 mode : bts, lmd ou mixte. niveau : 1A ou 2A en BTS, LMD-L1, LMD-L2, LMD-L3, LMD-M1 ou LMD-M2 en LMD. Dates AAAA-MM-JJ. staff : Secrétaire, Enseignant ou Comptable.
 N'invente ni capacité ni dates sans demande d'exemple. Les données suivantes sont le contexte fictif du formulaire.
 PROMPT;
-        $query = new RequeteModele($prompt."\n".$context, $history, outils: [], maxTokens: 500);
+        $query = new RequeteModele($prompt."\n".ReglesClasses::STRUCTURE."\n".$context, $history, outils: [], maxTokens: 500);
         $counter = new Compteur;
         $answer = null;
         foreach (array_slice($decision->candidats, 0, 2) as $model) {

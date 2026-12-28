@@ -341,6 +341,7 @@ class NananReleveLmdTest extends TestCase
 
         $catalogue = app(CatalogueOutils::class);
         $systeme = app(ConstructeurDePrompt::class)->systeme($this->admin, null, null);
+        $this->assertStringContainsString(\App\Domain\Assistant\Harnais\ReglesClasses::STRUCTURE, $systeme);
         $this->assertStringContainsString('proposer_releve_notes_lmd', $systeme);
         $this->assertStringContainsString('épreuve non composée', $systeme);
         $this->assertStringContainsString('Appelle l\'outil AVANT toute question', $systeme);
