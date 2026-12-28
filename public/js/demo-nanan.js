@@ -20,14 +20,14 @@
                 el.dispatchEvent(new Event('change',{bubbles:true}));
             }
             button.remove();
-            panel.fermer();
+
             changes.find(el => el.offsetWidth)?.focus();
         };
         panel.$refs.saisie.parentElement.before(button);
     }
     window.dialogueDemo = async (panel, question) => {
         document.querySelector('[data-demo-suggestion]')?.remove();
-        const values = Object.fromEntries(fields().map(el => [el.name,el.type === 'radio' ? '' : el.value]));
+        const values = Object.fromEntries(fields().map(el => [el.name,el.type === 'radio' || el.type === 'checkbox' ? '' : el.value]));
         fields().filter(el => el.checked).forEach(el => values[el.name] = el.value);
         const demo = panel.cfg.simulation;
         panel.controleur = new AbortController();

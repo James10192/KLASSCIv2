@@ -95,6 +95,7 @@
                     self.$nextTick(function () { self.envoyer(String(question)); });
                 };
                 window.addEventListener('nanan:demander', this._onDemande);
+                if (this.cfg.integre) { this.$nextTick(function () { self.ouvrir(true); }); }
             },
 
             destroy: function () {
@@ -118,7 +119,7 @@
 
             // ─── Ouverture / fermeture ───
 
-            ouvrir: function () {
+            ouvrir: function (sansFocus) {
                 var self = this;
                 this.ouvert = true;
                 this.verrouillerDefilement();
@@ -134,12 +135,13 @@
                 }
                 this.$nextTick(function () {
                     self.brancherDefileur();
-                    if (self.$refs.saisie) { self.$refs.saisie.focus(); }
+                    if (!sansFocus && self.$refs.saisie) { self.$refs.saisie.focus(); }
                     self.defiler(true);
                 });
             },
 
             fermer: function () {
+                if (this.cfg.integre) { return; }
                 this.ouvert = false;
                 this.menuModele = false;
                 this.verrouillerDefilement();
@@ -161,6 +163,7 @@
             },
 
             verrouillerDefilement: function () {
+                if (this.cfg.integre) { return; }
                 var telephone = this._mq && this._mq.matches;
                 document.documentElement.classList.toggle('ast-lock', this.ouvert && telephone);
             },

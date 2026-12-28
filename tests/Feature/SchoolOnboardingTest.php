@@ -43,7 +43,7 @@ class SchoolOnboardingTest extends TestCase
         $this->setup->start($this->owner());
         $data = ['errors' => new \Illuminate\Support\ViewErrorBag, 'state' => $this->setup->state(), 'classe' => null, 'year' => null, 'branches' => []];
         $this->view('onboarding.index', $data + ['step' => 'mode', 'mode' => null])
-            ->assertSee('BTS et LMD')->assertSee('ast-launcher')->assertSee('onboarding/mode');
+            ->assertSee('BTS et LMD')->assertSee('ast-integrated')->assertDontSee('ast-launcher')->assertSee('onboarding/mode');
         $this->view('onboarding.index', $data + ['step' => 'academique', 'mode' => 'lmd'])
             ->assertSee('Mention')->assertDontSee('name="filiere"', false);
         $this->view('onboarding.index', $data + ['step' => 'academique', 'mode' => 'bts'])

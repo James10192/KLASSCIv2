@@ -47,7 +47,7 @@ class DemonstrationTest extends TestCase
             ->assertOk()->assertExactJson(['texte' => 'Voici le BTS', 'champs' => ['mode' => 'bts']]);
         $this->assertNull(session('demo_nanan_42.mode'));
         $this->post('/onboarding/demo/mode', ['mode' => 'bts']);
-        $this->get('/onboarding/demo')->assertSee('Voici le BTS')->assertSee('ast-launcher');
+        $this->get('/onboarding/demo')->assertSee('Voici le BTS')->assertSee('ast-integrated')->assertDontSee('ast-launcher');
         $this->post('/onboarding/demo/reset')->assertSessionMissing('demo_nanan_42');
     }
 
@@ -83,7 +83,7 @@ class DemonstrationTest extends TestCase
     {
         $this->loginDemo(true);
         $url = '/onboarding/demo';
-        $this->get($url)->assertOk()->assertSee('BTS et LMD')->assertSee('ast-launcher" x-ref', false)->assertSee('ast-nanan')->assertDontSee('messageStream');
+        $this->get($url)->assertOk()->assertSee('BTS et LMD')->assertSee('ast-integrated')->assertDontSee('ast-launcher')->assertSee('ast-nanan')->assertDontSee('messageStream');
         $this->post("$url/mode", ['mode' => 'mixte'])->assertRedirect();
         $this->get("$url?branche=bts")->assertOk()->assertSee('demo/apercu');
         $input = ['branche' => 'bts', 'annee' => '2026-2027', 'debut' => '2026-09-01', 'fin' => '2027-07-01',

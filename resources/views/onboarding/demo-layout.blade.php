@@ -47,12 +47,12 @@
             @endforeach
         </nav>
         <section class="install-stage">
+            @include('onboarding.guide', ['simulation' => ['step' => $step, 'messages' => $data['dialogue'] ?? []]])
             @yield('content')
         </section>
         <footer class="install-footer">Simulation privée · Recommencer ou terminer efface les choix et la conversation de cette session.</footer>
     </section>
 </main>
-<x-chatbot.assistant :simulation="['step' => $step, 'messages' => $data['dialogue'] ?? []]" />
 @stack('scripts')
 <script defer src="{{ asset('js/demo-nanan.js') }}?v={{ filemtime(public_path('js/demo-nanan.js')) }}"></script>
 </body>
