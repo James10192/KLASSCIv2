@@ -73,6 +73,16 @@ class ESBTPLMDJuryMembre extends Model implements Auditable
 
     public function canBeSignedBy(int $userId): bool
     {
-        return $this->present && (int) $this->user_id === $userId;
+        return $this->motifRefusSignature($userId) === null;
+    }
+
+    public function motifRefusSignature(int $userId): ?string
+    {
+        return match (true) {
+            (int) $this->user_id !== $userId => 'Vous ne pouvez signer que pour vous-même.',
+            ! $this->present => 'Votre présence doit être confirmée avant de signer.',
+            $this->hasSigned() || $this->signature_data !== null => 'Votre signature est déjà enregistrée.',
+            default => null,
+        };
     }
 }
