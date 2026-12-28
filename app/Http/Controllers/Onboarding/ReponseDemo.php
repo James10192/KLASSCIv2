@@ -36,6 +36,19 @@ final class ReponseDemo
             }
         }
 
+        // La sélection n'est effective qu'après le clic sur la proposition.
+        if (isset($modifications['staff'])) {
+            $fonction = $modifications['staff'];
+            if (in_array($fonction, ['Secrétaire', 'Enseignant', 'Comptable'], true)) {
+                return [
+                    'texte' => 'Je propose la fonction « '.$fonction.' » pour Camille Exemple. Le formulaire reste inchangé jusqu’à votre confirmation.',
+                    'champs' => ['staff' => $fonction],
+                ];
+            }
+
+            return ['texte' => 'Choisissez une fonction disponible pour Camille Exemple parmi Secrétaire, Enseignant ou Comptable.', 'champs' => []];
+        }
+
         $phrases = preg_split('/(?<=[.!?])\s+|\R+/u', $reponse['texte']);
         $texte = trim(implode(' ', array_filter($phrases, fn ($phrase) => ! preg_match('/pr[ée][ -]?rempl/iu', $phrase))));
         if ($texte === '') {
