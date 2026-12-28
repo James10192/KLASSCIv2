@@ -2,8 +2,14 @@
 
 namespace Tests\Feature\Onboarding;
 
+use App\Domain\Assistant\Consommation\JournalDeConsommation;
+use App\Domain\Assistant\Fournisseurs\EvenementModele;
+use App\Domain\Assistant\Modeles\ModeleIa;
+use App\Domain\Assistant\Routage\Decision;
+use App\Domain\Assistant\Routage\Routeur;
 use App\Models\User;
 use Illuminate\Support\ViewErrorBag;
+use PHPUnit\Framework\Assert;
 use Tests\TestCase;
 
 class DemonstrationTest extends TestCase
@@ -19,10 +25,36 @@ class DemonstrationTest extends TestCase
         $this->actingAs($user);
     }
 
+    public function test_dialogue_is_session_only_and_cannot_execute_tools(): void
+    {
+        $this->loginDemo(true);
+        $model = new ModeleIa('demo', 'demo', 'test', 'demo', 'Demo', true, true, 'test', '');
+        $decision = new Decision([$model], null, 'test');
+        $this->mock(Routeur::class)->shouldReceive('decider')->once()->with('BTS', null)->andReturn($decision);
+        $this->mock(JournalDeConsommation::class)->shouldReceive('enregistrer')->once()->andReturn([]);
+        config(['assistant.adaptateurs.test' => 'demo.provider']);
+        $this->app->instance('demo.provider', new class
+        {
+            public function diffuser($query, $model, $stop): iterable
+            {
+                Assert::assertSame([], $query->outils);
+                Assert::assertSame([['role' => 'user', 'texte' => 'BTS']], $query->messages);
+                yield EvenementModele::texte('{"texte":"Voici le BTS","champs":{"mode":"bts","role":"admin"}}');
+            }
+        });
+        $this->postJson('/onboarding/demo/dialogue', ['message' => 'BTS', 'step' => 'mode', 'fields' => ['mode' => '']])
+            ->assertOk()->assertExactJson(['texte' => 'Voici le BTS', 'champs' => ['mode' => 'bts']]);
+        $this->assertNull(session('demo_nanan_42.mode'));
+        $this->post('/onboarding/demo/mode', ['mode' => 'bts']);
+        $this->get('/onboarding/demo')->assertSee('Voici le BTS')->assertDontSee('ast-launcher');
+        $this->post('/onboarding/demo/reset')->assertSessionMissing('demo_nanan_42');
+    }
+
     public function test_no_access_for_staff_or_other_tenants(): void
     {
         $this->loginDemo(false);
         $this->getJson('/onboarding/demo')->assertForbidden();
+        $this->postJson('/onboarding/demo/dialogue')->assertForbidden();
         $this->loginDemo(true);
         config(['app.tenant_code' => 'other']);
         $this->postJson('/onboarding/demo/mode', ['mode' => 'bts'])->assertForbidden();
