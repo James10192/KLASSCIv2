@@ -13,11 +13,16 @@
         if (!guide) return;
         const {staff, mode} = currentValues();
         const label = {bts: 'BTS', lmd: 'LMD', mixte: 'BTS et LMD'}[mode];
+        if (document.querySelector('[data-demo-suggestion]') && (staff || label)) {
+            guide.textContent = 'Choix actuel · ' + (staff || label) + '. Une modification attend votre confirmation.';
+            return;
+        }
         guide.textContent = staff
             ? 'Camille Exemple · ' + staff + '. Si ce choix vous convient, cliquez sur « Simuler l’invitation ».'
             : label ? 'Formation sélectionnée · ' + label + '. Vérifiez votre choix puis cliquez sur « Continuer ».' : initial;
     }
     sheet.addEventListener('input', clearSuggestion);
+    document.querySelector('.ast-root')?.addEventListener('click', () => queueMicrotask(updateGuide));
     sheet.addEventListener('change', () => { clearSuggestion(); updateGuide(); });
     updateGuide();
     function suggest(values, previous, panel) {
@@ -41,9 +46,11 @@
             changes.find(el => el.offsetWidth)?.focus();
         };
         panel.$refs.saisie.parentElement.before(button);
+        updateGuide();
     }
     window.dialogueDemo = async (panel, question) => {
         clearSuggestion();
+        updateGuide();
         const values = currentValues();
         const action = Array.from(sheet.querySelectorAll('button.ob-primary'))
             .find(button => button.offsetWidth && !button.disabled)?.textContent.trim();

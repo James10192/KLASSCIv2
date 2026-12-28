@@ -67,7 +67,9 @@ class DemonstrationTest extends TestCase
         $this->assertStringContainsString('Secrétaire', $reponse['texte']);
         $this->assertStringContainsString('Simuler l’invitation', $reponse['texte']);
         $this->assertStringNotContainsString('Préremplir', $reponse['texte']);
-        $autre = ReponseDemo::adapter(['texte' => 'Je propose Comptable.', 'champs' => ['staff' => 'Comptable']], $champs);
+        $autre = ReponseDemo::adapter(['texte' => 'La fonction a été mise à jour en Comptable.', 'champs' => ['staff' => 'Comptable']], $champs);
+        $this->assertStringContainsString('Je propose', $autre['texte']);
+        $this->assertStringContainsString('inchangé', $autre['texte']);
         $this->assertSame(['staff' => 'Comptable'], $autre['champs']);
         $classe = ReponseDemo::adapter([
             'texte' => 'La mention est renseignée. Cliquez sur Préremplir.',
