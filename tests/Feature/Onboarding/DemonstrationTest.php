@@ -62,19 +62,27 @@ class DemonstrationTest extends TestCase
     public function test_seules_les_modifications_utiles_sont_proposees(): void
     {
         $champs = ['staff' => 'Secrétaire'];
-        $reponse = ReponseDemo::adapter(['texte' => 'Cliquez sur Préremplir.', 'champs' => $champs], $champs);
+        $reponse = ReponseDemo::adapter(['texte' => 'Cliquez sur Préremplir.', 'champs' => $champs], $champs, 'Confirme ma sélection.');
         $this->assertSame([], $reponse['champs']);
         $this->assertStringContainsString('Secrétaire', $reponse['texte']);
         $this->assertStringContainsString('Simuler l’invitation', $reponse['texte']);
         $this->assertStringNotContainsString('Préremplir', $reponse['texte']);
-        $autre = ReponseDemo::adapter(['texte' => 'La fonction a été mise à jour en Comptable.', 'champs' => ['staff' => 'Comptable']], $champs);
+        $autre = ReponseDemo::adapter(['texte' => 'La fonction a été mise à jour en Comptable.', 'champs' => ['staff' => 'Comptable']], $champs, 'Change pour Comptable.');
         $this->assertStringContainsString('Je propose', $autre['texte']);
         $this->assertStringContainsString('inchangé', $autre['texte']);
         $this->assertSame(['staff' => 'Comptable'], $autre['champs']);
+        foreach ([[], ['staff' => 'Comptable']] as $ancienneSuggestion) {
+            $lecture = ReponseDemo::adapter([
+                'texte' => 'Camille est Comptable.', 'champs' => $ancienneSuggestion,
+            ], $champs, 'Je viens de changer le choix à la main. Quelle fonction est cochée maintenant et quelle est la suite ?');
+            $this->assertSame([], $lecture['champs']);
+            $this->assertStringContainsString('Secrétaire', $lecture['texte']);
+            $this->assertStringNotContainsString('Comptable', $lecture['texte']);
+        }
         $classe = ReponseDemo::adapter([
             'texte' => 'La mention est renseignée. Cliquez sur Préremplir.',
             'champs' => ['mention' => 'Informatique', 'places' => 40, 'classe' => 'L1', 'autre' => 'x'],
-        ], ['mention' => 'Informatique', 'places' => '40', 'classe' => null]);
+        ], ['mention' => 'Informatique', 'places' => '40', 'classe' => null], 'Ajoute la classe L1.');
         $this->assertSame(['texte' => 'La mention est renseignée.', 'champs' => ['classe' => 'L1']], $classe);
     }
 

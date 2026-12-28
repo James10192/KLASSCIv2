@@ -88,7 +88,7 @@ PROMPT;
         if ($answer === null) {
             return response()->json(['texte' => 'Je n’ai pas pu terminer ma réponse. Réessayez ou poursuivez avec le formulaire.', 'champs' => []])->header('Cache-Control', 'no-store');
         }
-        $answer = ReponseDemo::adapter($answer, $fields);
+        $answer = ReponseDemo::adapter($answer, $fields, $input['message']);
         $history[] = ['role' => 'assistant', 'texte' => $answer['texte']];
         session()->put($key.'.dialogue', array_slice($history, -8));
 
