@@ -31,13 +31,18 @@ class PreparationParcoursClassesLmd
             return $sortie;
         }
 
-        $existante = ESBTPFiliere::withTrashed()->where('code', $cible)->first();
+        // Un code de mention ne désigne jamais une filière BTS homonyme.
+        $commune = $type === 'mention';
+        $existante = $commune ? null : ESBTPFiliere::withTrashed()->where('code', $cible)->first();
         if ($existante?->trashed() || ($existante && ! $existante->is_active)) {
             $sortie['manques'][] = "La filière {$cible} existe mais est désactivée/supprimée : demande sa restauration ou sa réactivation avant de l'utiliser.";
             return $sortie;
         }
         $spec = [];
         foreach (['domaine' => ESBTPLMDDomaine::class, 'mention' => ESBTPLMDMention::class, 'parcours' => ESBTPLMDParcours::class] as $partie => $modele) {
+            if ($commune && $partie === 'parcours') {
+                continue;
+            }
             $valeurs = is_array($structure[$partie] ?? null) ? $structure[$partie] : [];
             $code = trim((string) ($valeurs['code'] ?? ''));
             $nom = trim((string) ($valeurs['name'] ?? ''));
@@ -59,6 +64,28 @@ class PreparationParcoursClassesLmd
                 continue;
             }
             $spec[$partie] = ['code' => $code, 'name' => $fiche?->name ?? $nom];
+        }
+
+        if ($commune) {
+            if (isset($spec['mention']) && $spec['mention']['code'] !== $cible) {
+                $sortie['manques'][] = "Pour une classe commune, le code de la mention doit être {$cible}.";
+            }
+            if ($sortie['manques'] !== []) {
+                return $sortie;
+            }
+            $regles = ReglesDeMaquette::hierarchie();
+            unset($regles['parcours.name']);
+            $sortie['manques'] = Validator::make($spec, $regles)->errors()->all();
+            if ($sortie['manques'] !== []) {
+                return $sortie;
+            }
+            $apercu = $this->hierarchie->apercu($spec);
+            $sortie['manques'] = array_column($apercu['conflits'], 'detail');
+            $sortie['avertissements'][] = 'Classe commune à la mention, sans parcours de spécialisation.';
+
+            return $sortie + compact('spec', 'apercu') + [
+                'choix' => ['type' => 'mention', 'id' => null, 'code' => $cible, 'nom' => $spec['mention']['name']],
+            ];
         }
 
         if ($sortie['manques'] !== []) {
@@ -97,9 +124,6 @@ class PreparationParcoursClassesLmd
         }
         if (! in_array($cible, $codes, true) && $liaisonConfirmee && $filiereCode !== '') {
             $sortie['avertissements'][] = "Correspondance confirmée par l'école : le sigle {$cible} utilisera la filière {$filiereCode}.";
-        }
-        if ($type === 'mention' && $spec['mention']['code'] !== $cible) {
-            $sortie['manques'][] = "Pour une classe de mention, le code de la mention doit être {$cible}.";
         }
         if ($type === 'parcours' && $spec['parcours']['code'] !== $cible && $filiereCode !== $cible && ! $liaisonConfirmee) {
             $sortie['manques'][] = "Pour une classe de parcours, précise son code ou la filière {$cible} qui lui correspond.";
@@ -148,10 +172,10 @@ class PreparationParcoursClassesLmd
         $sortie['spec'] = $spec;
         $sortie['apercu'] = $apercu;
         $sortie['choix'] = [
-            'type' => $type === 'mention' ? 'mention' : 'parcours',
+            'type' => 'parcours',
             'id' => null,
-            'code' => $type === 'mention' ? $spec['mention']['code'] : $spec['parcours']['code'],
-            'nom' => $type === 'mention' ? $spec['mention']['name'] : $spec['parcours']['name'],
+            'code' => $spec['parcours']['code'],
+            'nom' => $spec['parcours']['name'],
         ];
         $sortie['avertissements'][] = 'Structure Domaine → Mention → Parcours à créer ou réutiliser ; chaque modification sera détaillée avant Valider.';
 

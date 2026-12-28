@@ -2,6 +2,7 @@
 
 namespace App\Services\Chatbot;
 
+use App\Models;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -13,32 +14,30 @@ class ChatbotSetupGuideService
     {
         $scope = $scope ?: 'global';
 
-        $currentYear = DB::table('esbtp_annee_universitaires')
-            ->where('is_current', true)
-            ->whereNull('deleted_at')
-            ->first();
-
-        $currentYearId = $currentYear?->id;
-
+        // Les modèles appliquent leurs filtres de suppression logique.
+        // Seule l'ancienne table des disponibilités peut encore manquer.
+        $currentYearId = Models\ESBTPAnneeUniversitaire::current()->where('is_active', true)->value('id');
+        $annee = fn ($query) => $query->where('annee_universitaire_id', $currentYearId);
         $stats = [
             'annee_universitaire' => $currentYearId !== null,
-            'filieres' => $this->countTable('esbtp_filieres') > 0,
-            'niveaux' => $this->countTable('esbtp_niveau_etudes') > 0,
-            'classes' => $this->countClasses($currentYearId) > 0,
-            'matieres' => $this->countTable('esbtp_matieres') > 0,
-            'enseignants' => $this->countTable('esbtp_teachers') > 0,
-            'disponibilites' => $this->countAvailabilities() > 0,
-            'planning_general' => $this->countPlanifications($currentYearId) > 0,
-            'emploi_temps' => $this->countEmploiTemps($currentYearId) > 0,
-            'frais_categories' => $this->countMandatoryCategories() > 0,
-            'frais_mandatory_configs' => $this->countMandatoryConfigurations() > 0,
-            'frais_optional_options' => $this->countOptionalOptions() > 0,
-            'inscriptions' => $this->countInscriptions($currentYearId) > 0,
-            'paiements' => $this->countPaiements($currentYearId) > 0,
-            'evaluations' => $this->countEvaluations($currentYearId) > 0,
-            'notes' => $this->countTable('esbtp_notes') > 0,
-            'absences' => $this->countTable('esbtp_attendances') > 0,
-            'bulletins' => $this->countTable('esbtp_bulletins') > 0,
+            'filieres' => Models\ESBTPFiliere::where('is_active', true)->exists(),
+            'niveaux' => Models\ESBTPNiveauEtude::where('is_active', true)->exists(),
+            'classes' => $this->hasClasses(),
+            'matieres' => Models\ESBTPMatiere::query()->exists(),
+            'enseignants' => DB::table('esbtp_teachers')->whereNull('deleted_at')->exists(),
+            'disponibilites' => $this->hasAvailabilities(),
+            'planning_general' => $currentYearId && $annee(Models\ESBTPPlanificationAcademique::query())->exists(),
+            'emploi_temps' => $currentYearId && $annee(Models\ESBTPEmploiTemps::query())->exists(),
+            'frais_categories' => Models\ESBTPFraisCategory::where('is_mandatory', true)->exists(),
+            'frais_mandatory_configs' => Models\ESBTPFraisConfiguration::whereHas('fraisCategory', fn ($q) => $q->where('is_mandatory', true))->exists(),
+            'frais_optional_options' => Models\ESBTPFraisOption::whereHas('fraisCategory', fn ($q) => $q->where('is_mandatory', false))->exists(),
+            'inscriptions' => $currentYearId && $annee(Models\ESBTPInscription::query())
+                ->whereNotIn('status', Models\ESBTPInscription::STATUTS_ANNULES)->exists(),
+            'paiements' => $currentYearId && Models\ESBTPPaiement::whereHas('inscription', $annee)->exists(),
+            'evaluations' => $currentYearId && $annee(Models\ESBTPEvaluation::query())->exists(),
+            'notes' => Models\ESBTPNote::query()->exists(),
+            'absences' => Models\ESBTPAttendance::query()->exists(),
+            'bulletins' => Models\ESBTPBulletin::query()->exists(),
         ];
 
         $sections = [];
@@ -88,13 +87,13 @@ class ChatbotSetupGuideService
 
     public function getStepContext(User $user, string $scope, string $stepId): array
     {
-        $guide = $this->buildGuide($user, $scope);
+        $guide = $this->buildGuide($user);
         $sections = $this->filterSectionsByScope($guide['sections'], $scope);
 
         foreach ($sections as $section) {
             foreach ($section['steps'] as $step) {
                 if ($step['id'] === $stepId) {
-                    $missing = $this->missingPrerequisites($section['steps'], $step);
+                    $missing = $this->missingPrerequisites(array_merge(...array_column($guide['sections'], 'steps')), $step);
 
                     return [
                         'step' => $step,
@@ -124,30 +123,18 @@ class ChatbotSetupGuideService
             return null;
         }
 
-        $guide = $this->buildGuide($user, $scope);
-        $sections = $this->filterSectionsByScope($guide['sections'], $scope);
+        // Les prérequis peuvent appartenir à une autre phase (classe avant inscription).
+        $guide = $this->buildGuide($user);
+        $steps = array_merge(...array_column($guide['sections'], 'steps'));
+        $filtered = array_values(array_filter($steps, fn ($step) => ! $step['done'] && in_array($step['id'], $missingIds, true)));
 
-        foreach ($sections as $section) {
-            $filtered = array_values(array_filter($section['steps'], function ($step) use ($missingIds) {
-                return in_array($step['id'], $missingIds, true);
-            }));
-
-            if (empty($filtered)) {
-                continue;
-            }
-
-            $section['steps'] = array_slice($filtered, 0, $limit);
-
-            return [
-                'title' => 'Étapes à faire avant',
-                'summary' => sprintf('%d étape(s) à compléter', count($filtered)),
-                'sections' => [$section],
-                'is_preview' => true,
-                'full_available' => true,
-            ];
-        }
-
-        return null;
+        return $filtered === [] ? null : [
+            'title' => 'Étapes à faire avant',
+            'summary' => sprintf('%d étape(s) à compléter', count($filtered)),
+            'sections' => [['title' => 'Prérequis', 'steps' => array_slice($filtered, 0, $limit)]],
+            'is_preview' => true,
+            'full_available' => true,
+        ];
     }
 
     protected function buildAcademicSection(array $stats): array
@@ -159,17 +146,17 @@ class ChatbotSetupGuideService
 
         $steps = [
             $this->step('annee_universitaire', 'Définir l\'année universitaire',
-                'Créer l\'année courante et l\'activer (is_current=true).',
+                'Créer ou choisir l’année universitaire active et la définir comme année courante.',
                 $stats['annee_universitaire'], $this->routeUrl('esbtp.annees-universitaires.index')),
             $this->step('filieres', 'Créer les filières',
-                'Configurer les filières (BTS, Licence, etc.).',
+                'Préparer une filière BTS ou la structure LMD de la mention.',
                 $stats['filieres'], $this->routeUrl('esbtp.filieres.index'), ['annee_universitaire']),
             $this->step('niveaux', 'Créer les niveaux',
                 'Définir Première/Deuxième Année, L3, etc.',
                 $stats['niveaux'], $this->routeUrl('esbtp.niveaux-etudes.index'), ['filieres']),
             $this->step('classes', 'Créer les classes',
-                'Associer filière + niveau + capacité + année.',
-                $stats['classes'], $this->routeUrl('esbtp.classes.index'), ['niveaux']),
+                'Choisir le niveau, la filière BTS ou la mention LMD et la capacité.',
+                $stats['classes'], $this->routeUrl('esbtp.classes.index'), ['annee_universitaire', 'filieres', 'niveaux']),
             $this->step('matieres', 'Créer les matières',
                 'Définir les matières par combinaison filière + niveau.',
                 $stats['matieres'], $this->routeUrl('esbtp.matieres.index'), ['classes']),
@@ -190,13 +177,17 @@ class ChatbotSetupGuideService
         return $this->finalizeSection(
             'Phase 1 - Configuration académique',
             'Objectif : structurer l\'établissement jusqu\'à l\'emploi du temps.',
-            $steps
+            $steps,
+            $stats
         );
     }
 
     protected function buildFinanceSection(array $stats): array
     {
         $steps = [
+            $this->step('inscriptions', 'Enregistrer une inscription',
+                'Vérifier la classe, les places et les frais. Le dossier enregistré reste à valider.',
+                $stats['inscriptions'], $this->routeUrl('esbtp.inscriptions.create'), ['annee_universitaire', 'classes']),
             $this->step('frais_categories', 'Créer les catégories de frais obligatoires',
                 'Menu Comptabilité > Gestion des frais : créer au moins une catégorie obligatoire.',
                 $stats['frais_categories'], $this->routeUrl('esbtp.frais.index'), ['annee_universitaire']),
@@ -206,9 +197,6 @@ class ChatbotSetupGuideService
             $this->step('frais_optional_options', 'Créer les options de frais',
                 'Options/variants pour les catégories optionnelles.',
                 $stats['frais_optional_options'], $this->routeUrl('esbtp.frais.optional-config'), ['frais_categories']),
-            $this->step('inscriptions', 'Créer les inscriptions',
-                'Inscrire les étudiants dans l\'année courante.',
-                $stats['inscriptions'], $this->routeUrl('esbtp.inscriptions.create'), ['classes', 'emploi_temps', 'frais_mandatory_configs']),
             $this->step('paiements', 'Enregistrer les paiements',
                 'Enregistrer les paiements après inscription.',
                 $stats['paiements'], $this->routeUrl('esbtp.paiements.index'), ['inscriptions']),
@@ -217,7 +205,8 @@ class ChatbotSetupGuideService
         return $this->finalizeSection(
             'Phase 2 - Frais & inscriptions',
             'Objectif : préparer les frais puis inscrire les étudiants de l\'année en cours.',
-            $steps
+            $steps,
+            $stats
         );
     }
 
@@ -241,13 +230,14 @@ class ChatbotSetupGuideService
         return $this->finalizeSection(
             'Phase 3 - Évaluations & suivi',
             'Objectif : suivre les notes/absences une fois les inscriptions actives.',
-            $steps
+            $steps,
+            $stats
         );
     }
 
-    protected function finalizeSection(string $title, string $description, array $steps): array
+    protected function finalizeSection(string $title, string $description, array $steps, array $stats): array
     {
-        $steps = $this->resolveStatuses($steps);
+        $steps = $this->resolveStatuses($steps, $stats);
 
         $doneCount = count(array_filter($steps, fn ($step) => $step['status'] === 'done'));
         $totalCount = count($steps);
@@ -260,13 +250,8 @@ class ChatbotSetupGuideService
         ];
     }
 
-    protected function resolveStatuses(array $steps): array
+    protected function resolveStatuses(array $steps, array $doneMap): array
     {
-        $doneMap = [];
-        foreach ($steps as $step) {
-            $doneMap[$step['id']] = $step['done'];
-        }
-
         $nextAssigned = false;
 
         return array_map(function ($step) use ($doneMap, &$nextAssigned) {
@@ -440,141 +425,27 @@ class ChatbotSetupGuideService
         return route($routeName, $parameters);
     }
 
-    protected function countTable(string $table): int
+    protected function hasClasses(): bool
     {
-        $query = DB::table($table);
-        $this->applySoftDeleteFilter($query, $table);
-
-        return $query->count();
+        // Une classe active est réutilisable d'une année à l'autre.
+        return Models\ESBTPClasse::query()->where('is_active', true)
+            ->where('places_totales', '>', 0)
+            ->whereHas('filiere', fn ($q) => $q->where('is_active', true))
+            ->whereHas('niveau', fn ($q) => $q->where('is_active', true))->exists();
     }
 
-    protected function countClasses(?int $currentYearId): int
+    protected function hasAvailabilities(): bool
     {
-        $query = DB::table('esbtp_classes');
-        $this->applySoftDeleteFilter($query, 'esbtp_classes');
-
-        if ($currentYearId) {
-            $query->where('annee_universitaire_id', $currentYearId);
+        if (Models\ESBTPTeacherAvailability::query()->exists()) {
+            return true;
         }
 
-        return $query->count();
-    }
-
-    protected function countPlanifications(?int $currentYearId): int
-    {
-        $query = DB::table('esbtp_planifications_academiques');
-        $this->applySoftDeleteFilter($query, 'esbtp_planifications_academiques');
-
-        if ($currentYearId) {
-            $query->where('annee_universitaire_id', $currentYearId);
+        $legacy = 'esbtp_enseignant_disponibilites';
+        if (! Schema::hasTable($legacy)) {
+            return false;
         }
 
-        return $query->count();
-    }
-
-    protected function countEmploiTemps(?int $currentYearId): int
-    {
-        $query = DB::table('esbtp_emploi_temps');
-        $this->applySoftDeleteFilter($query, 'esbtp_emploi_temps');
-
-        if ($currentYearId) {
-            $query->where('annee_universitaire_id', $currentYearId);
-        }
-
-        return $query->count();
-    }
-
-    protected function countAvailabilities(): int
-    {
-        $teacherAvailabilityQuery = DB::table('esbtp_teacher_availabilities');
-        $this->applySoftDeleteFilter($teacherAvailabilityQuery, 'esbtp_teacher_availabilities');
-        $teacherAvailability = $teacherAvailabilityQuery->count();
-
-        if ($teacherAvailability > 0) {
-            return $teacherAvailability;
-        }
-
-        $legacyQuery = DB::table('esbtp_enseignant_disponibilites');
-        $this->applySoftDeleteFilter($legacyQuery, 'esbtp_enseignant_disponibilites');
-
-        return $legacyQuery->count();
-    }
-
-    protected function countMandatoryCategories(): int
-    {
-        $query = DB::table('esbtp_frais_categories')
-            ->where('is_mandatory', true);
-        $this->applySoftDeleteFilter($query, 'esbtp_frais_categories');
-
-        return $query->count();
-    }
-
-    protected function countMandatoryConfigurations(): int
-    {
-        return DB::table('esbtp_frais_configurations')
-            ->join('esbtp_frais_categories', 'esbtp_frais_configurations.frais_category_id', '=', 'esbtp_frais_categories.id')
-            ->where('esbtp_frais_categories.is_mandatory', true)
-            ->when(Schema::hasColumn('esbtp_frais_configurations', 'deleted_at'), function ($query) {
-                $query->whereNull('esbtp_frais_configurations.deleted_at');
-            })
-            ->count();
-    }
-
-    protected function countOptionalOptions(): int
-    {
-        return DB::table('esbtp_frais_options')
-            ->join('esbtp_frais_categories', 'esbtp_frais_options.frais_category_id', '=', 'esbtp_frais_categories.id')
-            ->where('esbtp_frais_categories.is_mandatory', false)
-            ->when(Schema::hasColumn('esbtp_frais_options', 'deleted_at'), function ($query) {
-                $query->whereNull('esbtp_frais_options.deleted_at');
-            })
-            ->count();
-    }
-
-    protected function countInscriptions(?int $currentYearId): int
-    {
-        $query = DB::table('esbtp_inscriptions');
-        $this->applySoftDeleteFilter($query, 'esbtp_inscriptions');
-
-        if ($currentYearId) {
-            $query->where('annee_universitaire_id', $currentYearId);
-        }
-
-        return $query->count();
-    }
-
-    protected function countPaiements(?int $currentYearId): int
-    {
-        $query = DB::table('esbtp_paiements');
-        $this->applySoftDeleteFilter($query, 'esbtp_paiements');
-
-        if ($currentYearId) {
-            $query->join('esbtp_inscriptions', 'esbtp_paiements.inscription_id', '=', 'esbtp_inscriptions.id')
-                ->where('esbtp_inscriptions.annee_universitaire_id', $currentYearId)
-                ->when(Schema::hasColumn('esbtp_inscriptions', 'deleted_at'), function ($query) {
-                    $query->whereNull('esbtp_inscriptions.deleted_at');
-                });
-        }
-
-        return $query->count();
-    }
-
-    protected function countEvaluations(?int $currentYearId): int
-    {
-        $query = DB::table('esbtp_evaluations');
-        $this->applySoftDeleteFilter($query, 'esbtp_evaluations');
-
-        if ($currentYearId) {
-            $query->where('annee_universitaire_id', $currentYearId);
-        }
-
-        return $query->count();
-    }
-
-    protected function applySoftDeleteFilter($query, string $table): void
-    {
-        if (Schema::hasColumn($table, 'deleted_at')) {
-            $query->whereNull($table . '.deleted_at');
-        }
+        return DB::table($legacy)->when(Schema::hasColumn($legacy, 'deleted_at'),
+            fn ($query) => $query->whereNull('deleted_at'))->exists();
     }
 }

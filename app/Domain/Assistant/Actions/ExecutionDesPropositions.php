@@ -274,6 +274,7 @@ class ExecutionDesPropositions
     {
         return [
             'kind' => 'approbation',
+            'action' => $journal->action_type,
             'id' => $journal->id,
             'jeton' => self::jeton($journal, (int) $user->id),
             'titre' => $proposition->titre,

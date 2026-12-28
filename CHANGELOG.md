@@ -12,6 +12,12 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Mise en route avec Nanan
+
+Le premier responsable d’une nouvelle école choisit BTS, LMD ou les deux, prépare l’année et ouvre sa première classe. Il peut reprendre son brouillon, reporter l’inscription et inviter ses collègues. Les écoles déjà installées gardent leur affichage et peuvent prévisualiser les changements dans les paramètres.
+
+Trois migrations ajoutent le suivi de la mise en route, les invitations du personnel et les préférences d’affichage. Aucune école existante n’est inscrite automatiquement au parcours.
+
 ### Relevés annuels LMD
 
 Les relevés émis après publication reprennent la décision et la mention du jury annuel. Une mention non attribuée reste vide. La décision annuelle apparaît dans la synthèse, sans se substituer à une décision semestrielle.

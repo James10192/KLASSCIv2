@@ -547,6 +547,7 @@ class InstallController extends Controller
 
                 $superAdminRole = Role::firstOrCreate(['name' => 'superAdmin', 'guard_name' => 'web']);
                 $admin->assignRole($superAdminRole);
+                app(\App\Services\SchoolOnboarding::class)->start($admin);
             });
 
             // « Un superAdmin existe ? » est gardé une heure, et les étapes

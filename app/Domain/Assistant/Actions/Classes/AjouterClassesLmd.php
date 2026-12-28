@@ -37,8 +37,8 @@ class AjouterClassesLmd extends ActionAgent
         return "PROPOSE de créer des classes LMD (Licence 1/2/3, Master 1/2, etc.), jamais BTS. "
             . "cible : code du parcours, de la mention ou de sa filière associée (ex. GGT). "
             . "niveaux : liste explicite (ex. L1, L2, L3). places : capacité par classe. "
-            . "Si la structure manque, demander codes ET noms du domaine, de la mention et du parcours, "
-            . "puis rappeler cet outil avec structure={domaine:{code,name},mention:{code,name},parcours:{code,name},filiere?:{code,name}}. "
+            . "Pour un tronc commun, type_cible=mention et structure={domaine:{code,name},mention:{code,name}} si ces éléments manquent. "
+            . "Demander le code et le nom du parcours uniquement pour une classe spécialisée. "
             . "Réutiliser les éléments existants sans les renommer. Par défaut ne pas doubler une classe LMD déjà ouverte ; pour en ajouter une deuxième, ajouter_si_existe=true si explicitement demandé. Proposer aussi les niveaux LMD manquants ; "
             . "ne rien créer avant la validation humaine.";
     }
@@ -230,7 +230,7 @@ class AjouterClassesLmd extends ActionAgent
                 ->where('niveau_etude_id', $niveau->id ?? 0)
                 ->when($choix['type'] === 'parcours',
                     fn ($q) => $q->where('parcours_id', $choix['id'] ?? 0),
-                    fn ($q) => $q->whereNull('parcours_id')->whereHas('filiere', fn ($f) => $f->where('lmd_mention_id', $choix['id'])))
+                    fn ($q) => $q->whereNull('parcours_id')->whereHas('filiere', fn ($f) => $f->where('lmd_mention_id', $choix['id'] ?? 0)))
                 ->orderBy('id')->get(['id', 'name', 'code']);
             $lignesEtat[(string) $niveau->id] = $existantes->map(fn ($c) => [$c->id, $c->name, $c->code])->all();
 

@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends(request()->attributes->get('school_setup') ? 'onboarding.layout' : 'layouts.app')
 
 @section('title', 'Nouvelle Inscription')
 
@@ -25,8 +25,8 @@
                 <p class="header-subtitle">Enregistrement d'un nouvel étudiant</p>
             </div>
             <div class="header-actions">
-                <a href="{{ route('esbtp.inscriptions.index') }}" class="btn-acasi secondary">
-                    <i class="fas fa-arrow-left"></i>Retour à la liste
+                <a href="{{ request()->attributes->get('school_setup') ? route('onboarding.index', ['step'=>'inscription']) : route('esbtp.inscriptions.index') }}" class="btn-acasi secondary">
+                    <i class="fas fa-arrow-left"></i>{{ request()->attributes->get('school_setup') ? 'Retour à la mise en route' : 'Retour à la liste' }}
                 </a>
             </div>
         </div>
@@ -939,7 +939,7 @@
                  BOUTONS DE SOUMISSION
             ============================================== -->
             <div class="d-flex justify-content-center gap-3 mt-2 mb-4">
-                <a href="{{ route('esbtp.inscriptions.index') }}" class="btn-kl-secondary">
+                <a href="{{ request()->attributes->get('school_setup') ? route('onboarding.index', ['step'=>'inscription']) : route('esbtp.inscriptions.index') }}" class="btn-kl-secondary">
                     <i class="fas fa-times"></i> Annuler
                 </a>
                 <button type="submit" class="btn-kl-primary">

@@ -143,7 +143,8 @@ return [
     'POST api/cli/roles/{role}/grant' => ['hors_nanan' => 'Comptes, rôles et accès : jamais confiés à un agent (escalade de privilèges).'],
     'POST api/cli/roles/{role}/revoke' => ['hors_nanan' => 'Comptes, rôles et accès : jamais confiés à un agent (escalade de privilèges).'],
     'POST api/cli/seed-demo' => ['hors_nanan' => 'Données de démonstration ou de recette : jamais sur une école en service.'],
-    'POST api/cli/user/create' => ['hors_nanan' => 'Comptes, rôles et accès : jamais confiés à un agent (escalade de privilèges).'],
+    // La commande générique reste exclue. L’action de mise en route utilise le service du formulaire, sans accès à la CLI.
+    'POST api/cli/user/create' => ['hors_nanan' => 'Création générique exclue. Seul proposer_creation_personnel peut préparer un compte métier de la mise en route, après contrôle et confirmation.'],
     'POST api/cli/user/{id}/acces-temporaires' => ['hors_nanan' => 'Comptes, rôles et accès : jamais confiés à un agent (escalade de privilèges).'],
     'POST api/cli/user/{id}/delete' => ['hors_nanan' => 'Comptes, rôles et accès : jamais confiés à un agent (escalade de privilèges).'],
     'POST api/cli/user/{id}/permissions' => ['hors_nanan' => 'Comptes, rôles et accès : jamais confiés à un agent (escalade de privilèges).'],

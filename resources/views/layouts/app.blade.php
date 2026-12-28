@@ -1511,6 +1511,11 @@
 
         <div class="sidebar-menu">
                 @if(auth()->check())
+                    @php
+                        $academicDisplay = app(\App\Services\AcademicDisplay::class);
+                        $showBts = $academicDisplay->allows('bts');
+                        $showLmd = $academicDisplay->allows('lmd');
+                    @endphp
                     <!-- Dashboard - Common for all roles -->
                         <div class="menu-category">Tableau de bord</div>
                         <div class="menu-item">
@@ -1547,23 +1552,25 @@
 
                     <!-- Academic Management Section — gates per-link via les nouvelles permissions registry -->
                     @can('module.academique.access')
-                    @if(auth()->user()->canAny(['filieres.view', 'classes.view', 'niveaux.view', 'annees.view']))
+                    @if(($showBts && auth()->user()->can('filieres.view')) || auth()->user()->canAny(['classes.view', 'niveaux.view', 'annees.view']))
                         <div class="menu-category">Gestion académique</div>
 
                         <!-- Programs & Classes -->
                         <div class="menu-accordion">
                             <button class="menu-accordion-btn {{ Request::routeIs('esbtp.filieres.*') || Request::routeIs('esbtp.classes.*') || Request::routeIs('esbtp.niveaux-etudes.*') || Request::routeIs('esbtp.annees-universitaires.*') || Request::routeIs('esbtp.admin.orientation-targets.*') ? 'active' : '' }}">
                                 <div class="menu-icon"><i class="fas fa-school"></i></div>
-                                <div class="menu-text">Filières & Classes</div>
+                                <div class="menu-text">{{ $showBts ? 'Filières & Classes' : 'Classes et niveaux' }}</div>
                                 <div class="menu-arrow"><i class="fas fa-chevron-down"></i></div>
                             </button>
                             <div class="menu-accordion-content {{ Request::routeIs('esbtp.filieres.*') || Request::routeIs('esbtp.classes.*') || Request::routeIs('esbtp.niveaux-etudes.*') || Request::routeIs('esbtp.annees-universitaires.*') || Request::routeIs('esbtp.admin.orientation-targets.*') ? 'show' : '' }}">
+                                @if($showBts)
                                 @can('filieres.view')
                                 <a href="{{ route('esbtp.filieres.index') }}" class="menu-sublink {{ Request::routeIs('esbtp.filieres.*') ? 'active' : '' }}">
                                     <span class="menu-dot"></span>
                                     <span>Filières</span>
                                 </a>
                                 @endcan
+                                @endif
                                 @if(\App\Support\PorteDeRoute::ouverte('esbtp.classes.index', auth()->user()))
                                 <a href="{{ route('esbtp.classes.index') }}" class="menu-sublink {{ Request::routeIs('esbtp.classes.*') ? 'active' : '' }}">
                                     <span class="menu-dot"></span>
@@ -1582,12 +1589,14 @@
                                     <span>Années universitaires</span>
                                 </a>
                                 @endcan
+                                @if($showBts)
                                 @can('bts_tronc_commun.manage_targets')
                                 <a href="{{ route('esbtp.admin.orientation-targets.index') }}" class="menu-sublink {{ Request::routeIs('esbtp.admin.orientation-targets.*') ? 'active' : '' }}">
                                     <span class="menu-dot"></span>
                                     <span>Sorties BTS Tronc Commun</span>
                                 </a>
                                 @endcan
+                                @endif
                             </div>
                         </div>
                         <!-- Training Cycles -->
@@ -1675,6 +1684,7 @@
                         </div>
                         @endcan
 
+                        @if($showBts)
                         @can('matieres.view')
                         <!-- Matières -->
                         <div class="menu-item">
@@ -1684,6 +1694,7 @@
                             </a>
                         </div>
                         @endcan
+                        @endif
 
                         {{-- Même divergence que « Séances de cours » juste au-dessus, et
                              plus retorse : cette page exige TROIS permissions — celle de
@@ -1717,9 +1728,9 @@
                     @php
                         // Le droit métier de chaque destination se décide par sa
                         // route réelle, et non par notes.view pour toute la rubrique.
-                        $sidebarNotes = auth()->user()->can('notes.view') && \App\Support\PorteDeRoute::ouverte('esbtp.notes.index', auth()->user());
-                        $sidebarResultats = \App\Support\PorteDeRoute::ouverte('esbtp.resultats.index', auth()->user());
-                        $sidebarBulletins = \App\Support\PorteDeRoute::ouverte('esbtp.bulletins.index', auth()->user());
+                        $sidebarNotes = $showBts && auth()->user()->can('notes.view') && \App\Support\PorteDeRoute::ouverte('esbtp.notes.index', auth()->user());
+                        $sidebarResultats = $showBts && \App\Support\PorteDeRoute::ouverte('esbtp.resultats.index', auth()->user());
+                        $sidebarBulletins = $showBts && \App\Support\PorteDeRoute::ouverte('esbtp.bulletins.index', auth()->user());
                         $sidebarReclamations = auth()->user()->can('notes.reclamations.traiter') && \App\Support\PorteDeRoute::ouverte('esbtp.reclamations-notes.index', auth()->user());
                         $sidebarEvaluations = \App\Support\PorteDeRoute::ouverte('esbtp.evaluations.index', auth()->user());
                     @endphp
@@ -1804,6 +1815,7 @@
                     @endcan
 
                     <!-- LMD Section (Licence-Master-Doctorat) -->
+                    @if($showLmd)
                     @can('module.lmd.access')
                     @php
                         $sidebarLmdRoutes = [
@@ -1912,8 +1924,10 @@
                         </div>
                     @endif
                     @endcan
+                    @endif
 
                     {{-- TPE — Travail Personnel Etudiant (LMD UEMOA) --}}
+                    @if($showLmd)
                     @can('module.tpe.access')
                         @role('etudiant')
                             @can('tpe.declare')
@@ -1936,6 +1950,7 @@
                             @endcan
                         @endhasanyrole
                     @endcan
+                    @endif
 
                     <!-- Administration Section -->
                     @can('personnel.manage')
@@ -2409,9 +2424,13 @@
                                 <div class="menu-arrow"><i class="fas fa-chevron-down"></i></div>
                             </button>
                             <div class="menu-accordion-content {{ Request::routeIs('esbtp.settings.*') || Request::routeIs('esbtp.logs.*') || Request::routeIs('esbtp.parent-chatbot-onboarding.*') ? 'show' : '' }}">
-                                <a href="{{ route('esbtp.settings.index') }}" class="menu-sublink {{ Request::routeIs('esbtp.settings.*') ? 'active' : '' }}">
+                                <a href="{{ route('esbtp.settings.index') }}" class="menu-sublink {{ Request::routeIs('esbtp.settings.index') ? 'active' : '' }}">
                                     <span class="menu-dot"></span>
                                     <span>Configuration</span>
+                                </a>
+                                <a href="{{ route('esbtp.settings.academic-display.index') }}" class="menu-sublink {{ Request::routeIs('esbtp.settings.academic-display.*') ? 'active' : '' }}">
+                                    <span class="menu-dot"></span>
+                                    <span>Systèmes académiques</span>
                                 </a>
                                 @can('parent_chatbot.manage')
                                 <a href="{{ route('esbtp.parent-chatbot-onboarding.index') }}" class="menu-sublink {{ Request::routeIs('esbtp.parent-chatbot-onboarding.*') ? 'active' : '' }}">
@@ -2473,6 +2492,7 @@
                             <div class="menu-text">Mes résultats et bulletin</div>
                         </a>
                     </div>
+                    @if($showLmd)
                     @can('diplomes.request_own')
                         <div class="menu-item">
                             <a href="{{ route('esbtp.diplomes.mes') }}" class="menu-link {{ request()->routeIs('esbtp.diplomes.mes*') ? 'active' : '' }}">
@@ -2481,6 +2501,7 @@
                             </a>
                         </div>
                     @endcan
+                    @endif
 
                     <div class="menu-item">
                         <a href="{{ route('esbtp.mes-paiements.index') }}" class="menu-link {{ request()->routeIs('esbtp.mes-paiements.*') ? 'active' : '' }}">
@@ -2683,12 +2704,14 @@
                                             </a>
                                             @endcan
                                             @can('evaluations.create')
-                                            <a href="{{ route('esbtp.evaluations.create') }}" class="quick-action-item">
+                                            @foreach($academicDisplay->shortcuts('esbtp.evaluations.create', 'Nouvelle évaluation', 'esbtp.lmd.notes.index', 'Évaluations LMD') as $routeName => $title)
+                                            <a href="{{ route($routeName) }}" class="quick-action-item">
                                                 <div class="quick-action-icon">
                                                     <i class="fas fa-plus-circle"></i>
                                                 </div>
-                                                <span class="quick-action-text">Nouvelle évaluation</span>
+                                                <span class="quick-action-text">{{ $title }}</span>
                                             </a>
+                                            @endforeach
                                             @endcan
                                             @can('classes.create')
                                             <a href="{{ route('esbtp.classes.create') }}" class="quick-action-item">
@@ -2705,12 +2728,14 @@
                                                 </div>
                                                 <span class="quick-action-text">Nouvel emploi du temps</span>
                                             </a>
-                                            <a href="{{ route('esbtp.evaluations.create') }}" class="quick-action-item">
+                                            @foreach($academicDisplay->shortcuts('esbtp.evaluations.create', 'Nouvelle évaluation', 'esbtp.lmd.notes.index', 'Évaluations LMD') as $routeName => $title)
+                                            <a href="{{ route($routeName) }}" class="quick-action-item">
                                                 <div class="quick-action-icon">
                                                     <i class="fas fa-plus-circle"></i>
                                                 </div>
-                                                <span class="quick-action-text">Nouvelle évaluation</span>
+                                                <span class="quick-action-text">{{ $title }}</span>
                                             </a>
+                                            @endforeach
                                             <a href="{{ route('esbtp.annonces.create') }}" class="quick-action-item">
                                                 <div class="quick-action-icon">
                                                     <i class="fas fa-bullhorn"></i>

@@ -4,6 +4,10 @@
 
 @section('content')
 @php
+    $academicDisplay = app(\App\Services\AcademicDisplay::class);
+    $saBts = $academicDisplay->allows('bts');
+    $saEvaluations = $academicDisplay->shortcuts('esbtp.evaluations.create', 'Créer examen', 'esbtp.lmd.notes.index', 'Évaluations LMD');
+    $saBulletins = $academicDisplay->shortcuts('esbtp.resultats.index', 'Générer bulletins', 'esbtp.lmd.bulletins.index', 'Bulletins LMD');
     $saShellMobile = ($mobileShellEnabled ?? false) && ($mobileProfile ?? null);
 @endphp
 @if($saShellMobile)
@@ -18,8 +22,10 @@
             $samTuiles = [
                 ['v' => $totalStudentsBase ?? $totalStudents, 'l' => 'Étudiants en base', 'href' => route('esbtp.etudiants.index')],
                 ['v' => $totalClasses ?? 0, 'l' => 'Classes', 'href' => route('esbtp.classes.index')],
-                ['v' => $totalFilieres ?? 0, 'l' => 'Filières', 'href' => route('esbtp.filieres.index')],
-                ['v' => $totalMatieres ?? 0, 'l' => 'Matières', 'href' => route('esbtp.matieres.index')],
+                ...($saBts ? [
+                    ['v' => $totalFilieres ?? 0, 'l' => 'Filières', 'href' => route('esbtp.filieres.index')],
+                    ['v' => $totalMatieres ?? 0, 'l' => 'Matières', 'href' => route('esbtp.matieres.index')],
+                ] : []),
                 ['v' => $totalTeachers ?? 0, 'l' => 'Enseignants', 'href' => route('esbtp.enseignants.index')],
             ];
         @endphp
@@ -87,9 +93,9 @@
             @endif
         </div>
 
-        <div class="m-sec"><b>Répartition par filière</b><a href="{{ route('esbtp.filieres.index') }}">Filières</a></div>
+        <div class="m-sec"><b>{{ $saBts ? 'Répartition par filière' : 'Répartition par formation' }}</b>@if($saBts)<a href="{{ route('esbtp.filieres.index') }}">Filières</a>@endif</div>
         @if($samFilieres->isEmpty())
-            <x-m.empty icon="book" title="Aucune inscription par filière" />
+            <x-m.empty icon="book" title="Aucune inscription" />
         @else
             <div class="m-chart sam-filieres">
                 @foreach($samFilieres->take(6) as $f)
@@ -100,16 +106,20 @@
                     </div>
                 @endforeach
                 @if($samFilieres->count() > 6)
-                    <p class="sam-vide">+ {{ $samFilieres->count() - 6 }} autre(s) filière(s)</p>
+                    <p class="sam-vide">+ {{ $samFilieres->count() - 6 }} autre(s) formation(s)</p>
                 @endif
             </div>
         @endif
 
         <div class="m-sec"><b>Actions rapides</b></div>
         <div class="m-list">
-            <x-m.row :href="route('esbtp.evaluations.create')" icon="pen" title="Créer une évaluation" sub="Examen, devoir, contrôle" />
+            @foreach($saEvaluations as $shortcutRoute => $shortcutTitle)
+            <x-m.row :href="route($shortcutRoute)" icon="pen" :title="$shortcutRoute === 'esbtp.evaluations.create' ? 'Créer une évaluation' : $shortcutTitle" sub="Examen, devoir, contrôle" />
+            @endforeach
             <x-m.row :href="route('esbtp.annonces.create')" icon="msg" title="Publier une annonce" sub="Étudiants, enseignants, personnel" />
-            <x-m.row :href="route('esbtp.resultats.index')" icon="print" title="Générer les bulletins" sub="Résultats et bulletins par classe" />
+            @foreach($saBulletins as $shortcutRoute => $shortcutTitle)
+            <x-m.row :href="route($shortcutRoute)" icon="print" :title="$shortcutRoute === 'esbtp.resultats.index' ? 'Générer les bulletins' : $shortcutTitle" sub="Résultats et bulletins par classe" />
+            @endforeach
         </div>
 
         <div class="m-sec"><b>Inscriptions récentes</b><a href="{{ route('esbtp.inscriptions.index') }}">Tout voir</a></div>
@@ -203,10 +213,14 @@
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end">
                             <li><a class="dropdown-item" href="{{ route('esbtp.inscriptions.create') }}"><i class="fas fa-user-plus" style="color: var(--primary);"></i> Nouvel étudiant</a></li>
-                            <li><a class="dropdown-item" href="{{ route('esbtp.evaluations.create') }}"><i class="fas fa-file-alt" style="color: var(--primary);"></i> Créer examen</a></li>
+                            @foreach($saEvaluations as $shortcutRoute => $shortcutTitle)
+                            <li><a class="dropdown-item" href="{{ route($shortcutRoute) }}"><i class="fas fa-file-alt" style="color: var(--primary);"></i> {{ $shortcutTitle }}</a></li>
+                            @endforeach
                             <li><a class="dropdown-item" href="{{ route('esbtp.annonces.create') }}"><i class="fas fa-bullhorn" style="color: var(--primary);"></i> Publier annonce</a></li>
                             <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="{{ route('esbtp.resultats.index') }}"><i class="fas fa-print" style="color: var(--primary);"></i> Générer bulletins</a></li>
+                            @foreach($saBulletins as $shortcutRoute => $shortcutTitle)
+                            <li><a class="dropdown-item" href="{{ route($shortcutRoute) }}"><i class="fas fa-print" style="color: var(--primary);"></i> {{ $shortcutTitle }}</a></li>
+                            @endforeach
                         </ul>
                     </div>
                 </div>
@@ -259,11 +273,13 @@
         </div>
         @endif
 
+        @if($saBts)
         <div class="kpi-card card-moderne" style="background: linear-gradient(135deg, #0453cb 0%, #1b64d4 100%); color: white; text-align: center;">
             <i class="fas fa-graduation-cap fa-2x mb-md"></i>
             <div class="kpi-title" style="color: white;">Filières</div>
             <div class="kpi-value" style="color: white;">{{ $totalFilieres }}</div>
         </div>
+        @endif
 
         <div class="kpi-card card-moderne" style="background: linear-gradient(135deg, #1b64d4 0%, #3b7ddb 100%); color: white; text-align: center;">
             <i class="fas fa-chalkboard-teacher fa-2x mb-md"></i>
@@ -271,11 +287,13 @@
             <div class="kpi-value" style="color: white;">{{ $totalClasses }}</div>
         </div>
 
+        @if($saBts)
         <div class="kpi-card card-moderne" style="background: linear-gradient(135deg, #3b7ddb 0%, #5e91de 100%); color: white; text-align: center;">
             <i class="fas fa-book-open fa-2x mb-md"></i>
             <div class="kpi-title" style="color: white;">Matières</div>
             <div class="kpi-value" style="color: white;">{{ $totalMatieres }}</div>
         </div>
+        @endif
 
         <div class="kpi-card card-moderne" style="background: linear-gradient(135deg, #0a3d8f 0%, #3b7ddb 100%); color: white; text-align: center;">
             <i class="fas fa-user-tie fa-2x mb-md"></i>
@@ -308,7 +326,7 @@
                                 <i class="fas fa-user"></i> Étudiant
                             </th>
                             <th style="padding: var(--space-md); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; border: none;">
-                                <i class="fas fa-graduation-cap"></i> Filière
+                                <i class="fas fa-graduation-cap"></i> {{ $saBts ? 'Filière' : 'Formation' }}
                             </th>
                             <th style="padding: var(--space-md); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; border: none;">
                                 <i class="fas fa-school"></i> Classe
@@ -457,7 +475,7 @@
             <div class="card-moderne p-lg">
                 <div class="section-title mb-lg" style="color: var(--success); border-bottom: 2px solid var(--success); padding-bottom: var(--space-sm);">
                     <i class="fas fa-chart-pie"></i>
-                    Répartition par filière
+                    {{ $saBts ? 'Répartition par filière' : 'Répartition par formation' }}
                 </div>
                 <p style="color: var(--text-secondary); margin-bottom: var(--space-lg);">Distribution des étudiants</p>
                 
@@ -490,14 +508,16 @@
                 <span style="font-weight: 600; color: var(--text-primary);">Nouvel étudiant</span>
             </a>
         </div>
+        @foreach($saEvaluations as $shortcutRoute => $shortcutTitle)
         <div class="col-xl-3 col-md-6 mb-lg">
-            <a href="{{ route('esbtp.evaluations.create') }}" class="card-moderne" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--space-xl); text-decoration: none; color: inherit; transition: all 0.3s ease;">
+            <a href="{{ route($shortcutRoute) }}" class="card-moderne" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--space-xl); text-decoration: none; color: inherit; transition: all 0.3s ease;">
                 <div style="width: 80px; height: 80px; border-radius: var(--radius-circle); background-color: var(--success); color: white; display: flex; align-items: center; justify-content: center; margin-bottom: var(--space-md); box-shadow: var(--shadow-card);">
                     <i class="fas fa-file-alt fa-2x"></i>
                 </div>
-                <span style="font-weight: 600; color: var(--text-primary);">Créer examen</span>
+                <span style="font-weight: 600; color: var(--text-primary);">{{ $shortcutTitle }}</span>
             </a>
         </div>
+        @endforeach
         <div class="col-xl-3 col-md-6 mb-lg">
             <a href="{{ route('esbtp.annonces.create') }}" class="card-moderne" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--space-xl); text-decoration: none; color: inherit; transition: all 0.3s ease;">
                 <div style="width: 80px; height: 80px; border-radius: var(--radius-circle); background-color: var(--warning); color: white; display: flex; align-items: center; justify-content: center; margin-bottom: var(--space-md); box-shadow: var(--shadow-card);">
@@ -506,14 +526,16 @@
                 <span style="font-weight: 600; color: var(--text-primary);">Publier annonce</span>
             </a>
         </div>
+        @foreach($saBulletins as $shortcutRoute => $shortcutTitle)
         <div class="col-xl-3 col-md-6 mb-lg">
-            <a href="{{ route('esbtp.resultats.index') }}" class="card-moderne" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--space-xl); text-decoration: none; color: inherit; transition: all 0.3s ease;">
+            <a href="{{ route($shortcutRoute) }}" class="card-moderne" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--space-xl); text-decoration: none; color: inherit; transition: all 0.3s ease;">
                 <div style="width: 80px; height: 80px; border-radius: var(--radius-circle); background-color: var(--accent-blue); color: white; display: flex; align-items: center; justify-content: center; margin-bottom: var(--space-md); box-shadow: var(--shadow-card);">
                     <i class="fas fa-print fa-2x"></i>
                 </div>
-                <span style="font-weight: 600; color: var(--text-primary);">Générer bulletins</span>
+                <span style="font-weight: 600; color: var(--text-primary);">{{ $shortcutTitle }}</span>
             </a>
         </div>
+        @endforeach
     </div>
 </div>
 

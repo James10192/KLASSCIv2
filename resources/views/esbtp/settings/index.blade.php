@@ -994,6 +994,11 @@
                         </div>
                     </div>
                 </div>
+                @can('system.manage')
+                    <a class="btn-acasi secondary mt-3" href="{{ route('esbtp.settings.academic-display.index') }}">
+                        <i class="fas fa-graduation-cap me-2" aria-hidden="true"></i>Systèmes académiques
+                    </a>
+                @endcan
                 <div class="settings-hero-metrics" aria-label="Synthèse des paramètres">
                     <div class="settings-hero-metric">
                         <i class="fas fa-list-check"></i>

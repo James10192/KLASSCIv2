@@ -61,6 +61,7 @@ return [
     'actions' => [
         'actives' => (bool) env('ASSISTANT_ACTIONS', true),
         'classes' => [
+            \App\Domain\Assistant\Actions\Personnel\CreerPersonnel::class,
             \App\Domain\Assistant\Actions\Notes\SaisirNotes::class,
             \App\Domain\Assistant\Actions\Bulletins\SupprimerMoyennesSansNote::class,
             \App\Domain\Assistant\Actions\Matieres\ConfigurerMaquetteBts::class,

@@ -304,8 +304,12 @@
             <div class="de-shortcuts">
                 <a class="de-shortcut" href="{{ route('esbtp.emploi-temps.index') }}"><i class="fas fa-calendar-days"></i>Emplois du temps</a>
                 <a class="de-shortcut" href="{{ route('esbtp.planning-general.index') }}"><i class="fas fa-calendar-check"></i>Planning général</a>
-                <a class="de-shortcut" href="{{ route('esbtp.resultats.index') }}"><i class="fas fa-list-ol"></i>Résultats</a>
-                <a class="de-shortcut" href="{{ route('esbtp.notes.index') }}"><i class="fas fa-pen"></i>Notes</a>
+                @foreach(app(\App\Services\AcademicDisplay::class)->shortcuts('esbtp.resultats.index', 'Résultats', 'esbtp.lmd.resultats.index', 'Résultats LMD') as $shortcutRoute => $shortcutTitle)
+                <a class="de-shortcut" href="{{ route($shortcutRoute) }}"><i class="fas fa-list-ol"></i>{{ $shortcutTitle }}</a>
+                @endforeach
+                @foreach(app(\App\Services\AcademicDisplay::class)->shortcuts('esbtp.notes.index', 'Notes', 'esbtp.lmd.notes.index', 'Notes LMD') as $shortcutRoute => $shortcutTitle)
+                <a class="de-shortcut" href="{{ route($shortcutRoute) }}"><i class="fas fa-pen"></i>{{ $shortcutTitle }}</a>
+                @endforeach
                 <a class="de-shortcut" href="{{ route('esbtp.personnel.unified.index') }}"><i class="fas fa-users"></i>Personnel</a>
                 <a class="de-shortcut" href="{{ route('esbtp.attendances.index') }}"><i class="fas fa-user-check"></i>Présences</a>
             </div>

@@ -347,17 +347,17 @@ class ESBTPClasseController extends Controller
         // Ils restent ACTIFS ailleurs : les desactiver les exclurait de la
         // configuration des frais « tous niveaux x toutes filieres actives »
         // (ESBTPFraisController), et USAT perdrait le bareme de son agronomie.
-        $filieres = ESBTPFiliere::where("is_active", true)->horsMiroirLmd()->get();
-        $niveaux = ESBTPNiveauEtude::where("is_active", true)->get();
-        $annees = ESBTPAnneeUniversitaire::where("is_active", true)->get();
-        $mentions = ESBTPLMDMention::with('domaine')
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get();
-        $parcours = ESBTPLMDParcours::with('mention.domaine', 'filiere')
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get();
+        $display = app(\App\Services\AcademicDisplay::class);
+        $filieres = $display->allows('bts')
+            ? ESBTPFiliere::with('parent')->where('is_active', true)->horsMiroirLmd()->get()
+            : collect();
+        $niveaux = $display->limitLevels(ESBTPNiveauEtude::where('is_active', true))->get();
+        $annees = ESBTPAnneeUniversitaire::where('is_active', true)->get();
+        $mentions = $parcours = collect();
+        if ($display->allows('lmd')) {
+            $mentions = ESBTPLMDMention::with('domaine')->where('is_active', true)->orderBy('name')->get();
+            $parcours = ESBTPLMDParcours::with('mention.domaine', 'filiere')->where('is_active', true)->orderBy('name')->get();
+        }
 
         // Si c'est une requête AJAX (pour le modal), retourner seulement le partial
         if ($request->ajax() || $request->input("ajax") === "1") {

@@ -326,6 +326,11 @@ return [
             'all_permissions' => ['system.manage'],
             'libelle' => 'Lecture des réglages…',
         ],
+        'proposer_creation_personnel' => [
+            'enabled' => true,
+            'all_permissions' => ['personnel.manage', 'personnel.view'],
+            'libelle' => 'Préparation du compte du personnel…',
+        ],
         'proposer_modification_reglages' => [
             'enabled' => true,
             'all_permissions' => ['system.manage'],

@@ -386,17 +386,36 @@ class ESBTPInscriptionController extends Controller
         $token = $request->validated('submission_token');
         $key = $token ? hash('sha256', $request->user()->getAuthIdentifier().':'.$token) : null;
 
+        $setup = app(\App\Services\SchoolOnboarding::class);
+        $onboarding = $setup->pending($request->user());
         if ($key && ($id = ESBTPInscription::where('creation_request_key', $key)->value('id'))) {
+            if ($onboarding) {
+                return $this->traduireRedirection($request, redirect()->route('onboarding.index', ['step' => 'personnel']));
+            }
             return $this->traduireRedirection($request, redirect()->route('esbtp.inscriptions.show', $id));
         }
 
-        return $this->traduireRedirection($request, $this->enregistrer($request, $duplicateDetector, $key));
+        if ($onboarding) {
+            $classe = $setup->readyClass($setup->state(), $request->integer('classe_id'));
+            if (!$classe) {
+                return $this->traduireRedirection($request, back()->withInput()->withErrors(['classe_id' => 'Choisissez une classe active de votre formation.']));
+            }
+            $dossier = new ESBTPInscription($this->inscriptionService->prepareInscriptionData($classe, $request->validated()));
+            $dossier->setRelation('classe', $classe);
+            $fees = app(\App\Services\ApplicableFraisResolver::class)->resolveMandatoryFeesForInscription($dossier);
+            if (!$setup->feesReady($fees)) {
+                return $this->traduireRedirection($request, back()->withInput()->withErrors(['frais' => 'Demandez à Nanan de configurer les barèmes obligatoires ou revenez à la mise en route pour inscrire plus tard.']));
+            }
+        }
+
+        return $this->traduireRedirection($request, $this->enregistrer($request, $duplicateDetector, $key, $onboarding));
     }
 
     private function enregistrer(
         \App\Http\Requests\Inscription\StoreInscriptionRequest $request,
         StudentDuplicateDetector $duplicateDetector,
         ?string $creationRequestKey = null,
+        bool $onboarding = false,
     ) {
 
         // Vérification du paywall avant de permettre une nouvelle inscription
@@ -675,6 +694,12 @@ class ESBTPInscriptionController extends Controller
                 // apres une semaine plus tard coute infiniment plus cher que de
                 // sortir un telephone maintenant.
                 ->with("demander_photo", true);
+
+            if ($onboarding) {
+                app(\App\Services\SchoolOnboarding::class)->remember(['step' => 'personnel', 'enrolled_at' => now()]);
+                $request->session()->forget('demander_photo');
+                $redirect = redirect()->route('onboarding.index');
+            }
 
             // Les deux avertissements partagent la même clé de session, et le
             // gabarit n'en rend qu'un. Les concaténer plutôt que de laisser le
