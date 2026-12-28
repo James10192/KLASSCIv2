@@ -124,6 +124,6 @@
         </div>
     </div>
     @push('scripts')
-        <script src="{{ asset('js/onboarding-academique.js') }}" defer></script>
+        <script src="{{ asset('js/onboarding-academique.js') }}?v={{ @filemtime(public_path('js/onboarding-academique.js')) ?: '1' }}" defer></script>
     @endpush
 @endif

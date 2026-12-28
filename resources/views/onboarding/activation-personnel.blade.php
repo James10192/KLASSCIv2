@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Activer mon compte du personnel · KLASSCI</title>
-    <link rel="stylesheet" href="{{ asset('css/school-onboarding.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/school-onboarding.css') }}?v={{ @filemtime(public_path('css/school-onboarding.css')) ?: '1' }}">
     <style>
         * {box-sizing:border-box}
         body {font:1rem/1.55 system-ui,sans-serif;margin:0}

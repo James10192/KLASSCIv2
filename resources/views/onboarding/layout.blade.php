@@ -7,10 +7,10 @@
     <title>@yield('title', 'Mise en route avec Nanan') · KLASSCI</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="{{ asset('css/assistant.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/assistant.css') }}?v={{ @filemtime(public_path('css/assistant.css')) ?: '1' }}">
     @yield('styles')
     @stack('styles')
-    <link rel="stylesheet" href="{{ asset('css/school-onboarding.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/school-onboarding.css') }}?v={{ @filemtime(public_path('css/school-onboarding.css')) ?: '1' }}">
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/focus@3.17.4/dist/cdn.min.js"></script>
