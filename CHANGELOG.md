@@ -20,6 +20,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ### Départements et délibérations LMD
 
+- Les nouveaux PV précisent l’année universitaire et distinguent la délibération annuelle des séances semestrielles. Les documents déjà émis restent inchangés.
+- Comparatifs du jury et du guide de mise en service (public/images/nouveautes/2026-12/dec28-{jury,depart,formation,bilan}-{avant,apres}.webp).
+
 - En cas de refus de signature, le membre voit désormais le motif précis, notamment lorsqu’il tente de signer pour un autre membre.
 - Regrouper les domaines, mentions et parcours par département et désigner les responsables pour chaque année.
 - Préparer les ajustements du jury par semestre ou à l’année, projeter les simulations et conserver les notes d’origine.

@@ -13,13 +13,9 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
-- 2026-12-28 · PR Nanan · Nouveau bilan de rentrée et reprise des réponses interrompues dans la démo.
+## Livraison du 28 décembre 2026
 
-- 2026-12-28 · PR Nanan · Guide de mise en service intégré au centre de chaque étape.
-
-- 2026-12-28 · PR Nanan · Panneau commun dans la démo et le tableau de bord, conseil LMD harmonisé pour le tronc commun.
-
-- 2026-12-28 · PR Nanan · Les nouvelles écoles configurent leurs classes BTS et LMD avec Nanan et invitent leur équipe. Les écoles déjà équipées peuvent prévisualiser et modifier leur affichage.
+Les quatre étapes de mise en service et les jurys figurent dans la fenêtre Nouveautés et le [changelog FR et EN](https://github.com/James10192/klassci-landing/commit/16d0cda9a82d697dc9116cfe1d472fc4d68120ef). Les anciennes vues ne sont plus accessibles sur Présentation. Les [comparatifs Chromium](https://github.com/James10192/KLASSCIv2/actions/runs/52377898373) montrent les vues Blade de 958b42a7a et bde5bafd5 sur données fictives à 1440 × 900, avec cadrage sur l’en-tête pour le jury. La recette sur Présentation a publié les jurys fictifs 10, 11 et 12, vérifié les trois PV et les six bulletins. Les essais de rattachement, projection et export sont distincts de ces captures.
 
 Les 28 annonces de décembre 2026 ont été regroupées dans la fenêtre Nouveautés et le changelog public FR/EN. Le solde documentaire est effectué avec l'accord du mainteneur de poursuivre avec les captures déjà reçues. Le complément de recette visuelle reste ouvert séparément : voir [le dossier de recette](runbooks/recette-livraison-decembre-2026.md). Cette décision ponctuelle ne modifie pas les règles générales de livraison.
 
@@ -38,5 +34,3 @@ Les 100 lignes présentes à c04fe06e sont regroupées en 20 annonces par métie
 Les 25 demandes des 18 et 19 décembre sont regroupées dans les 21 entrées de décembre consacrées aux diplômes, aux bilans, aux plannings, aux inscriptions, aux notes et aux résultats. Six comparatifs illustrent les changements dans la fenêtre Nouveautés.
 
 [Changelog public français et anglais](https://github.com/James10192/klassci-landing/commit/0615da13ef55c5caa63c3043b65f5ae3a2e0d29c) publié par la PR 75.
-
-- Départements et jurys LMD — illustrer le rattachement des formations, la revue des propositions, la projection anonyme et la synthèse Excel après activation en démonstration.
