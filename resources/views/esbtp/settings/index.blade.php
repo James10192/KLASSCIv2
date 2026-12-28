@@ -998,6 +998,9 @@
                     <a class="btn-acasi secondary mt-3" href="{{ route('esbtp.settings.academic-display.index') }}">
                         <i class="fas fa-graduation-cap me-2" aria-hidden="true"></i>Systèmes académiques
                     </a>
+                    @if(\App\Http\Controllers\Onboarding\DemonstrationController::visible())
+                        <a class="btn-acasi secondary mt-3" href="{{ route('demo.index') }}">Tester la mise en route avec Nanan</a>
+                    @endif
                 @endcan
                 <div class="settings-hero-metrics" aria-label="Synthèse des paramètres">
                     <div class="settings-hero-metric">

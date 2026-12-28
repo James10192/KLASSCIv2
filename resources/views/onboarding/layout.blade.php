@@ -19,8 +19,13 @@
 <body class="ob">
 <header class="ob-bar">
     <strong>KLASSCI</strong>
+    @if($demo ?? false)
+        <form method="post" action="{{ route('demo.action','reset') }}">@csrf<button class="ob-secondary">Recommencer</button></form>
+        <a class="ob-secondary" href="{{ route('esbtp.settings.index') }}">Quitter</a>
+    @else
     <button type="button" class="ob-secondary" data-open-nanan aria-haspopup="dialog">Parler à Nanan</button>
     <form method="post" action="{{ route('logout') }}">@csrf<button class="ob-secondary">Quitter</button></form>
+    @endif
 </header>
 <main class="{{ request()->attributes->get('school_setup') ? 'container-fluid' : 'ob-wrap' }}">
     @foreach(['success', 'warning', 'error'] as $key)
@@ -35,7 +40,9 @@
     @endif
     @yield('content')
 </main>
+@unless($demo ?? false)
 <x-chatbot.assistant />
+@endunless
 @yield('scripts')
 @stack('scripts')
 <script>

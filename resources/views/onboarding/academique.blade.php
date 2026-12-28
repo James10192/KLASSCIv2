@@ -2,7 +2,7 @@
     $brouillon = json_decode($state->academic_draft ?? 'null', true) ?: [];
     $valeur = static fn (string $champ) => old($champ, $brouillon[$champ] ?? '');
     $branche = $mode === 'mixte' ? request('branche', $valeur('branche')) : $mode;
-    $apercu = session('apercu_academique');
+    $apercu = ($demo ?? false) ? null : session('apercu_academique');
 @endphp
 @if ($mode === 'mixte')
     <h1>Quelle formation souhaitez-vous ouvrir ?</h1>
@@ -10,7 +10,7 @@
     <nav class="ob-actions mb-4" aria-label="Formation à configurer">
         @foreach (['bts', 'lmd'] as $choix)
             <a class="{{ $branche === $choix ? 'ob-primary' : 'ob-secondary' }}"
-               href="{{ route('onboarding.index', ['step'=>'academique', 'branche'=>$choix]) }}"
+               href="{{ route(($demo ?? false) ? 'demo.index' : 'onboarding.index', ['step'=>'academique', 'branche'=>$choix]) }}"
                @if($branche === $choix) aria-current="page" @endif>
                 {{ strtoupper($choix) }} · {{ ($branches[$choix] ?? null) ? 'Prêt' : 'À compléter' }}
             </a>
@@ -33,7 +33,7 @@
         @if ($year ?? null)
             <p>Année courante <strong>{{ $year->display_name }}</strong></p>
         @endif
-        <form method="post" action="{{ route('onboarding.academique.apercu') }}" id="ob-structure" @if($apercu) hidden @endif>
+        <form method="post" action="{{ ($demo ?? false) ? route('demo.action', 'apercu') : route('onboarding.academique.apercu') }}" id="ob-structure" @if($apercu) hidden @endif>
             @csrf
             <input type="hidden" name="branche" value="{{ $branche }}">
             @unless ($year ?? null)
@@ -113,8 +113,8 @@
                 <button class="ob-primary" data-preview>Vérifier le récapitulatif</button>
             </div>
             <div class="ob-actions mt-3">
-                <button class="ob-secondary" formaction="{{ route('onboarding.academique.brouillon') }}" formnovalidate>Enregistrer le brouillon</button>
-                <button class="ob-secondary" formaction="{{ route('onboarding.academique.brouillon') }}" name="quitter" value="1" formnovalidate>Enregistrer et quitter</button>
+                <button class="ob-secondary" formaction="{{ ($demo ?? false) ? route('demo.action', 'brouillon') : route('onboarding.academique.brouillon') }}" formnovalidate>Enregistrer le brouillon</button>
+                <button class="ob-secondary" formaction="{{ ($demo ?? false) ? route('demo.action', 'brouillon') : route('onboarding.academique.brouillon') }}" name="quitter" value="1" formnovalidate>Enregistrer et quitter</button>
             </div>
         </form>
         <div data-review aria-live="polite">
