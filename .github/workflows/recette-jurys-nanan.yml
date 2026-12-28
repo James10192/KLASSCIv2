@@ -1,0 +1,59 @@
+name: Comparatif Nanan et fonction cochée
+on:
+  pull_request:
+    branches: [presentation]
+    paths: ['tests/Browser/*apturesJury*', 'tests/Browser/captures-jury.cjs', '.github/workflows/recette-jurys-nanan.yml']
+permissions:
+  contents: read
+jobs:
+  comparatif:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: avant
+            sha: 0160e5891ebac9a0e20ecfec3b94e2dc6a64fbe3
+          - version: apres
+            sha: 69de596649d78a42f32e2a15b1342636f1c3b7f9
+    env:
+      APP_ENV: testing
+      APP_URL: http://127.0.0.1:8419
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      SESSION_DRIVER: array
+      CACHE_STORE: array
+      SHA: ${{ matrix.sha }}
+      VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: source
+          ref: ${{ matrix.sha }}
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: tests
+          sparse-checkout: tests/Browser
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: gd, intl, zip, pdo_sqlite, bcmath, mbstring
+          coverage: none
+      - working-directory: source
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress --no-scripts
+          cp ../tests/tests/Browser/{CapturesJuryTest.php,captures-jury.cjs} .
+          export APP_KEY="$(php -r 'echo "base64:".base64_encode(random_bytes(32));')"
+          vendor/bin/phpunit CapturesJuryTest.php
+          sed -i 's|https://127.0.0.1:8419|http://127.0.0.1:8419|g' public/personnel.html
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts puppeteer-core@24
+          mkdir preuves
+          php -S 127.0.0.1:8419 -t public >/dev/null 2>&1 &
+          CHROME_PATH="$(which google-chrome)" NODE_PATH="$RUNNER_TEMP/browser/node_modules" node captures-jury.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: comparatif-${{ matrix.version }}
+          path: source/preuves
