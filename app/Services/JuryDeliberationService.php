@@ -1177,11 +1177,8 @@ class JuryDeliberationService
                 ->where('jury_id', $jury->id)
                 ->lockForUpdate()
                 ->findOrFail($membre->id);
-            if (! $locked->canBeSignedBy($userId)) {
-                throw new \LogicException('Cette signature ne peut pas etre enregistree par cet utilisateur.');
-            }
-            if ($locked->hasSigned() || $locked->signature_data !== null) {
-                throw new \LogicException('Une signature existante ne peut pas etre remplacee.');
+            if ($motif = $locked->motifRefusSignature($userId)) {
+                throw new \App\Exceptions\RefusJury($motif);
             }
             $locked->forceFill([
                 'signature_data' => $signatureData,
@@ -1275,7 +1272,7 @@ class JuryDeliberationService
     {
         $jury = ESBTPLMDJury::query()->lockForUpdate()->findOrFail($juryId);
         if ($jury->pv_genere_at !== null || in_array($jury->status, ['clos', 'publie', 'archive'], true)) {
-            throw new \LogicException('Le PV est deja emis, le jury est verrouille.');
+            throw new \App\Exceptions\RefusJury('Le jury est verrouillé. Aucune modification n’est possible.');
         }
         if ($startDeliberation && $jury->status === 'preparation') {
             app(\App\Services\LMD\Departements::class)->figer($jury);

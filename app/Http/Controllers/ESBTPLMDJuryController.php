@@ -499,9 +499,13 @@ class ESBTPLMDJuryController extends Controller
 
         try {
             $this->delib->enregistrerSignature($membre, $data['signature_data'], (int) auth()->id(), $request->ip(), substr((string) $request->userAgent(), 0, 500));
-        } catch (\Throwable $exception) {
+        } catch (\App\Exceptions\RefusJury $exception) {
             Log::notice('Signature de jury refusée.', ['jury_id' => $jury->id, 'member_id' => $membre->id, 'exception' => $exception]);
-            return response()->json(['success' => false, 'message' => 'La signature est déjà enregistrée ou le jury est verrouillé.'], 422);
+            return response()->json(['success' => false, 'message' => $exception->getMessage()], 422);
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return response()->json(['success' => false, 'message' => 'Impossible d’enregistrer la signature. Réessayez dans un instant.'], 500);
         }
 
         return response()->json([
