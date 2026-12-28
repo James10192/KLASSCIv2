@@ -35,11 +35,18 @@ class DemonstrationTest extends TestCase
         config(['assistant.adaptateurs.test' => 'demo.provider']);
         $this->app->instance('demo.provider', new class
         {
+            private int $tentatives = 0;
+
             public function diffuser($query, $model, $stop): iterable
             {
                 Assert::assertSame([], $query->outils);
                 Assert::assertStringContainsString(\App\Domain\Assistant\Harnais\ReglesClasses::STRUCTURE, $query->systeme);
                 Assert::assertSame([['role' => 'user', 'texte' => 'BTS']], $query->messages);
+                if (++$this->tentatives === 1) {
+                    yield EvenementModele::texte('{"texte":"réponse tronquée');
+
+                    return;
+                }
                 yield EvenementModele::texte('{"texte":"Voici le BTS","champs":{"mode":"bts","role":"admin"}}');
             }
         });
@@ -79,6 +86,19 @@ class DemonstrationTest extends TestCase
         $this->post("$url/finish")->assertRedirect(route('dashboard'))->assertSessionMissing('demo_nanan_42');
     }
 
+    public function test_bilan_mixte_et_ancien_json_tronque(): void
+    {
+        $this->loginDemo(true);
+        $this->withSession(['demo_nanan_42' => [
+            'mode' => 'mixte', 'step' => 'bilan', 'year' => ['annee' => '2026-2027'],
+            'classes' => ['bts' => 'BTS Bâtiment 1A', 'lmd' => 'L1 Informatique'],
+            'student' => 'L1 Informatique', 'staff' => 'Secrétaire',
+            'dialogue' => [['role' => 'assistant', 'texte' => '{"texte":"TRONQUE']],
+        ]])->get('/onboarding/demo')->assertOk()->assertDontSee('TRONQUE')
+            ->assertSee('Vos deux classes sont prêtes')->assertSee('BTS Bâtiment 1A')
+            ->assertSee('L1 Informatique')->assertSee('Awa Exemple')->assertSee('Camille Exemple');
+    }
+
     public function test_demo_works_without_business_tables_or_real_assistant(): void
     {
         $this->loginDemo(true);
@@ -91,6 +111,7 @@ class DemonstrationTest extends TestCase
         $this->post("$url/apercu", $input)->assertOk()->assertSee('demo/confirmer');
         $this->post("$url/confirmer", ['ticket' => session('demo_nanan_42.ticket')])->assertRedirect();
         $this->get($url)->assertSee('Simuler l’inscription');
+        $this->post("$url/apercu", $input)->assertOk()->assertSee('2026-2027 · Courante');
         $this->post("$url/inscription", ['student' => 1]);
         $this->get($url)->assertSee('Simuler l’invitation');
         $this->post("$url/personnel", ['staff' => 'Comptable']);

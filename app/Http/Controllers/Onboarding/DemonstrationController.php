@@ -31,6 +31,7 @@ final class DemonstrationController
             if (! $mode || (! $data['classes'] && ! in_array($step, ['mode', 'academique'], true))) {
                 $step = $mode ? 'academique' : 'mode';
             }
+            $data['dialogue'] = ReponseDemo::historique($data['dialogue'] ?? []);
             $branches = $data['classes'] ?? [];
             $year = isset($data['year']) ? (object) ['display_name' => $data['year']['annee']] : null;
             $state = (object) ['academic_draft' => json_encode($data['draft'] ?? [])];
@@ -62,7 +63,7 @@ final class DemonstrationController
                 validator($draft, ['annee' => 'required', 'debut' => 'required', 'fin' => 'required|after:debut'])->validate();
                 $ticket = $data['ticket'] = Str::random(40);
                 $session->put($key, $data);
-                $plan = $this->plan($draft);
+                $plan = $this->plan($draft, isset($data['year']));
 
                 return response()->view('onboarding.recapitulatif-academique', compact('demo', 'plan', 'ticket'))
                     ->header('Cache-Control', 'private, no-store');
@@ -98,7 +99,7 @@ final class DemonstrationController
         return redirect($home);
     }
 
-    private function plan(array $d): array
+    private function plan(array $d, bool $courante): array
     {
         $structure = [];
         foreach (['filiere', 'domaine', 'mention', 'parcours', 'classe'] as $field) {
@@ -110,7 +111,7 @@ final class DemonstrationController
         unset($structure['classe']);
 
         return [
-            'annee' => ['id' => null, 'courante' => false, 'name' => $d['annee'], 'start_date' => $d['debut'], 'end_date' => $d['fin']],
+            'annee' => ['id' => null, 'courante' => $courante, 'name' => $d['annee'], 'start_date' => $d['debut'], 'end_date' => $d['fin']],
             'structure' => $structure,
             'niveau' => ['id' => null, 'code' => $d['niveau'], 'name' => PremiereClasse::niveaux($d['branche'])[$d['niveau']][2]],
             'classe' => $classe,

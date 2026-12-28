@@ -12,6 +12,9 @@
     <link rel="stylesheet" href="{{ asset('css/assistant.css') }}?v={{ filemtime(public_path('css/assistant.css')) }}">
     <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/focus@3.17.4/dist/cdn.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.17.4/dist/cdn.min.js"></script>
+    @if(($step ?? null) === 'bilan')
+        <link rel="stylesheet" href="{{ asset('css/onboarding-bilan.css') }}?v={{ filemtime(public_path('css/onboarding-bilan.css')) }}">
+    @endif
 </head>
 <body>
 <main class="install-shell">

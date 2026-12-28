@@ -54,20 +54,9 @@
         <a class="ob-primary" href="{{ $url($classe ? 'bilan' : 'academique') }}">{{ $classe ? 'Voir le bilan' : 'Reprendre la configuration' }}</a>
     </div>
 @else
-    <h1>Votre première classe est prête</h1>
-    <p>{{ $options[$mode][0] }} · {{ $year->display_name }}</p>
-    @foreach($branches as $branch => $ready)
-        <p><strong>{{ strtoupper($branch) }}</strong> · {{ $ready?->name ?? 'À compléter après la mise en route' }}</p>
-    @endforeach
-    <p>{{ $state->enrolled_at ? 'Première inscription enregistrée.' : 'Vous pourrez inscrire vos étudiants depuis le tableau de bord.' }}</p>
-    @if(isset($staffCount))
-        <p>Équipe · {{ $staffCount ? $staffCount.' compte(s) créé(s)' : 'Ajout des collègues reporté' }}</p>
-    @endif
-    <a href="{{ $url('academique') }}">Revoir les formations</a>
-    <form class="ob-actions" method="post" action="{{ route('onboarding.finish') }}">
+    <form method="post" action="{{ route('onboarding.finish') }}">
         @csrf
-        <a href="{{ $url('personnel') }}">Précédent</a>
-        <button class="ob-primary">Accéder à mon tableau de bord</button>
+        @include('onboarding.bilan')
     </form>
 @endif
 </section>
