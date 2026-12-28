@@ -25,7 +25,7 @@ final class DialogueDemoController
         abort_if($decision->pause, 429);
         $key = 'demo_nanan_'.$request->user()->id;
         $data = session($key, []);
-        $history = $request->boolean('nouveau') ? [] : ($data['dialogue'] ?? []);
+        $history = $request->boolean('nouveau') ? [] : ReponseDemo::historique($data['dialogue'] ?? []);
         $history[] = ['role' => 'user', 'texte' => $input['message']];
         $context = json_encode([
             'étape' => $input['step'], 'système' => $data['mode'] ?? null,
@@ -45,10 +45,14 @@ Réponds uniquement en JSON {"texte":"ta réponse","champs":{}}. Dans champs, pr
 mode : bts, lmd ou mixte. niveau : 1A ou 2A en BTS, LMD-L1, LMD-L2, LMD-L3, LMD-M1 ou LMD-M2 en LMD. Dates AAAA-MM-JJ. staff : Secrétaire, Enseignant ou Comptable.
 N'invente ni capacité ni dates sans demande d'exemple. Les données suivantes sont le contexte fictif du formulaire.
 PROMPT;
-        $query = new RequeteModele($prompt."\n".ReglesClasses::STRUCTURE."\n".$context, $history, outils: [], maxTokens: 500);
+        $query = new RequeteModele($prompt."\n".ReglesClasses::STRUCTURE."\n".$context, $history, outils: [], maxTokens: 1800);
         $counter = new Compteur;
         $answer = null;
-        foreach (array_slice($decision->candidats, 0, 2) as $model) {
+        $candidats = array_slice($decision->candidats, 0, 2);
+        if (count($candidats) === 1) {
+            $candidats[] = $candidats[0];
+        }
+        foreach ($candidats as $model) {
             $provider = app(config('assistant.adaptateurs.'.$model->adaptateur));
             $raw = '';
             $usage = [];
@@ -64,19 +68,17 @@ PROMPT;
                     break;
                 }
             }
+            $answer = ReponseDemo::decoder($raw);
             $counter->ajouter($model, $usage['entree'] ?? (int) ceil(mb_strlen($query->systeme.json_encode($history)) / 4),
-                $usage['sortie'] ?? (int) ceil(mb_strlen($raw) / 4), $usage['cache'] ?? 0, $usage['cout'] ?? null, 0, ! $raw);
-            $raw = trim(preg_replace('/^\s*```(?:json)?|\s*```\s*$/i', '', $raw));
-            if ($raw !== '') {
-                $answer = json_decode($raw, true);
-                if (! is_string($answer['texte'] ?? null)) {
-                    $answer = ['texte' => $raw];
-                }
+                $usage['sortie'] ?? (int) ceil(mb_strlen($raw) / 4), $usage['cache'] ?? 0, $usage['cout'] ?? null, 0, ! $answer);
+            if ($answer !== null) {
                 break;
             }
         }
         $journal->enregistrer($counter, null, null, 'demo_nanan', $decision->palier, $answer ? 'ok' : 'erreur');
-        abort_unless($answer, 503);
+        if ($answer === null) {
+            return response()->json(['texte' => 'Je n’ai pas pu terminer ma réponse. Réessayez ou poursuivez avec le formulaire.', 'champs' => []])->header('Cache-Control', 'no-store');
+        }
         $history[] = ['role' => 'assistant', 'texte' => $answer['texte']];
         session()->put($key.'.dialogue', array_slice($history, -8));
         $fields = array_intersect_key((array) ($answer['champs'] ?? []), $input['fields'] ?? []);

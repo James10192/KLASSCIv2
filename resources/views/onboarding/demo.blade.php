@@ -47,18 +47,7 @@
                     <button class="ob-primary">Simuler l’invitation</button>
                 </div>
             @else
-                <h1>Votre première classe est prête</h1>
-                <p>{{ $year->display_name }}</p>
-                @foreach($mode === 'mixte' ? ['bts','lmd'] : [$mode] as $branch)
-                    <p><strong>{{ strtoupper($branch) }}</strong> · {{ $branches[$branch] ?? 'À compléter' }}</p>
-                @endforeach
-                <p>Inscription · {{ !empty($data['student']) ? 'Awa Exemple — '.$data['student'] : 'Reportée' }}</p>
-                <p>Équipe · {{ !empty($data['staff']) ? 'Camille Exemple — '.$data['staff'] : 'Reportée' }}</p>
-                <a href="{{ $url('academique') }}">Revoir les formations</a>
-                <div class="ob-actions">
-                    <a href="{{ $url('personnel') }}">Précédent</a>
-                    <button class="ob-primary">Terminer et retrouver mon tableau de bord</button>
-                </div>
+                @include('onboarding.bilan')
             @endif
         </form>
     @endif

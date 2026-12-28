@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- Le bilan de mise en service affiche les classes par formation, la première inscription et les invitations. Nanan réessaie si sa réponse est incomplète en démonstration.
+
 - Nanan guide chaque étape de la mise en service directement au-dessus du formulaire.
 
 - Nanan utilise le même panneau dans la démonstration et le tableau de bord. Elle indique comment rattacher une classe de tronc commun à sa mention sans créer de parcours.

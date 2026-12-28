@@ -13,6 +13,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-28 · PR Nanan · Nouveau bilan de rentrée et reprise des réponses interrompues dans la démo.
+
 - 2026-12-28 · PR Nanan · Guide de mise en service intégré au centre de chaque étape.
 
 - 2026-12-28 · PR Nanan · Panneau commun dans la démo et le tableau de bord, conseil LMD harmonisé pour le tronc commun.
