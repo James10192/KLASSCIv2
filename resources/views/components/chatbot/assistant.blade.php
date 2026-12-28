@@ -10,9 +10,11 @@
     Réponses diffusées au protocole UI message stream v1 (Vercel AI SDK).
 --}}
 @once
-<div class="ast-root" x-data="klassciAssistant()" x-on:keydown.escape.window="surEchap()">
+@php($integre = isset($guide))
+<div class="ast-root{{ $integre ? ' ast-integrated' : '' }}" x-data="klassciAssistant()" x-on:keydown.escape.window="surEchap()">
     <script type="application/json" data-ast-config>@json($astConfig)</script>
 
+    @unless($integre)
     <button type="button" class="ast-launcher" x-ref="lanceur" x-show="!ouvert"
             x-on:click="ouvrir()" aria-haspopup="dialog" aria-label="Ouvrir Nanan, l'assistante KLASSCI">
         <span class="ast-mark" aria-hidden="true">
@@ -23,12 +25,17 @@
 
     <div class="ast-scrim" x-show="ouvert" x-cloak x-transition.opacity x-on:click="fermer()" aria-hidden="true"></div>
 
+    @endunless
+    @if($integre)
+    <section class="ast-panel" role="region" aria-labelledby="ast-title" x-cloak>
+    @else
     <section class="ast-panel" x-show="ouvert" x-cloak x-trap="ouvert"
              x-bind:class="{ 'ast-panel--large': large }"
              x-transition:enter="ast-enter" x-transition:enter-start="ast-enter-start" x-transition:enter-end="ast-enter-end"
              x-transition:leave="ast-leave" x-transition:leave-start="ast-enter-end" x-transition:leave-end="ast-enter-start"
              role="dialog" aria-modal="true" aria-labelledby="ast-title">
 
+        @endif
         <header class="ast-head">
             <button type="button" class="ast-icon-btn" x-show="vue !== 'chat'" x-on:click="vue = 'chat'" aria-label="Retour à la conversation">
                 <i class="fas fa-arrow-left" aria-hidden="true"></i>
@@ -58,6 +65,7 @@
                     <i class="fas fa-sliders" aria-hidden="true"></i>
                 </button>
 @endunless
+                @unless($integre)
                 <button type="button" class="ast-icon-btn ast-only-desktop" x-on:click="basculerTaille()"
                         x-bind:title="large ? 'Réduire' : 'Agrandir'" x-bind:aria-label="large ? 'Réduire le panneau' : 'Agrandir le panneau'">
                     <i class="fas" x-bind:class="large ? 'fa-down-left-and-up-right-to-center' : 'fa-up-right-and-down-left-from-center'" aria-hidden="true"></i>
@@ -65,12 +73,16 @@
                 <button type="button" class="ast-icon-btn" x-on:click="fermer()" title="Fermer (Échap)" aria-label="Fermer l'assistant">
                     <i class="fas fa-xmark" aria-hidden="true"></i>
                 </button>
+                @endunless
             </div>
         </header>
+        @if($integre)
+            <p class="ast-guide" x-show="vue === 'chat'">{{ $guide }}</p>
+        @endif
 
         {{-- Conversation --}}
         <div class="ast-body" x-show="vue === 'chat'">
-            <div class="ast-thread" x-ref="fil" tabindex="-1">
+            <div class="ast-thread" @if($integre) x-show="messages.length || chargementHistorique" @endif x-ref="fil" tabindex="-1">
                 <div class="ast-thread-inner" x-ref="filContenu" x-bind:class="{ 'is-empty': messages.length === 0 && !chargementHistorique }">
 
                     <div class="ast-empty" x-show="messages.length === 0 && !chargementHistorique">
@@ -302,7 +314,7 @@
                         </button>
                     </div>
                 </form>
-                <p class="ast-disclaimer">Réponses tirées de vos données KLASSCI. Vérifiez avant toute décision.</p>
+                <p class="ast-disclaimer">{{ ($simulation ?? false) ? 'Simulation privée · Utilisez uniquement des données fictives.' : 'Réponses tirées de vos données KLASSCI. Vérifiez avant toute décision.' }}</p>
             </div>
         </div>
 

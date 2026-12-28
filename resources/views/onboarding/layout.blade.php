@@ -23,7 +23,6 @@
         <form method="post" action="{{ route('demo.action','reset') }}">@csrf<button class="ob-secondary">Recommencer</button></form>
         <a class="ob-secondary" href="{{ route('esbtp.settings.index') }}">Quitter</a>
     @else
-    <button type="button" class="ob-secondary" data-open-nanan aria-haspopup="dialog">Parler à Nanan</button>
     <form method="post" action="{{ route('logout') }}">@csrf<button class="ob-secondary">Quitter</button></form>
     @endif
 </header>
@@ -38,26 +37,19 @@
             @foreach($errors->all() as $message)<div>{{ $message }}</div>@endforeach
         </div>
     @endif
+    @if(request()->attributes->get('school_setup'))
+        @include('onboarding.guide')
+    @endif
     @yield('content')
 </main>
-@unless($demo ?? false)
-<x-chatbot.assistant />
-@endunless
+
 @yield('scripts')
 @stack('scripts')
 <script>
 document.addEventListener('click', event => {
     const trigger = event.target.closest('[data-open-nanan]');
     if (!trigger) return;
-    const panel = document.querySelector('.ast-panel');
-    const observer = new MutationObserver(() => {
-        if (panel.style.display === 'none') {
-            observer.disconnect();
-            trigger.focus();
-        }
-    });
-    observer.observe(panel, {attributes:true, attributeFilter:['style']});
-    document.querySelector('.ast-launcher').click();
+    document.getElementById('ast-input')?.focus();
 });
 </script>
 </body>

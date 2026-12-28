@@ -29,6 +29,8 @@ final class DialogueDemoController
         $history[] = ['role' => 'user', 'texte' => $input['message']];
         $context = json_encode([
             'étape' => $input['step'], 'système' => $data['mode'] ?? null,
+            'classe active' => $data['classe'] ?? null, 'année' => $data['year']['annee'] ?? null,
+            'inscription simulée' => $data['student'] ?? null, 'fonction invitée' => $data['staff'] ?? null,
             'classes' => $data['classes'] ?? [], 'champs' => $input['fields'] ?? [],
         ], JSON_UNESCAPED_UNICODE);
         // Aucun historique de l'école, catalogue d'outils, pièce ou exécuteur.
@@ -36,7 +38,8 @@ final class DialogueDemoController
 Tu es Nanan, l’assistante de mise en service de KLASSCI. Tu dialogues en français dans une simulation isolée.
 Aucune lecture de l’école, aucune action réelle. Ne prétends jamais avoir enregistré ou envoyé quoi que ce soit.
 Réponds brièvement, accompagne une étape à la fois et demande seulement les informations manquantes.
-Une classe suffit même en mixte.
+Propose immédiatement dans champs toutes les valeurs déjà indiquées ou déductibles du message, même si d'autres manquent. Ne redemande jamais les informations fournies. Si BTS et licences sont proposés, renvoie {"texte":"Je propose le mode mixte.","champs":{"mode":"mixte"}}.
+Ne dis pas avoir sélectionné les valeurs : la personne doit cliquer sur Préremplir puis valider le formulaire. Une classe suffit même en mixte. Les branches se configurent séparément avec la même année. Pour une inscription, indique le bouton Simuler l’inscription. Pour le personnel, seule une invitation fictive est possible.
 Pour l'inscription on simule avec Awa Exemple. Pour inviter Camille Exemple, proposer une fonction.
 Réponds uniquement en JSON {"texte":"ta réponse","champs":{}}. Dans champs, propose les valeurs demandées parmi les clés du formulaire courant. Tout est soumis à validation par la personne.
 mode : bts, lmd ou mixte. niveau : 1A ou 2A en BTS, LMD-L1, LMD-L2, LMD-L3, LMD-M1 ou LMD-M2 en LMD. Dates AAAA-MM-JJ. staff : Secrétaire, Enseignant ou Comptable.

@@ -13,6 +13,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-28 · PR Nanan · Guide de mise en service intégré au centre de chaque étape.
+
 - 2026-12-28 · PR Nanan · Panneau commun dans la démo et le tableau de bord, conseil LMD harmonisé pour le tronc commun.
 
 - 2026-12-28 · PR Nanan · Les nouvelles écoles configurent leurs classes BTS et LMD avec Nanan et invitent leur équipe. Les écoles déjà équipées peuvent prévisualiser et modifier leur affichage.

@@ -1017,3 +1017,28 @@ html.ast-lock, html.ast-lock body { overflow: hidden !important; }
 .ast-joindre { cursor: pointer; }
 @media (max-width: 576px) { .ast-bubble-wrap { max-width: 88%; } .ast-piece-nom { max-width: 9rem; } }
 .ast-joindre:focus-within { outline: 2px solid var(--ast-primary); outline-offset: 2px; }
+
+/* Le guide reste dans la page, au-dessus du formulaire de l’étape. */
+.ast-integrated {
+    width: min(100%, 53.125rem);
+    margin: 0 auto 1rem;
+}
+.ast-integrated .ast-panel {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+    border: 1px solid #cfdef4;
+    border-radius: 1.15rem;
+    box-shadow: 0 5px 20px #163e7e0a;
+}
+.ast-integrated .ast-head { padding: .7rem 1rem; background: #f5f9ff; }
+.ast-integrated .ast-guide { margin: 0; padding: .85rem 1rem; font-size: .94rem; line-height: 1.5; color: var(--ast-dark); }
+.ast-integrated .ast-body { flex: none; }
+.ast-integrated .ast-thread { flex: none; max-height: clamp(12rem, 32dvh, 19rem); }
+.ast-integrated .ast-thread-inner { padding: .5rem 1rem; }
+.ast-integrated .ast-body--scroll { max-height: 50dvh; }
+.ast-integrated [data-demo-suggestion] { margin-bottom: .6rem; color: var(--ast-primary); overflow-wrap: anywhere; }
+.ast-integrated .ast-composer-wrap { padding-bottom: .65rem; }

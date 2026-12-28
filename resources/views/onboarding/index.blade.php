@@ -9,10 +9,11 @@
 @section('title', $labels[$step].' · Nanan')
 <div class="ob-meta">Nanan · Étape {{ $position }} sur 5 · {{ $labels[$step] }}</div>
 <progress value="{{ $position }}" max="5" aria-label="Progression de la mise en route"></progress>
+@include('onboarding.guide')
 <section class="ob-sheet">
 @if($step === 'mode')
     <h1>Quelles formations votre école propose-t-elle ?</h1>
-    <p>Je suis Nanan. Je vous accompagne jusqu’à l’ouverture de votre première classe.</p>
+
     <form action="{{ route('onboarding.mode') }}" method="post">
         @csrf
         <fieldset>

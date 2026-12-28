@@ -20,12 +20,12 @@ class Assistant extends Component
 {
     private const MAX_SUGGESTIONS = 6;
 
-    public function __construct(public ?array $simulation = null) {}
+    public function __construct(public ?array $simulation = null, public ?string $guide = null) {}
 
     public function render()
     {
         return view('components.chatbot.assistant', [
-            'astConfig' => $this->configuration(),
+            'astConfig' => ['integre' => $this->guide !== null] + $this->configuration(),
         ]);
     }
 
