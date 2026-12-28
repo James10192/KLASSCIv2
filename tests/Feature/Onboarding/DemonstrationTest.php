@@ -59,6 +59,40 @@ class DemonstrationTest extends TestCase
         $this->post('/onboarding/demo/reset')->assertSessionMissing('demo_nanan_42');
     }
 
+    public function test_nouvelle_conversation_distingue_apercu_et_bilan_mixte(): void
+    {
+        $this->loginDemo(true);
+        $decision = new Decision([new ModeleIa('demo', 'demo', 'test', 'demo', 'Demo', true, true, 'test', '')], null, 'test');
+        $this->mock(Routeur::class)->shouldReceive('decider')->twice()->andReturn($decision);
+        $this->mock(JournalDeConsommation::class)->shouldReceive('enregistrer')->twice()->andReturn([]);
+        config(['assistant.adaptateurs.test' => 'demo.provider']);
+        $this->app->instance('demo.provider', new class
+        {
+            public function diffuser($query, $model, $stop): iterable
+            {
+                Assert::assertCount(1, $query->messages);
+                Assert::assertStringNotContainsString('secret-ticket', $query->systeme);
+                $context = json_decode(substr($query->systeme, strrpos($query->systeme, "\n") + 1), true);
+                Assert::assertSame(37, $context['formations confirmées']['bts']['places']);
+                $review = $query->messages[0]['texte'] === 'Aperçu';
+                Assert::assertSame($review, isset($context['récapitulatif à confirmer']));
+                $lmd = $review ? $context['récapitulatif à confirmer'] : $context['formations confirmées']['lmd'];
+                Assert::assertSame('CYB-L3', $lmd['code_classe']);
+                Assert::assertSame('CYB', $lmd['code_parcours']);
+                Assert::assertSame(29, $lmd['places']);
+                yield EvenementModele::texte('{"texte":"Classe relue","champs":{}}');
+            }
+        });
+        $this->withSession(['demo_nanan_42' => [
+            'mode' => 'mixte', 'ticket' => 'secret-ticket', 'classes' => ['bts' => 'Logistique'],
+            'formations' => ['bts' => ['classe' => 'Logistique', 'places' => 37]],
+            'draft' => ['branche' => 'lmd', 'classe' => 'L3', 'code_classe' => 'CYB-L3', 'places' => 29, 'code_parcours' => 'CYB'],
+        ]]);
+        $this->postJson('/onboarding/demo/dialogue', ['nouveau' => true, 'step' => 'academique', 'recap' => true, 'message' => 'Aperçu'])->assertOk();
+        $this->post('/onboarding/demo/confirmer', ['ticket' => 'secret-ticket'])->assertRedirect();
+        $this->postJson('/onboarding/demo/dialogue', ['nouveau' => true, 'step' => 'bilan', 'message' => 'Bilan'])->assertOk();
+    }
+
     public function test_seules_les_modifications_utiles_sont_proposees(): void
     {
         $champs = ['staff' => 'Secrétaire'];
@@ -138,6 +172,7 @@ class DemonstrationTest extends TestCase
             'filiere' => 'Bâtiment', 'code_filiere' => 'BAT', 'niveau' => '1A', 'classe' => 'Bâtiment 1A', 'code_classe' => 'BAT-1A', 'places' => 25];
         $this->post("$url/apercu", $input)->assertOk()->assertSee('demo/confirmer');
         $this->post("$url/confirmer", ['ticket' => session('demo_nanan_42.ticket')])->assertRedirect();
+        $this->assertEquals($input, session('demo_nanan_42.formations.bts'));
         $this->get($url)->assertSee('Simuler l’inscription');
         $this->post("$url/apercu", $input)->assertOk()->assertSee('2026-2027 · Courante');
         $this->post("$url/inscription", ['student' => 1]);

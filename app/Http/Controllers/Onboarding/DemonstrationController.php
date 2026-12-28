@@ -81,6 +81,7 @@ final class DemonstrationController
                 unset($data['student']);
             }
             $data['classes'][$draft['branche']] = $draft['classe'];
+            $data['formations'][$draft['branche']] = $draft;
             $data['classe'] = $draft['classe'];
             unset($data['ticket'], $data['draft']);
             $data['step'] = 'inscription';
