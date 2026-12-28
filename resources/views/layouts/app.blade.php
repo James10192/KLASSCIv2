@@ -1823,7 +1823,7 @@
                             'esbtp.lmd.notes.index', 'esbtp.lmd.resultats.index',
                             'esbtp.lmd.bulletins.index', 'esbtp.lmd.planning.index',
                             'esbtp.examens.index', 'esbtp.lmd.rattrapage.index',
-                            'esbtp.lmd.jurys.index', 'esbtp.lmd.ajournes.index',
+                            'esbtp.lmd.jurys.index', 'harmonisation.index', 'departements.index', 'esbtp.lmd.ajournes.index',
                             'esbtp.diplomes.index', 'esbtp.diplomes.modeles.index',
                             'esbtp.lmd.reconciliation.index',
                         ];
@@ -1836,12 +1836,12 @@
                         <div class="menu-category">Système LMD</div>
 
                         <div class="menu-accordion">
-                            <button class="menu-accordion-btn {{ Request::routeIs('esbtp.lmd.*', 'esbtp.diplomes.*') ? 'active' : '' }}">
+                            <button class="menu-accordion-btn {{ Request::routeIs('esbtp.lmd.*', 'esbtp.diplomes.*', 'departements.*', 'harmonisation.*') ? 'active' : '' }}">
                                 <div class="menu-icon"><i class="fas fa-graduation-cap"></i></div>
                                 <div class="menu-text">LMD</div>
                                 <div class="menu-arrow"><i class="fas fa-chevron-down"></i></div>
                             </button>
-                            <div class="menu-accordion-content {{ Request::routeIs('esbtp.lmd.*', 'esbtp.diplomes.*') ? 'show' : '' }}">
+                            <div class="menu-accordion-content {{ Request::routeIs('esbtp.lmd.*', 'esbtp.diplomes.*', 'departements.*', 'harmonisation.*') ? 'show' : '' }}">
                                 @if($sidebarLmdOuverts['esbtp.lmd.parcours-domain.index'])
                                 <a href="{{ route('esbtp.lmd.parcours-domain.index') }}" class="menu-sublink {{ Request::routeIs('esbtp.lmd.parcours-domain.*') ? 'active' : '' }}">
                                     <span class="menu-dot"></span>
@@ -1889,6 +1889,16 @@
                                     <span class="menu-dot"></span>
                                     <span>Sessions &amp; Rattrapage</span>
                                 </a>
+                                @endif
+                                @if($sidebarLmdOuverts['departements.index'])
+                                    <a href="{{ route('departements.index') }}" class="menu-sublink {{ Request::routeIs('departements.*') ? 'active' : '' }}">
+                                        <i class="fas fa-sitemap"></i> Départements académiques
+                                    </a>
+                                @endif
+                                @if($sidebarLmdOuverts['harmonisation.index'] && (auth()->user()->can('lmd.harmonisation.configure') || \App\Services\LMD\HarmonisationSeance::options()['active']))
+                                    <a href="{{ route('harmonisation.index') }}" class="menu-sublink {{ Request::routeIs('harmonisation.*') ? 'active' : '' }}">
+                                        <i class="fas fa-scale-balanced"></i> Harmonisation des notes
+                                    </a>
                                 @endif
                                 @if($sidebarLmdOuverts['esbtp.lmd.jurys.index'])
                                 <a href="{{ route('esbtp.lmd.jurys.index') }}" class="menu-sublink {{ Request::routeIs('esbtp.lmd.jurys.*') ? 'active' : '' }}">

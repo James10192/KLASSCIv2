@@ -151,7 +151,7 @@
                 <div class="mbd-hero-left">
                     <div class="mbd-hero-icon"><i class="fas fa-file-alt"></i></div>
                     <div>
-                        <h1>Bulletin — Semestre {{ $semestre }}</h1>
+                        <h1>Bulletin — @if(!empty($bulletin->rectification_jury_at))Rectificatif · @endif Semestre {{ $semestre }}</h1>
                         <p>
                             {{ $etudiant->nom ?? '' }} {{ $etudiant->prenoms ?? '' }}
                             @if($classe?->name) — {{ $classe->name }} @endif

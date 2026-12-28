@@ -13,6 +13,13 @@
                 </p>
             </div>
         </div>
+        @can('module.lmd.access')
+            @can('lmd.harmonisation.view')
+                @if(\App\Services\LMD\HarmonisationSeance::options()['active'] && \App\Services\LMD\HarmonisationSeance::autorise(auth()->user(), $jury))
+                    <a class="juy-btn juy-btn--white" href="{{ route('harmonisation.jury',$jury) }}"><i class="fas fa-scale-balanced"></i> Harmonisation</a>
+                @endif
+            @endcan
+        @endcan
         <a href="{{ route('esbtp.lmd.jurys.index', array_filter(['annee_universitaire_id' => $jury->annee_universitaire_id])) }}" class="juy-btn juy-btn--glass">
             <i class="fas fa-arrow-left"></i> Retour
         </a>

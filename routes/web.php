@@ -4039,3 +4039,12 @@ Route::middleware(['auth', 'paywall', 'permission:notes.edit'])->prefix('esbtp/c
 });
 
 require __DIR__.'/diplomes.php';
+
+require __DIR__.'/harmonisation.php';
+require __DIR__.'/departements.php';
+require __DIR__.'/synthese.php';
+
+Route::get('esbtp/lmd/departements/suivi', \App\Http\Controllers\SuiviDepartementController::class)
+    ->middleware(['auth', 'permission:module.lmd.access', 'paywall', 'permission:lmd.departements.view',
+        'permission:lmd.departements.resultats|lmd.departements.statistiques|lmd.departements.pedagogie'])
+    ->name('departements.suivi');

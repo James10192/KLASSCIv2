@@ -12,6 +12,11 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+### Départements et délibérations LMD
+
+- Regrouper les domaines, mentions et parcours par département et désigner les responsables pour chaque année.
+- Préparer les ajustements du jury par semestre ou à l’année, projeter les simulations et conserver les notes d’origine.
+
 ### Dialogue de démonstration
 
 La démonstration reprend les étapes visuelles de l’installation. Nanan propose des valeurs à vérifier, sans accès aux outils métier. Les échanges restent en session et seule la consommation technique est comptabilisée.

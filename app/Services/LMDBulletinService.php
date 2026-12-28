@@ -56,6 +56,10 @@ class LMDBulletinService
     /** Trace partielle des valeurs réellement consommées, limitée à une génération. */
     private ?array $generationTrace = null;
 
+    /** Une seule lecture par bulletin, jamais une requête par évaluation. */
+    private ?bool $registreJury = null;
+    private array $ajustementsJury = [];
+
     /** Pre-loaded notes grouped by matiere_id (avoid N+1). */
     protected ?\Illuminate\Support\Collection $preloadedNotes = null;
 
@@ -142,6 +146,15 @@ class LMDBulletinService
 
                 $this->prechargerNotesEtEnseignants($etudiantId, $classeId, $semestre, $anneeUniversitaireId);
 
+                $this->registreJury ??= \Illuminate\Support\Facades\Schema::hasTable('lmd_harmonisations');
+                if ($this->registreJury) {
+                    $this->ajustementsJury = DB::table('lmd_harmonisations')
+                        ->where('annee_universitaire_id', $anneeUniversitaireId)->where('classe_id', $classeId)
+                        ->where('etudiant_id', $etudiantId)->where('semestre', $semestre)->where('statut', 'valide')
+                        ->orderBy('id')->get(['id', 'matiere_id', 'composante', 'evaluation_id', 'points', 'regles', 'resultat'])
+                        ->groupBy('matiere_id')->all();
+                }
+
                 // 3. Calculer les resultats par UE et ECUE
                 $resultatsUEs = [];
                 $creditsTotaux = 0;
@@ -152,6 +165,9 @@ class LMDBulletinService
                     $creditsTotaux += $ue->creditEffectif();
                 }
 
+                if ($this->ajustementsJury !== []) {
+                    throw new \LogicException('Une matière harmonisée ne correspond plus à la maquette ou aux notes sources.');
+                }
                 $this->composition->elaguerLesUnites($bulletin, $resultatsUEs);
 
                 // 4. Calculer la moyenne generale ponderee par credits
@@ -203,6 +219,7 @@ class LMDBulletinService
             });
         } finally {
             $this->generationTrace = null;
+            $this->ajustementsJury = [];
         }
     }
 
@@ -735,6 +752,23 @@ class LMDBulletinService
             $etudiantId, $ecue->id, $classeId, $semestre, $anneeUniversitaireId,
             $this->preloadedNotes?->get($ecue->id, collect())
         );
+
+        if (isset($this->ajustementsJury[$ecue->id])) {
+            $session = &$this->generationTrace['evaluations'][$ecue->id];
+            $titres = $this->preloadedNotes->get($ecue->id, collect())->pluck('evaluation.titre', 'evaluation_id')->all();
+            $source = \App\Services\LMD\HarmonisationCalcul::empreinteSources($session);
+            foreach ($this->ajustementsJury[$ecue->id] as $ligne) {
+                $simulation = json_decode($ligne->resultat, true, 512, JSON_THROW_ON_ERROR);
+                if (($simulation['source'] ?? null) !== $source) {
+                    throw new \LogicException('Les notes sources ont changé depuis la validation du jury. Une nouvelle revue est nécessaire.');
+                }
+                \App\Services\LMD\HarmonisationCalcul::ajouter($session, (array) $ligne,
+                    json_decode($ligne->regles, true, 512, JSON_THROW_ON_ERROR), $titres);
+                $session['harmonisations'][array_key_last($session['harmonisations'])]['id'] = (int) $ligne->id;
+            }
+            $moyenneECUE = \App\Services\LMD\LmdGenerationEvaluationReplay::session($session);
+            unset($this->ajustementsJury[$ecue->id]);
+        }
 
         // Trouver l'enseignant principal (use preloaded map if available)
         $enseignantId = $this->getEnseignantForECUE($ecue->id, $classeId, $anneeUniversitaireId, $this->preloadedEnseignants);

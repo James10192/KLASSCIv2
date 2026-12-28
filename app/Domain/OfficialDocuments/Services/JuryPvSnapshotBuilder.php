@@ -61,6 +61,16 @@ class JuryPvSnapshotBuilder
             'issuance' => ['actor_id' => $actor->id, 'actor_name' => $actor->name, 'issued_at' => $issuedAt->toIso8601String(), 'template_version' => 'lmd-jury-pv-v4', 'renderer_version' => 'dompdf-v2'],
         ];
 
+        // L'empreinte rattache l'annexe interne au PV sans en publier le contenu.
+        if (\Illuminate\Support\Facades\Schema::hasTable('lmd_harmonisations')) {
+            $lignes = \Illuminate\Support\Facades\DB::table('lmd_harmonisations')
+                ->where('jury_id', $jury->id)->where('statut', 'valide')->orderBy('id')->get();
+            if ($lignes->isNotEmpty()) {
+                $snapshot['harmonisation'] = ['count' => $lignes->count(),
+                    'digest' => hash('sha256', $lignes->toJson(JSON_THROW_ON_ERROR))];
+            }
+        }
+
         return $this->canonicalize($snapshot);
     }
 

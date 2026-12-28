@@ -1278,6 +1278,7 @@ class JuryDeliberationService
             throw new \LogicException('Le PV est deja emis, le jury est verrouille.');
         }
         if ($startDeliberation && $jury->status === 'preparation') {
+            app(\App\Services\LMD\Departements::class)->figer($jury);
             $jury->forceFill(['status' => 'en_cours', 'updated_by' => auth()->id()])->save();
         }
         return $jury;
