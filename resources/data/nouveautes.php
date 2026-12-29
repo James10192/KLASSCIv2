@@ -23,6 +23,42 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Préparer les départements',
+            'icone' => 'fa-sitemap',
+            'texte' => 'Vérifiez les formations à rattacher et les responsables avant de regrouper les jurys. L’aperçu montre les changements avant confirmation.',
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/lmd29-departements-telephone-avant.webp',
+                'apres' => 'images/nouveautes/2026-12/lmd29-departements-telephone-apres.webp',
+                'format' => 'telephone',
+                'legende' => 'Les étapes de préparation apparaissent sous le choix de l’année.',
+            ],
+            'permissions' => ['lmd.departements.view'],
+        ],
+        [
+            'titre' => 'Passer d’un jury à l’autre',
+            'icone' => 'fa-scale-balanced',
+            'texte' => 'Repérez les dossiers incomplets avant la séance. Gardez le même écran de salle en changeant de classe. Après une modification simultanée, choisissez les saisies à reprendre et refaites la simulation.',
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/lmd29-jury-telephone-avant.webp',
+                'apres' => 'images/nouveautes/2026-12/lmd29-jury-telephone-apres.webp',
+                'format' => 'telephone',
+                'legende' => 'Les contrôles du jury signalent les dossiers incomplets sur cette promotion fictive.',
+            ],
+            'permissions' => ['lmd.harmonisation.view'],
+        ],
+        [
+            'titre' => 'Saisir un demi-point',
+            'icone' => 'fa-calculator',
+            'texte' => 'Pour ajouter un demi-point, saisissez 0,50 ou 0.50. Les seuils et les plafonds acceptent aussi les deux séparateurs, avec deux décimales au maximum.',
+            'permissions' => ['lmd.harmonisation.view'],
+        ],
+        [
+            'titre' => 'Modifier les droits d’un groupe',
+            'icone' => 'fa-user-shield',
+            'texte' => 'Quand vous modifiez un rôle, les permissions que vous ne pouvez pas gérer restent en place. Les comptes hors de votre périmètre conservent leur affectation.',
+            'permissions' => ['personnel.manage'],
+        ],
+        [
             'titre' => 'Fonction choisie dans la démo',
             'icone' => 'fa-school',
             'texte' => 'Dans la démonstration de mise en service, Nanan indique la fonction déjà cochée pour l’invitation. Vous pouvez modifier ce choix sans perdre les autres champs. Une proposition ne remplace votre sélection qu’après confirmation.',
