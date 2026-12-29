@@ -115,6 +115,13 @@ final class PerimetreJuryTest extends TestCase
         }
     }
 
+    public function test_creation_ajax_renvoie_le_jury_prepare(): void
+    {
+        $response = $this->postJson(route('esbtp.lmd.jurys.store'), self::JURY)->assertCreated();
+        $this->assertDatabaseCount('esbtp_lmd_jurys', 4);
+        $response->assertJsonPath('redirect', route('esbtp.lmd.jurys.show', DB::table('esbtp_lmd_jurys')->max('id')));
+    }
+
     public function test_une_classe_du_bon_perimetre_peut_etre_preparee(): void
     {
         $this->post(route('esbtp.lmd.jurys.store'), self::JURY)->assertSessionHasNoErrors()->assertRedirect();
