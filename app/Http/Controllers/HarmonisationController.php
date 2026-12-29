@@ -9,6 +9,7 @@ use App\Services\LMD\Departements;
 use App\Services\LMD\HarmonisationDocuments;
 use App\Services\LMD\HarmonisationSeance as S;
 use App\Services\LMD\HarmonisationTraitement;
+use App\Services\LMD\PreparationHarmonisation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -64,7 +65,7 @@ final class HarmonisationController extends Controller
             $carte = app(Departements::class)->carte($liste);
             $totaux = DB::table(S::LIGNES)->whereIn('jury_id', $liste->modelKeys())->where('statut', '!=', 'annule')->selectRaw("jury_id,count(*) total,sum(case when statut='valide' then 1 else 0 end) valides")->groupBy('jury_id')->get()->keyBy('jury_id');
             foreach ($liste as $j) {
-                $jurys[] = ['id' => $j->id, 'libelle' => $j->libelle, 'classe' => $j->classe?->name, 'departement' => ($carte[$j->id]['actif'] ?? false) ? $carte[$j->id]['nom'].' · '.($j->anneeUniversitaire?->name ?? $j->annee_universitaire_id) : ($j->classe?->filiere?->name ?? 'Sans filière'), 'status' => $j->status, 'semestre' => $j->semestre, 'total' => (int) ($totaux[$j->id]->total ?? 0), 'valides' => (int) ($totaux[$j->id]->valides ?? 0)];
+                $jurys[] = ['id' => $j->id, 'libelle' => $j->libelle, 'classe' => $j->classe?->name, 'annee' => $j->annee_universitaire_id, 'periode' => $j->anneeUniversitaire?->name, 'termine' => $j->isLocked() || in_array($j->status, ['clos', 'publie', 'archive'], true), 'departement' => ($carte[$j->id]['actif'] ?? false) ? $carte[$j->id]['nom'].' · '.($j->anneeUniversitaire?->name ?? $j->annee_universitaire_id) : ($j->classe?->filiere?->name ?? 'Sans filière'), 'status' => $j->status, 'semestre' => $j->semestre, 'total' => (int) ($totaux[$j->id]->total ?? 0), 'valides' => (int) ($totaux[$j->id]->valides ?? 0)];
             }
         }
 
@@ -97,9 +98,12 @@ final class HarmonisationController extends Controller
         $e = $this->etatBase($jury);
         $this->seance->charger($jury, $e->regles);
         $dossiers = array_values($this->seance->dossiers);
-        if (! $this->droit('identity')) {
-            foreach ($dossiers as &$d) {
-                unset($d['nom'],$d['matricule']);
+        $preparation = app(PreparationHarmonisation::class)->bilan($jury, $dossiers);
+        $identite = $this->droit('identity');
+        foreach (array_keys($dossiers) as $key) {
+            unset($dossiers[$key]['semestres_publies']);
+            if (! $identite) {
+                unset($dossiers[$key]['nom'], $dossiers[$key]['matricule']);
             }
         }
         $lignes = array_values($this->seance->lignes);
@@ -109,7 +113,10 @@ final class HarmonisationController extends Controller
             }
         }
 
-        return response()->json(['dossiers' => $dossiers, 'regles' => $e->regles, 'lignes' => $lignes, 'reference' => $e->reference, 'piece' => (bool) $e->piece, 'pilote' => $e->pilote, 'version' => $e->version, 'affectations' => $this->droit('configure') ? DB::table(S::AFFECTATIONS)->where('jury_id', $jury->id)->pluck('user_id') : [], 'acteur' => auth()->id(), 'verrouille' => $jury->isLocked() || ! in_array($jury->status, ['preparation', 'en_cours'])])->header('Cache-Control', 'private, no-store');
+        $droits = collect(['enter', 'propose', 'rules', 'identity', 'override', 'project'])
+            ->mapWithKeys(fn ($key) => [$key => $this->droit($key)])->all();
+
+        return response()->json(['jury_id' => $jury->id, 'droits' => $droits, 'preparation' => $preparation, 'dossiers' => $dossiers, 'regles' => $e->regles, 'lignes' => $lignes, 'reference' => $e->reference, 'piece' => (bool) $e->piece, 'pilote' => $e->pilote, 'version' => $e->version, 'affectations' => $this->droit('configure') ? DB::table(S::AFFECTATIONS)->where('jury_id', $jury->id)->pluck('user_id') : [], 'acteur' => auth()->id(), 'verrouille' => $jury->isLocked() || ! in_array($jury->status, ['preparation', 'en_cours'])])->header('Cache-Control', 'private, no-store');
     }
 
     public function piece(Jury $jury)
@@ -144,15 +151,18 @@ final class HarmonisationController extends Controller
         $this->verifier($jury);
         abort_unless($this->droit('project'), 403);
 
-        return view('esbtp.lmd.harmonisation.salle', ['url' => route('harmonisation.projection', $jury)]);
+        return response()->view('esbtp.lmd.harmonisation.salle', ['url' => route('harmonisation.projection', $jury)])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function projection(Jury $jury)
     {
         $e = $this->etatBase($jury);
         abort_unless($this->droit('project'), 403);
-        $pilote = $e->pilote ? User::find($e->pilote) : null;
-        $visible = $pilote && (S::options()['affichage'] === 'code' || ($this->droit('identity') && $pilote->can('lmd.harmonisation.identity'))) && $pilote->can('lmd.harmonisation.project') && $pilote->can('lmd.harmonisation.view') && $pilote->can('module.lmd.access') && S::autorise($pilote, $jury) && ! $jury->isLocked();
+        $pilote = $e->pilote && $e->projection && ! $jury->isLocked() && in_array($jury->status, ['preparation', 'en_cours'], true)
+            ? ((int) $e->pilote === (int) auth()->id() ? auth()->user() : User::find($e->pilote))
+            : null;
+        $visible = $pilote && (S::options()['affichage'] === 'code' || ($this->droit('identity') && $pilote->can('lmd.harmonisation.identity'))) && $pilote->can('lmd.harmonisation.project') && $pilote->can('lmd.harmonisation.view') && $pilote->can('module.lmd.access') && ($pilote === auth()->user() || S::autorise($pilote, $jury));
 
         return response()->json(($visible ? json_decode($e->projection ?? 'null', true) : null) ?? ['mode' => 'pause', 'libelle' => $jury->libelle, 'dossiers' => [], 'ligne' => null])->header('Cache-Control', 'private, no-store');
     }

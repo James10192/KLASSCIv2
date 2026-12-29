@@ -32,7 +32,29 @@
 </main>
 <script>
 (() => {
-    const url = @js($url);
+    let url = @js($url);
+    const base = url.slice(0, url.lastIndexOf('/', url.lastIndexOf('/') - 1));
+    const token = location.hash.slice(1);
+    let room, pending = null;
+    if (/^[a-f0-9-]{36}$/i.test(token) && typeof BroadcastChannel === 'function') {
+        room = new BroadcastChannel('jury-' + token);
+        room.onmessage = ({data}) => {
+            if (data?.type !== 'salle' || typeof data.nonce !== 'string') return;
+            if (data.jury !== null && (!Number.isSafeInteger(data.jury) || data.jury <= 0)) return;
+            hide();
+            // Une nouvelle classe doit d’abord retourner une pause authentifiée.
+            blocked = true;
+            pending = data.nonce;
+            url = data.jury ? base + '/' + data.jury + '/projection' : null;
+            if (!url) return acknowledge();
+            history.replaceState(null, '', base + '/' + data.jury + '/salle#' + token);
+            poll();
+        };
+    }
+    function acknowledge() {
+        if (pending) room.postMessage({type:'accuse', nonce:pending});
+        pending = null;
+    }
     const title = document.getElementById('title');
     const full = document.getElementById('full');
     const content = document.getElementById('content');
@@ -74,6 +96,7 @@
         if (mode==='pause') {
             mask('Projection suspendue');
             blocked=false;
+            acknowledge();
         } else if (blocked) {
             mask('Liaison rétablie. Activez la pause puis reprenez la projection.');
             return;
@@ -101,10 +124,11 @@
     function hide() {
         clearTimeout(timer);
         controller?.abort();
+        controller=null;
         mask('Projection suspendue');
     }
     async function poll() {
-        if(document.hidden) return;
+        if(document.hidden || !url) return;
         const current=controller=new AbortController();
         const timeout=setTimeout(()=>current.abort(),5000);
         let delay=1500;
@@ -128,8 +152,9 @@
     document.onfullscreenchange=()=>full.textContent=document.fullscreenElement?'Quitter le plein écran':'Plein écran';
     document.addEventListener('visibilitychange',()=>document.hidden?hide():poll());
     window.addEventListener('pagehide',hide);
-    window.addEventListener('pageshow',e=>{if(e.persisted) poll();});
-    window.addEventListener('offline',()=>{blocked=true; mask('Connexion interrompue · Projection suspendue');});
+    window.addEventListener('pageshow',e=>{if(e.persisted && !controller) poll();});
+    window.addEventListener('offline',()=>{hide(); blocked=true; mask('Connexion interrompue · Projection suspendue');});
+    window.addEventListener('online',()=>{if(!controller) poll();});
     poll();
 })();
 </script>

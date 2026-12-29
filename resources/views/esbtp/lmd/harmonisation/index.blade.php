@@ -53,6 +53,7 @@
                 @include('esbtp.lmd.harmonisation.synthese')
             @endif
         @endcan
+        @include('esbtp.lmd.harmonisation.progression')
         @php($groupes = collect($jurys)->groupBy('departement')->values())
         @php($libelles = $groupes->map(fn($g) => $g->map(fn($j) => implode(' ', [$j['departement'], $j['classe'], $j['libelle']]))->values()))
         <section class="jhm-sheet jhm-stack" x-show="enabled" x-cloak x-data="{ groupes: @js($libelles) }">
@@ -97,12 +98,10 @@
         </section>
     @else
         <p role="status" x-show="!ready && busy">Chargement des dossiers…</p>
-        <div x-cloak x-show="stale || (!ready && !busy)" class="jhm-bar jhm-info">
-            Vérifiez l’état du jury avant de poursuivre.
-            <button class="jhm-btn" :disabled="busy" @click="run(()=>read())">Reprendre la revue</button>
-        </div>
-        <div x-cloak x-show="ready" class="jhm-stack">
+        @include('esbtp.lmd.harmonisation.reprise')
+        <div x-cloak x-show="ready && !stale && !recovery" class="jhm-stack" x-ref="reviewStatus" tabindex="-1">
             <p class="jhm-info" x-show="etat.verrouille">Jury verrouillé. Les ajustements sont en lecture seule.</p>
+            @include('esbtp.lmd.harmonisation.controles')
             @include('esbtp.lmd.harmonisation.preparation')
             @include('esbtp.lmd.harmonisation.dossiers')
             @include('esbtp.lmd.harmonisation.revue')

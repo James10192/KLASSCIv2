@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\LMD;
 
+use App\Models\ESBTPClasse;
 use App\Models\ESBTPLMDJury;
 use App\Models\User;
 use App\Services\LMD\HarmonisationCalcul;
@@ -111,7 +112,7 @@ class HarmonisationCalculTest extends TestCase
     private function fixtureDossiers(): array
     {
         config(['database.default' => 'jury_calc', 'database.connections.jury_calc' => ['driver' => 'sqlite', 'database' => ':memory:']]);
-        DB::statement('CREATE TABLE esbtp_lmd_bulletins(id INTEGER PRIMARY KEY, classe_id INTEGER, annee_universitaire_id INTEGER, semestre INTEGER, etudiant_id INTEGER, moyenne_generale REAL, credits_capitalises INTEGER, credits_totaux INTEGER, generation_proof TEXT, deleted_at TEXT)');
+        DB::statement('CREATE TABLE esbtp_lmd_bulletins(id INTEGER PRIMARY KEY, classe_id INTEGER, annee_universitaire_id INTEGER, semestre INTEGER, etudiant_id INTEGER, moyenne_generale REAL, credits_capitalises INTEGER, credits_totaux INTEGER, is_published INTEGER DEFAULT 0, generation_proof TEXT, deleted_at TEXT)');
         DB::statement('CREATE TABLE esbtp_inscriptions(etudiant_id INTEGER, classe_id INTEGER, annee_universitaire_id INTEGER, status TEXT, deleted_at TEXT)');
         DB::statement('CREATE TABLE esbtp_etudiants(id INTEGER PRIMARY KEY, nom TEXT, prenoms TEXT, matricule TEXT, deleted_at TEXT)');
         DB::statement('CREATE TABLE esbtp_matieres(id INTEGER PRIMARY KEY, name TEXT, deleted_at TEXT)');
@@ -204,5 +205,33 @@ class HarmonisationCalculTest extends TestCase
         $this->assertDatabaseHas('lmd_harmonisations', ['statut' => 'brouillon', 'validateur_id' => null]);
         $this->assertEquals($bulletin, DB::table('esbtp_lmd_bulletins')->first());
         $this->assertEquals([10, 9.5], DB::table('esbtp_notes')->orderBy('id')->pluck('note')->all());
+    }
+
+    public function test_plafond_annuel_apres_relectures_sans_cumul_et_dossier_incomplet(): void
+    {
+        [$jury, $calcul, $mapping] = $this->fixtureDossiers();
+        config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+        (require database_path('migrations/2026_12_28_155443_create_lmd_harmonisations_tables.php'))->up();
+        $jury->semestre = null;
+        $jury->setRelation('classe', (new ESBTPClasse)->setRelation('niveau', null));
+        foreach ([1 => 0.75, 2 => 0.50] as $semestre => $points) {
+            DB::table(HarmonisationSeance::LIGNES)->insert([
+                'classe_id' => 2, 'annee_universitaire_id' => 3, 'etudiant_id' => 9,
+                'jury_id' => $semestre, 'semestre' => $semestre, 'points' => $points,
+                'auteur_id' => 81, 'composante' => 'td', 'matiere_id' => 5, 'statut' => 'valide',
+                'ligne' => '{}', 'regles' => '{}', 'resultat' => '{}',
+            ]);
+        }
+        $seance = new HarmonisationSeance($calcul);
+        $regles = $mapping + ['max_etudiant' => 2, 'groupes' => []];
+        $cible = ['semestre' => 1, 'matiere_id' => 5];
+        for ($i = 0; $i < 3; $i++) {
+            $seance->charger($jury, $regles);
+            self::assertSame(1.25, $seance->dossiers[9]['cumul']);
+            self::assertFalse($seance->dossiers[10]['eligible']);
+            HarmonisationSeance::plafonds($regles, $seance->accordes[9], $cible + ['points' => 0.75]);
+        }
+        $this->expectException(ValidationException::class);
+        HarmonisationSeance::plafonds($regles, $seance->accordes[9], $cible + ['points' => 0.76]);
     }
 }

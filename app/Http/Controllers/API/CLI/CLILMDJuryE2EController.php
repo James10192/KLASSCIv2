@@ -8,10 +8,12 @@ use App\Http\Controllers\API\BaseApiController;
 use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPClasse;
 use App\Models\ESBTPEtudiant;
+use App\Models\ESBTPEvaluation;
 use App\Models\ESBTPLMDBulletin;
 use App\Models\ESBTPLMDJury;
 use App\Models\ESBTPLMDJuryMembre;
 use App\Services\JuryDeliberationService;
+use App\Services\LMDBulletinService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +35,7 @@ class CLILMDJuryE2EController extends BaseApiController
             'confirm' => ['required', 'in:presentation-lmd-jury-e2e,presentation-jury-fictif,presentation-jury-annuel-fictif'],
             'classe_id' => ['nullable', 'integer', 'exists:esbtp_classes,id'],
             'semestre' => ['nullable', 'integer', 'between:1,10'],
+            'avec_evaluations' => ['sometimes', 'boolean', 'prohibited_unless:confirm,presentation-jury-annuel-fictif'],
             'students_limit' => ['nullable', 'integer', 'between:1,12'],
             'force_new' => ['nullable', 'boolean'],
             'apply_decisions' => ['nullable', 'boolean'],
@@ -62,7 +65,11 @@ class CLILMDJuryE2EController extends BaseApiController
                 $jurysSemestriels = [];
                 foreach ($periodes as $index => $periode) {
                     $this->ensureValidatedGradeSheet($classe, $annee, $periode, $actorId);
-                    $this->ensureBulletins($students, $classe, $annee, $periode, $actorId, $index);
+                    if ($annuel && ($data['avec_evaluations'] ?? false)) {
+                        $this->evaluerPromotionFictive($students, $classe, $annee, $periode, $actorId);
+                    } else {
+                        $this->ensureBulletins($students, $classe, $annee, $periode, $actorId, $index);
+                    }
                     if ($annuel) {
                         $jurysSemestriels[$periode] = $this->ensureJury($classe, $annee, $periode, $actorId, true)->id;
                     }
@@ -87,6 +94,7 @@ class CLILMDJuryE2EController extends BaseApiController
             });
         } catch (\Throwable $exception) {
             report($exception);
+
             return $this->errorResponse('Préparation du jury LMD E2E impossible : '.$exception->getMessage(), [], 422);
         }
 
@@ -239,6 +247,44 @@ class CLILMDJuryE2EController extends BaseApiController
             'validated_by' => $actorId,
             'updated_by' => $actorId,
         ])->save();
+    }
+
+    /** Seulement dans la transaction de création d'une nouvelle classe fictive sur Présentation. */
+    private function evaluerPromotionFictive($students, ESBTPClasse $classe, ESBTPAnneeUniversitaire $annee, int $semestre, int $acteur): void
+    {
+        if (! $classe->wasRecentlyCreated || ! str_starts_with($classe->code, 'TEST-') || $students->count() !== 3) {
+            throw new \LogicException('Une nouvelle promotion fictive est requise.');
+        }
+        $service = app(LMDBulletinService::class);
+        $unites = $service->getUEsForSemestre($classe, $semestre);
+        $matieres = $unites->flatMap(fn ($ue) => $ue->getEcuesEffectifs($classe->parcours_id)->values()->all())->unique('id');
+        if ($matieres->isEmpty() || $matieres->count() > 80) {
+            throw new \LogicException('Choisissez une maquette de démonstration avec 1 à 80 matières par semestre.');
+        }
+        $notes = [];
+        foreach ($matieres as $matiere) {
+            foreach (['devoir' => [14, 12, 10], 'examen' => [15, 13, 9.5]] as $type => $valeurs) {
+                $evaluation = DB::table('esbtp_evaluations')->insertGetId([
+                    'titre' => 'TEST FICTIF '.$type, 'classe_id' => $classe->id, 'matiere_id' => $matiere->id,
+                    'annee_universitaire_id' => $annee->id, 'periode' => 'semestre'.$semestre,
+                    'type' => $type, 'coefficient' => 1, 'bareme' => 20, 'date_evaluation' => $annee->start_date,
+                    'status' => ESBTPEvaluation::STATUS_COMPLETED, 'created_by' => $acteur,
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+                foreach ($students->values() as $index => $etudiant) {
+                    $notes[] = ['evaluation_id' => $evaluation, 'etudiant_id' => $etudiant->id,
+                        'matiere_id' => $matiere->id, 'classe_id' => $classe->id, 'semestre' => $semestre,
+                        'note' => $valeurs[$index], 'is_absent' => false, 'created_by' => $acteur,
+                        'created_at' => now(), 'updated_at' => now()];
+                }
+            }
+        }
+        foreach (array_chunk($notes, 100) as $lot) {
+            DB::table('esbtp_notes')->insert($lot);
+        }
+        foreach ($students as $etudiant) {
+            $service->genererBulletinLMD($etudiant->id, $classe->id, $annee->id, $semestre, true);
+        }
     }
 
     private function ensureBulletins($students, ESBTPClasse $classe, ESBTPAnneeUniversitaire $annee, int $semestre, int $actorId, int $periodeIndex = 0): void

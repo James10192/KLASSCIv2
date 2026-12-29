@@ -45,13 +45,14 @@
             </template>
         </div>
         @if($etat['droits']['manage'])
-            <label class="jhm-check"><input type="checkbox" x-model="state.actif" @change="touch()" :disabled="busy">Regrouper les jurys par département</label>
+            <label class="jhm-check"><input type="checkbox" x-ref="grouping" x-model="state.actif" @change="touch()" :disabled="busy">Regrouper les jurys par département</label>
         @endif
     </div>
+    @include('esbtp.lmd.departements.preparation')
     <div class="dpt-work" x-show="state.annee">
         <aside class="jhm-stack">
             <div class="jhm-sheet jhm-stack">
-                <h2>Départements</h2>
+                <h2 x-ref="departmentList" tabindex="-1">Départements</h2>
                 <div class="dpt-list">
                     <template x-for="(d,i) in list" :key="i">
                         <button class="dpt-choice" :aria-pressed="i===current" @click="select(i)" :disabled="busy">
@@ -71,11 +72,7 @@
                     </details>
                 @endif
             </div>
-            <details class="jhm-sheet" x-show="outside.length">
-                <summary x-text="'Classes à rattacher ('+outside.length+')'"></summary>
-                <small>Vérifiez les parcours des classes et les exceptions de rattachement.</small>
-                <ul><template x-for="c in outside" :key="c.id"><li x-text="c.nom"></li></template></ul>
-            </details>
+            @include('esbtp.lmd.departements.a-rattacher')
         </aside>
         <div>
             <section class="jhm-sheet jhm-stack" x-show="!item">
@@ -112,7 +109,7 @@
                                 </div>
                             </details>
                         @endif
-                        <details @toggle="if(!$el.open)clearLookup()" x-show="rights.assign || item.responsables.length">
+                        <details x-ref="owners" @toggle="if(!$el.open)clearLookup()" x-show="rights.assign || item.responsables.length">
                             <summary x-text="'Responsables ('+item.responsables.length+')'"></summary>
                             <div class="jhm-stack">
                                 @if($etat['droits']['assign'])
@@ -160,12 +157,25 @@
             <template x-if="review">
                 <div class="jhm-stack">
                     <p x-text="year+' · '+active+(active===1?' département actif':' départements actifs')+' · Regroupement '+(state.actif?'activé':'désactivé')"></p>
+                    <p x-show="!state.actif">L’aperçu compare les rattachements prévus. Le regroupement reste désactivé.</p>
+                    <details x-show="review.modifications?.length">
+                        <summary x-text="'Départements modifiés ('+(review.modifications?.length || 0)+')'"></summary>
+                        <div class="dpt-options">
+                            <template x-for="m in review.modifications || []" :key="m.nom">
+                                <p><strong x-text="m.nom"></strong> · <span x-text="m.motifs.join(' · ')"></span></p>
+                            </template>
+                        </div>
+                    </details>
                     <p>La confirmation suspend les projections de cette année. Les pilotes devront reprendre la main.</p>
                     <small x-text="review.changements.length+(review.changements.length===1?' classe concernée':' classes concernées')+' · '+review.figes+(review.figes===1?' jury conservé':' jurys conservés')+' dans le périmètre initial'"></small>
+                    <div class="jhm-row" x-show="review.changements.length">
+                        <template x-for="c in changeTotals" :key="c.action"><span class="dpt-count" x-text="c.action+' · '+c.n"></span></template>
+                    </div>
+                    <p class="jhm-info" x-show="review.sans_rattachement && state.actif" x-text="review.sans_rattachement+(review.sans_rattachement===1?' classe restera à rattacher.':' classes resteront à rattacher.')"></p>
                     <div class="jhm-scroll" x-show="review.changements.length">
-                        <table><thead><tr><th>Classe</th><th>Avant</th><th>Après</th></tr></thead>
+                        <table class="dpt-changes"><thead><tr><th>Classe</th><th>Avant</th><th>Après</th></tr></thead>
                             <tbody><template x-for="(c,i) in review.changements" :key="i"><tr>
-                                <td x-text="c.classe"></td><td x-text="c.avant || 'À rattacher'"></td><td x-text="c.apres || 'À rattacher'"></td>
+                                <td><strong x-text="c.classe"></strong><small x-text="c.action"></small></td><td data-label="Avant" x-text="c.avant || 'À rattacher'"></td><td data-label="Après" x-text="c.apres || 'À rattacher'"></td>
                             </tr></template></tbody>
                         </table>
                     </div>

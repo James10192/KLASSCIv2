@@ -44,6 +44,13 @@ class ESBTPStudentBulletinController extends Controller
 
     public function __construct(\App\Services\ESBTP\ESBTPAbsenceService $absenceService, \App\Services\BulletinService $bulletinService)
     {
+        $this->middleware(function (Request $request, $next) {
+            abort_unless($request->user()?->is_active, 403);
+            $response = $next($request);
+            $response->headers->set('Cache-Control', 'private, no-store');
+
+            return $response;
+        })->only(['studentBulletins', 'showStudentBulletin', 'showStudentLmdBulletin']);
         $this->absenceService = $absenceService;
         $this->bulletinService = $bulletinService;
     }

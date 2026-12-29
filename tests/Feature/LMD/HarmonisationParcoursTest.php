@@ -3,9 +3,11 @@
 namespace Tests\Feature\LMD;
 
 use App\Helpers\SettingsHelper;
+use App\Http\Controllers\API\CLI\CLILMDJuryE2EController;
 use App\Http\Controllers\ESBTPStudentBulletinController;
 use App\Http\Middleware\CheckInstalled;
 use App\Http\Middleware\ContractExpiryMiddleware;
+use App\Http\Middleware\EnsureInstalled;
 use App\Http\Middleware\FirstSchoolVisit;
 use App\Http\Middleware\PaywallMiddleware;
 use App\Http\Middleware\UpdateLastLogin;
@@ -20,13 +22,16 @@ use App\Models\ESBTPNiveauEtude;
 use App\Models\ESBTPNote;
 use App\Models\ESBTPPlanificationAcademique;
 use App\Models\User;
+use App\Services\JuryDeliberationService;
 use App\Services\LMD\HarmonisationSeance;
 use App\Services\LMD\LMDImportService;
 use App\Services\LMDBulletinService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\TransientToken;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -39,7 +44,8 @@ class HarmonisationParcoursTest extends TestCase
 
     #[TestWith([false])]
     #[TestWith([true])]
-    public function test_saisie_simulation_validation_et_regeneration(bool $annuel): void
+    #[TestWith([false, true])]
+    public function test_saisie_simulation_validation_et_regeneration(bool $annuel, bool $volume = false): void
     {
         $enseignant = User::factory()->create(['is_active' => true]);
         $annee = ESBTPAnneeUniversitaire::factory()->create([
@@ -106,6 +112,9 @@ class HarmonisationParcoursTest extends TestCase
         }
         SettingsHelper::setOrCreate('lmd_exam_weight', $annuel ? '50' : '60');
         $this->actingAs($enseignant);
+        if ($volume) {
+            $this->verifierPromotionFictive($classe, $enseignant);
+        }
         $calcul = app(LMDBulletinService::class);
         if ($annuel) {
             $autre = $calcul->genererBulletinLMD($etudiant->id, $classe->id, $annee->id, 4, true);
@@ -115,7 +124,7 @@ class HarmonisationParcoursTest extends TestCase
         self::assertEquals($avant, $bulletin->moyenne_generale);
         $jury = ESBTPLMDJury::create(['libelle' => 'L2', 'classe_id' => $classe->id, 'annee_universitaire_id' => $annee->id, 'semestre' => $annuel ? null : 3, 'status' => 'en_cours']);
         $regles = ['groupes' => [], 'mapping' => ['td' => ['devoir'], 'cm' => ['examen'], 'tp' => []]];
-        $this->withoutMiddleware([CheckInstalled::class, PaywallMiddleware::class,
+        $this->withoutMiddleware([CheckInstalled::class, EnsureInstalled::class, PaywallMiddleware::class,
             UpdateLastLogin::class, FirstSchoolVisit::class, ContractExpiryMiddleware::class]);
         Storage::fake('local');
         $validateur = User::factory()->create(['is_active' => true]);
@@ -147,6 +156,11 @@ class HarmonisationParcoursTest extends TestCase
         $this->get($url('salle'))->assertOk();
         $this->postJson($url('regles'), ['version' => 0, 'regles' => $regles])->assertOk();
         $this->getJson($url('etat'))->assertOk()->assertJsonCount(1, 'dossiers')->assertJsonMissingPath('dossiers.0.nom');
+        if ($volume) {
+            $this->importerPromotion($jury, $bulletin);
+
+            return;
+        }
         $this->get(route('harmonisation.export', [$jury, 'pdf']))->assertOk();
         $this->get(route('harmonisation.export', [$jury, 'pdf', 'nominatif' => 1]))->assertForbidden();
         $this->get(route('harmonisation.export', [$jury, 'annexe']))->assertForbidden();
@@ -199,6 +213,11 @@ class HarmonisationParcoursTest extends TestCase
             $publication = route('esbtp.lmd.bulletins.toggle-publication', $bulletin);
             $this->put($publication)->assertSessionHas('success');
             self::assertTrue((bool) $bulletin->fresh()->is_published);
+            $this->getJson($url('etat'))->assertOk()->assertJsonPath('preparation.quorum', null);
+            $validateur->givePermissionTo(Permission::findOrCreate('lmd.jury.view', 'web'));
+            $this->getJson($url('etat'))->assertOk()->assertJsonPath('preparation.publies', [3])
+                ->assertJsonPath('preparation.quorum.ok', true)
+                ->assertJsonPath('preparation.incomplets', 0)->assertJsonMissingPath('dossiers.0.semestres_publies');
             $this->postJson($url('valider'), ['version' => $v, 'ids' => [$id]])->assertUnprocessable()->assertJsonValidationErrors('harmonisation');
             self::assertEquals($avant, $bulletin->fresh()->moyenne_generale);
             $this->assertDatabaseHas('lmd_harmonisations', ['id' => $id, 'statut' => 'brouillon']);
@@ -268,6 +287,19 @@ class HarmonisationParcoursTest extends TestCase
             $compte = User::factory()->create(['is_active' => true]);
             $etudiant->forceFill(['user_id' => $compte->id])->saveQuietly();
             $this->actingAs($compte);
+            $detail = route('esbtp.mon-bulletin-lmd.show', $bulletin);
+            $this->getJson($detail)->assertForbidden();
+            $compte->givePermissionTo(Permission::findOrCreate('bulletins.view_own', 'web'));
+            $this->get(route('esbtp.mon-bulletin.index'))->assertOk();
+            $compte->is_active = false;
+            $this->getJson($detail)->assertForbidden();
+            $compte->is_active = true;
+            $this->get($detail)->assertOk()->assertSee('Rectificatif')->assertDontSee('PV signé de la classe');
+            $tiers = User::factory()->create(['is_active' => true]);
+            $tiers->givePermissionTo(Permission::findOrCreate('bulletins.view_own', 'web'));
+            ESBTPEtudiant::factory()->create(['user_id' => $tiers->id]);
+            $this->actingAs($tiers)->get($detail)->assertRedirect(route('esbtp.mon-bulletin.index'));
+            $this->actingAs($compte);
             $portail = app(ESBTPStudentBulletinController::class);
             $html = $portail->showStudentLmdBulletin($bulletin->fresh())->render();
             self::assertStringContainsString('Rectificatif', $html);
@@ -275,5 +307,72 @@ class HarmonisationParcoursTest extends TestCase
             self::assertStringNotContainsString('generation_proof', $html);
         }
         self::assertEquals(9.5, ESBTPNote::where('evaluation_id', $evaluation->id)->value('note'));
+    }
+
+    private function verifierPromotionFictive($classe, $acteur): void
+    {
+        $request = Request::create('/', 'POST', [
+            'classe_id' => $classe->id, 'avec_evaluations' => true, 'confirm' => 'presentation-jury-annuel-fictif',
+        ]);
+        $acteur->withAccessToken(new TransientToken);
+        $request->setUserResolver(fn () => $acteur);
+        DB::beginTransaction();
+        try {
+            $resultat = app(CLILMDJuryE2EController::class)
+                ->prepare($request, app(JuryDeliberationService::class));
+            self::assertSame(200, $resultat->status(), $resultat->getData()->message);
+            $nouvelle = ESBTPClasse::where('code', 'like', 'TEST-%')->firstOrFail();
+            self::assertNotEquals($classe->id, $nouvelle->id);
+            self::assertSame(6, DB::table('esbtp_lmd_bulletins')->where('classe_id', $nouvelle->id)->whereNotNull('generation_proof')->count());
+            self::assertSame(12, ESBTPNote::where('classe_id', $nouvelle->id)->count());
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    private function importerPromotion($jury, $bulletin): void
+    {
+        ESBTPEtudiant::insert(ESBTPEtudiant::factory()->count(499)->raw());
+        $source = $bulletin->fresh()->replicate()->getAttributes();
+        $copies = ESBTPEtudiant::where('id', '!=', $bulletin->etudiant_id)->pluck('id')
+            ->map(fn ($id) => ['etudiant_id' => $id] + $source);
+        foreach ($copies->chunk(50) as $lot) {
+            DB::table('esbtp_lmd_bulletins')->insert($lot->all());
+        }
+        $path = $this->get(route('harmonisation.export', [$jury, 'excel']))->assertOk()->baseResponse->getFile()->getPathname();
+        try {
+            $book = IOFactory::load($path);
+            $sheet = $book->getActiveSheet();
+            self::assertSame(502, $sheet->getHighestDataRow());
+            foreach (range(3, 502) as $line) {
+                $sheet->fromArray(['oui', 'CM', '0,50', 'ue', 'PV de simulation'], null, 'L'.$line);
+            }
+            $import = fn ($confirmer, $version) => $this->post(route('harmonisation.importer', $jury), [
+                'fichier' => new UploadedFile($path, 'jury.xlsx', null, null, true),
+                'version' => $version, 'confirmer' => $confirmer,
+            ], ['Accept' => 'application/json']);
+            foreach ([3, 251, 502] as $line) {
+                $sheet->setCellValue('N'.$line, 21);
+            }
+            (new Xlsx($book))->save($path);
+            $import(0, 1)->assertUnprocessable()->assertJsonCount(3, 'errors.fichier');
+            $this->assertDatabaseCount('lmd_harmonisations', 0);
+            foreach ([3, 251, 502] as $line) {
+                $sheet->setCellValue('N'.$line, '0,50');
+            }
+            (new Xlsx($book))->save($path);
+            $book->disconnectWorksheets();
+            $import(0, 1)->assertOk()->assertJsonCount(500, 'lignes');
+            $this->assertDatabaseCount('lmd_harmonisations', 0);
+            $import(1, 1)->assertOk();
+            $this->assertDatabaseCount('lmd_harmonisations', 500);
+            $import(1, 2)->assertConflict();
+            $this->assertDatabaseCount('lmd_harmonisations', 500);
+            self::assertSame(500, DB::table('lmd_harmonisations')->where('statut', 'brouillon')->distinct()->count('etudiant_id'));
+        } finally {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
     }
 }

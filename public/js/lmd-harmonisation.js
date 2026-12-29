@@ -26,7 +26,7 @@ window.harmonisationJury = function (base, juryId, options) {
     const clone = value => JSON.parse(JSON.stringify(value));
     const initial = () => ({groupes: [], mapping: {td: [], cm: [], tp: []}});
     return {
-        base, url, options, enabled:options.active, busy:false, error:'', message:'', ready:false, stale:false,
+        base, url, options, enabled:options.active, busy:false, error:'', message:'', ready:false, stale:false, recovery:null,
         etat:{dossiers:[], lignes:[], pilote:null, acteur:0}, rules:initial(), pv:'', files:[], file:null,
         selected:null, mat:null, row:{}, result:null, search:'', subject:'', filter:'all', limit:30,
         ids:[], preview:null, nominatif:false, recipient:'', confirmation:null, change:'',
@@ -88,10 +88,10 @@ window.harmonisationJury = function (base, juryId, options) {
             const response = await fetch(root+'/'+path,config);
             const data = await response.json().catch(()=>null);
             if (!response.ok || response.redirected || !data) {
-                if ([401,403,419].includes(response.status) || response.redirected) {
-                    this.ready=false; this.selected=null; this.etat={dossiers:[],lignes:[]}; this.preview=null;this.ids=[];
+                if ([401,403,404,419].includes(response.status) || response.redirected) this.clearAccess();
+                if (response.status===409) {
+                    this.stale=true; this.result=null; this.preview=null; this.ids=[];
                 }
-                if (response.status===409) this.stale=true;
                 throw Error(window.messageHarmonisation(response, data));
             }
             return data;
@@ -103,17 +103,98 @@ window.harmonisationJury = function (base, juryId, options) {
             catch (e) { this.error=e instanceof TypeError ? 'Connexion interrompue. Actualisez les données avant de réessayer.' : e.message; this.$nextTick(()=>this.$refs.error.focus()); }
             finally { this.busy=false; }
         },
-        async read(keepRules=false) {
-            const current=this.selected?.etudiant_id;
-            const data=await this.request('etat');
-            this.etat=data;
-            if (!keepRules || !this.rulesDirty) {
-                this.rules={...initial(),...clone(data.regles)};
-                this.rulesDirty=false;
+        clearAccess() {
+            this.ready=false; this.stale=false; this.recovery=null;
+            this.etat={dossiers:[],lignes:[]}; this.open(null);
+            this.rules=initial(); this.rulesDirty=false; this.pv=''; this.change=''; this.message='';
+            this.preview=null; this.file=null; this.ids=[]; this.recipient='';
+            this.search=''; this.nominatif=false; this.confirmation=null; this.confirmationText='';
+            if (this.$refs?.xlsx) this.$refs.xlsx.value='';
+            this.$refs?.justif?.reset();
+        },
+        // Seulement en mémoire, pour ce jury. Aucune simulation, sélection ou pièce copiée.
+        compare(data) {
+            const prior=this.etat;
+            const resume=this.recovery;
+            const row=resume?.row || this.row;
+            const rules=resume?.rules || (data.droits.rules && this.rulesDirty ? clone(this.rules) : null);
+            const pv=resume?.pv ?? (data.droits.enter && this.pv!==(prior.reference || '') ? this.pv : null);
+            const review={row:null,rules,pv,canEdit:false,keepRow:false,keepRules:false,keepPv:false,
+                from:resume?.from ?? prior.version, to:data.version};
+            if ((data.droits.propose || data.droits.enter) && row?.matiere_id && (row.points!=null || row.motif || row.vote || row.evaluation_id || row.composante!=='td' || row.objectif!=='matiere')) {
+                const dossier=data.dossiers.find(d=>d.etudiant_id===row.etudiant_id);
+                const target=m=>m.matiere_id===row.matiere_id && m.semestre===row.semestre;
+                const mat=dossier?.matieres.find(target);
+                const evaluation=row.composante==='evaluation';
+                const note=m=>evaluation ? m?.evaluations?.find(e=>e.id===row.evaluation_id)?.note : m?.[row.composante];
+                if (!mat || (evaluation && row.evaluation_id && !mat.evaluations.some(e=>e.id===row.evaluation_id))) {
+                    this.message='La matière ou le dossier n’est plus accessible. La saisie correspondante a été effacée.';
+                } else {
+                    const draft=data.lignes.find(l=>l.statut==='brouillon' && l.etudiant_id===row.etudiant_id &&
+                        target(l) && l.composante===row.composante && (!evaluation || l.evaluation_id===row.evaluation_id));
+                    review.row=clone(row);
+                    review.title=[dossier.code,mat.matiere,'S'+mat.semestre,
+                        evaluation ? 'Évaluation' : row.composante.toUpperCase()].join(' · ');
+                    review.before=resume ? resume.before : note(this.mat);
+                    review.now=note(mat);
+                    review.other=draft?.points;
+                    review.canEdit=dossier.moyenne!==null && !draft && (dossier.eligible || data.droits.override);
+                    review.keepRow=review.canEdit;
+                }
             }
+            if (!review.row && !rules && pv===null) return null;
+            review.previousRules=resume?.previousRules ?? this.describeRules(prior.regles);
+            review.currentRules=this.describeRules(data.regles);
+            return review;
+        },
+        describeRules(rules) {
+            const names={moyenne:'Moyenne',credits:'Crédits',ue_manquantes:'UE non acquises',eliminatoire:'Note éliminatoire'};
+            const parts=(rules.groupes || []).map(g=>g.map(c=>[names[c.champ],c.operateur,this.fmt(c.valeur)].join(' ')).join(' et '));
+            const limits=[['max_etudiant','Points par étudiant'],['max_matiere','Points par matière'],['max_matieres','Matières']];
+            for (const [key,title] of limits) if (rules[key]!=null && rules[key]!=='') parts.push(title+' ≤ '+(key==='max_matieres' ? rules[key] : this.fmt(rules[key])));
+            for (const key of ['td','cm','tp']) if (rules.mapping?.[key]?.length) parts.push(key.toUpperCase()+' · '+rules.mapping[key].join(', '));
+            return parts.join(' / ') || 'Aucune condition ni plafond';
+        },
+        resolveReview(recover) {
+            const r=this.recovery;
+            if (!r || this.busy || this.stale) return;
+            if (this.etat.version!==r.to || (r.row && this.selected?.etudiant_id!==r.row.etudiant_id)) {
+                this.stale=true;
+                return;
+            }
+            if (recover) {
+                if (r.keepRules && r.rules) { this.rules=clone(r.rules); this.rulesDirty=true; }
+                if (r.keepPv && r.pv!==null) this.pv=r.pv;
+                if (r.keepRow && r.canEdit) {
+                    this.mat=this.selected.matieres.find(m=>m.matiere_id===r.row.matiere_id && m.semestre===r.row.semestre);
+                    this.row=clone(r.row);
+                    this.row.vote=null;
+                    this.row.derogation=!this.selected.eligible || this.row.derogation;
+                }
+            }
+            this.recovery=null;
+            this.message=recover ? 'Saisie récupérée pour relecture. Vérifiez les conditions et refaites toute simulation avant enregistrement.'
+                : 'Données du jury conservées. Les saisies locales ont été écartées.';
+            this.$nextTick(()=> (this.$refs.editor || this.$refs.reviewStatus)?.focus());
+        },
+        async read() {
+            const data=await this.request('etat');
+            const prior=this.etat;
+            const lost=prior.droits && Object.keys(prior.droits).some(key=>prior.droits[key] && !data.droits?.[key]);
+            if (!data.droits || data.jury_id!==juryId || (prior.acteur && prior.acteur!==data.acteur) || lost) {
+                this.clearAccess();
+                throw Error('Vos accès ont changé. Ouvrez à nouveau le jury pour vérifier vos droits.');
+            }
+            const current=this.recovery?.row?.etudiant_id ?? this.selected?.etudiant_id;
+            const recovery=this.ready && !data.verrouille ? this.compare(data) : null;
+            this.etat=data;
+            this.rules={...initial(),...clone(data.regles)};
+            this.rulesDirty=false;
             this.pv=data.reference || '';
             this.ready=true; this.stale=false; this.ids=[]; this.preview=null;
             this.open(data.dossiers.find(d=>d.etudiant_id===current) || null);
+            this.recovery=recovery;
+            if (recovery) this.$nextTick(()=>this.$refs.reviewTitle?.focus());
         },
         saveOptions() {
             this.run(async()=>{
@@ -142,7 +223,7 @@ window.harmonisationJury = function (base, juryId, options) {
             this.mat=m; this.result=null;
             this.row={etudiant_id:this.selected.etudiant_id,matiere_id:m.matiere_id,semestre:m.semestre,
                 composante:'td',evaluation_id:null,objectif:'matiere',points:null,motif:'',vote:null,derogation:!this.selected.eligible};
-            this.$nextTick(()=>this.$refs.editor.focus());
+            this.$nextTick(()=>this.$refs.editor?.focus());
         },
         issue() {
             this.ask('Émettre le PV officiel et verrouiller les décisions de ce jury ?',()=>this.run(()=>this.mutate('emettre',{})));
@@ -151,7 +232,11 @@ window.harmonisationJury = function (base, juryId, options) {
             const data=await this.request(path,payload);
             this.message=data.pv ? ('PV émis · '+data.pv.numero) : (data.message || 'Enregistré.');
             this.stale=true;
-            await this.read(path!=='regles');
+            // Un échec de la relecture ne doit pas ressusciter une saisie déjà enregistrée.
+            if (path==='saisir') { this.row={}; this.result=null; this.mat=null; }
+            if (path==='regles') this.rulesDirty=false;
+            if (path==='pv') this.etat.reference=this.pv;
+            await this.read();
             window.dispatchEvent(new CustomEvent('toast',{detail:{type:'success',message:this.message}}));
         },
         simulate() {
@@ -202,7 +287,7 @@ window.harmonisationJury = function (base, juryId, options) {
                 const data=await this.request('projeter',{mode,...extra});
                 this.message=data.message || 'Projection mise à jour.';
                 if (data.version!=null) this.etat.version=data.version;
-                if (['prendre','ceder','stop'].includes(mode)) await this.read(true);
+                if (['prendre','ceder','stop'].includes(mode)) await this.read();
             });
         }
     };

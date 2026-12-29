@@ -107,7 +107,10 @@
 </details>
 @endif
 @if($droits['project'])
-<section class="jhm-sheet jhm-stack" x-show="!etat.verrouille">
+@push('scripts')
+    <script src="{{ asset('js/lmd-salle.js') }}?v={{ filemtime(public_path('js/lmd-salle.js')) }}"></script>
+@endpush
+<section class="jhm-sheet jhm-stack" x-data="salleJury()" x-show="!etat.verrouille">
     <div class="jhm-bar">
         <h2><i class="fas fa-display"></i> Projection</h2>
         <button class="jhm-btn" :disabled="busy || stale" x-show="!etat.pilote" @click="project('prendre')">Prendre la main</button>
@@ -116,15 +119,21 @@
             <button class="jhm-btn" x-show="etat.pilote && !pilot" :disabled="busy" @click="ask('Reprendre la main et suspendre la projection en cours ?',()=>project('prendre'))">Reprendre le pilotage</button>
         @endif
         <div class="jhm-row" x-show="pilot">
-            <a class="jhm-btn" :href="url+'/salle'" target="_blank" rel="noopener">Ouvrir l’écran de salle</a>
+            <a class="jhm-btn" :href="url+'/salle'" @click="prepare($el,url)" target="_blank" rel="noopener">Ouvrir l’écran de salle</a>
+            <button type="button" class="jhm-btn" x-show="connected" :disabled="busy || stale" @click="attach()">Relier l’écran déjà ouvert</button>
+            <button type="button" class="jhm-btn" :disabled="busy || stale" @click="leaveRoom()">Changer de classe</button>
             <button class="jhm-btn jhm-main" :disabled="busy" @click="project('pause')"><i class="fas fa-pause"></i> Pause</button>
         </div>
     </div>
     <div x-show="pilot" class="jhm-stack">
+        <p class="jhm-info" x-show="notice" role="status" x-text="notice"></p>
+        <small x-show="canLink">Pour poursuivre dans la même fenêtre, changez de classe, prenez la main sur le jury suivant puis reliez l’écran déjà ouvert. La reprise se fait en pause.</small>
+        <small x-show="!canLink">Ce navigateur nécessite une nouvelle fenêtre de salle à chaque changement de classe.</small>
         <small>Sur écran dupliqué, coupez le partage avant toute saisie privée. Sur écran étendu, déplacez uniquement la fenêtre de salle vers le projecteur.</small>
-        <div class="jhm-row">
+        <p class="jhm-info" role="status" x-show="!filtered.length" x-text="etat.dossiers.length ? 'Aucun dossier à projeter avec ces filtres. Modifiez la recherche dans la liste des dossiers.' : 'Aucun dossier à projeter pour ce jury.'"></p>
+        <div class="jhm-row" x-show="filtered.length">
             <button class="jhm-btn" :disabled="busy || !roomPage" @click="roomPage--" aria-label="Page précédente">‹</button>
-            <button class="jhm-btn" :disabled="busy || !roomIds.length" @click="project('tableau',{ids:roomIds})" x-text="'Projeter les dossiers '+(roomPage*8+1)+' à '+(roomPage*8+roomIds.length)"></button>
+            <button class="jhm-btn" :disabled="busy || !roomIds.length" @click="project('tableau',{ids:roomIds})" x-text="roomIds.length ? 'Projeter les dossiers '+(roomPage*8+1)+' à '+(roomPage*8+roomIds.length) : 'Revenez à la page précédente'"></button>
             <button class="jhm-btn" :disabled="busy || (roomPage+1)*8 >= filtered.length" @click="roomPage++" aria-label="Page suivante">›</button>
             <small>Pour projeter un dossier, choisissez sa proposition dans la revue.</small>
         </div>

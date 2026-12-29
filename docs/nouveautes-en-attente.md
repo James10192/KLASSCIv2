@@ -13,6 +13,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-29 · PR consolidation LMD · Préparation des départements et des jurys, reprise après conflit et continuité de la projection.
+
 ## Démonstration Nanan du 28 décembre 2026
 
 [Journal en français et anglais](https://github.com/James10192/klassci-landing/pull/84) et fenêtre Nouveautés. [Comparatif Chromium](https://github.com/James10192/KLASSCIv2/actions/runs/52409375410) sur données de démonstration entre 0160e5891 et 69de59664.
