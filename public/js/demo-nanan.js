@@ -22,9 +22,17 @@
             : label ? 'Formation sélectionnée · ' + label + '. Vérifiez votre choix puis cliquez sur « Continuer ».' : initial;
     }
     sheet.addEventListener('input', clearSuggestion);
+    sheet.addEventListener('submit', clearSuggestion);
     document.querySelector('.ast-root')?.addEventListener('click', () => queueMicrotask(updateGuide));
     sheet.addEventListener('change', () => { clearSuggestion(); updateGuide(); });
     updateGuide();
+    function description(el, value) {
+        if (el.name === 'mode') return {bts: 'BTS', lmd: 'LMD', mixte: 'BTS et LMD'}[value];
+        if (el.name === 'staff') return value;
+        if (el.tagName === 'SELECT') return Array.from(el.options).find(opt => opt.value === value).textContent.trim();
+        const label = el.labels?.[0]?.textContent.trim() || 'Valeur';
+        return label + ' ' + (el.type === 'date' ? value.split('-').reverse().join('/') : value);
+    }
     function suggest(values, previous, panel) {
         const changes = fields().filter(el => Object.hasOwn(values,el.name)
             && el.type !== 'checkbox' && (el.type !== 'radio' || el.value === values[el.name])
@@ -35,7 +43,7 @@
         button.type = 'button';
         button.className = 'ast-suggestion';
         button.dataset.demoSuggestion = '';
-        button.textContent = 'Préremplir · ' + changes.map(el => values[el.name]).join(' · ');
+        button.textContent = 'Préremplir · ' + changes.map(el => description(el, values[el.name])).join(' · ');
         button.onclick = () => {
             for (const el of changes) {
                 if (el.type === 'radio') el.checked = true;
