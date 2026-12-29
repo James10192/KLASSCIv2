@@ -129,4 +129,31 @@ elif [ "${GITHUB_ACTIONS:-}" = true ]; then
     echo "Historique #2099 indisponible en CI" >&2
     exit 1
 fi
+# Démo Nanan #2120
+fusion=611e01b943a9b768ae662bffe871bbabd23b53d6
+if git cat-file -e "$fusion^{commit}" 2>/dev/null; then
+    sh "$guard" range "$fusion^1..$fusion"
+    sh "$guard" range "$fusion^2..$fusion"
+elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+    echo "Historique #2120 indisponible en CI" >&2
+    exit 1
+fi
+# Démo Nanan #2124
+fusion=43204848bebf1e780cabeb623c4d6cf06d704677
+if git cat-file -e "$fusion^{commit}" 2>/dev/null; then
+    sh "$guard" range "$fusion^1..$fusion"
+    sh "$guard" range "$fusion^2..$fusion"
+elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+    echo "Historique #2124 indisponible en CI" >&2
+    exit 1
+fi
+# Démo Nanan #2125
+fusion=64773358538aeab78da6a41098e3357db137976a
+if git cat-file -e "$fusion^{commit}" 2>/dev/null; then
+    sh "$guard" range "$fusion^1..$fusion"
+    sh "$guard" range "$fusion^2..$fusion"
+elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+    echo "Historique #2125 indisponible en CI" >&2
+    exit 1
+fi
 echo "Garde performance : tests OK"
