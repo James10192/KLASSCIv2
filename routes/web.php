@@ -1705,6 +1705,16 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
                 ->name('notes.store-batch');
         });
 
+        // Chaque action vérifie le profil lié, le propriétaire et la publication.
+        Route::middleware(['auth', 'permission:bulletins.view_own|bulletins.view'])->group(function () {
+            Route::get('/mon-bulletin', [ESBTPStudentBulletinController::class, 'studentBulletins'])
+                ->name('mon-bulletin.index');
+            Route::get('/mon-bulletin/{bulletinId}', [ESBTPStudentBulletinController::class, 'showStudentBulletin'])
+                ->name('mon-bulletin.show');
+            Route::get('/mon-bulletin-lmd/{bulletin}', [ESBTPStudentBulletinController::class, 'showStudentLmdBulletin'])
+                ->name('mon-bulletin-lmd.show');
+        });
+
         // Espace Ã©tudiant - routes accessibles pour les Ã©tudiants
         Route::middleware(['auth', 'role:etudiant'])->group(function () {
             Route::get('/mon-profil', [ESBTPEtudiantController::class, 'profile'])
@@ -1742,21 +1752,6 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
             Route::get('/student-classes/{classe}', [ESBTPClasseController::class, 'show'])
                 ->name('student.classes.show')
                 ->middleware(['permission:classes.view']);
-
-            Route::get('/mon-bulletin', [ESBTPStudentBulletinController::class, 'studentBulletins'])
-                ->name('mon-bulletin.index')
-                ->middleware(['permission:bulletins.view_own|bulletins.view']);
-
-            Route::get('/mon-bulletin/{bulletinId}', [ESBTPStudentBulletinController::class, 'showStudentBulletin'])
-                ->name('mon-bulletin.show')
-                ->middleware(['permission:bulletins.view_own|bulletins.view']);
-
-            // Bulletin semestriel du cursus universitaire. La methode verifie elle
-            // meme que le bulletin appartient a l'etudiant connecte et qu'il est
-            // publie : aucune permission propre au module n'est requise ici.
-            Route::get('/mon-bulletin-lmd/{bulletin}', [ESBTPStudentBulletinController::class, 'showStudentLmdBulletin'])
-                ->name('mon-bulletin-lmd.show')
-                ->middleware(['permission:bulletins.view_own|bulletins.view']);
 
             // Route pour accÃ©der Ã  la page des absences
             // NB: le path est relatif au groupe Route::prefix('esbtp') => URL finale /esbtp/mes-absences.

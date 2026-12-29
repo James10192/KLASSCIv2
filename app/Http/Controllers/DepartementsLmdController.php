@@ -55,6 +55,12 @@ final class DepartementsLmdController extends Controller
 
     public function etat(Request $r): array
     {
+        return $this->organisation($r)[0];
+    }
+
+    /** Les classes chargées pour l’arbre servent aussi au calcul de l’aperçu sous verrou. */
+    private function organisation(Request $r): array
+    {
         $user = $r->user();
         $droits = ['manage' => $user->can('lmd.departements.manage'), 'assign' => $user->can('lmd.departements.assign')];
         $edition = $droits['manage'] || $droits['assign'];
@@ -127,7 +133,7 @@ final class DepartementsLmdController extends Controller
             }
         }
 
-        return compact('annees', 'annee', 'version', 'actif', 'droits', 'domaines', 'departements', 'sans_parcours', 'rattachements', 'origines');
+        return [compact('annees', 'annee', 'version', 'actif', 'droits', 'domaines', 'departements', 'sans_parcours', 'rattachements', 'origines'), $classes];
     }
 
     public function enregistrer(Request $r): array
@@ -173,32 +179,40 @@ final class DepartementsLmdController extends Controller
             $annee = (int) $data['annee'];
             Annee::lockForUpdate()->findOrFail($annee);
             DB::table('lmd_departement_annees')->where('annee', $annee)->lockForUpdate()->first();
-            $etat = $this->etat($r);
+            [$etat, $classes] = $this->organisation($r);
             abort_if((int) $data['version'] !== $etat['version'], 409, 'Configuration modifiée. Rechargez les données.');
             $actif = $r->boolean('actif');
             abort_unless($etat['droits']['manage'] || $actif === $etat['actif'], 403);
             $deps = $this->normaliser($etat, $data['departements']);
-            $classes = $this->service->classes([$annee]);
             $avant = collect($etat['rattachements'])->pluck('departement_id', 'classe_id');
             $noms = array_column($etat['departements'], 'nom', 'id');
             $apres = $this->service->affectations($classes, $deps);
             $changements = [];
             foreach ($classes as $c) {
-                $a = $etat['actif'] ? ($noms[$avant->get($c->id)] ?? 'À rattacher') : 'Désactivé';
-                $b = $actif ? ($apres[$c->id]['nom'] ?? 'À rattacher') : 'Désactivé';
-                if ($a !== $b) {
-                    $changements[] = ['classe_id' => $c->id, 'classe' => $c->name, 'avant' => $a, 'apres' => $b];
+                $a = $noms[$avant->get($c->id)] ?? 'À rattacher';
+                $b = $apres[$c->id]['nom'] ?? 'À rattacher';
+                $action = match (true) {
+                    $actif !== $etat['actif'] => $actif ? 'Activation' : 'Désactivation',
+                    ! $avant->has($c->id) => isset($apres[$c->id]) ? 'Rattachement' : null,
+                    ! isset($apres[$c->id]) => 'Retrait',
+                    $avant->get($c->id) !== $apres[$c->id]['id'] => 'Transfert',
+                    $a !== $b => 'Renommage',
+                    default => null,
+                };
+                if ($action !== null) {
+                    $changements[] = ['classe_id' => $c->id, 'classe' => $c->name, 'avant' => $a, 'apres' => $b, 'action' => $action];
                 }
             }
+            $modifications = $this->modifications($etat['departements'], $deps);
             $jurys = Jury::where('annee_universitaire_id', $annee)->whereNotNull('classe_id')->where('status', '!=', 'preparation')->get(['id', 'classe_id', 'annee_universitaire_id']);
             $carte = $this->service->carte($jurys);
             $figes = count(array_filter($carte, fn ($d) => $d['id']));
             $cle = 'departements.'.$r->user()->id.'.'.$annee;
-            $hash = hash('sha256', json_encode([$deps, $actif, $etat['version'], $changements, $carte, $etat['domaines']], JSON_THROW_ON_ERROR));
+            $hash = hash('sha256', json_encode([$deps, $actif, $etat['version'], $changements, $carte, $etat['domaines'], $etat['sans_parcours'], $modifications], JSON_THROW_ON_ERROR));
             if (! $r->boolean('confirmer')) {
                 $r->session()->put($cle, $hash);
 
-                return compact('changements', 'figes');
+                return compact('changements', 'figes', 'modifications') + ['sans_rattachement' => $classes->count() - count($apres)];
             }
             abort_unless($r->session()->get($cle) === $hash, 409, 'Refaites l’aperçu avant de confirmer les changements.');
             $this->service->figerCarte($carte);
@@ -238,6 +252,39 @@ final class DepartementsLmdController extends Controller
 
             return $this->etat($r);
         });
+    }
+
+    /** Résume également les changements sans effet immédiat sur les classes. */
+    private function modifications(array $avant, array $apres): array
+    {
+        $existants = array_column($avant, null, 'id');
+        $resultat = [];
+        foreach ($apres as $d) {
+            $ancien = $existants[$d['id']] ?? null;
+            $motifs = [];
+            if (! $ancien) {
+                $motifs[] = 'Création';
+            } else {
+                foreach (['nom' => 'Nom', 'code' => 'Code', 'origine' => 'Référentiel', 'regles' => 'Formations'] as $cle => $label) {
+                    if ($ancien[$cle] != $d[$cle]) {
+                        $motifs[] = $label;
+                    }
+                }
+            }
+            if (($ancien['archive'] ?? false) !== $d['archive']) {
+                $motifs[] = $d['archive'] ? 'Archivage' : 'Réactivation';
+            }
+            $comptes = array_column($ancien['responsables'] ?? [], 'usages', 'id');
+            $suivants = array_column($d['responsables'], 'usages', 'id');
+            if ($comptes != $suivants) {
+                $motifs[] = 'Responsables ou usages ('.count($comptes).' → '.count($suivants).')';
+            }
+            if ($motifs) {
+                $resultat[] = ['nom' => $d['nom'], 'motifs' => $motifs];
+            }
+        }
+
+        return $resultat;
     }
 
     private function normaliser(array $etat, array $saisie): array

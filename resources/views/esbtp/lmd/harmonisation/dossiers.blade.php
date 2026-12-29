@@ -20,7 +20,7 @@
                             <small x-text="[d.nom,d.matricule].filter(Boolean).join(' · ')"></small></td>
                         <td class="jhm-num" x-text="fmt(d.moyenne)"></td>
                         <td class="jhm-num" x-text="(d.credits??'—')+' / '+(d.attendus??'—')"></td>
-                        <td x-text="d.eligible?'Éligible':'Hors critères'"></td>
+                        <td x-text="d.moyenne===null?'Incomplet':(d.eligible?'Éligible':'Hors critères')"></td>
                     </tr>
                 </template></tbody>
             </table>
@@ -37,7 +37,7 @@
             <div class="jhm-stack">
                 <div class="jhm-bar"><h2 x-text="identify(selected)"></h2><strong x-text="fmt(selected.moyenne)+' / 20'"></strong></div>
                 <div class="jhm-info">
-                    <strong x-text="selected.eligible?'Dossier éligible':'Dossier hors critères'"></strong>
+                    <strong x-text="selected.moyenne===null?'Dossier incomplet':(selected.eligible?'Dossier éligible':'Dossier hors critères')"></strong>
                     <p x-text="(selected.raisons || []).join(' · ')"></p>
                     <p x-text="(selected.ue_manquantes??'—')+' UE non acquises · '+fmt(selected.cumul)+' points accordés'"></p>
                     <strong x-show="selected.eliminatoire">Note éliminatoire détectée</strong>
@@ -50,7 +50,7 @@
                             <summary x-text="group.name"></summary>
                             <template x-for="m in group.items" :key="m.matiere_id">
                                 <div class="jhm-bar mb-2">
-                                    <button class="jhm-btn" :disabled="busy" :aria-pressed="mat?.matiere_id===m.matiere_id && mat?.semestre===m.semestre" @click="choose(m)" x-text="m.matiere"></button>
+                                    <button class="jhm-btn" :disabled="busy || stale || etat.verrouille || selected.moyenne===null || !@js($droits['enter'] || $droits['propose']) || (!selected.eligible && !@js($droits['override']))" :aria-pressed="mat?.matiere_id===m.matiere_id && mat?.semestre===m.semestre" @click="choose(m)" x-text="m.matiere"></button>
                                     <span x-text="fmt(m.moyenne)"></span>
                                 </div>
                             </template>
@@ -59,9 +59,9 @@
                 </div>
                 @if($droits['enter'] || $droits['propose'])
                 @if(!$droits['override'])
-                    <p x-show="!selected.eligible">Ce dossier exige une dérogation. Votre compte ne permet pas de la saisir.</p>
+                    <p x-show="selected.moyenne!==null && !selected.eligible">Ce dossier exige une dérogation. Votre compte ne permet pas de la saisir.</p>
                 @endif
-                <template x-if="mat && !etat.verrouille && (selected.eligible || @js($droits['override']))">
+                <template x-if="mat && selected.moyenne!==null && !etat.verrouille && (selected.eligible || @js($droits['override']))">
                     <form class="jhm-stack" @submit.prevent="simulate()" x-ref="editor" tabindex="-1">
                         <h3 x-text="mat.matiere+' · S'+mat.semestre"></h3>
                         <fieldset class="jhm-stack" :disabled="busy || stale" @input="result=null" @change="result=null">

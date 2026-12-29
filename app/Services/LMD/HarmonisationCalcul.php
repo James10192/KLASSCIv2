@@ -45,7 +45,7 @@ final class HarmonisationCalcul
         }
         $attendus = $jury->semestre ? [(int) $jury->semestre] : $jury->classe->getSemestresLMD();
         $bulletins = ESBTPLMDBulletin::query()->forJury($jury)->whereIn('semestre', $attendus)
-            ->orderBy('semestre')->get(['id', 'etudiant_id', 'semestre', 'moyenne_generale', 'credits_capitalises', 'credits_totaux', 'generation_proof']);
+            ->orderBy('semestre')->get(['id', 'etudiant_id', 'semestre', 'moyenne_generale', 'credits_capitalises', 'credits_totaux', 'is_published', 'generation_proof']);
         $inscrits = ESBTPInscription::query()->where('classe_id', $jury->classe_id)
             ->where('annee_universitaire_id', $jury->annee_universitaire_id)->where('status', 'active')
             ->pluck('etudiant_id')->merge($bulletins->pluck('etudiant_id'))->unique();
@@ -115,6 +115,7 @@ final class HarmonisationCalcul
                 'matricule' => (string) $etudiant->matricule, 'moyenne' => $complet ? AgregatDeLaPeriode::moyenne($periode) : null,
                 'credits' => AgregatDeLaPeriode::creditsObtenus($periode), 'attendus' => AgregatDeLaPeriode::creditsAttendus($periode),
                 'ue_manquantes' => $manquantes, 'eliminatoire' => $eliminatoire,
+                'semestres_publies' => $periode->where('is_published', true)->pluck('semestre')->all(),
                 'semestres' => $periode->mapWithKeys(fn ($b) => [$b->semestre => $b->moyenne_generale === null ? null : (float) $b->moyenne_generale])->all(),
                 'matieres' => $details];
         }

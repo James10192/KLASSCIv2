@@ -61,6 +61,9 @@ final class HarmonisationSeance
 
     public static function raisons(array $d, array $groupes): array
     {
+        if (($d['moyenne'] ?? null) === null) {
+            return ['Dossier incomplet. Vérifiez les bulletins et les notes détaillées.'];
+        }
         $raisons = [];
         foreach ($groupes as $i => $g) {
             $echecs = [];
@@ -109,6 +112,8 @@ final class HarmonisationSeance
 
     public function charger(ESBTPLMDJury $jury, array $regles): void
     {
+        // Une nouvelle lecture remplace intégralement la séance précédente.
+        $this->accordes = $this->lignes = $this->dossiers = [];
         $accords = DB::table(self::LIGNES)->where('classe_id', $jury->classe_id)->where('annee_universitaire_id', $jury->annee_universitaire_id)->where('statut', 'valide')->get(['etudiant_id', 'matiere_id', 'semestre', 'points']);
         foreach ($accords as $a) {
             if (! $jury->semestre || $a->semestre == $jury->semestre) {
@@ -158,6 +163,7 @@ final class HarmonisationSeance
         }
         $d = $this->dossiers[$l['etudiant_id']] ?? null;
         abort_unless($d, 422, 'Dossier hors de ce jury.');
+        abort_if($d['moyenne'] === null, 422, 'Complétez les bulletins et les notes détaillées avant toute proposition.');
         if (! $d['eligible'] && ! $l['derogation']) {
             abort(422, 'Dossier hors critères. Une dérogation motivée est requise.');
         }

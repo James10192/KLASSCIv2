@@ -11,6 +11,9 @@
 .jhm-bar {justify-content:space-between;gap:1rem}
 .jhm-stack {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:1rem}
 .jhm-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.75rem;align-items:end}
+.jhm-progress summary {min-height:44px;line-height:1.6;padding:.5rem;cursor:pointer}
+.jhm-progress summary span {display:inline-block;margin-inline:.5rem;color:var(--blue)}
+.jhm-progress progress {width:min(100%,10rem);vertical-align:middle;accent-color:var(--blue)}
 .jhm-grid>* {min-width:0}
 .jhm-hero {background:linear-gradient(135deg,#0a3d8f,#0453cb 50%,#296ac0);border-radius:18px;color:#fff;padding:1.5rem 2rem}
 .jhm-hero p {font-size:.9rem;color:#ecf5ff}

@@ -6,7 +6,48 @@ function departementsLmd(initial, routes) {
         state: initial, current: 0, dirty: false, busy: false, error: '', message: '',
         usages: {jurys:'Jurys', resultats:'Résultats', statistiques:'Statistiques', pedagogie:'Pédagogie'},
         query:'', person:'', people:[], lookup:'', openKeys:[], rows:[], counts:[], outside:[],
-        review:null, discardYear:null, originSearch:'',
+        review:null, discardYear:null, originSearch:'', unresolved:false, issueSearch:'', conflicts:[],
+        get issues() {
+            const term=fold(this.issueSearch);
+            return term ? this.outside.filter(c=>fold(c.nom+' '+(c.parcours || '')).includes(term)) : this.outside;
+        },
+        get missingOwner() {
+            return this.list.findIndex(d=>!d.archive && !d.responsables.some(p=>p.usages.includes('jurys')));
+        },
+        get incomplete() {
+            return this.list.findIndex(d=>!d.nom.trim() || !d.code.trim());
+        },
+        get unassigned() { return this.outside.length - this.state.sans_parcours.length; },
+        get changeTotals() {
+            const counts=new Map();
+            for (const c of this.review?.changements || []) counts.set(c.action,(counts.get(c.action)||0)+1);
+            return Array.from(counts,([action,n])=>({action,n}));
+        },
+        jump(ref, index=this.current) {
+            if (this.busy) return;
+            if (index!==this.current && index>=0) this.select(index);
+            this.$nextTick(()=>{
+                const el=this.$refs[ref];
+                if (!el) return;
+                if (el.tagName==='DETAILS') {
+                    el.open=true;
+                    el.querySelector('summary').focus();
+                } else el.focus();
+                el.scrollIntoView({block:'center'});
+            });
+        },
+        inspectPath(c) {
+            if (!this.rights.manage || this.busy || !c.path || !this.item || this.item.archive) return;
+            this.query='';
+            this.unresolved=false;
+            this.openKeys=[...c.parents];
+            this.$nextTick(()=>{
+                const el=this.$refs.tree.querySelector('[data-path="'+c.path+'"]');
+                el?.focus();
+                el?.scrollIntoView({block:'center'});
+            });
+        },
+        clearFilters() { this.unresolved=false; this.query=''; this.jump('formation'); },
         init() { this.load(initial); },
         get rights() { return this.state.droits; },
         get list() { return this.state.departements; },
@@ -17,9 +58,13 @@ function departementsLmd(initial, routes) {
         get active() { return this.list.filter(d => !d.archive).length; },
         get visible() {
             const search = fold(this.query);
-            if (!search) return this.rows.filter(r => r.parents.every(k => this.openKeys.includes(k)));
+            if (!search && !this.unresolved) {
+                const open=new Set(this.openKeys);
+                return this.rows.filter(r=>r.parents.every(k=>open.has(k)));
+            }
             const hits = new Set();
-            for (const r of this.rows) if (r.search.includes(search)) {
+            for (const r of this.rows) if (r.search.includes(search)
+                && (!this.unresolved || r.conflict || (r.type==='parcours' && r.owner<0))) {
                 hits.add(r.key);
                 r.parents.forEach(k => hits.add(k));
             }
@@ -31,12 +76,14 @@ function departementsLmd(initial, routes) {
             this.dirty = false;
             this.error = '';
 
+            this.issueSearch = '';
             this.openKeys = [];
             this.select(Math.min(current, Math.max(0, this.list.length - 1)));
         },
         select(index) {
             this.current = index;
             this.query = '';
+            this.unresolved = false;
             this.originSearch = '';
             this.clearLookup();
             this.compute();
@@ -47,16 +94,18 @@ function departementsLmd(initial, routes) {
             const maps = this.list.map(d => new Map(d.regles.map(r => [key(r), r.exclure])));
             const assignments = new Map((this.state.rattachements || []).map(x => [x.classe_id,x.departement_id]));
             const readOnly = !this.rights.assign && !this.rights.manage;
-            const rows = [];
+            const rows = [], conflicts=[];
             const departments = this.list.map(d=>({archive:d.archive,nom:d.nom,id:d.id}));
             const visit = (type, obj, parents=[], path='') => {
                 const id = key({type, id:obj.id});
                 const keys = [...parents,id];
                 const mine = maps[this.current];
+                const direct=[];
                 const own = mine?.get(id);
                 let owner = -1, depth = -1, conflict = false;
                 maps.forEach((rules,i) => {
                     if (departments[i].archive) return;
+                    if (rules.get(id)===false) direct.push(departments[i].nom || 'Département n° '+(i+1));
                     for (let n=parents.length; n>=0; n--) {
                         if (!rules.has(keys[n])) continue;
                         if (!rules.get(keys[n]) && n>=depth) {
@@ -67,6 +116,7 @@ function departementsLmd(initial, routes) {
                         break;
                     }
                 });
+                if (direct.length>1) conflicts.push({key:id,nom:obj.nom,names:direct.join(' · '),path:id,parents});
                 const classes = obj.classes || [];
                 if (readOnly && classes.length) owner=departments.findIndex(d=>d.id===assignments.get(classes[0].id));
                 const search = path+' '+fold(obj.nom);
@@ -75,7 +125,9 @@ function departementsLmd(initial, routes) {
                     search: search+' '+classes.map(c => fold(c.nom)).join(' ')};
                 rows.push(row);
                 if (type==='parcours') {
-                    if (owner < 0 || conflict) outside.push(...classes);
+                    if (owner < 0 || conflict) {
+                        for (const c of classes) outside.push({...c,path:id,parents,parcours:obj.nom,conflict});
+                    }
                     else {
                         counts[owner].parcours++;
                         counts[owner].classes += classes.length;
@@ -102,7 +154,9 @@ function departementsLmd(initial, routes) {
             for (const d of this.state.domaines) visit('domaine',d);
             this.rows = rows;
             this.counts = counts;
+            if (outside.length<=6) this.issueSearch='';
             this.outside = outside;
+            this.conflicts = conflicts;
         },
         toggle(row, reset=false) {
             const rules = this.item.regles.filter(r => key(r)!==row.key);

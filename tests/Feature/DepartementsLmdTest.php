@@ -210,4 +210,48 @@ class DepartementsLmdTest extends TestCase
         $this->postJson($this->url, ['confirmer' => false] + $etat)->assertForbidden();
         $this->assertDatabaseCount('lmd_departement_journal', 2);
     }
+
+    public function test_apercu_distingue_transfert_retrait_et_renommage_sans_relire_les_classes(): void
+    {
+        $etat = $this->enregistrer($this->payload);
+        $etat['departements'][0]['nom'] = 'Sciences appliquées';
+        $etat['departements'][0]['regles'][1]['exclure'] = true;
+        $etat['departements'][0]['regles'][] = ['type' => 'parcours', 'id' => 2, 'exclure' => true];
+        $etat['departements'][1]['regles'][] = ['type' => 'parcours', 'id' => 2, 'exclure' => true];
+        DB::enableQueryLog();
+        $apercu = $this->postJson($this->url, ['confirmer' => false] + $etat)->assertOk()
+            ->assertJsonPath('sans_rattachement', 2)->assertJsonPath('modifications.0.motifs', ['Nom', 'Formations'])->json('changements');
+        $lectures = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'from "esbtp_classes"'));
+        DB::disableQueryLog();
+        // L’arbre et l’aperçu partagent le même chargement. Une seconde lecture borne les jurys à figer.
+        $this->assertLessThanOrEqual(2, $lectures->count());
+        $actions = array_column($apercu, 'action', 'classe_id');
+        $this->assertCount(3, $actions);
+        $this->assertSame('Transfert', $actions[1]);
+        $this->assertSame('Retrait', $actions[2]);
+        $this->assertSame('Renommage', $actions[3]);
+        $this->assertDatabaseCount('lmd_departement_journal', 1);
+        DB::statement("INSERT INTO esbtp_classes VALUES(9,'À vérifier',1,'LMD',NULL,NULL)");
+        $this->postJson($this->url, ['confirmer' => true] + $etat)->assertConflict();
+        $this->assertDatabaseCount('lmd_departement_journal', 1);
+    }
+
+    public function test_deux_ensembles_et_formation_externe_sans_confondre_les_annees(): void
+    {
+        DB::statement("INSERT INTO esbtp_lmd_domaines VALUES(2,'Lettres',NULL)");
+        DB::statement("INSERT INTO esbtp_lmd_mentions VALUES(3,'Langues',2,NULL)");
+        DB::statement("INSERT INTO esbtp_lmd_parcours VALUES(4,'Anglais',3,NULL)");
+        DB::statement("INSERT INTO esbtp_classes VALUES(7,'Anglais L1',1,'LMD',4,NULL)");
+        $p = $this->payload;
+        $p['departements'][1]['nom'] = 'Littéraire';
+        $p['departements'][1]['regles'][] = ['type' => 'domaine', 'id' => 2, 'exclure' => false];
+        $etat = $this->enregistrer($p);
+        $carte = array_column($etat['rattachements'], 'departement_id', 'classe_id');
+        $this->assertCount(4, $carte);
+        $this->assertSame($carte[7], $carte[2]);
+        $this->assertNotSame($carte[7], $carte[1]);
+        $this->actingAs($this->agent);
+        $this->getJson(route('departements.etat'))->assertOk()->assertDontSee('Anglais')->assertDontSee('Littéraire');
+        $this->getJson(route('departements.etat', ['annee' => 2]))->assertOk()->assertJsonCount(0, 'rattachements');
+    }
 }
