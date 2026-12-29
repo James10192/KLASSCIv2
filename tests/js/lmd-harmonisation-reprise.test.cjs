@@ -171,3 +171,17 @@ test('un dossier devenu incomplet ne permet pas la reprise même avec dérogatio
     c.resolveReview(true);
     assert.deepEqual(c.row,{});
 });
+
+test('le séparateur décimal ne change jamais le nombre de points',()=>{
+    const {component:c}=fixture();
+    for (const input of ['0,50','0.50',0.5]) assert.equal(c.decimal(input,0.01,20),0.5);
+    for (const input of ['1,2.3','0.001','20,01','0','-1','1e1','12.']) assert.throws(()=>c.decimal(input,0.01,20));
+    assert.equal(c.decimal(''),null);
+    assert.equal(c.fmt('1,2.3'),'À vérifier');
+    assert.equal(c.fmt(' '),'—');
+    c.rules={groupes:[[{champ:'moyenne',valeur:'9,75'}]],max_etudiant:'1.50',max_matiere:''};
+    assert.deepEqual(c.numericRules(),{groupes:[[{champ:'moyenne',valeur:9.75}]],max_etudiant:1.5,max_matiere:null});
+    assert.equal(c.rules.groupes[0][0].valeur,'9,75');
+    c.rules.groupes[0][0]={champ:'eliminatoire',valeur:'0,5'};
+    assert.throws(()=>c.numericRules());
+});

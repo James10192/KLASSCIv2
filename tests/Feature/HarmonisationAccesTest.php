@@ -121,6 +121,15 @@ final class HarmonisationAccesTest extends TestCase
         $regles = Seance::DEFAUT;
         $regles['groupes'] = [[['champ' => 'moyenne', 'operateur' => '>=', 'valeur' => 9.5]]];
         $regles['mapping'] = ['td' => ['devoir'], 'cm' => ['examen'], 'tp' => []];
+        foreach (['max_etudiant' => 1.234, 'max_matiere' => 0.001, 'groupes.0.0.valeur' => 9.999] as $cle => $valeur) {
+            $invalide = $regles;
+            data_set($invalide, $cle, $valeur);
+            $this->postJson(route('harmonisation.regles', 12), ['regles' => $invalide, 'version' => 0])->assertStatus(422);
+        }
+        $invalide = $regles;
+        $invalide['groupes'] = [[['champ' => 'eliminatoire', 'operateur' => '=', 'valeur' => 0.5]]];
+        $this->postJson(route('harmonisation.regles', 12), ['regles' => $invalide, 'version' => 0])->assertStatus(422);
+        $regles['max_etudiant'] = 1.25;
         $this->postJson(route('harmonisation.regles', 12), ['regles' => $regles, 'version' => 0])->assertOk()->assertJsonPath('version', 1);
         $this->assertEquals($regles, json_decode(DB::table(Seance::TABLE)->where('jury_id', 12)->value('regles'), true));
         $this->postJson(route('harmonisation.projeter', 12), ['version' => 1, 'mode' => 'prendre'])->assertOk()->assertJsonPath('version', 2);

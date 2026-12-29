@@ -26,7 +26,7 @@
                         <div class="jhm-grid">
                             <div><x-au-select label="Critère" placeholder="Critère" x-model="c.champ" :placeholder-is-first-option="false" :options="['moyenne'=>'Moyenne','credits'=>'Crédits','ue_manquantes'=>'UE non acquises','eliminatoire'=>'Note éliminatoire']"/></div>
                             <div><x-au-select label="Comparaison" placeholder="Comparer" x-model="c.operateur" :placeholder-is-first-option="false" :options="['>='=>'Au moins','<='=>'Au plus','='=>'Égal à']"/></div>
-                            <label><span x-text="c.champ==='eliminatoire'?'Non = 0, oui = 1':'Valeur'"></span><input type="number" required min="0" :max="c.champ==='eliminatoire'?1:null" step="0.01" x-model.number="c.valeur"></label>
+                            <label><span x-text="c.champ==='eliminatoire'?'Non = 0, oui = 1':'Valeur'"></span><input type="text" inputmode="decimal" required x-model="c.valeur"></label>
                             <button type="button" class="jhm-btn" @click="group.splice(ci,1);rulesDirty=true" :disabled="group.length===1">Retirer</button>
                         </div>
                     </template>
@@ -36,8 +36,8 @@
             <div><button type="button" class="jhm-btn" @click="rules.groupes.push([]); addCondition(rules.groupes.at(-1))">+ Groupe de conditions</button></div>
             <h3>Plafonds facultatifs</h3>
             <div class="jhm-grid">
-                <label>Points par étudiant<input type="number" min="0" step="0.01" x-model.number="rules.max_etudiant"></label>
-                <label>Points par matière<input type="number" min="0" step="0.01" x-model.number="rules.max_matiere"></label>
+                <label>Points par étudiant<input type="text" inputmode="decimal" x-model="rules.max_etudiant"></label>
+                <label>Points par matière<input type="text" inputmode="decimal" x-model="rules.max_matiere"></label>
                 <label>Nombre de matières<input type="number" min="1" step="1" x-model.number="rules.max_matieres"></label>
             </div>
             <h3>Types d’évaluation par composante</h3>

@@ -19,10 +19,16 @@ final class HarmonisationTraitement
             'regles.groupes.*.*' => 'array:champ,operateur,valeur',
             'regles.groupes.*.*.champ' => 'required|in:moyenne,credits,ue_manquantes,eliminatoire',
             'regles.groupes.*.*.operateur' => 'required|in:>=,<=,=',
-            'regles.groupes.*.*.valeur' => 'required|numeric|min:0',
-            'regles.max_etudiant' => 'nullable|numeric|min:0', 'regles.max_matiere' => 'nullable|numeric|min:0', 'regles.max_matieres' => 'nullable|integer|min:0',
+            'regles.groupes.*.*.valeur' => 'required|numeric|min:0|decimal:0,2',
+            'regles.max_etudiant' => 'nullable|numeric|min:0|decimal:0,2', 'regles.max_matiere' => 'nullable|numeric|min:0|decimal:0,2', 'regles.max_matieres' => 'nullable|integer|min:0',
             'regles.mapping' => 'required|array:td,cm,tp', 'regles.mapping.*' => 'array|max:30', 'regles.mapping.*.*' => 'required|string|max:60|distinct:ignore_case',
         ])['regles'];
+
+        foreach ($regles['groupes'] as $groupe) {
+            foreach ($groupe as $condition) {
+                abort_if($condition['champ'] === 'eliminatoire' && ! in_array((float) $condition['valeur'], [0.0, 1.0], true), 422, 'Pour une note éliminatoire, indiquez 0 ou 1.');
+            }
+        }
 
         return $regles + S::DEFAUT;
     }

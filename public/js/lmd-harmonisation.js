@@ -36,7 +36,11 @@ window.harmonisationJury = function (base, juryId, options) {
             const terme = this.classeSearch.trim().toLocaleLowerCase('fr');
             return !terme || libelle.toLocaleLowerCase('fr').includes(terme);
         },
-        fmt(value) { return value == null || value === '' ? '—' : numbers.format(value); },
+        fmt(value) {
+            if (value==null || String(value).trim()==='') return '—';
+            const number=Number(String(value).replace(',', '.'));
+            return Number.isFinite(number) ? numbers.format(number) : 'À vérifier';
+        },
         identify(d) { return d ? [d.code, d.nom, d.matricule].filter(Boolean).join(' · ') : '—'; },
         label(id) { return this.identify(this.etat.dossiers.find(d=>d.etudiant_id===id)); },
         verdict(key) { return (key || 'À vérifier').replaceAll('_',' '); },
@@ -239,12 +243,34 @@ window.harmonisationJury = function (base, juryId, options) {
             await this.read();
             window.dispatchEvent(new CustomEvent('toast',{detail:{type:'success',message:this.message}}));
         },
+        decimal(value, min=0, max=Number.MAX_SAFE_INTEGER) {
+            if (value==null || value==='') return null;
+            const text=String(value).replace(',', '.');
+            if (!/^[0-9]+(?:[.][0-9]{1,2})?$/.test(text) || Number(text)<min || Number(text)>max) {
+                throw new Error(min>0 ? 'Ajoutez entre 0,01 et 20 points, avec deux décimales au maximum.'
+                    : 'Vérifiez les seuils et plafonds. Utilisez un nombre positif ou nul avec deux décimales au maximum.');
+            }
+            return Number(text);
+        },
+        numericRules() {
+            const rules=clone(this.rules);
+            for (const group of rules.groupes || []) {
+                for (const c of group) {
+                    c.valeur=this.decimal(c.valeur);
+                    if (c.valeur===null || (c.champ==='eliminatoire' && ![0,1].includes(c.valeur))) {
+                        throw new Error('Vérifiez chaque seuil. Pour une note éliminatoire, indiquez 0 ou 1.');
+                    }
+                }
+            }
+            for (const key of ['max_etudiant','max_matiere']) rules[key]=this.decimal(rules[key]);
+            return rules;
+        },
         simulate() {
             this.result=null;
             const input=clone(this.row);
-            if (input.points==='') input.points=null;
             if (input.composante!=='evaluation') input.evaluation_id=null;
             this.run(async()=>{
+                input.points=this.decimal(input.points,0.01,20);
                 const {resultat}=await this.request('simuler',{ligne:input});
                 this.row={...input,points:resultat.points};
                 this.result=resultat;
@@ -264,7 +290,7 @@ window.harmonisationJury = function (base, juryId, options) {
         saveRules() {
             const old=new Map(this.etat.dossiers.map(d=>[d.etudiant_id,d.eligible]));
             this.ask('Appliquer les conditions et revoir les dossiers concernés ?',()=>this.run(async()=>{
-                await this.mutate('regles',{regles:this.rules});
+                await this.mutate('regles',{regles:this.numericRules()});
                 const changed=this.etat.dossiers.filter(d=>old.get(d.etudiant_id)!==d.eligible);
                 this.change=changed.length ? changed.map(d=>d.code+(d.eligible?' entre':' sort')).join(' · ') : 'La liste des bénéficiaires reste identique.';
             }));

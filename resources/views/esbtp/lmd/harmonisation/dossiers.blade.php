@@ -88,7 +88,7 @@
                                 @endforeach
                                 </div>
                             </div>
-                            <label>Points à ajouter<input type="number" min="0.01" max="20" step="0.01" placeholder="Vide pour une suggestion" x-model.number="row.points"></label>
+                            <label>Points à ajouter<input type="text" inputmode="decimal" placeholder="Vide pour une suggestion" x-model="row.points"></label>
                             <label>Motif ou référence de la décision (5 caractères min.)<textarea rows="2" maxlength="1000" x-model="row.motif"></textarea></label>
                             @if($droits['override'])
                                 <label class="jhm-check"><input type="checkbox" x-model="row.derogation">Dérogation motivée</label>
