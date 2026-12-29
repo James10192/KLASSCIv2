@@ -106,6 +106,21 @@ historical_attestation() {
             tree='60612f936f14bd157f1b3bd5b032df05123677dc'
             attestation='Performance: verifie | règles Nanan #2115 | règle partagée sans lecture supplémentaire | CI 52351550406, arbre identique à 476603db3'
             ;;
+        611e01b943a9b768ae662bffe871bbabd23b53d6)
+            parents='0160e5891ebac9a0e20ecfec3b94e2dc6a64fbe3 74f767b5ad5f3ea2584c57d487feabb7b3474b3b'
+            tree='42bb0cb70ab4339c280796720034160dfd3db578'
+            attestation='Performance: verifie | démo Nanan #2120 | traitement en session sans accès métier supplémentaire | CI 52384447996, arbre identique à 74f767b5a'
+            ;;
+        43204848bebf1e780cabeb623c4d6cf06d704677)
+            parents='611e01b943a9b768ae662bffe871bbabd23b53d6 02909063e10c7dd9bc526881b08c1814e2a44668'
+            tree='47e133118cca497cc94636cb372ae8793d11cd37'
+            attestation='Performance: verifie | démo Nanan #2124 | traitement en session sans accès métier supplémentaire | CI 52389384262, arbre identique à 02909063e'
+            ;;
+        64773358538aeab78da6a41098e3357db137976a)
+            parents='43204848bebf1e780cabeb623c4d6cf06d704677 b6d5c64964e43dfbdddf1061c6db5d875eafa7ea'
+            tree='fc39147185d4273133cae8ac48ee0b48e03eeead'
+            attestation='Performance: verifie | démo Nanan #2125 | traitement en session sans accès métier supplémentaire | CI 52394378137, arbre identique à b6d5c6496'
+            ;;
         *) return 1 ;;
     esac
     [ "$(git rev-list --parents -n 1 "$1")" = "$1 $parents" ] || return 1
