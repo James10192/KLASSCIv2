@@ -13,7 +13,9 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
-- 2026-12-28 · PR Nanan · Conseils adaptés aux choix en cours dans la démo de mise en service.
+## Démonstration Nanan du 28 décembre 2026
+
+[Journal en français et anglais](https://github.com/James10192/klassci-landing/pull/84) et fenêtre Nouveautés. [Comparatif Chromium](https://github.com/James10192/KLASSCIv2/actions/runs/52409375410) sur données de démonstration entre 0160e5891 et 69de59664.
 
 ## Livraison du 28 décembre 2026
 
