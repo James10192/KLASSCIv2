@@ -13,6 +13,7 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-29 · Harmonisation · Les points, seuils et plafonds du jury acceptent la virgule et le point décimal. Les saisies ambiguës sont refusées.
 - 2026-12-29 · PR gestion des droits · Les permissions hors périmètre et les comptes invisibles sont préservés lors des modifications.
 
 - 2026-12-29 · PR consolidation LMD · Préparation des départements et des jurys, reprise après conflit et continuité de la projection.
