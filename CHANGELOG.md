@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- L’édition des rôles préserve les permissions que le gestionnaire ne peut pas modifier. Les changements de membres respectent le périmètre des comptes affichés, y compris pour les utilisateurs avec plusieurs rôles.
+
 - Les équipes LMD repèrent les classes à rattacher, contrôlent les dossiers incomplets et suivent la progression par département. En séance, elles peuvent reprendre une saisie après conflit et conserver le même écran de salle en changeant de classe. La consultation des bulletins personnels vérifie les permissions, le propriétaire et la publication.
 
 - Dans la démo, Nanan répond aux questions de relecture sans proposer de remplir le formulaire. Les suggestions de saisie indiquent les valeurs et leurs libellés.

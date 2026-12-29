@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\Mobile\MobileProfileResolver;
 use App\Services\PermissionRegistry;
+use App\Services\UserManagementService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -83,7 +85,7 @@ class ESBTPCustomRoleController extends Controller
     {
         $this->middleware('auth');
         $this->middleware(function ($request, $next) {
-            if (! Auth::check() || ! Auth::user()->can('personnel.manage')) {
+            if (! Auth::user()?->is_active || ! Auth::user()->can('personnel.manage')) {
                 abort(403, 'Vous devez avoir la permission personnel.manage pour gérer les rôles personnalisés.');
             }
             return $next($request);
@@ -250,14 +252,15 @@ class ESBTPCustomRoleController extends Controller
      */
     public function edit(string $role, PermissionRegistry $registry)
     {
-        $roleModel = Role::where('name', $role)->firstOrFail();
+        $roleModel = $this->roleByName($role);
 
         if (! ($roleModel->is_custom ?? false)) {
             abort(403, 'Les rôles système ne peuvent pas être modifiés ici.');
         }
 
         $grantablePermissions = $this->grantablePermissionsForActor($registry);
-        $assignedPermissions = $roleModel->permissions->pluck('name')->all();
+        $assignedPermissions = $grantablePermissions->flatten(1)->pluck('name')
+            ->intersect($roleModel->permissions->pluck('name'))->values()->all();
 
         return view('esbtp.custom-roles._edit-modal', [
             'role' => $roleModel,
@@ -271,7 +274,7 @@ class ESBTPCustomRoleController extends Controller
      */
     public function update(Request $request, string $role, PermissionRegistry $registry)
     {
-        $roleModel = Role::where('name', $role)->firstOrFail();
+        $roleModel = $this->roleByName($role);
 
         if (! ($roleModel->is_custom ?? false)) {
             return response()->json([
@@ -293,26 +296,7 @@ class ESBTPCustomRoleController extends Controller
             'mobile_profile.in' => 'Ce profil mobile n\'existe pas.',
         ]);
 
-        $requestedPerms = $this->normalizePermissionsList($validated['permissions'] ?? []);
-        $requestedPerms = $this->applyPermissionDependencies($requestedPerms);
-        if ($denial = $this->denyIfPermissionsNotGrantable($requestedPerms, $registry)) {
-            return $denial;
-        }
-
-        return $this->runMutation($registry, 'la mise à jour', function () use ($roleModel, $validated, $requestedPerms) {
-            $roleModel->label_fr = $validated['label_fr'];
-            $roleModel->icon = $this->normalizeIcon($validated['icon'] ?? null);
-            $roleModel->description = $validated['description'] ?? null;
-            $roleModel->mobile_profile = $this->normalizeMobileProfile($validated['mobile_profile'] ?? null);
-            $roleModel->save();
-
-            $roleModel->syncPermissions($requestedPerms);
-
-            return [
-                'success' => true,
-                'message' => "Rôle « {$validated['label_fr']} » mis à jour.",
-            ];
-        });
+        return $this->updateEditableRole($roleModel, $validated, $registry);
     }
 
     /**
@@ -328,11 +312,12 @@ class ESBTPCustomRoleController extends Controller
             abort(403, 'Ce rôle système n\'est pas éditable depuis cette page. Contactez le Service Technique.');
         }
 
-        $roleModel = Role::where('name', $role)->firstOrFail();
+        $roleModel = $this->roleByName($role);
         $configMeta = config('permissions.roles', [])[$role] ?? [];
 
         $grantablePermissions = $this->grantablePermissionsForActor($registry);
-        $assignedPermissions = $roleModel->permissions->pluck('name')->all();
+        $assignedPermissions = $grantablePermissions->flatten(1)->pluck('name')
+            ->intersect($roleModel->permissions->pluck('name'))->values()->all();
 
         return view('esbtp.custom-roles._edit-standard-modal', [
             'role' => $roleModel,
@@ -354,7 +339,7 @@ class ESBTPCustomRoleController extends Controller
             ], 403);
         }
 
-        $roleModel = Role::where('name', $role)->firstOrFail();
+        $roleModel = $this->roleByName($role);
 
         $validated = $request->validate([
             'label_fr' => ['required', 'string', 'max:255'],
@@ -367,27 +352,48 @@ class ESBTPCustomRoleController extends Controller
             'icon.in' => 'Cette icône n\'est pas autorisée. Choisissez parmi les suggestions.',
         ]);
 
-        // Garde-fou : un acteur ne peut donner que les permissions qu'il possède
-        // (sauf superAdmin via Gate::before)
-        $requestedPerms = $this->normalizePermissionsList($validated['permissions'] ?? []);
-        $requestedPerms = $this->applyPermissionDependencies($requestedPerms);
-        if ($denial = $this->denyIfPermissionsNotGrantable($requestedPerms, $registry)) {
-            return $denial;
-        }
+        return $this->updateEditableRole($roleModel, $validated, $registry);
+    }
 
-        return $this->runMutation($registry, 'la mise à jour', function () use ($roleModel, $validated, $requestedPerms) {
-            // Override DB metadata (le registry config sert de fallback)
-            $roleModel->label_fr = $validated['label_fr'];
-            $roleModel->icon = $this->normalizeIcon($validated['icon'] ?? null);
-            $roleModel->description = $validated['description'] ?? null;
-            // is_custom reste FALSE (rôle système, pas custom)
-            $roleModel->save();
+    /** Une case absente ne vaut retrait que si le gestionnaire pouvait la cocher. */
+    private function updateEditableRole(Role $role, array $validated, PermissionRegistry $registry)
+    {
+        return $this->runMutation($registry, 'la mise à jour', function () use ($role, $validated, $registry) {
+            $role = Role::whereKey($role->id)->lockForUpdate()->firstOrFail();
+            $editable = $this->grantablePermissionsForActor($registry)->flatten(1)->pluck('id', 'name')->all();
+            $existing = $role->permissions()->pluck('permissions.id', 'permissions.name')->all();
+            $submitted = $validated['permissions'] ?? [];
+            $requested = $this->applyPermissionDependencies($submitted);
+            // Une dépendance déjà présente peut être conservée, jamais ajoutée hors périmètre.
+            $check = array_merge($submitted, array_diff($requested, array_keys($existing)));
+            if ($denial = $this->denyForbiddenPermissions(array_diff($check, array_keys($editable)))) {
+                return $denial;
+            }
 
-            $roleModel->syncPermissions($requestedPerms);
+            $role->label_fr = $validated['label_fr'];
+            $role->icon = $this->normalizeIcon($validated['icon'] ?? null);
+            $role->description = $validated['description'] ?? null;
+            if ($role->is_custom) {
+                $role->mobile_profile = $this->normalizeMobileProfile($validated['mobile_profile'] ?? null);
+            }
+            $role->save();
+
+            $hidden = array_keys(array_diff_key($existing, $editable));
+            $required = array_intersect(array_keys($existing), $this->applyPermissionDependencies($hidden));
+            $requested = array_merge($requested, $required);
+            $wanted = array_values(array_intersect_key($editable, array_flip($requested)));
+            $remove = array_diff(array_intersect($existing, $editable), $wanted);
+            $add = array_diff($wanted, $existing);
+            if ($remove) {
+                $role->permissions()->detach($remove);
+            }
+            if ($add) {
+                $role->permissions()->attach($add);
+            }
 
             return [
                 'success' => true,
-                'message' => "Rôle système « {$validated['label_fr']} » mis à jour.",
+                'message' => "Rôle « {$validated['label_fr']} » mis à jour.",
             ];
         });
     }
@@ -397,7 +403,7 @@ class ESBTPCustomRoleController extends Controller
      */
     public function destroy(string $role, PermissionRegistry $registry)
     {
-        $roleModel = Role::where('name', $role)->firstOrFail();
+        $roleModel = $this->roleByName($role);
 
         if (! ($roleModel->is_custom ?? false)) {
             return response()->json([
@@ -432,29 +438,19 @@ class ESBTPCustomRoleController extends Controller
      */
     public function assignUsersForm(string $role, PermissionRegistry $registry)
     {
-        $roleModel = Role::where('name', $role)->firstOrFail();
+        $roleModel = $this->roleByName($role);
 
         if (! ($roleModel->is_custom ?? false)) {
             abort(403, 'L\'assignation se fait via les outils dédiés pour les rôles système.');
         }
 
-        $manageableRoles = $this->manageableRolesForActor($registry);
-        $manageableRoles[] = $roleModel->name;  // user déjà attribué = OK
-
-        $assignableUsers = User::query()
-            ->where('is_active', true)
-            ->where(function ($q) use ($manageableRoles) {
-                $q->whereHas('roles', function ($sub) use ($manageableRoles) {
-                    $sub->whereIn('name', $manageableRoles);
-                })->orWhere('id', Auth::id());
-            })
+        $assignableUsers = $this->assignableUsersQuery($roleModel, $registry)
             ->with(['roles:id,name,label_fr'])
             ->orderBy('name')
-            ->get(['id', 'name', 'email'])
-            ->unique('id')
-            ->values();
+            ->get(['id', 'name', 'email']);
 
-        $currentUserIds = $roleModel->users()->pluck('users.id')->all();
+        $currentUserIds = $assignableUsers->filter(fn (User $user) => $user->roles->contains($roleModel))
+            ->modelKeys();
 
         return view('esbtp.custom-roles._assign-users-modal', [
             'role' => $roleModel,
@@ -468,7 +464,7 @@ class ESBTPCustomRoleController extends Controller
      */
     public function assignUsers(Request $request, string $role, PermissionRegistry $registry)
     {
-        $roleModel = Role::where('name', $role)->firstOrFail();
+        $roleModel = $this->roleByName($role);
 
         if (! ($roleModel->is_custom ?? false)) {
             return response()->json([
@@ -484,31 +480,23 @@ class ESBTPCustomRoleController extends Controller
 
         $requestedUserIds = collect($validated['user_ids'] ?? [])->unique()->values()->all();
 
-        // Sécurité : vérifier que l'acteur peut gérer ces users
-        $manageableRoles = $this->manageableRolesForActor($registry);
-        if (! empty($requestedUserIds) && ! empty($manageableRoles)) {
-            $forbidden = User::whereIn('id', $requestedUserIds)
-                ->whereDoesntHave('roles', function ($q) use ($manageableRoles, $roleModel) {
-                    $q->whereIn('name', array_merge($manageableRoles, [$roleModel->name]));
-                })
-                ->pluck('id')
-                ->all();
-            if (! empty($forbidden)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Vous ne pouvez pas gérer certains utilisateurs sélectionnés (rôle hors de votre périmètre).',
-                    'forbidden_user_ids' => $forbidden,
-                ], 403);
-            }
-        }
-
-        return $this->runMutation($registry, 'l\'affectation', function () use ($roleModel, $requestedUserIds) {
+        return $this->runMutation($registry, "l'affectation", function () use ($roleModel, $requestedUserIds, $registry) {
+            $roleModel = Role::whereKey($roleModel->id)->where('is_custom', true)->lockForUpdate()->firstOrFail();
             $currentIds = $roleModel->users()->pluck('users.id')->all();
-            $toAttach = array_diff($requestedUserIds, $currentIds);
-            $toDetach = array_diff($currentIds, $requestedUserIds);
+            $editableIds = $this->assignableUsersQuery($roleModel, $registry)
+                ->whereIn('users.id', array_merge($requestedUserIds, $currentIds))
+                ->orderBy('users.id')->lockForUpdate()->pluck('users.id')->all();
+            if (array_diff($requestedUserIds, $editableIds)) {
+                return $this->membershipDenied();
+            }
 
-            // Batch operations : 2 queries au lieu de 2*N (cf revue perf simplify)
-            if (! empty($toAttach)) {
+            // Une omission ne retire que les comptes présents dans le sélecteur.
+            $toAttach = array_diff($requestedUserIds, $currentIds);
+            $toDetach = array_diff(array_intersect($currentIds, $editableIds), $requestedUserIds);
+            if (($toAttach || $toDetach) && ! $this->canChangeMembership($roleModel)) {
+                return $this->membershipDenied();
+            }
+            if ($toAttach) {
                 $roleModel->users()->attach($toAttach);
             }
             if (! empty($toDetach)) {
@@ -529,7 +517,7 @@ class ESBTPCustomRoleController extends Controller
      */
     public function detachUser(string $role, int $user, PermissionRegistry $registry)
     {
-        $roleModel = Role::where('name', $role)->firstOrFail();
+        $roleModel = $this->roleByName($role);
 
         if (! ($roleModel->is_custom ?? false)) {
             return response()->json([
@@ -538,9 +526,14 @@ class ESBTPCustomRoleController extends Controller
             ], 403);
         }
 
-        $userModel = User::findOrFail($user);
-
-        return $this->runMutation($registry, 'le détachement', function () use ($userModel, $roleModel) {
+        return $this->runMutation($registry, 'le détachement', function () use ($user, $roleModel, $registry) {
+            $roleModel = Role::whereKey($roleModel->id)->where('is_custom', true)->lockForUpdate()->firstOrFail();
+            $userModel = $this->assignableUsersQuery($roleModel, $registry)
+                ->whereKey($user)->whereHas('roles', fn ($query) => $query->whereKey($roleModel->id))
+                ->lockForUpdate()->first();
+            if (! $userModel || ! $this->canChangeMembership($roleModel)) {
+                return $this->membershipDenied();
+            }
             $userModel->removeRole($roleModel);
 
             return [
@@ -552,12 +545,17 @@ class ESBTPCustomRoleController extends Controller
 
     // ─────────────── Helpers privés ───────────────
 
+    private function roleByName(string $name): Role
+    {
+        return Role::where('guard_name', config('auth.defaults.guard', 'web'))->where('name', $name)->firstOrFail();
+    }
+
     /**
      * Query builder pour les rôles custom uniquement (is_custom = true).
      */
     private function customRolesQuery()
     {
-        return Role::query()->where('is_custom', true)->orderBy('label_fr')->orderBy('name');
+        return Role::where('guard_name', config('auth.defaults.guard', 'web'))->where('is_custom', true)->orderBy('label_fr')->orderBy('name');
     }
 
     /**
@@ -610,7 +608,11 @@ class ESBTPCustomRoleController extends Controller
             ->pluck('name')
             ->all();
 
-        $forbidden = array_diff($requestedPerms, $allowedPerms);
+        return $this->denyForbiddenPermissions(array_diff($requestedPerms, $allowedPerms));
+    }
+
+    private function denyForbiddenPermissions(array $forbidden): ?\Illuminate\Http\JsonResponse
+    {
         if (empty($forbidden)) {
             return null;
         }
@@ -628,13 +630,18 @@ class ESBTPCustomRoleController extends Controller
      * ou une JsonResponse 500 en cas d'exception (rollback automatique).
      *
      * @param  string  $action  Nom de l'action en français (ex: "la création"), utilisé dans le message d'erreur.
-     * @param  callable  $callback  Closure qui doit retourner un array<string, mixed> à JSONifier.
+     * @param  callable  $callback  Closure qui retourne un refus JSON ou un array<string, mixed> à JSONifier.
      */
     private function runMutation(PermissionRegistry $registry, string $action, callable $callback): \Illuminate\Http\JsonResponse
     {
         DB::beginTransaction();
         try {
             $payload = $callback();
+            if ($payload instanceof \Illuminate\Http\JsonResponse) {
+                DB::rollBack();
+
+                return $payload;
+            }
             DB::commit();
 
             app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -664,7 +671,7 @@ class ESBTPCustomRoleController extends Controller
         $registryPerms = $registry->all();
 
         // Toutes les permissions DB (pour avoir id + name)
-        $dbPerms = Permission::query()->orderBy('name')->get();
+        $dbPerms = Permission::query()->where('guard_name', config('auth.defaults.guard', 'web'))->orderBy('name')->get(['id', 'name']);
 
         $grantable = $dbPerms->filter(function (Permission $p) use ($actor) {
             // superAdmin via Gate::before passe toujours
@@ -713,23 +720,32 @@ class ESBTPCustomRoleController extends Controller
         return $sorted;
     }
 
-    /**
-     * Liste des rôles que l'acteur peut gérer (matrice Lot 5).
-     */
-    private function manageableRolesForActor(PermissionRegistry $registry): array
+    /** Le rôle édité ne suffit pas à lui seul à rendre un compte administrable. */
+    private function assignableUsersQuery(Role $role, PermissionRegistry $registry): Builder
+    {
+        $actor = Auth::user();
+        $manageable = app(UserManagementService::class)->manageableRolesFor($actor);
+        $allowedIds = Role::where('guard_name', $role->guard_name)->pluck('name', 'id')
+            ->filter(fn ($name) => in_array($registry->canonicalizeRole($name), $manageable, true))
+            ->keys()->all();
+
+        return User::query()->where('is_active', true)->where('users.id', '!=', $actor->id)
+            ->whereHas('roles', fn ($query) => $query->whereIn('roles.id', $allowedIds))
+            ->whereDoesntHave('roles', fn ($query) => $query->whereNotIn('roles.id', [...$allowedIds, $role->id]));
+    }
+
+    private function canChangeMembership(Role $role): bool
     {
         $actor = Auth::user();
 
-        // superAdmin / serviceTechnique → tous les rôles existants
-        if ($actor->hasAnyRole(['superAdmin', 'serviceTechnique'])) {
-            return Role::pluck('name')->all();
-        }
+        return $role->permissions()->pluck('permissions.name')->every(fn ($name) => $actor->can($name));
+    }
 
-        $primaryRole = $actor->getRoleNames()->first();
-        if (! $primaryRole) {
-            return [];
-        }
-
-        return $registry->manageableRoles($primaryRole);
+    private function membershipDenied(): \Illuminate\Http\JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'message' => 'Vous ne pouvez pas modifier ces affectations. Vérifiez les comptes et les droits du rôle.',
+        ], 403);
     }
 }
