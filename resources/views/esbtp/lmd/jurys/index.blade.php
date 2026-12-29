@@ -31,17 +31,44 @@
 .juy-status--archive{background:rgba(100,116,139,.10);color:#475569;}
 .juy-empty{padding:3rem 1.5rem;text-align:center;color:#64748b;}
 .juy-empty i{font-size:2.5rem;color:#cbd5e1;margin-bottom:1rem;}
-.juy-filters{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:.85rem 1.25rem;display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-bottom:1.25rem;}
-.juy-filter{display:flex;align-items:center;gap:.4rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:.4rem .65rem;font-size:.82rem;}
-.juy-filter label{color:#64748b;font-size:.7rem;text-transform:uppercase;letter-spacing:.5px;}
-.juy-filter select{border:none;background:transparent;outline:none;}
-.juy-modal{position:fixed;inset:0;background:rgba(15,23,42,.65);z-index:1050;display:flex;align-items:center;justify-content:center;padding:1rem;}
-.juy-modal-body{background:#fff;border-radius:16px;padding:1.5rem;max-width:560px;width:100%;box-shadow:0 25px 60px rgba(0,0,0,.3);}
+.juy-filters{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:1rem;margin-bottom:1rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));align-items:start;gap:.75rem;}
+.juy-label{display:block;font-size:.8rem;color:#475569;font-weight:600;margin-bottom:.25rem;}
+.juy-info{display:block;color:#475569;font-size:.8rem;margin-top:.25rem;}
+.juy-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;}
+.juy-grid>div,.juy-filters>div{min-width:0;}
+.juy-large{grid-column:1/-1;}
+.juy-grid .au-select,.juy-filters .au-select{width:100%;}
+.juy-grid input:not([type=checkbox]){width:100%;min-height:44px;padding:.5rem;border:1px solid #dce3ef;border-radius:8px;}
+.juy-grid input:focus-visible,.juy-btn:focus-visible{outline:3px solid #0453cb;outline-offset:2px;}
+.juy-btn{min-height:44px;justify-content:center;}
+.juy-btn:disabled{opacity:.55;cursor:not-allowed;}
+.juy-primary{background:#0453cb;border-color:#0453cb;color:#fff;}
+.juy-secondary{background:#fff;color:#0453cb;border-color:#dce3ef;}
+.juy-filters .juy-secondary{margin-top:1.45rem;}
+.juy-modal{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(560px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;border:0;border-radius:16px;background:#fff;color:#1e293b;padding:1rem 1.25rem;box-shadow:0 24px 60px rgba(8,25,51,.28);}
+.juy-modal::backdrop{background:rgba(8,25,51,.55);}
+.juy-modal header{display:flex;align-items:center;justify-content:space-between;gap:.5rem;border-bottom:1px solid #e2e8f0;padding-bottom:.75rem;margin-bottom:1rem;}
+.juy-modal h2{font-size:1.1rem;color:#0f172a;font-weight:700;margin:0;}
+.juy-error{color:#b91c1c;font-size:.9rem;margin:.6rem 0;}
+.juy-card{overflow-x:auto;}
+@@media(max-width:576px){
+    .juy-grid{grid-template-columns:minmax(0,1fr);}
+    .juy-modal,.juy-hero{padding:1rem;}
+    .juy-kpi{min-width:0;flex:1 1 100%;}
+    .juy-filters .juy-secondary{margin:0;}
+    .juy-grid input{font-size:16px;}
+}
 </style>
 @endpush
 
 @section('content')
-<div x-data="juryIndex()">
+@php
+    $juryClasses = $classes->map(fn ($classe) => [
+        'id' => $classe->id, 'name' => $classe->name,
+        'parcours' => $classe->parcours_id, 'departement' => $classe->departement_id,
+    ])->values();
+@endphp
+<div data-juy-registre x-data="juryIndex({{ Illuminate\Support\Js::from($juryClasses) }})">
 
 <div class="juy-hero">
     <div class="juy-hero-top">
@@ -62,7 +89,7 @@
             @endcan
             @include('esbtp.lmd.partials.preparation-jury', ['bouton' => 'juy-btn juy-btn--glass'])
             @can('lmd.jury.preside')
-            <button type="button" @click="modalCreate=true" class="juy-btn juy-btn--white">
+            <button type="button" :disabled="chargement || !!erreurListe" @click="ouvrir()" class="juy-btn juy-btn--white">
                 <i class="fas fa-plus"></i> Nouveau jury
             </button>
             @endcan
@@ -81,14 +108,29 @@
     </div>
 </div>
 
-@include('esbtp.lmd.partials.premium-filters', [
-    'action' => route('esbtp.lmd.jurys.index'),
-    'annees' => $annees,
-    'annee' => $annee,
-    'classes' => $classes,
-    'parcours' => $parcours,
-])
-
+<form class="juy-filters" x-ref="filtres" action="{{ route('esbtp.lmd.jurys.index') }}" method="GET"
+      @change="filtrer($event)" @submit.prevent="actualiser()">
+    <div>
+        <span class="juy-label">Année universitaire</span>
+        <x-au-select name="annee_universitaire_id" label="Année universitaire" :value="$annee->id"
+            :placeholder-is-first-option="false" icon="fa-calendar-alt" :searchable="$annees->count() > 8"
+            :options="$annees->mapWithKeys(fn ($a) => [$a->id => $a->display_name ?? $a->name])" />
+    </div>
+    @include('esbtp.lmd.jurys.partials.perimetre', ['creation' => false])
+    <div>
+        <span class="juy-label">Semestre</span>
+        <x-au-select name="semestre" label="Semestre" placeholder="Tous les semestres" icon="fa-layer-group"
+            :value="request()->integer('semestre')" :searchable="true"
+            :options="collect(\App\Models\ESBTPNiveauEtude::semestresLmd())->mapWithKeys(fn ($s) => [$s => 'Semestre '.$s])" />
+    </div>
+    <button class="juy-btn juy-secondary" type="button" @click="reinitialiser()"><i class="fas fa-rotate-left"></i> Réinitialiser</button>
+</form>
+<div role="status" class="juy-info" x-show="chargement" x-cloak>Actualisation des jurys…</div>
+<div role="alert" class="juy-error" x-show="erreurListe" x-cloak>
+    <span x-text="erreurListe"></span>
+    <button class="juy-btn juy-secondary" @click="actualiser()">Réessayer</button>
+</div>
+<div x-show="!erreurListe" :aria-busy="chargement">
 <div class="juy-card">
     @if($jurys->isEmpty())
     <div class="juy-empty">
@@ -99,7 +141,7 @@
         @else
             <h3 style="margin:.25rem 0;color:#1e293b;">Aucun jury</h3>
             @can('lmd.jury.preside')
-                <p style="margin:0;">Créez un jury de délibération pour démarrer le workflow.</p>
+                <p style="margin:0;">Modifiez les filtres ou créez un jury pour cette année universitaire.</p>
             @else
                 <p style="margin:0;">Aucun jury n'a encore été créé pour cette année universitaire.</p>
             @endcan
@@ -118,33 +160,34 @@
     @endif
 </div>
 
-{{-- Modal Create --}}
-<div class="juy-modal" x-show="modalCreate" x-cloak @keydown.escape.window="modalCreate=false">
-    <div class="juy-modal-body" @click.outside="modalCreate=false">
-        <h2 style="margin:0 0 1rem;color:#0453cb;font-size:1.15rem;"><i class="fas fa-gavel"></i> Nouveau jury</h2>
-        <form method="POST" action="{{ route('esbtp.lmd.jurys.store') }}">
-            @csrf
-            <input type="hidden" name="annee_universitaire_id" value="{{ $annee->id }}">
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;">
-                <div style="grid-column:1/-1;">
-                    <label style="font-size:.72rem;color:#475569;font-weight:600;text-transform:uppercase;">Libellé *</label>
-                    <input type="text" name="libelle" required maxlength="255" style="width:100%;padding:.5rem;border:1px solid #e2e8f0;border-radius:8px;" placeholder="Ex: Délibération S1 L1 Droit 2025-2026">
-                </div>
-                <div>
-                    <label style="font-size:.72rem;color:#475569;font-weight:600;text-transform:uppercase;">@rang('parcours')</label>
-                    <x-au-select name="parcours_id" placeholder="Tous les parcours" icon="fa-route" :searchable="$parcours->count() > 8" :options="$parcours->pluck('name', 'id')" />
-                </div>
-                <div>
-                    <label style="font-size:.72rem;color:#475569;font-weight:600;text-transform:uppercase;">Classe</label>
-                    <x-au-select name="classe_id" placeholder="Toutes les classes" icon="fa-chalkboard" :searchable="$classes->count() > 8" :options="$classes->pluck('name', 'id')" />
-                </div>
+</div>
+
+@can('lmd.jury.preside')
+<dialog class="juy-modal" x-ref="dialogue" aria-labelledby="juy-titre" @cancel="if (envoi) $event.preventDefault()">
+    <header>
+        <div>
+            <h2 id="juy-titre">Nouveau jury</h2>
+            <span class="juy-info">Année universitaire {{ $annee->display_name ?? $annee->name }}</span>
+        </div>
+        <button type="button" class="juy-btn juy-secondary" aria-label="Fermer" :disabled="envoi" @click="$refs.dialogue.close()"><i class="fas fa-xmark"></i></button>
+    </header>
+    <form method="POST" x-ref="creation" action="{{ route('esbtp.lmd.jurys.store') }}" @submit.prevent="creer()"
+          @change="modifierCreation($event)">
+        @csrf
+        <input type="hidden" name="annee_universitaire_id" value="{{ $annee->id }}">
+        <div class="juy-grid">
+            <div class="juy-large">
+                <label class="juy-label" for="juy-libelle">Libellé *</label>
+                <input id="juy-libelle" type="text" name="libelle" required autofocus maxlength="255" placeholder="Ex. Délibération S1 L1 Droit">
+            </div>
+            @include('esbtp.lmd.jurys.partials.perimetre', ['creation' => true])
                 <div>
                     <label style="font-size:.72rem;color:#475569;font-weight:600;text-transform:uppercase;">Session liée</label>
                     <x-au-select name="session_id" placeholder="Aucune session" icon="fa-clock" :searchable="$sessions->count() > 8" :options="$sessions->pluck('libelle', 'id')" />
                 </div>
                 <div>
                     <label style="font-size:.72rem;color:#475569;font-weight:600;text-transform:uppercase;">Semestre</label>
-                    <x-au-select name="semestre" placeholder="Semestre" icon="fa-layer-group" :options="collect(range(1, \App\Models\ESBTPNiveauEtude::SEMESTRE_LMD_MAX))->mapWithKeys(fn ($s) => [$s => 'Semestre '.$s])" />
+                    <x-au-select name="semestre" :searchable="true" :value="request()->integer('semestre')" placeholder="Semestre" icon="fa-layer-group" :options="collect(range(1, \App\Models\ESBTPNiveauEtude::SEMESTRE_LMD_MAX))->mapWithKeys(fn ($s) => [$s => 'Semestre '.$s])" />
                 </div>
                 <div style="grid-column:1/-1;">
                     <label style="font-size:.72rem;color:#475569;font-weight:600;text-transform:uppercase;">Date du jury</label>
@@ -159,19 +202,16 @@
                     </span>
                 </label>
             </div>
-            <div style="margin-top:1.25rem;display:flex;gap:.5rem;justify-content:flex-end;">
-                <button type="button" @click="modalCreate=false" style="padding:.5rem 1rem;border-radius:8px;border:1px solid #e2e8f0;background:#f1f5f9;color:#475569;font-weight:600;cursor:pointer;">Annuler</button>
-                <button type="submit" style="padding:.5rem 1rem;border-radius:8px;border:none;background:#0453cb;color:#fff;font-weight:600;cursor:pointer;">Créer</button>
-            </div>
-        </form>
-    </div>
+        <p x-show="erreur" role="alert" class="juy-error" x-text="erreur" x-cloak></p>
+        <div style="margin-top:1.25rem;display:flex;gap:.5rem;justify-content:flex-end;">
+            <button type="button" class="juy-btn juy-secondary" :disabled="envoi" @click="$refs.dialogue.close()">Annuler</button>
+            <button type="submit" class="juy-btn juy-primary" :disabled="envoi || classeRequise" x-text="envoi ? 'Création…' : 'Créer'">Créer</button>
+        </div>
+    </form>
+</dialog>
+@endcan
 </div>
-
-</div>
-
 @push('scripts')
-<script>
-function juryIndex(){ return { modalCreate: false, init(){} }; }
-</script>
+<script src="{{ asset('js/jurys-index.js') }}?v={{ filemtime(public_path('js/jurys-index.js')) }}"></script>
 @endpush
 @endsection

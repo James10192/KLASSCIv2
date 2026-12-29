@@ -83,6 +83,14 @@ class ListesLot2DefilementTest extends TestCase
         }
     }
 
+    private function classeLmd(): int
+    {
+        return $this->ligneMinimale('esbtp_classes', [
+            'systeme_academique' => 'LMD',
+            'annee_universitaire_id' => $this->annee->id,
+        ]);
+    }
+
     /**
      * Ce qui fait entrer une ligne dans chaque liste, avec ses filtres par defaut.
      */
@@ -90,6 +98,7 @@ class ListesLot2DefilementTest extends TestCase
     {
         $user = auth()->id();
         match ($table) {
+            'esbtp_lmd_bulletins' => $this->ligneMinimale($table, ['classe_id' => $this->classeLmd()]),
             'esbtp_examens_planifies' => $this->ligneMinimale($table, ['annee_universitaire_id' => $this->annee->id]),
             'esbtp_session_reports' => $this->ligneMinimale($table, ['status' => 'submitted']),
             'audits' => $this->ligneMinimale($table, ['auditable_type' => 'App\\Models\\ESBTPPaiement', 'event' => 'updated', 'created_at' => now(), 'updated_at' => now()]),
@@ -278,12 +287,13 @@ class ListesLot2DefilementTest extends TestCase
 
     public function test_bulletins_lmd_les_indicateurs_portent_sur_tous_les_bulletins(): void
     {
+        $classe = $this->classeLmd();
         // 25 bulletins : les 20 plus anciens publies, les 5 plus recents non.
         // La premiere tranche (20) n'en montre que 15 publies ; l'indicateur,
         // lui, doit en compter 20.
         for ($i = 0; $i < 25; $i++) {
             $this->ligneMinimale('esbtp_lmd_bulletins', [
-                'etudiant_id' => 900000 + $i,
+                'classe_id' => $classe, 'etudiant_id' => 900000 + $i,
                 'is_published' => $i < 20 ? 1 : 0,
                 'moyenne_generale' => 10,
                 'created_at' => now()->subMinutes(100 - $i),

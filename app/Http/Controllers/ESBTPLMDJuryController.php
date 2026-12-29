@@ -8,7 +8,6 @@ use App\Domain\OfficialDocuments\Services\JuryPvRenderer;
 use App\Domain\OfficialDocuments\Services\OfficialDocumentService;
 use App\Domain\OfficialDocuments\Models\OfficialDocument;
 use App\Models\ESBTPAnneeUniversitaire;
-use App\Models\ESBTPClasse;
 use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPLMDJury;
 use App\Models\ESBTPLMDJuryDecision;
@@ -17,6 +16,7 @@ use App\Models\ESBTPLMDParcours;
 use App\Models\ESBTPLMDSession;
 use App\Models\User;
 use App\Services\JuryDeliberationService;
+use App\Services\LMD\PerimetreJury;
 use App\Services\LMD\JuryDecisionPresentation;
 use App\Services\LMD\JuryReviewToken;
 use App\Services\LMD\ApprovedAnnualJuryEvidence;
@@ -51,6 +51,13 @@ class ESBTPLMDJuryController extends Controller
 
         $annee = $this->resolveAnnee($request);
 
+        $dep = $request->integer('departement_id');
+        // Une tranche sans filtre de rattachement ne rend aucun sélecteur.
+        if ($dep || $request->integer('parcours_id') || ! ListeInfinie::demandee($request)) {
+            [$classes, $departements] = PerimetreJury::catalogue($request->user(), [$annee->id]);
+        }
+        abort_if($dep && ! $departements->contains('id', $dep), 403);
+
         // Une deliberation est confidentielle : celui qui ne fait que consulter ne
         // voit que les jurys dont il est membre. Ceux qui president, deliberent ou
         // publient gardent la vue d'ensemble dont leur fonction a besoin.
@@ -63,7 +70,10 @@ class ESBTPLMDJuryController extends Controller
             ->where('annee_universitaire_id', $annee->id)
             ->when($limiteAuxSiens, $membreDe)
             ->when((int) $request->input('classe_id'), fn ($q, $id) => $q->where('classe_id', $id))
-            ->when((int) $request->input('parcours_id'), fn ($q, $id) => $q->where('parcours_id', $id))
+            ->when($dep, fn ($q) => $q->whereIn('classe_id', $classes->where('departement_id', $dep)->modelKeys()))
+            ->when($request->integer('parcours_id'), fn ($q, $id) => $q->where(fn ($p) => $p
+                ->where('parcours_id', $id)
+                ->orWhere(fn ($c) => $c->whereNull('parcours_id')->whereIn('classe_id', $classes->where('parcours_id', $id)->modelKeys()))))
             ->when((int) $request->input('semestre'), fn ($q, $s) => $q->where('semestre', $s));
 
         $jurys = (clone $base)
@@ -92,10 +102,7 @@ class ESBTPLMDJuryController extends Controller
         ];
 
         $parcours = ESBTPLMDParcours::orderBy('name')->get(['id', 'name']);
-        // Un jury LMD ne délibère que sur des classes LMD : les classes BTS
-        // étaient proposées, et un jury rattaché à « 1BTS IG A » se créait.
-        $classes = ESBTPClasse::where('systeme_academique', 'LMD')->orderBy('name')->get(['id', 'name']);
-        $sessions = ESBTPLMDSession::orderByDesc('date_debut')->get(['id', 'libelle']);
+        $sessions = ESBTPLMDSession::where('annee_universitaire_id', $annee->id)->orderByDesc('date_debut')->get(['id', 'libelle']);
         $annees = ESBTPAnneeUniversitaire::orderByDesc('id')->get(['id', 'name', 'libelle', 'is_current', 'start_date', 'end_date']);
 
         // La vue doit savoir si la liste est bornee aux jurys de l'utilisateur :
@@ -103,7 +110,7 @@ class ESBTPLMDJuryController extends Controller
         // point de vue, et se voit proposer d'en creer un — la seule action qui
         // lui soit fermee.
         return view('esbtp.lmd.jurys.index', compact(
-            'jurys', 'kpis', 'parcours', 'classes', 'sessions', 'annee', 'annees', 'limiteAuxSiens'
+            'jurys', 'kpis', 'parcours', 'classes', 'departements', 'sessions', 'annee', 'annees', 'limiteAuxSiens'
         ));
     }
 
@@ -150,23 +157,25 @@ class ESBTPLMDJuryController extends Controller
         return view('esbtp.lmd.jurys.show', compact('jury', 'quorum', 'readiness', 'stats', 'enseignants', 'officialDocument'));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         abort_unless(auth()->user()?->can('lmd.jury.preside'), 403);
 
         $data = $request->validate([
-            'annee_universitaire_id' => ['required', 'exists:esbtp_annee_universitaires,id'],
-            'session_id' => ['nullable', 'exists:esbtp_lmd_sessions,id'],
-            'parcours_id' => ['nullable', 'exists:esbtp_lmd_parcours,id'],
-            'classe_id' => ['nullable', \Illuminate\Validation\Rule::exists('esbtp_classes', 'id')->where('systeme_academique', 'LMD')],
+            'annee_universitaire_id' => ['required', 'integer', 'exists:esbtp_annee_universitaires,id'],
+            'session_id' => ['nullable', 'integer', 'min:1'],
+            'parcours_id' => ['nullable', 'integer', 'exists:esbtp_lmd_parcours,id'],
+            'departement_id' => ['nullable', 'integer', 'min:1'],
+            'classe_id' => ['required_with:departement_id', 'nullable', 'integer', 'min:1'],
             'semestre' => ['nullable', 'integer', 'between:1,'.\App\Models\ESBTPNiveauEtude::SEMESTRE_LMD_MAX],
             'libelle' => ['required', 'string', 'max:255'],
             'date_jury' => ['nullable', 'date'],
             'observations' => ['nullable', 'string', 'max:2000'],
             'reprendre_composition' => ['nullable', 'boolean'],
         ], [
-            'classe_id.exists' => 'Un jury LMD ne peut être rattaché qu’à une classe LMD.',
+            'classe_id.required_with' => 'Choisissez une classe de ce département.',
         ]);
+        $data = PerimetreJury::verifier($data, $request->user());
         $reprendre = (bool) ($data['reprendre_composition'] ?? false);
         unset($data['reprendre_composition']);
         $data['status'] = 'preparation';
@@ -174,6 +183,10 @@ class ESBTPLMDJuryController extends Controller
 
         $jury = ESBTPLMDJury::create($data);
         $repris = $reprendre ? $this->delib->reprendreLaDerniereComposition($jury) : 0;
+
+        if ($request->expectsJson()) {
+            return response()->json(['redirect' => route('esbtp.lmd.jurys.show', $jury)], 201);
+        }
 
         return redirect()
             ->route('esbtp.lmd.jurys.show', $jury)
