@@ -93,6 +93,28 @@ class DemonstrationTest extends TestCase
         $this->postJson('/onboarding/demo/dialogue', ['nouveau' => true, 'step' => 'bilan', 'message' => 'Bilan'])->assertOk();
     }
 
+    public function test_lecture_sans_suggestion_et_saisie_explicite(): void
+    {
+        $valeurs = ['mode' => 'mixte', 'annee' => '2026-2027', 'debut' => '2026-09-01', 'fin' => '2027-07-01',
+            'filiere' => 'Logistique', 'code_filiere' => 'LOG', 'domaine' => 'Sciences', 'code_domaine' => 'ST',
+            'mention' => 'Informatique', 'code_mention' => 'INFO', 'parcours' => 'Réseaux', 'code_parcours' => 'RES',
+            'niveau' => 'LMD-L3', 'classe' => 'L3 Réseaux', 'code_classe' => 'RES3', 'places' => '29', 'staff' => 'Comptable'];
+        foreach ($valeurs as $cle => $valeur) {
+            $formulaire = [$cle => null];
+            $reponse = ['texte' => 'Voici votre choix.', 'champs' => [$cle => $valeur]];
+            foreach (['Quel est le domaine saisi ici et quelle classe est déjà confirmée ?', 'Relis le formulaire', 'Que dois-je remplir ?', 'Fais le bilan sans rien modifier'] as $question) {
+                $this->assertSame([], ReponseDemo::adapter($reponse, $formulaire, $question)['champs'], $cle);
+            }
+            $this->assertSame([$cle => $valeur], ReponseDemo::adapter($reponse, $formulaire, 'Peux-tu préremplir avec '.$valeur.' ?')['champs']);
+            $reponse['champs'][$cle] = $cle;
+            $this->assertSame([], ReponseDemo::adapter($reponse, $formulaire, 'Préremplis les champs.')['champs']);
+        }
+        $resultat = ReponseDemo::adapter(['texte' => 'Vérifiez le code_mention.', 'champs' => [
+            'code_mention' => 'INFO', 'classe' => 'code_classe', 'places' => 'à compléter',
+        ]], ['code_mention' => '', 'classe' => '', 'places' => ''], 'Ajoute INFO.');
+        $this->assertSame(['texte' => 'Vérifiez le code de la mention.', 'champs' => ['code_mention' => 'INFO']], $resultat);
+    }
+
     public function test_seules_les_modifications_utiles_sont_proposees(): void
     {
         $champs = ['staff' => 'Secrétaire'];
