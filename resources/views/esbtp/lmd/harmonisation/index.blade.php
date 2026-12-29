@@ -53,6 +53,9 @@
                 @include('esbtp.lmd.harmonisation.synthese')
             @endif
         @endcan
+        @if(!empty($attente))
+            @include('esbtp.lmd.harmonisation.attente', $attente)
+        @endif
         @include('esbtp.lmd.harmonisation.progression')
         @php($groupes = collect($jurys)->groupBy('departement')->values())
         @php($libelles = $groupes->map(fn($g) => $g->map(fn($j) => implode(' ', [$j['departement'], $j['classe'], $j['libelle']]))->values()))

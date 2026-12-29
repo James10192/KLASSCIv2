@@ -7,6 +7,7 @@ use App\Models\ESBTPLMDDomaine as Domaine;
 use App\Models\ESBTPLMDJury as Jury;
 use App\Models\User;
 use App\Services\LMD\Departements;
+use App\Services\LMD\PerimetreJury;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +56,21 @@ final class DepartementsLmdController extends Controller
 
     public function etat(Request $r): array
     {
-        return $this->organisation($r)[0];
+        [$etat] = $this->organisation($r);
+        $etat['preparations'] = [];
+        if ($etat['actif'] && PerimetreJury::peutPreparer($r->user())) {
+            $autorises = $this->service->idsAutorises($r->user(), 'jurys');
+            foreach ($etat['departements'] as $departement) {
+                $id = $departement['id'];
+                if (in_array($id, $autorises, true)) {
+                    $etat['preparations'][$id] = route('esbtp.lmd.jurys.index', [
+                        'annee_universitaire_id' => $etat['annee'], 'departement_id' => $id, 'nouveau' => 1,
+                    ]);
+                }
+            }
+        }
+
+        return $etat;
     }
 
     /** Les classes chargées pour l’arbre servent aussi au calcul de l’aperçu sous verrou. */

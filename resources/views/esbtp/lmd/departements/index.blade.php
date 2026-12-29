@@ -109,6 +109,15 @@
                                 </div>
                             </details>
                         @endif
+                        <template x-if="!busy && !dirty && item?.id && state.preparations[item.id]">
+                            <div class="jhm-row">
+                                <a x-show="counts[current]?.classes" class="jhm-btn" :href="state.preparations[item?.id]"
+                                   :aria-label="'Préparer un jury pour ' + item?.nom + ' · ' + year">
+                                    <i class="fas fa-gavel" aria-hidden="true"></i>Préparer un jury
+                                </a>
+                                <small x-show="!counts[current]?.classes">Aucune classe rattachée pour cette année. Vérifiez les formations avant de préparer un jury.</small>
+                            </div>
+                        </template>
                         <details x-ref="owners" @toggle="if(!$el.open)clearLookup()" x-show="rights.assign || item.responsables.length">
                             <summary x-text="'Responsables ('+item.responsables.length+')'"></summary>
                             <div class="jhm-stack">

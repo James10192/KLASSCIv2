@@ -3,15 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Helpers\SettingsHelper;
+use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPLMDJury as Jury;
 use App\Models\User;
 use App\Services\LMD\Departements;
 use App\Services\LMD\HarmonisationDocuments;
 use App\Services\LMD\HarmonisationSeance as S;
 use App\Services\LMD\HarmonisationTraitement;
+use App\Services\LMD\PerimetreJury;
 use App\Services\LMD\PreparationHarmonisation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -59,9 +62,13 @@ final class HarmonisationController extends Controller
         }
         abort_unless($options['active'] || $droits['configure'], 403);
         $jurys = [];
+        $attente = null;
         if (! $jury && ($options['active'] || $droits['configure'])) {
             $query = Jury::whereNotNull('classe_id')->with(['classe.filiere', 'anneeUniversitaire'])->orderByDesc('date_jury');
             $liste = S::filtrer($query, auth()->user())->get();
+            if ($options['active']) {
+                $attente = $this->classesSansJury(auth()->user(), $liste);
+            }
             $carte = app(Departements::class)->carte($liste);
             $totaux = DB::table(S::LIGNES)->whereIn('jury_id', $liste->modelKeys())->where('statut', '!=', 'annule')->selectRaw("jury_id,count(*) total,sum(case when statut='valide' then 1 else 0 end) valides")->groupBy('jury_id')->get()->keyBy('jury_id');
             foreach ($liste as $j) {
@@ -71,7 +78,42 @@ final class HarmonisationController extends Controller
 
         $departement = $jury ? $this->departement($jury) : null;
 
-        return response()->view('esbtp.lmd.harmonisation.index', compact('departement', 'jury', 'options', 'base', 'droits', 'jurys'))->header('Cache-Control', 'no-store');
+        return response()->view('esbtp.lmd.harmonisation.index', compact('attente', 'departement', 'jury', 'options', 'base', 'droits', 'jurys'))->header('Cache-Control', 'no-store');
+    }
+
+    /** Les membres d’un seul jury ne doivent pas découvrir les autres classes. */
+    private function classesSansJury(User $user, ?Collection $visibles = null): ?array
+    {
+        $global = $user->can('lmd.harmonisation.all');
+        if (! $global && ! $user->can('lmd.departements.view')) {
+            return null;
+        }
+        $annee = ESBTPAnneeUniversitaire::current()->first(['id', 'name']);
+        if (! $annee) {
+            return null;
+        }
+
+        [$classes, $departements] = PerimetreJury::catalogue($user, [$annee->id]);
+        $noms = $departements->pluck('nom', 'id');
+        if ($classes->isEmpty() || (! $global && $noms->isEmpty())) {
+            return null;
+        }
+
+        // Réutiliser la liste complète. En lecture restreinte, un jury masqué ne doit pas provoquer de doublon.
+        $avecJury = $global && $visibles !== null
+            ? $visibles->where('annee_universitaire_id', $annee->id)->pluck('classe_id')->flip()
+            : Jury::where('annee_universitaire_id', $annee->id)->whereNotNull('classe_id')
+                ->distinct()->pluck('classe_id')->flip();
+        $groupes = $classes->filter(fn ($c) => ! $avecJury->has($c->id)
+            && ($global || $noms->has($c->departement_id)))
+            ->groupBy('departement_id');
+        if ($groupes->isEmpty()) {
+            return null;
+        }
+
+        $preparer = PerimetreJury::peutPreparer($user);
+
+        return compact('annee', 'groupes', 'noms', 'preparer');
     }
 
     private function departement(Jury $jury): ?string
