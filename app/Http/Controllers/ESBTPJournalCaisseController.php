@@ -313,7 +313,7 @@ class ESBTPJournalCaisseController extends Controller
             ->select([
                 'id', 'date_paiement', 'numero_recu', 'numero_avoir', 'nature', 'avoir_kind',
                 'inscription_id', 'frais_category_id', 'motif', 'mode_paiement', 'montant',
-                'created_by', 'validated_by', 'date_validation', 'status',
+                'created_by', 'validateur_id', 'date_validation', 'validation_recorded_at', 'status',
             ])
             ->orderBy('date_paiement')->orderBy('id')
             ->limit(self::MAX_LIGNES_PDF + 1)->get();

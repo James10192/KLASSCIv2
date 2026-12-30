@@ -158,7 +158,7 @@
                         <td>
                             @if($p->validatedBy)
                                 {{ $p->validatedBy->name }}<br>
-                                <span class="meta">{{ optional($p->date_validation)->format('d/m/Y H:i') }}</span>
+                                <span class="meta">{{ $p->dateValidationLisible('d/m/Y H:i') }}</span>
                             @else
                                 -
                             @endif

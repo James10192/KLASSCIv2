@@ -91,6 +91,8 @@ class JournalCaissePdfTest extends TestCase
         // 532 × 38 500 + 60 500 = 20 542 500 FCFA, sans copier de reçus de production.
         $source = $this->paiement(['numero_recu' => 'JC0001', 'montant' => 38500])->getAttributes();
         unset($source['id']);
+        $source['validateur_id'] = $this->comptable->id;
+        $source['validation_recorded_at'] = now()->setTime(14, 37);
         $lignes = [];
         for ($i = 2; $i <= $nombre; $i++) {
             $lignes[] = array_replace($source, [
@@ -110,6 +112,10 @@ class JournalCaissePdfTest extends TestCase
         $lots = [];
         view()->composer('esbtp.comptabilite.journal-caisse.pdf', function ($vue) use (&$lots) {
             $data = $vue->getData();
+            $dernier = $data['paiements']->last();
+            self::assertTrue($dernier->relationLoaded('validatedBy'));
+            self::assertTrue($this->comptable->is($dernier->validatedBy));
+            self::assertStringEndsWith('14:37', $dernier->dateValidationLisible());
             $lots[] = [
                 'recus' => $data['paiements']->pluck('numero_recu')->all(),
                 'debut' => $data['isFirstChunk'],
@@ -130,6 +136,9 @@ class JournalCaissePdfTest extends TestCase
             self::assertSame([100, 100, 100, 100, 100, 33], array_map('count', array_column($lots, 'recus')));
             self::assertSame([20542500.0], array_values(array_unique(array_column($lots, 'total'))));
             self::assertSame(0, $lots[0]['pages']);
+            foreach (array_slice($lots, 1) as $index => $lot) {
+                self::assertGreaterThan($lots[$index]['pages'], $lot['pages']);
+            }
             $lecteur = new Fpdi;
             $pages = $lecteur->setSourceFile($chemin);
             foreach ($lots as $lot) {
