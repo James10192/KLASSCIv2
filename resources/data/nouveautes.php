@@ -23,6 +23,19 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Repérer les classes d’une autre année',
+            'icone' => 'fa-calendar-alt',
+            'texte' => 'Dans Départements, ouvrez « Classes d’une autre année » pour vérifier les effectifs. Les jurys, l’harmonisation et le suivi utilisent les inscriptions actives de l’année choisie.',
+            'si' => 'arbre_departements',
+            'permissions' => ['lmd.departements.manage'],
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/cohortes-avant.webp',
+                'apres' => 'images/nouveautes/2026-12/cohortes-apres.webp',
+                'format' => 'bureau',
+                'legende' => 'Exemple sur données fictives avec les effectifs par classe et l’année d’origine.',
+            ],
+        ],
+        [
             'titre' => 'Comprendre le reste à payer',
             'icone' => 'fa-scale-balanced',
             'texte' => 'Comparez les versements validés et les sommes affectées à chaque frais. Avant une relance, vérifiez le solde annuel du dossier et les seules échéances déjà dépassées.',
