@@ -46,7 +46,7 @@ class ExportRenderer
             'shrink_tables_to_fit' => 1,
             'margin_footer' => 7,
         ]);
-        $pdf->WriteHTML(view('esbtp.comptabilite.journal-caisse.pdf', $donnees)->render());
+        $pdf->WriteHTML(view('esbtp.comptabilite.journal-caisse.pdf', ['mpdf' => $pdf] + $donnees)->render());
 
         foreach ($paiements->chunk(self::LIGNES_PAR_TABLEAU) as $lot) {
             $html = view('esbtp.comptabilite.journal-caisse.lignes', ['paiements' => $lot])->render();

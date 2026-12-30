@@ -4,17 +4,14 @@
     'filters' => [],
     'orientation' => 'portrait',
     'overrides' => [],
-    'paginationMpdf' => false,
+    'mpdf' => null,
     'signatureBlock' => null, // null|'director'|'secretary'|'both'
 ])
 @php
     $school = \App\Helpers\SettingsHelper::getSchoolInfo();
     $pdf = array_merge(\App\Helpers\SettingsHelper::getPdfSettings(), $overrides);
 
-    // Logo base64 inline pour DomPDF.
-    $logoBase64 = '';
-    $logoExt = 'png';
-    $logoMime = 'image/png';
+    $logoSrc = null;
     $logoPath = $school['logo'] ?? '';
     $normalizedLogoPath = ltrim((string) $logoPath, '/');
     $normalizedLogoPath = str_replace('\\', '/', $normalizedLogoPath);
@@ -40,15 +37,26 @@
         foreach ($candidates as $candidate) {
             // is_file : « storage/logos/ » sans nom de fichier est un dossier,
             // que file_exists valide et que file_get_contents fait exploser.
-            if (is_file($candidate)) {
-                $logoBase64 = base64_encode(file_get_contents($candidate));
-                $logoExt = pathinfo($candidate, PATHINFO_EXTENSION) ?: 'png';
-                $logoMime = match (strtolower($logoExt)) {
-                    'jpg', 'jpeg' => 'image/jpeg',
-                    'svg' => 'image/svg+xml',
-                    'webp' => 'image/webp',
-                    default => 'image/png',
-                };
+            if (is_file($candidate) && is_readable($candidate)) {
+                $image = file_get_contents($candidate);
+                if ($image === false || $image === '') {
+                    continue;
+                }
+                if ($mpdf) {
+                    // Le binaire reste dans ce document : en base64, un logo lourd
+                    // suffit à dépasser la limite PCRE de WriteHTML, même sans ligne.
+                    $mpdf->imageVars['logoEcole'] = $image;
+                    $logoSrc = 'var:logoEcole';
+                } else {
+                    $logoExt = pathinfo($candidate, PATHINFO_EXTENSION) ?: 'png';
+                    $logoMime = match (strtolower($logoExt)) {
+                        'jpg', 'jpeg' => 'image/jpeg',
+                        'svg' => 'image/svg+xml',
+                        'webp' => 'image/webp',
+                        default => 'image/png',
+                    };
+                    $logoSrc = 'data:'.$logoMime.';base64,'.base64_encode($image);
+                }
                 break;
             }
         }
@@ -109,7 +117,7 @@
     <title>{{ $title }}</title>
     <style>
         @page {
-            @if($paginationMpdf)
+            @if($mpdf)
                 footer: html_piedDocument;
             @endif
             margin: {{ $marges['top'] }}mm {{ $marges['right'] }}mm {{ $marges['bottom'] }}mm {{ $marges['left'] }}mm;
@@ -363,7 +371,7 @@
 
         /* ===== Footer paginé ===== */
         .pdf-footer {
-            @unless($paginationMpdf)
+            @unless($mpdf)
                 position: fixed;
                 bottom: -10mm;
             @endunless
@@ -396,7 +404,7 @@
     @endif
 
     {{-- Footer paginé : placé avant le contenu pour que DomPDF l'affiche aussi sur la première page. --}}
-    @if($paginationMpdf)
+    @if($mpdf)
         <htmlpagefooter name="piedDocument">
     @endif
     <div class="pdf-footer">
@@ -406,7 +414,7 @@
         @endif
         @if(!empty($pdf['show_pagination']))
             · Page
-            @if($paginationMpdf)
+            @if($mpdf)
                 {PAGENO}
             @else
                 <span class="pdf-footer-page"></span>
@@ -414,7 +422,7 @@
         @endif
     </div>
 
-    @if($paginationMpdf)
+    @if($mpdf)
         </htmlpagefooter>
     @endif
 
@@ -422,9 +430,9 @@
     <table class="pdf-banner">
         <tr>
             <td class="pdf-banner-logo-cell">
-                @if($logoBase64)
+                @if($logoSrc)
                     <span class="pdf-banner-logo-frame">
-                        <img src="data:{{ $logoMime }};base64,{{ $logoBase64 }}" alt="logo" class="pdf-banner-logo">
+                        <img src="{{ $logoSrc }}" alt="logo" class="pdf-banner-logo">
                     </span>
                 @else
                     <div class="pdf-banner-logo-fallback">{{ mb_substr($school['acronym'] ?? 'K', 0, 1, 'UTF-8') }}</div>
