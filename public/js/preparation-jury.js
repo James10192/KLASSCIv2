@@ -28,6 +28,7 @@
 
     async function charger() {
         const numero = ++ticket;
+        if (recherche && chargee !== annee.value) recherche.value = '';
         chargee = annee.value;
         liste.textContent = 'Chargement…';
         actualiser();
@@ -79,7 +80,14 @@
     }
 
     document.addEventListener('click', e => {
-        if (!e.target.closest('[data-prj-ouvrir]')) return;
+        const bouton = e.target.closest('[data-prj-ouvrir]');
+        if (!bouton) return;
+        // Seul le registre est remplacé en AJAX. Le dialogue reste dans le body.
+        const registre = bouton.dataset.prjOuvrir;
+        if (registre && !dialog.dataset.classe && registre !== annee.value) {
+            annee.value = registre;
+            annee.dispatchEvent(new Event('change')); // Synchronise au-select et recharge une seule fois.
+        }
         dialog.showModal();
         history.pushState({prj: true}, '');
         if (dialog.dataset.classe || chargee !== annee.value) charger();

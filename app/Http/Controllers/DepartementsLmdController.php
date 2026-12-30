@@ -128,7 +128,7 @@ final class DepartementsLmdController extends Controller
         $parParcours = $classes->groupBy('parcours_id');
         $domaines = [];
         $classe = fn ($c) => ['id' => $c->id, 'nom' => $c->name];
-        $sans_parcours = $classes->filter(fn ($c) => ! $c->parcours?->mention?->domaine)->map($classe)->values()->all();
+        $sans_parcours = $classes->filter(fn ($c) => ! $c->parcours)->map($classe)->values()->all();
         foreach (Domaine::with(['mentions:id,name,domaine_id', 'mentions.parcours:id,name,mention_id'])->orderBy('name')->get(['id', 'name']) as $domaine) {
             $mentions = [];
             foreach ($domaine->mentions as $m) {
@@ -146,6 +146,23 @@ final class DepartementsLmdController extends Controller
             if ($edition || $mentions) {
                 $domaines[] = ['id' => $domaine->id, 'nom' => $domaine->name, 'mentions' => $mentions];
             }
+        }
+
+        // Même périmètre que les jurys : un parcours reste valide sans mention
+        // et une mention sans domaine. Les dossiers sans identifiant sont visuels.
+        $incomplets = [];
+        foreach ($parParcours as $groupe) {
+            $p = $groupe->first()->parcours;
+            if (! $p || $p->mention?->domaine) {
+                continue;
+            }
+            $m = $p->mention;
+            $cle = $m?->id ?? 'absente';
+            $incomplets[$cle] ??= ['id' => $m?->id, 'nom' => $m?->name ?? 'Mention non renseignée', 'parcours' => []];
+            $incomplets[$cle]['parcours'][] = ['id' => $p->id, 'nom' => $p->name, 'classes' => $groupe->map($classe)->values()->all()];
+        }
+        if ($incomplets) {
+            $domaines[] = ['id' => null, 'nom' => 'Domaine non renseigné', 'mentions' => array_values($incomplets)];
         }
 
         return [compact('annees', 'annee', 'version', 'actif', 'droits', 'domaines', 'departements', 'sans_parcours', 'rattachements', 'origines'), $classes];
@@ -308,9 +325,13 @@ final class DepartementsLmdController extends Controller
         $origines = array_column($etat['origines'], 'id');
         $catalogue = [];
         foreach ($etat['domaines'] as $d) {
-            $catalogue['domaine'][$d['id']] = true;
+            if ($d['id'] !== null) {
+                $catalogue['domaine'][$d['id']] = true;
+            }
             foreach ($d['mentions'] as $m) {
-                $catalogue['mention'][$m['id']] = true;
+                if ($m['id'] !== null) {
+                    $catalogue['mention'][$m['id']] = true;
+                }
                 foreach ($m['parcours'] as $p) {
                     $catalogue['parcours'][$p['id']] = true;
                 }

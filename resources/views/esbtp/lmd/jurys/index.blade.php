@@ -87,7 +87,7 @@
                     @endif
                 @endcan
             @endcan
-            @include('esbtp.lmd.partials.preparation-jury', ['bouton' => 'juy-btn juy-btn--glass'])
+            @include('esbtp.lmd.partials.preparation-jury', ['bouton' => 'juy-btn juy-btn--glass', 'anneeRegistre' => $annee->id])
             @can('lmd.jury.preside')
             <button type="button" :disabled="chargement || !!erreurListe" @click="ouvrir()" class="juy-btn juy-btn--white">
                 <i class="fas fa-plus"></i> Nouveau jury

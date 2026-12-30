@@ -26,7 +26,7 @@
                 </button>
                 <span class="dpt-folder" x-show="!r.children"><i class="fas fa-route" aria-hidden="true"></i></span>
                 <label class="jhm-check">
-                    <input type="checkbox" :data-path="r.key" :checked="r.checked" x-effect="$el.indeterminate=r.partial" :disabled="!rights.manage || item.archive" @change="toggle(r)">
+                    <input type="checkbox" :data-path="r.key" :checked="r.checked" x-effect="$el.indeterminate=r.partial" :disabled="r.id===null || !rights.manage || item.archive" @change="toggle(r)">
                     <span><strong x-text="r.nom"></strong>
                         <small :class="{'dpt-alert':r.conflict}" x-text="r.type+' · '+r.detail+(r.children ? ' · '+r.matched+'/'+r.total+' parcours':'')"></small>
                         <small x-show="r.classes.length" x-text="r.classes.map(c=>c.nom).join(' · ')"></small>

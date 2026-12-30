@@ -123,6 +123,35 @@ class DepartementsLmdTest extends TestCase
         $this->assertDatabaseHas('lmd_harmonisation_seances', ['jury_id' => 3, 'pilote' => 2, 'projection' => '{}', 'version' => 8]);
     }
 
+    public function test_les_branches_incompletes_conservent_les_rattachements_et_le_perimetre_des_jurys(): void
+    {
+        $this->enregistrer($this->payload);
+        DB::statement('UPDATE esbtp_lmd_mentions SET domaine_id = NULL WHERE id = 1');
+        DB::statement('UPDATE esbtp_lmd_parcours SET mention_id = NULL WHERE id = 1');
+        DB::statement("INSERT INTO esbtp_classes VALUES(7,'IA L2',1,'LMD',1,NULL),(8,'Disparu',1,'LMD',99,NULL)");
+
+        $etat = $this->getJson(route('departements.etat'))->assertOk()->json();
+        self::assertEqualsCanonicalizing([4, 8], array_column($etat['sans_parcours'], 'id'));
+        self::assertEqualsCanonicalizing([1, 2, 3, 7], array_column($etat['rattachements'], 'classe_id'));
+        $horsDomaine = $etat['domaines'][1];
+        self::assertNull($horsDomaine['id']);
+        self::assertNull($horsDomaine['mentions'][0]['id']);
+        self::assertSame([1, 7], array_column($horsDomaine['mentions'][0]['parcours'][0]['classes'], 'id'));
+        self::assertSame(1, $horsDomaine['mentions'][1]['id']);
+        self::assertSame([2], array_column($horsDomaine['mentions'][1]['parcours'][0]['classes'], 'id'));
+        $this->postJson($this->url, ['confirmer' => false] + $etat)->assertOk();
+        $etat['departements'][0]['regles'][] = ['type' => 'domaine', 'id' => null, 'exclure' => false];
+        $this->postJson($this->url, ['confirmer' => false] + $etat)->assertUnprocessable();
+
+        $this->actingAs($this->agent);
+        $visible = $this->getJson(route('departements.etat'))->assertOk()->assertDontSee('Logiciel')->json();
+        $ids = app(Departements::class)->idsClasses($this->agent, 'jurys');
+        self::assertEqualsCanonicalizing([1, 3, 7], $ids);
+        self::assertEqualsCanonicalizing($ids, array_column($visible['rattachements'], 'classe_id'));
+        self::assertCount(1, $visible['domaines'][1]['mentions']);
+        self::assertSame([], $visible['sans_parcours']);
+    }
+
     public function test_herite_et_restreint_les_usages_par_annee(): void
     {
         $this->postJson($this->url, ['confirmer' => true] + $this->payload)->assertConflict();

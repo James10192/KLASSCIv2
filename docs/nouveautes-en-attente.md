@@ -43,3 +43,4 @@ Les 25 demandes des 18 et 19 décembre sont regroupées dans les 21 entrées de 
 
 [Changelog public français et anglais](https://github.com/James10192/klassci-landing/commit/0615da13ef55c5caa63c3043b65f5ae3a2e0d29c) publié par la PR 75.
 - Jurys LMD — Sélection annuelle des classes, filtres département et parcours, préparation depuis les départements et suivi des classes sans jury dans Harmonisation.
+- LMD — Les documents de jury suivent l’année du registre. Les départements affichent les branches incomplètes et l’assistant mobile laisse les filtres accessibles.
