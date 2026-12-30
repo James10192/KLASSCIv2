@@ -156,8 +156,8 @@
                     </div>
 
                     <div class="d-flex flex-wrap justify-content-between gap-1 text-small">
-                        <span class="color-success font-medium">{{ number_format($stats['montant_total_recu'], 0, ',', ' ') }} FCFA</span>
-                        <span class="color-secondary">/ {{ number_format($stats['montant_total_attendu'], 0, ',', ' ') }} FCFA</span>
+                        <span class="text-nowrap color-success font-medium">{{ number_format($stats['montant_total_recu'], 0, ',', ' ') }} FCFA</span>
+                        <span class="text-nowrap color-secondary">/ {{ number_format($stats['montant_total_attendu'], 0, ',', ' ') }} FCFA</span>
                     </div>
                     @if($stats['credit'] > 0)
                         <div class="text-small">Crédit sur ce frais : {{ number_format($stats['credit'], 0, ',', ' ') }} FCFA</div>
