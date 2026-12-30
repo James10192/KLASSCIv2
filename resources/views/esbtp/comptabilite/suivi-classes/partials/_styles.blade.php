@@ -102,7 +102,7 @@
 .sfc-busy { opacity:.55; pointer-events:none; }
 .sfc-error { display:flex; align-items:center; gap:.65rem; padding:.75rem 1rem; border:1px solid #fecaca; background:#fef2f2; border-radius:12px; color:#991b1b; font-size:.83rem; }
 .sfc-error button { margin-left:auto; border:0; background:transparent; color:inherit; font-weight:700; }
-.sfc-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+.sfc-sr-only { position:absolute; left:0; top:0; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
 
 /* Fenêtre de détail */
 .sfc-backdrop { position:fixed; inset:0; background:rgba(8,25,51,.55); z-index:1070; display:flex; align-items:center; justify-content:center; padding:12px; }
