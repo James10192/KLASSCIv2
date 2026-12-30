@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- **Caisse** — L’aperçu et le téléchargement PDF du journal mensuel fonctionnent par lots de 100 lignes. Au-delà de 1 000 mouvements, un message invite à préciser les filtres pour éviter un document incomplet.
+
 - **LMD** — Les documents de jury suivent l’année du registre. Les départements affichent les branches incomplètes et l’assistant mobile laisse les filtres accessibles.
 
 - Les jurys proposent les classes de l’année sélectionnée. Filtrez par département et parcours, ou préparez un jury depuis les départements et les classes en attente dans Harmonisation.

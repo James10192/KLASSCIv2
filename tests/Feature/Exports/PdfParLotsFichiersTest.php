@@ -77,8 +77,8 @@ class PdfParLotsFichiersTest extends TestCase
     {
         Pdf::shouldReceive('loadView')->once()->ordered()->andReturn($this->morceau($this->pdfValide()));
         Pdf::shouldReceive('loadView')->once()->ordered()->andReturn($this->morceau('pas un PDF'));
-        Pdf::shouldReceive('loadView')->once()->ordered()->andReturn($this->morceau($this->pdfValide()));
-
+        // Le deuxième fichier est importé avant de demander le troisième rendu :
+        // un PDF invalide interrompt le traitement dès le lot fautif.
         $this->expectException(\setasign\Fpdi\PdfParser\PdfParserException::class);
         try {
             app(PdfParLots::class)->reponse('test', collect(range(1, 401)), [], 'lignes', 'test.pdf');
@@ -91,7 +91,7 @@ class PdfParLotsFichiersTest extends TestCase
     {
         $lots = [];
         Pdf::shouldReceive('loadView')->times(3)->andReturnUsing(function ($vue, $donnees) use (&$lots) {
-            $lots[] = [$donnees['lignes']->count(), $donnees['isFirstChunk'], $donnees['isLastChunk'], $donnees['rowOffset']];
+            $lots[] = [$donnees['lignes']->count(), $donnees['isFirstChunk'], $donnees['isLastChunk'], $donnees['rowOffset'], $donnees['pageOffset']];
 
             return $this->morceau($this->pdfValide());
         });
@@ -99,7 +99,7 @@ class PdfParLotsFichiersTest extends TestCase
         self::assertInstanceOf(BinaryFileResponse::class, $response);
         $final = $response->getFile()->getPathname();
         try {
-            self::assertSame([[200, true, false, 0], [200, false, false, 200], [1, false, true, 400]], $lots);
+            self::assertSame([[200, true, false, 0, 0], [200, false, false, 200, 1], [1, false, true, 400, 2]], $lots);
             self::assertSame(['autre-export.pdf', basename($final)], $this->fichiers());
             self::assertSame('inline; filename="test.pdf"', $response->headers->get('Content-Disposition'));
             $reader = new Fpdi();

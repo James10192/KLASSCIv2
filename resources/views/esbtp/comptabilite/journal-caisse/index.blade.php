@@ -295,7 +295,7 @@
                         <option value="validé" {{ $filters['statut'] == 'validé' ? 'selected' : '' }}>Validé</option>
                         <option value="en_attente" {{ $filters['statut'] == 'en_attente' ? 'selected' : '' }}>En attente</option>
                         <option value="rejeté" {{ $filters['statut'] == 'rejeté' ? 'selected' : '' }}>Rejeté</option>
-                        <option value="" {{ $filters['statut'] == '' ? 'selected' : '' }}>Tous</option>
+                        <option value="tous" {{ $filters['statut'] === 'tous' ? 'selected' : '' }}>Tous</option>
                     </select>
                 </div>
                 <div class="jc-filter-actions">
