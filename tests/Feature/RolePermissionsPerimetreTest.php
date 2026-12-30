@@ -110,6 +110,7 @@ final class RolePermissionsPerimetreTest extends TestCase
         $admin->assignRole(Role::findOrCreate('superAdmin', 'web'));
         $this->actingAs($admin);
         $dialogue = $this->get(route($base.'edit', $role->name))->assertOk();
+        $dialogue->assertSee('Cochez les actions que ce rôle pourra effectuer');
         foreach ($droits as $nom) {
             $dialogue->assertSee('value="'.$nom.'"', false);
             self::assertFalse($admin->can($nom));

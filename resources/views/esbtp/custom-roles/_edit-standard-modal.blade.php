@@ -111,7 +111,7 @@
                         <div class="cr-section-icon"><i class="fas fa-key"></i></div>
                         <div>
                             <h3 class="cr-section-title">Permissions accordées</h3>
-                            <p class="cr-section-desc">Vous ne pouvez accorder que les permissions que vous-même possédez</p>
+                            <p class="cr-section-desc">Cochez les actions que ce rôle pourra effectuer</p>
                         </div>
                     </header>
 
