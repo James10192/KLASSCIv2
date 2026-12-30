@@ -13,6 +13,8 @@ async function capture(browser, width) {
     page.on('request', req => {
         const url = req.url();
         if (url.includes('annee_universitaire_id=')) return req.respond({status:200,contentType:'text/html',body:'<p>Aucune classe à préparer.</p>'});
+        const chemin = new URL(url).pathname;
+        if(['/js/preparation-jury.js','/js/jurys-index.js'].includes(chemin)) return req.continue({url:APP_URL+chemin});
         if (url.startsWith(APP_URL + '/') || url.startsWith('data:')) return req.continue();
         if (url.includes('bootstrap.min.css')) return req.continue({url: APP_URL+'/bootstrap-recette.css'});
         if (url.includes('alpinejs') && url.includes('cdn.min.js')) return req.continue({url: APP_URL+'/alpine-recette.js'});
@@ -21,6 +23,8 @@ async function capture(browser, width) {
     await page.goto(APP_URL+'/jurys.html',{waitUntil:'networkidle2'});
     await page.evaluate(()=>document.fonts.ready);
     const demandes=[];
+    if(!await page.$('#prj-dialog')) throw Error('Dialogue absent du gabarit');
+    if(!await page.$('body > #prj-dialog')) await page.addScriptTag({url:APP_URL+'/js/preparation-jury.js'});
     page.on('request', r=>{
         if(r.url().includes('annee_universitaire_id=')) demandes.push(r.url());
     });
@@ -30,7 +34,7 @@ async function capture(browser, width) {
         const cle='[data-juy-registre]';
         document.querySelector(cle).replaceWith(autre.querySelector(cle));
     });
-    await page.click('[data-prj-ouvrir]');
+    await page.$eval('[data-prj-ouvrir]', button=>button.click());
     await page.waitForSelector('dialog[open]', {timeout:4500});
     const annee=await page.$eval('dialog select[name="annee_universitaire_id"]',n=>n.value);
     assert.equal(annee, VERSION==='avant'?'1':'2');
