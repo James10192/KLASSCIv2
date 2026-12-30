@@ -442,6 +442,11 @@ class InscriptionWorkflowService
 
             DB::beginTransaction();
 
+            // La fiche d'inscription suit les mêmes contrôles que le guichet.
+            $traceDate = app(\App\Domain\Comptabilite\Paiements\Services\DateOperationCaisse::class)
+                ->verifier(Auth::user(), \Carbon\Carbon::parse($paiementData['date_paiement'])->toDateString(),
+                    $paiementData['mode_paiement'], $paiementData['motif_date'] ?? null);
+
             // Récupérer la catégorie de frais pour le motif
             $fraisCategory = \App\Models\ESBTPFraisCategory::find($paiementData['fee_category_id']);
             $motif = $fraisCategory ? $fraisCategory->name : 'Frais d\'inscription';
@@ -457,6 +462,7 @@ class InscriptionWorkflowService
                 'mode_paiement' => $paiementData['mode_paiement'],
                 'reference_paiement' => $paiementData['reference_paiement'] ?? null,
                 'date_paiement' => $paiementData['date_paiement'],
+                'metadata' => $traceDate ? ['regularisations' => [$traceDate]] : null,
                 'commentaire' => $paiementData['observations'] ?? null,
                 'motif' => $motif,
                 'status' => 'en_attente',

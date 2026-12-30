@@ -224,6 +224,11 @@
                     </div>
                 </div>
                 <div class="jc-hero-actions">
+                    @can('paiements.export')
+                        <a href="{{ route('esbtp.comptabilite.journal-caisse.excel', $filters) }}" class="jc-btn">
+                            <i class="fas fa-file-excel"></i> Télécharger Excel
+                        </a>
+                    @endcan
                     <a href="{{ route('esbtp.comptabilite.journal-caisse.preview-pdf', request()->query()) }}" target="_blank" class="jc-btn">
                         <i class="fas fa-eye"></i> Aperçu PDF
                     </a>
@@ -370,6 +375,9 @@
             ],
             'exports' => $jcmPeutExporter ? [
                 'apercu' => ['url' => route('esbtp.comptabilite.journal-caisse.preview-pdf'), 'onglet' => true],
+                ... (auth()->user()->can('paiements.export') ? [
+                    'excel' => ['url' => route('esbtp.comptabilite.journal-caisse.excel'), 'onglet' => false],
+                ] : []),
                 'pdf' => ['url' => route('esbtp.comptabilite.journal-caisse.export-pdf'), 'onglet' => false],
             ] : [],
         ];
@@ -478,6 +486,13 @@
                         <span class="jcm-menu-tt">Aperçu PDF<small>Voir avant de télécharger</small></span>
                         <span class="ch"><x-m.icon name="chr" /></span>
                     </button>
+                    @can('paiements.export')
+                        <button type="button" x-on:click="exporter('excel')">
+                            <x-m.icon name="dl" />
+                            <span class="jcm-menu-tt">Télécharger Excel<small>Écritures et total net</small></span>
+                            <span class="ch"><x-m.icon name="chr" /></span>
+                        </button>
+                    @endcan
                     <button type="button" x-on:click="exporter('pdf')">
                         <x-m.icon name="dl" />
                         <span class="jcm-menu-tt">Télécharger le PDF<small>Format officiel OHADA</small></span>

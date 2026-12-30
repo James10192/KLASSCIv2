@@ -16,7 +16,8 @@ class UpdatePaiementRequest extends FormRequest
     {
         return [
             'montant' => 'required|numeric|min:0',
-            'date_paiement' => 'required|date',
+            'date_paiement' => 'required|date_format:Y-m-d',
+            'motif_date' => 'nullable|string|min:10|max:300',
             'mode_paiement' => 'required|string',
             'organisme_financeur_id' => \App\Services\Finances\RattachementPriseEnCharge::REGLE,
             'reference_paiement' => 'nullable|string',

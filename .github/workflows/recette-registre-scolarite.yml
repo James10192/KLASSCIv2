@@ -202,18 +202,20 @@ jobs:
           SESSION_DRIVER: file
           SESSION_COOKIES: ${{ runner.temp }}/doc-session.json
           BASE: ba0d528b27409f8464a760a67af361b08f62b701
+          CAISSE: ${{ github.event.pull_request.base.sha }}
           FINANCE: 1c81bc1c4a3a99e954eabe71fc52780822754215
         run: |
           npm ci --no-audit --no-fund
           export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
-          git fetch --depth=1 origin "$BASE" "$FINANCE"
+          git fetch --depth=1 origin "$BASE" "$FINANCE" "$CAISSE"
           mkdir -p "$RUNNER_TEMP/doc-captures"
           cp .env.testing .env
           failed=0
-          for phase in apres avant avant-finance; do
+          for phase in apres avant avant-finance avant-caisse; do
             if [ "$phase" != apres ]; then
               source="$BASE"
               if [ "$phase" = avant-finance ]; then source="$FINANCE"; fi
+              if [ "$phase" = avant-caisse ]; then source="$CAISSE"; fi
               git restore --source="$source" -- app routes resources/views public/js public/css config resources/data bootstrap/app.php
               php artisan view:clear
             fi

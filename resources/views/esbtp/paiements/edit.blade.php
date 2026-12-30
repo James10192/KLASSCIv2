@@ -146,11 +146,16 @@
                                 </div>
 
                                 <div class="pe-field">
+                                    @canany(['paiements.antidater', 'paiements.regulariser_caisse_cloturee'])
+                                        <label for="pe-justification" class="pe-label">Justification de la correction de date</label>
+                                        <input id="pe-justification" class="pe-input" name="motif_date" maxlength="300" value="{{ old('motif_date') }}">
+                                        @error('motif_date')<small class="text-danger">{{ $message }}</small>@enderror
+                                    @endcanany
                                     <label for="date_paiement" class="pe-label">Date de paiement <span class="text-danger">*</span></label>
                                     <input
                                         type="date"
-                                        name="date_paiement"
-                                        id="date_paiement"
+                                        name="date_paiement" max="{{ now()->toDateString() }}"
+                                        id="date_paiement" @cannot('paiements.antidater') readonly @endcannot
                                         class="pe-input @error('date_paiement') pe-input--error @enderror"
                                         value="{{ old('date_paiement', optional($paiement->date_paiement)->format('Y-m-d')) }}"
                                         required>

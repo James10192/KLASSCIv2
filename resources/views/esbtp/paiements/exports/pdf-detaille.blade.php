@@ -178,7 +178,7 @@
                     <td>{{ $classe?->name ?? '-' }}</td>
                     <td>{{ $p->inscription?->anneeUniversitaire?->name ?? '-' }}</td>
                     <td>{{ $p->libelleModeDocument() ?? '-' }}</td>
-                    <td class="pay-amount">{{ $formatMontant($p->montant) }} FCFA</td>
+                    <td class="pay-amount">{{ $formatMontant($p->montantCaisseSigne()) }} FCFA</td>
                     <td style="text-align:center;"><span class="{{ $statusClass }}">{{ $statusLabel }}</span></td>
                     @if($showCreator)
                         <td>{{ $p->createdBy?->name ?? '-' }}</td>

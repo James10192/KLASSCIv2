@@ -1,0 +1,33 @@
+.rbt-piece {
+    position: fixed; inset: 0; margin: auto; padding: 0; box-sizing: border-box;
+    width: min(560px, calc(100vw - 24px)); max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px); overflow-y: auto; border: 0; border-radius: 16px;
+    background: white; color: #1e293b; box-shadow: 0 18px 56px rgba(8,25,51,.2);
+}
+.rbt-piece::backdrop { background: rgba(8,25,51,.55); }
+.rbt-piece .rbt-titre, .rbt-piece .rbt-pied, .rbt-piece .rbt-solde {
+    display: flex; align-items: center; gap: 8px; padding: 12px 20px; justify-content: space-between;
+}
+.rbt-piece .rbt-titre { border-bottom: 1px solid #dce3ef; }
+.rbt-piece .rbt-titre h2 { font-size: 18px; font-weight: 700; margin: 0; }
+.rbt-piece .rbt-titre button { font-size: 24px; width: 44px; padding: 0; }
+.rbt-piece .rbt-pied { border-top: 1px solid #dce3ef; flex-wrap: wrap; justify-content: flex-end; }
+.rbt-piece .btn { min-height: 44px; border-radius: 9px; white-space: normal; }
+.rbt-piece .btn-primary { background: #0453cb; color: white; border-color: #0453cb; }
+.rbt-piece .rbt-corps { padding: 16px 20px; font-size: 14px; overflow-wrap: anywhere; }
+.rbt-piece .rbt-solde { background: #eff6ff; color: #0453cb; border-radius: 10px; margin: 12px 0; flex-wrap: wrap; }
+.rbt-piece .rbt-grille { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rbt-piece legend { float: none; width: 100%; }
+.rbt-piece legend, .rbt-piece label { display: block; margin: 8px 0 4px; font-weight: 600; font-size: 14px; min-width: 0; }
+.rbt-piece .rbt-choix input { flex: 0 0 18px; width: 18px; height: 18px; margin: 0; accent-color: #0453cb; }
+.rbt-piece .rbt-choix { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 400; cursor: pointer; }
+.rbt-piece input:not([type=radio],[type=checkbox],[type=hidden]), .rbt-piece textarea {
+    display: block; width: 100%; min-height: 44px; border: 1px solid #dce3ef; padding: 9px 10px; font-weight: 400;
+    color: #1e293b; background: white; border-radius: 9px; margin-top: 4px;
+}
+.rbt-piece :focus-visible { outline: 2px solid #0453cb; outline-offset: 2px; }
+.rbt-piece .rbt-erreur { color: #b91c1c; margin: 8px 0; }
+@media (max-width: 550px) {
+    .rbt-piece .rbt-grille { grid-template-columns: 1fr; gap: 0; }
+    .rbt-piece .rbt-pied .btn { width: 100%; }
+}

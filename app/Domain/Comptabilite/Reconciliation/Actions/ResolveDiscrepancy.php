@@ -6,6 +6,7 @@ use App\Domain\Comptabilite\Reconciliation\Events\PaymentAdjusted;
 use App\Domain\Comptabilite\Reconciliation\Models\PaymentReconciliationLog;
 use App\Domain\Comptabilite\Reconciliation\Models\ReconciliationDiscrepancy;
 use App\Domain\Comptabilite\Reconciliation\Models\ReconciliationSession;
+use App\Domain\Comptabilite\Paiements\Services\DateOperationCaisse;
 use App\Enums\ModePaiement;
 use App\Models\ESBTPPaiement;
 use App\Services\Admissions\VersementAdmission;
@@ -71,6 +72,10 @@ class ResolveDiscrepancy
         $paiement = $this->paiementCible($discrepancy, $payload);
         $before = $paiement->toArray();
 
+        app(DateOperationCaisse::class)->verifierCorrection($user, $paiement,
+            $payload['date_paiement'] ?? $paiement->date_paiement->toDateString(),
+            $payload['mode_paiement'] ?? (string) $paiement->mode_paiement, $motif);
+
         $delta = [];
         foreach (['montant', 'mode_paiement', 'date_paiement', 'motif'] as $field) {
             if (array_key_exists($field, $payload) && $payload[$field] !== $paiement->{$field}) {
@@ -109,6 +114,8 @@ class ResolveDiscrepancy
         string $motif,
         array $payload
     ): ESBTPPaiement {
+        app(DateOperationCaisse::class)->verifier($user, $payload['date_paiement'] ?? today()->toDateString(),
+            (string) ($payload['mode_paiement'] ?? ''), $motif);
         $paiement = ESBTPPaiement::create([
             'etudiant_id' => $payload['etudiant_id'] ?? null,
             'inscription_id' => $payload['inscription_id'] ?? null,
@@ -135,6 +142,8 @@ class ResolveDiscrepancy
     ): ESBTPPaiement {
         $paiement = $this->paiementCible($discrepancy, $payload);
         $before = $paiement->toArray();
+        app(DateOperationCaisse::class)->verifierCorrection($user, $paiement,
+            $paiement->date_paiement->toDateString(), (string) $paiement->mode_paiement, $motif);
         app(VersementAdmission::class)->retirer($paiement);
         $paiement->status = 'rejeté';
         $paiement->updated_by = $user->id;
@@ -169,6 +178,10 @@ class ResolveDiscrepancy
 
         if (!$paiement) {
             throw new \InvalidArgumentException("Paiement introuvable (identifiant {$paiementId}).");
+        }
+
+        if (isset($paiement->metadata['decharge'])) {
+            throw new \DomainException('La décharge émise doit rester conforme à la pièce signée.');
         }
 
         if ((int) $discrepancy->paiement_concerne_id !== (int) $paiement->id) {

@@ -300,6 +300,24 @@ class ESBTPJournalCaisseController extends Controller
         return $this->journalPdf($request, true);
     }
 
+    public function excel(Request $request, ExportRenderer $renderer)
+    {
+        [$dateDebut, $dateFin] = $this->resolvePeriod($request);
+        $filters = $this->filtresJournal($request, $dateDebut, $dateFin);
+        $max = \App\Services\PaiementExportService::EXCEL_MAX_ROWS;
+        $query = $this->buildQuery($filters);
+        $lignes = $query->orderBy('date_paiement')->orderBy('id')->limit($max + 1)->get([
+            'id', 'date_paiement', 'numero_recu', 'numero_avoir', 'nature', 'avoir_kind',
+            'inscription_id', 'frais_category_id', 'motif', 'mode_paiement', 'montant',
+            'created_by', 'validateur_id', 'status',
+        ]);
+        abort_if($lignes->count() > $max, 422, "Plus de {$max} mouvements. Réduisez la période.");
+
+        return $renderer->excelDownload(new \App\Domain\Exports\Reports\JournalCaisseReport(
+            $lignes, compact('dateDebut', 'dateFin') + ['appliedFilters' => $this->humanFilters($filters)]
+        ));
+    }
+
     private function journalPdf(Request $request, bool $inline): Response
     {
         [$dateDebut, $dateFin] = $this->resolvePeriod($request);
@@ -393,6 +411,11 @@ class ESBTPJournalCaisseController extends Controller
             ->whereDate('date_paiement', '<=', $filters['date_fin'])
             ->cashMovements();
 
+        // Même périmètre pour les lignes, les totaux et les trois documents.
+        $agent = auth()->user();
+        if ($agent && ! $agent->can('paiements.view') && $agent->can('paiements.view_own')) {
+            $query->ownedBy($agent->id);
+        }
         if (!empty($filters['statut']) && $filters['statut'] !== 'tous') {
             $query->where('status', $filters['statut']);
         }

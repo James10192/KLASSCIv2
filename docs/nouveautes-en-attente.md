@@ -13,6 +13,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-30 · #2151 · Caisse — Remise d’un trop-perçu, décharge, droits de date et de clôture, journal et export Excel.
+
 ## Préparation des documents de jury LMD
 
 Le [journal FR et EN](https://github.com/James10192/klassci-landing/commit/0f7f6e6f551f72a8788da38361ae20915a7a17a2) et le comparatif du registre complètent la livraison #2141. [Recette Chromium](https://github.com/James10192/KLASSCIv2/actions/runs/52667928215) sur c13e66f84 et 2e7161930, avec données fictives et fenêtres de 1440 × 900 et de 390 × 844. Le changement d’année déclenche une demande pour la bonne année. Le cadrage bureau montre le registre et le formulaire sur les deux versions.

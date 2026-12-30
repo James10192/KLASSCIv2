@@ -20,8 +20,8 @@ class CashSessionService
         $session = $this->lazyOpen($user, $jour);
         $aggregat = $this->aggregat($user->id, $jour);
         $paiements = $this->lignes($user->id, $jour);
-        // La clôture conserve son attendu de tiroir. Le relevé du jour expose aussi
-        // la caisse nette, remboursement déduit, sans compter les crédits internes.
+        // Une clôture conserve son instantané. La caisse du jour déduit
+        // les sorties dans le mode utilisé pour la remise.
         $aggregat['net_jour'] = ESBTPPaiement::netCashFrom($paiements->where('status', 'validé'));
 
         return [
@@ -95,7 +95,19 @@ class CashSessionService
 
     public function close(User $user, float $countedAmount, ?string $notes = null, ?string $jour = null): ESBTPCashSession
     {
-        $session = $this->ensureOpen($user, $jour);
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($user, $countedAmount, $notes, $jour) {
+            $session = $this->ensureOpen($user, $jour);
+            $session = ESBTPCashSession::lockForUpdate()->findOrFail($session->id);
+            if ($session->isLocked()) {
+                throw new CaisseCloturee('Cette caisse est déjà clôturée.');
+            }
+
+            return $this->cloturerSousVerrou($user, $session, $countedAmount, $notes);
+        });
+    }
+
+    private function cloturerSousVerrou(User $user, ESBTPCashSession $session, float $countedAmount, ?string $notes): ESBTPCashSession
+    {
         $aggregat = $this->aggregat($user->id, $session->business_date->toDateString());
         $expected = (float) $aggregat['especes'];
 
@@ -136,7 +148,7 @@ class CashSessionService
      */
     public function aggregat(int $userId, string $jour): array
     {
-        $lignes = $this->queryJour($userId, $jour)->encaissements()->get();
+        $lignes = $this->queryJour($userId, $jour)->cashMovements()->get();
         $parMode = [];
         $total = 0.0;
         $especes = 0.0;
@@ -146,7 +158,7 @@ class CashSessionService
             if ($paiement->status !== 'validé') {
                 continue;
             }
-            $montant = (float) $paiement->montant;
+            $montant = $paiement->montantCaisseSigne();
             $total += $montant;
             $valides++;
             $canon = ModePaiement::fromLegacy((string) $paiement->mode_paiement) ?? ModePaiement::MOBILE_MONEY;

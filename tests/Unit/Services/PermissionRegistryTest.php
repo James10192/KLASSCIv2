@@ -95,11 +95,13 @@ class PermissionRegistryTest extends TestCase
         $this->assertContains('view cycles', $aliases);
     }
 
-    public function test_default_permissions_for_super_admin_returns_all(): void
+    public function test_default_permissions_for_super_admin_exclude_sensitive_cash_rights(): void
     {
         $defaults = $this->registry->defaultPermissionsFor('superAdmin');
-        $allCount = $this->registry->all()->count();
-        $this->assertCount($allCount, $defaults);
+        $this->assertEqualsCanonicalizing(
+            $this->registry->all()->except(PermissionRegistry::CAISSE_EXPLICITE)->keys()->all(),
+            $defaults
+        );
     }
 
     public function test_default_permissions_for_etudiant_is_minimal(): void

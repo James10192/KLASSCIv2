@@ -173,6 +173,7 @@ class ESBTPPaiementExportController extends Controller
             'date_fin' => 'nullable|date|after_or_equal:date_debut',
             'modes' => 'nullable|array',
             'modes.*' => 'string|max:50',
+            'statut' => 'sometimes|required|in:validé,en_attente,rejeté,tous',
             'portee' => 'nullable|in:tous,annee,arrieres',
             'format' => 'required|in:pdf,excel',
         ];

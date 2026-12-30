@@ -237,6 +237,7 @@ class ESBTPInscriptionPaiementController extends Controller
             "organisme_financeur_id" => $request->organisme_financeur_id,
             "reference_paiement" => $request->reference_paiement,
             "date_paiement" => $request->date_paiement,
+            "motif_date" => $request->input('motif_date'),
             "observations" => $request->observations,
         ];
 

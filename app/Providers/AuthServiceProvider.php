@@ -91,6 +91,12 @@ class AuthServiceProvider extends ServiceProvider
         $this->registerPolicies();
 
         Gate::before(function ($user, $ability) {
+            // Les sorties de caisse et dérogations de date exigent une
+            // habilitation explicite, comme pour un profil personnalisé.
+            if (in_array($ability, \App\Services\PermissionRegistry::CAISSE_EXPLICITE, true)) {
+                return null;
+            }
+
             if (! config('permissions.superadmin_gate_before', true)) {
                 return null;
             }

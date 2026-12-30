@@ -254,6 +254,16 @@ class RepartitionDuVersement
     {
         $this->verifierInvariant($paiement, $allocations);
 
+        // Une décharge signée est imputée au frais indiqué sur la pièce.
+        $sorties = $paiement->childAvoirs()->whereIn('status', ['validé', 'en_attente'])
+            ->whereNotNull('metadata->decharge->frais_id')->get(['metadata', 'montant'])
+            ->groupBy(fn ($piece) => $piece->metadata['decharge']['frais_id']);
+        foreach ($sorties as $frais => $pieces) {
+            if (($allocations[$frais] ?? 0) < $pieces->sum('montant')) {
+                throw new RepartitionRefuseeException('Répartition impossible. Conservez sur chaque frais au moins le montant déjà remboursé.');
+            }
+        }
+
         ESBTPPaiementAllocation::query()
             ->where('paiement_id', $paiement->id)
             ->whereNotIn('frais_category_id', array_map('intval', array_keys($allocations)))

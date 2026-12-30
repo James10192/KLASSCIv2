@@ -70,6 +70,28 @@ class JournalCaissePdfTest extends TestCase
         $this->actingAs($this->comptable);
     }
 
+    public function test_excel_du_journal_exclut_les_rejets_et_signe_les_sorties(): void
+    {
+        $versement = $this->paiement(['montant' => 110000]);
+        $this->paiement(['montant' => 30000, 'status' => 'rejeté']);
+        $this->paiement(['montant' => 10000, 'nature' => 'avoir', 'avoir_kind' => 'refund',
+            'numero_avoir' => 'AV-JOURNAL-1', 'parent_paiement_id' => $versement->id]);
+        $this->paiement(['montant' => 5000, 'nature' => 'avoir', 'avoir_kind' => 'credit']);
+        $url = route('esbtp.comptabilite.journal-caisse.excel', [
+            'date_debut' => today()->toDateString(), 'date_fin' => today()->toDateString(),
+        ]);
+        $this->actingAs($this->comptable)->get($url)->assertForbidden();
+        Permission::findOrCreate('paiements.export', 'web');
+        $this->comptable->givePermissionTo('paiements.export');
+        $response = $this->get($url)->assertOk();
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
+        self::assertSame(4, $sheet->getHighestRow());
+        self::assertEquals(110000, $sheet->getCell('F2')->getValue());
+        self::assertEquals(-10000, $sheet->getCell('F3')->getValue());
+        self::assertEquals(100000, $sheet->getCell('F4')->getValue());
+        self::assertSame('AV-JOURNAL-1', $sheet->getCell('B3')->getValue());
+    }
+
     private function paiement(array $attributs = []): ESBTPPaiement
     {
         return ESBTPPaiement::create(array_merge([
@@ -110,6 +132,18 @@ class JournalCaissePdfTest extends TestCase
     public function test_le_mois_de_533_mouvements_forme_un_seul_document_sans_double_compte(): void
     {
         $this->ecritures(533);
+        Permission::findOrCreate('paiements.export', 'web');
+        $this->comptable->givePermissionTo('paiements.export');
+        $totalEcran = $this->get(route('esbtp.comptabilite.journal-caisse.index'))->assertOk()
+            ->viewData('totals')['total'];
+        $excel = $this->get(route('esbtp.comptabilite.journal-caisse.excel'))->assertOk();
+        $classeur = \PhpOffice\PhpSpreadsheet\IOFactory::load($excel->baseResponse->getFile()->getPathname());
+        $feuille = $classeur->getActiveSheet();
+        self::assertSame(535, $feuille->getHighestRow());
+        self::assertEquals(20542500, $totalEcran);
+        self::assertEquals($totalEcran, $feuille->getCell('F535')->getValue());
+        $numeros = array_column($feuille->rangeToArray('B2:B534'), 0);
+        $classeur->disconnectWorksheets();
         $lots = [];
         $syntheses = [];
         view()->composer('esbtp.comptabilite.journal-caisse.pdf', function ($vue) use (&$syntheses) {
@@ -127,6 +161,7 @@ class JournalCaissePdfTest extends TestCase
         $r->assertOk()->assertHeader('Content-Type', 'application/pdf');
         self::assertStringStartsWith('inline;', $r->headers->get('Content-Disposition'));
         self::assertSame([20542500.0], $syntheses);
+        self::assertSame($numeros, array_merge(...$lots));
         self::assertSame([100, 100, 100, 100, 100, 33], array_map('count', $lots));
         self::assertSame(array_map(fn ($i) => sprintf('JC%04d', $i), range(1, 533)), array_merge(...$lots));
         self::assertStringStartsWith('%PDF-', $r->getContent());

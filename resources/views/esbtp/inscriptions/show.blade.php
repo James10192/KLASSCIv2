@@ -1631,7 +1631,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                 $progressPct = $totalAttendu > 0 ? min(100, round(($totalPaye / $totalAttendu) * 100)) : 0;
                                 $nbFournituresDeposees = collect($feeCategoriesWithRules)->where('satisfied_in_kind', true)->count();
                             @endphp
-                            <div class="is-finance-summary {{ $soldeGlobal <= 0 ? 'paid' : '' }}">
+                            <div id="inscription-bilan-annuel" class="is-finance-summary {{ $soldeGlobal <= 0 ? 'paid' : '' }}">
                                 <div class="is-finance-grid">
                                     <div class="is-finance-kpi">
                                         <div class="is-finance-kpi-icon"><i class="fas fa-receipt"></i></div>
@@ -1748,6 +1748,9 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                     @endcan
 
                     @if($canViewFinancials ?? false)
+                    @can('paiements.rembourser_trop_percu')
+                        @include('esbtp.inscriptions.partials.remboursement')
+                    @endcan
                     <!-- Situation financière détaillée -->
                     <div class="is-card" id="inscription-financial-section">
                         <div class="is-card-body">
@@ -2168,6 +2171,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                                         <strong class="text-success">{{ number_format(abs($item['solde']), 0, ',', ' ') }} FCFA</strong>
                                                         <br><small class="text-success">
                                                             <i class="fas fa-arrow-up me-1"></i>Trop-perçu
+                                                            @include('esbtp.inscriptions.partials.action-rembourser')
                                                             @can('paiements.edit')
                                                                 <button class="btn btn-sm btn-outline-primary ms-1" 
                                                                         data-bs-toggle="modal" 
@@ -2503,6 +2507,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                                     @endcan
                                                 @endif
                                                 @if($item['solde'] < 0)
+                                                    @include('esbtp.inscriptions.partials.action-rembourser')
                                                     @can('paiements.edit')
                                                         <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#transferModal" onclick="prepareTransferModal({{ $inscription->id }}, {{ $item['category']->id }}, {{ abs($item['solde']) }}, {{ json_encode($item['category']->name) }})" title="Transférer">
                                                             <i class="fas fa-exchange-alt me-1"></i>Transférer
@@ -2947,11 +2952,17 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                             </label>
                             <div style="position: relative;">
                                 <i class="fas fa-calendar-day" style="position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: #0d6efd; z-index: 10;"></i>
-                                <input type="date" class="form-control" id="date_paiement" name="date_paiement" value="{{ date('Y-m-d') }}" required
+                                <input type="date" class="form-control" id="date_paiement" name="date_paiement" value="{{ today()->toDateString() }}" required
+                                       max="{{ today()->toDateString() }}" @cannot('paiements.antidater') readonly @endcannot
                                        style="padding-left: 2.75rem; border: 2px solid #dee2e6; border-radius: 8px; font-weight: 500;">
                             </div>
                         </div>
                         <div class="col-md-6">
+                            @canany(['paiements.antidater', 'paiements.regulariser_caisse_cloturee'])
+                                <label for="justification-caisse" class="form-label fw-semibold">Justification de la régularisation</label>
+                                <input id="justification-caisse" name="motif_date" class="form-control mb-2"
+                                       minlength="10" maxlength="300" placeholder="Date passée ou caisse clôturée">
+                            @endcanany
                             <label for="observations" class="form-label fw-semibold" style="color: #2d3748; font-size: 0.9rem;">
                                 <i class="fas fa-comment-dots me-1" style="color: #6c757d;"></i>
                                 Observations
@@ -3611,7 +3622,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
         // Remettre la date du jour
         const dateInput = document.getElementById('date_paiement');
         if (dateInput) {
-            dateInput.value = new Date().toISOString().split('T')[0];
+            dateInput.value = dateInput.max;
         }
         
         debugLog('✅ Formulaire de paiement préparé, action:', form.action);

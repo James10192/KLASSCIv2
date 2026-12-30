@@ -9,6 +9,7 @@
         $primary = $pdfCfg['primary_color'] ?? '#0453cb';
         $hdrBg   = $pdfCfg['header_bg_color'] ?? $primary;
         $hdrText = $pdfCfg['header_text_on_bg'] ?? $pdfCfg['header_text_color'] ?? '#ffffff';
+        $decharge = $paiement->metadata['decharge'] ?? null;
         $kindLabel = $paiement->avoir_kind === 'refund' ? 'Remboursement caisse' : 'Crédit sur compte';
         $copies = [
             'EXEMPLAIRE ÉLÈVE / PARENT — à conserver',
@@ -62,7 +63,7 @@
                             <div style="border-top: 1px solid rgba(255,255,255,0.3); padding-top: 6px;">
                                 <table width="100%" border="0" cellspacing="0" cellpadding="0">
                                     <tr>
-                                        <td style="font-size: 18px; font-weight: 700; color: {{ $hdrText }};">AVOIR</td>
+                                        <td style="font-size: 18px; font-weight: 700; color: {{ $hdrText }};">{{ $decharge ? 'DÉCHARGE DE REMBOURSEMENT' : 'AVOIR' }}</td>
                                         <td style="font-size: 13px; color: {{ $hdrText }}; opacity: 0.75; text-align: right;">{{ $paiement->inscription->anneeUniversitaire->name ?? '' }}</td>
                                     </tr>
                                 </table>
@@ -92,17 +93,34 @@
             </table>
             <table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-bottom:2mm">
                 <tr>
-                    <td class="amount-label">Montant de l'avoir</td>
+                    <td class="amount-label">{{ $decharge ? 'Somme remise' : 'Montant de l’avoir' }}</td>
                     <td class="amount-value">{{ number_format($paiement->montant, 0, ',', ' ') }} FCFA</td>
                 </tr>
             </table>
+            @if($decharge)
+                <p>Je soussigné(e) <strong>{{ $decharge['beneficiaire'] }}</strong> reconnais avoir reçu
+                    <strong>{{ number_format($paiement->montant, 0, ',', ' ') }} FCFA</strong>
+                    le {{ $paiement->date_paiement->format('d/m/Y') }} par {{ \App\Enums\ModePaiement::libelleDocument($paiement->mode_paiement) }},
+                    au titre du trop-perçu sur {{ $paiement->fraisCategory?->name }}.</p>
+                <p>Référence de remise : {{ $decharge['reference'] }} ·
+                    Saisie le {{ $paiement->created_at->format('d/m/Y à H:i') }} par {{ $paiement->creator?->name }}.
+                    @if(!empty($decharge['regularisation']['apres_cloture']))Régularisation après clôture.@endif
+                </p>
+                <p>Cette décharge constate une remise déjà effectuée. Conserver un exemplaire signé par le bénéficiaire.</p>
+            @endif
             <table class="signs">
                 <tr>
                     <td>
                         <div class="sign-title">Date d'émission</div>
-                        <div class="sign-line">{{ date('d/m/Y') }}</div>
+                        <div class="sign-line">{{ $decharge ? $paiement->created_at->format('d/m/Y') : date('d/m/Y') }}</div>
                     </td>
                     <td>
+                        @if($decharge)
+                            <div class="sign-title">Signature du bénéficiaire</div>
+                            <div class="sign-line">{{ $decharge['beneficiaire'] }}</div>
+                        </td>
+                        <td>
+                        @endif
                         <div class="sign-title">Signature et Cachet</div>
                         {{-- Emetteur d'abord, comme sur le recu : c'est lui qui signe. --}}
                         <div class="sign-line">{{ $paiement->signataire }}</div>

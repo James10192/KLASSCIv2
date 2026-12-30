@@ -53,6 +53,15 @@ class AvoirPaiementController extends Controller
     public function pdf(Request $request, ESBTPPaiement $paiement)
     {
         abort_unless($paiement->isAvoir(), 404);
+        if (isset($paiement->metadata['decharge'])) {
+            abort_unless($paiement->status === 'validé' && $paiement->avoir_kind === 'refund', 404);
+            $this->authorize('view', $paiement->inscription);
+            $this->authorize('viewFinancials', $paiement->inscription);
+            abort_unless($request->user()->can('paiements.rembourser_trop_percu')
+                || $request->user()->can('view', $paiement), 403);
+        } else {
+            abort_unless($request->user()->can('view', $paiement) || $request->user()->can('paiements.avoir'), 403);
+        }
 
         $paiement->load([
             'etudiant.user',
@@ -77,7 +86,7 @@ class AvoirPaiementController extends Controller
                 'isFontSubsettingEnabled' => true,
             ]);
 
-        return $this->respondWithPdf($pdf, 'Avoir_'.$paiement->numero_avoir.'.pdf', $request);
+        return $this->respondWithPdf($pdf, (isset($paiement->metadata['decharge']) ? 'Decharge_' : 'Avoir_').$paiement->numero_avoir.'.pdf', $request);
     }
 
     private function receiptSettings(): array

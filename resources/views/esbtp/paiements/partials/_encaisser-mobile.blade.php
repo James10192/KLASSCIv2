@@ -344,11 +344,19 @@
             <div class="m-field" x-show="dateEdition" x-cloak>
                 <label for="mab-date-paiement">Date réelle du versement</label>
                 <input id="mab-date-paiement" type="date" class="m-in" x-model="datePaiement"
-                       x-bind:max="cfg.date" x-on:change="erreurs.date_paiement = ''">
+                       @cannot('paiements.antidater') x-bind:min="cfg.date" @endcannot x-bind:max="cfg.date" x-on:change="erreurs.date_paiement = ''">
                 <div class="mab-date-actions">
                     <button type="button" x-on:click="datePaiement = cfg.date; dateEdition = false; erreurs.date_paiement = ''">Aujourd’hui</button>
-                    <button type="button" x-on:click="datePaiement = cfg.yesterday || cfg.date; erreurs.date_paiement = ''">Hier</button>
+                    @can('paiements.antidater')
+                        <button type="button" x-on:click="datePaiement = cfg.yesterday || cfg.date; erreurs.date_paiement = ''">Hier</button>
+                    @endcan
                 </div>
+                @canany(['paiements.antidater', 'paiements.regulariser_caisse_cloturee'])
+                    <label>Justification de la date ou de la régularisation
+                        <input class="m-in" type="text" x-model="motifDate" maxlength="300" placeholder="Motif et référence de la pièce">
+                    </label>
+                    <div class="mab-field-err" x-show="erreurs.motif_date" x-text="erreurs.motif_date"></div>
+                @endcanany
                 <div class="mab-field-err" x-show="erreurs.date_paiement" x-cloak x-text="erreurs.date_paiement"></div>
             </div>
 
@@ -435,6 +443,7 @@ if (typeof window.mabEncaisser !== 'function') {
             frais: [],
             choix: [],
             montant: 0,
+            motifDate: '',
             datePaiement: '',
             dateEdition: false,
             // Vrai tant que le montant affiché est celui proposé (le reste dû) :
@@ -458,6 +467,7 @@ if (typeof window.mabEncaisser !== 'function') {
                     this.erreurGlobale = "Écran indisponible : configuration illisible.";
                     return;
                 }
+                this.motifDate = '';
                 this.datePaiement = this.cfg.date || '';
                 media = window.matchMedia('(max-width: 991.98px)');
                 activation = () => {
@@ -865,6 +875,7 @@ if (typeof window.mabEncaisser !== 'function') {
                     inscription_id: this.sel.id,
                     frais_category_id: this.fraisChoisis[0].id,
                     montant: this.montant,
+                    motif_date: this.motifDate || null,
                     date_paiement: this.datePaiement || this.cfg.date,
                     mode_paiement: this.form.mode,
                     reference_paiement: this.form.reference || null,
@@ -918,13 +929,13 @@ if (typeof window.mabEncaisser !== 'function') {
                 const errs = data.errors || {};
                 const premier = (k) => Array.isArray(errs[k]) ? errs[k][0] : (errs[k] || '');
                 const champsMontant = ['montant', 'repartition', 'frais_category_id'];
-                const champsMode = ['mode_paiement', 'organisme_financeur_id', 'reference_paiement', 'date_paiement'];
+                const champsMode = ['mode_paiement', 'organisme_financeur_id', 'reference_paiement', 'date_paiement', 'motif_date'];
                 let place = false;
                 champsMode.forEach(k => { if (errs[k]) { this.erreurs[k] = premier(k); place = true; } });
                 champsMontant.forEach(k => { if (errs[k]) { this.erreurs[k === 'repartition' ? 'montant' : k] = premier(k); place = true; } });
                 if (errs.montant || errs.repartition) { this.etape = 3; }
                 else if (errs.frais_category_id) { this.etape = 2; }
-                else if (errs.date_paiement) { this.etape = 4; this.dateEdition = true; }
+                else if (errs.date_paiement || errs.motif_date) { this.etape = 4; this.dateEdition = true; }
                 if (!place) {
                     const autres = Object.keys(errs).map(premier).filter(Boolean);
                     this.erreurGlobale = data.message || autres[0]

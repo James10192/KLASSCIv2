@@ -20,6 +20,18 @@ class ExtensionsDeRole
 {
     public const TABLE = 'role_permission_extensions';
 
+    /** Ajout ciblé sans réécrire l’auteur ou le motif des autres attributions. */
+    public function ajouter(string $role, array $droits, string $motif): void
+    {
+        $manquants = array_diff($this->horsDefauts($role, $droits), $this->pour($role));
+        foreach ($manquants as $droit) {
+            DB::table(self::TABLE)->insert([
+                'role_name' => $role, 'permission_name' => $droit, 'motif' => $motif,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+    }
+
     public function __construct(private readonly PermissionRegistry $registry)
     {
     }

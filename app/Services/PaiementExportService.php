@@ -98,6 +98,10 @@ class PaiementExportService
         // Même périmètre que /paiements : inscription d'origine ≠ jour d'encaissement.
         PaymentFilterService::appliquerPortee($query, (string) ($filters['portee'] ?? 'tous'));
 
+        if (($filters['statut'] ?? 'tous') !== 'tous') {
+            $query->where('status', $filters['statut']);
+        }
+
         // Étudiant spécifique
         if (! empty($filters['etudiant_id'])) {
             $query->where('etudiant_id', $filters['etudiant_id']);
@@ -152,7 +156,7 @@ class PaiementExportService
         $query = $this->buildQuery($filters, $user)->setEagerLoads([])->with($relations);
         $columns = [
             'id', 'etudiant_id', 'inscription_id', 'created_by', 'date_paiement',
-            'numero_recu', 'mode_paiement', 'organisme_financeur_libelle', 'montant', 'status', 'nature', 'avoir_kind',
+            'numero_recu', 'numero_avoir', 'mode_paiement', 'organisme_financeur_libelle', 'montant', 'status', 'nature', 'avoir_kind',
         ];
         // Le statut historique est facultatif selon le schéma de l'instance.
         $model = $query->getModel();
@@ -218,7 +222,7 @@ class PaiementExportService
     {
         $paiements = $this->lirePourExport($filters, $user, self::PDF_MAX_ROWS);
         $count = $paiements->count();
-        $totalMontant = \App\Models\ESBTPPaiement::netCashFrom($paiements);
+        $totalMontant = \App\Models\ESBTPPaiement::netCashFrom($paiements->where('status', 'validé'));
         $showCreator = $this->shouldShowCreatorColumn($user);
 
         Log::info('PDF détaillé paiements rendu', [
@@ -248,7 +252,7 @@ class PaiementExportService
         $paiements = $this->lirePourExport($filters, $user, self::EXCEL_MAX_ROWS);
         $count = $paiements->count();
         $showCreator = $this->shouldShowCreatorColumn($user);
-        $totalMontant = \App\Models\ESBTPPaiement::netCashFrom($paiements);
+        $totalMontant = \App\Models\ESBTPPaiement::netCashFrom($paiements->where('status', 'validé'));
         $filtersSummary = $this->buildFiltersSummary($filters, $user);
         $context = $this->buildContext($filters, $user, $showCreator);
         // Les mêmes lignes alimentent le total et les deux formats ; aucun
@@ -410,6 +414,9 @@ class PaiementExportService
             },
         ]];
 
+        if (isset($filters['statut'])) {
+            $summary[] = ['label' => 'Statut', 'value' => ucfirst(str_replace('_', ' ', $filters['statut']))];
+        }
         if (empty($filters['date_debut']) && empty($filters['date_fin'])) {
             $summary[] = ['label' => 'Dates de versement', 'value' => 'Toutes les dates'];
         }
