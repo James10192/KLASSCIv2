@@ -25,6 +25,19 @@ class NouveautesTest extends TestCase
         ],
     ];
 
+    public function test_la_notice_de_decharge_suit_le_droit_de_remboursement_et_son_retrait(): void
+    {
+        $agent = User::factory()->create();
+        $contenu = require resource_path('data/nouveautes.php');
+        $titre = 'Rembourser un trop-perçu et imprimer la décharge';
+        $permission = Permission::findOrCreate('paiements.rembourser_trop_percu', 'web');
+        $this->assertNotContains($titre, array_column(Nouveautes::pour($agent, $contenu)['entrees'], 'titre'));
+        $agent->givePermissionTo($permission);
+        $this->assertContains($titre, array_column(Nouveautes::pour($agent, $contenu)['entrees'], 'titre'));
+        $agent->revokePermissionTo($permission);
+        $this->assertNotContains($titre, array_column(Nouveautes::pour($agent, $contenu)['entrees'], 'titre'));
+    }
+
     public function test_les_annonces_lmd_suivent_les_droits_du_registre_et_des_departements(): void
     {
         $compte = User::factory()->create();

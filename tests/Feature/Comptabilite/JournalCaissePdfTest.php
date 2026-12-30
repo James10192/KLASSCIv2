@@ -268,6 +268,11 @@ class JournalCaissePdfTest extends TestCase
             file_put_contents($chemin, $png);
             SettingsHelper::setOrCreate('school_logo', $fichier);
             SettingsHelper::setOrCreate('pdf_show_logo', '1');
+            SettingsHelper::setOrCreate('pdf_logo_size', '0');
+            $document = view('components.pdf-document', [
+                'title' => 'Journal de caisse', 'slot' => '', 'mpdf' => (object) ['imageVars' => []],
+            ])->render();
+            self::assertStringContainsString('src="var:logoEcole" alt="Logo" width="60"', $document);
             $reponse = $this->get(route('esbtp.comptabilite.journal-caisse.preview-pdf', [
                 'date_debut' => '2000-01-01', 'date_fin' => '2000-01-01',
             ]));
