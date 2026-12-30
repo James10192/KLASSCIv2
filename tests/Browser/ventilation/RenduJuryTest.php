@@ -65,7 +65,7 @@ final class RenduJuryTest extends TestCase
             ]);
         }
         app(PermissionRegistrar::class)->forgetCachedPermissions();
-        $this->actingAs($this->compte(1, ['lmd.jury.preside', 'lmd.departements.view', 'lmd.departements.all']));
+        $this->actingAs($this->compte(1, ['lmd.jury.preside', 'lmd.bulletins.view', 'lmd.bulletins.export.bulk', 'lmd.departements.view', 'lmd.departements.all']));
     }
 
     private function compte(int $id, array $droits): User
