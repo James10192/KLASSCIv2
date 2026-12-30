@@ -8,6 +8,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
     try {
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
         for (const [name,path] of Object.entries(pages)) {
+            if (PHASE === 'avant-caisse' && name !== 'esbtp.inscriptions.show') continue;
             if(PHASE === 'avant' && name === 'esbtp.academic-references.index') {
                 report.push({name,phase:PHASE,absent:'Route introduite par #2033'});
                 continue;
@@ -45,6 +46,35 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                     }
                     if(PHASE==='apres' && name==='esbtp.reinscription.index') {
                         await page.waitForFunction(()=>[...document.querySelectorAll('td .text-muted')].some(el=>el.textContent.trim()==='Non disponible' && el.getClientRects().length),{timeout:8000});
+                    }
+                    if (name === 'esbtp.inscriptions.show' && ['avant-caisse', 'apres'].includes(PHASE)) {
+                        await page.waitForFunction(() => [...document.querySelectorAll('strong,small,span')].some(el =>
+                            el.getClientRects().length && el.textContent.includes('Trop-perçu')), {timeout: 7000});
+                        const trouve = await page.evaluate(() => {
+                            const bouton = [...document.querySelectorAll('[data-remboursement]')].find(el => el.offsetWidth);
+                            const etiquette = [...document.querySelectorAll('small,span')].find(el =>
+                                el.offsetWidth && el.textContent.includes('Trop-perçu'));
+                            (bouton || etiquette)?.scrollIntoView({block:'center',behavior:'instant'});
+                            return Boolean(bouton);
+                        });
+                        if (trouve !== (PHASE === 'apres')) throw Error('Action de restitution incohérente');
+                        await page.screenshot({path:dir+'/doc-captures/'+PHASE+'-caisse-'+width+'.png'});
+                        if (trouve) {
+                            const bouton = await page.evaluateHandle(() =>
+                                [...document.querySelectorAll('[data-remboursement]')].find(el => el.offsetWidth));
+                            await bouton.asElement().click();
+                            await page.waitForSelector('dialog[open] input[name=paiement_id]', {visible:true,timeout:7000});
+                            item.dialogue = await page.evaluate(() => {
+                                const fiche = document.querySelector('dialog[open]');
+                                return {largeur:fiche.clientWidth, contenu:fiche.scrollWidth,
+                                    montant:fiche.querySelector('input[name=montant]').value};
+                            });
+                            if (item.dialogue.contenu > item.dialogue.largeur + 1 || Number(item.dialogue.montant)!==10000) {
+                                errors.push('Montant ou largeur du dialogue incorrect');
+                            }
+                            await page.screenshot({path:dir+'/doc-captures/apres-remise-'+width+'.png'});
+                            await page.keyboard.press('Escape');
+                        }
                     }
                     item.overflow = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
                     await page.screenshot({path:dir+'/doc-captures/'+PHASE+'-'+name+'-'+width+'.png'});
