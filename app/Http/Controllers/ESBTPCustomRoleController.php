@@ -660,7 +660,7 @@ class ESBTPCustomRoleController extends Controller
 
     /**
      * Permissions que l'acteur peut accorder à un nouveau rôle.
-     * - superAdmin (via Gate::before) → toutes
+     * - superAdmin → toutes les permissions du catalogue, y compris les habilitations explicites
      * - autre → uniquement celles qu'il possède
      *
      * Retourne un Collection groupée par "group" du registry.
@@ -673,15 +673,8 @@ class ESBTPCustomRoleController extends Controller
         // Toutes les permissions DB (pour avoir id + name)
         $dbPerms = Permission::query()->where('guard_name', config('auth.defaults.guard', 'web'))->orderBy('name')->get(['id', 'name']);
 
-        $grantable = $dbPerms->filter(function (Permission $p) use ($actor) {
-            // superAdmin via Gate::before passe toujours
-            return $actor->can($p->name);
-        });
-
-        // Garder uniquement les canoniques (registry) — masquer les aliases legacy
-        $grantable = $grantable->filter(function (Permission $p) use ($registryPerms) {
-            return $registryPerms->has($p->name);
-        });
+        $grantable = $dbPerms->filter(fn (Permission $p) => $registryPerms->has($p->name)
+            && $this->peutDeleguer($actor, $p->name));
 
         // Grouper par "group" du registry et trier
         $grouped = $grantable
@@ -734,11 +727,18 @@ class ESBTPCustomRoleController extends Controller
             ->whereDoesntHave('roles', fn ($query) => $query->whereNotIn('roles.id', [...$allowedIds, $role->id]));
     }
 
+    // Administrer les trois cases de caisse ne donne pas le droit de les utiliser.
+    private function peutDeleguer(User $actor, string $permission): bool
+    {
+        return (in_array($permission, PermissionRegistry::CAISSE_EXPLICITE, true) && $actor->hasRole('superAdmin'))
+            || $actor->can($permission);
+    }
+
     private function canChangeMembership(Role $role): bool
     {
         $actor = Auth::user();
 
-        return $role->permissions()->pluck('permissions.name')->every(fn ($name) => $actor->can($name));
+        return $role->permissions()->pluck('permissions.name')->every(fn ($name) => $this->peutDeleguer($actor, $name));
     }
 
     private function membershipDenied(): \Illuminate\Http\JsonResponse

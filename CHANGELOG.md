@@ -12,6 +12,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- **Habilitations de caisse** — Le super administrateur peut attribuer les droits de remboursement, de date passée et de régularisation après clôture dans la grille des rôles standards ou personnalisés. Il lui faut une habilitation explicite pour effectuer ces opérations.
 - **Caisse** — Depuis une inscription, l’agent habilité peut enregistrer la restitution d’un trop-perçu validé, rattacher la sortie à son reçu et imprimer une décharge. L’antidatage et la régularisation après clôture ont chacun leur permission. Le journal, son PDF et son fichier Excel déduisent les remboursements. Les encaissements rejetés sont exclus du total validé.
 
 - **Caisse** — Le journal PDF conserve le logo de l’établissement même si son fichier dépasse un mégaoctet.

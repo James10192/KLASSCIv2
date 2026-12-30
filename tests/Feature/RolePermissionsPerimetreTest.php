@@ -12,6 +12,7 @@ use App\Http\Middleware\FirstSchoolVisit;
 use App\Http\Middleware\PaywallMiddleware;
 use App\Http\Middleware\UpdateLastLogin;
 use App\Models\User;
+use App\Services\PermissionRegistry;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Permission;
@@ -90,6 +91,46 @@ final class RolePermissionsPerimetreTest extends TestCase
         $this->putJson($url, ['label_fr' => 'Refusé', 'permissions' => ['lmd.harmonisation.validate']])->assertForbidden();
         self::assertSame('Vide', $role->fresh()->label_fr);
         self::assertEqualsCanonicalizing(['lmd.harmonisation.validate', 'historique.libelle'], $role->fresh()->permissions->pluck('name')->all());
+    }
+
+    #[DataProvider('editions')]
+    public function test_administrer_les_habilitations_de_caisse_sans_les_exercer(bool $standard): void
+    {
+        $droits = PermissionRegistry::CAISSE_EXPLICITE;
+        foreach ($droits as $nom) {
+            Permission::findOrCreate($nom, 'web');
+        }
+        $role = $standard ? Role::findOrCreate('comptable', 'web') : $this->role;
+        $base = 'esbtp.custom-roles.'.($standard ? 'standard.' : '');
+        $url = route($base.'update', $role->name);
+        $payload = ['label_fr' => 'Recette', 'permissions' => $droits];
+        $this->putJson($url, $payload)->assertForbidden();
+
+        $admin = $this->actor->fresh();
+        $admin->assignRole(Role::findOrCreate('superAdmin', 'web'));
+        $this->actingAs($admin);
+        $dialogue = $this->get(route($base.'edit', $role->name))->assertOk();
+        foreach ($droits as $nom) {
+            $dialogue->assertSee('value="'.$nom.'"', false);
+            self::assertFalse($admin->can($nom));
+        }
+
+        $this->putJson($url, $payload)->assertOk()->assertJsonPath('success', true);
+        if ($standard) {
+            $this->candidate->assignRole($role);
+        } else {
+            $this->postJson(route('esbtp.custom-roles.assign-users', $role->name),
+                ['user_ids' => [$this->member->id, $this->candidate->id]]
+            )->assertOk()->assertJsonPath('attached', 1);
+        }
+        foreach ($droits as $nom) {
+            self::assertTrue($this->candidate->fresh()->can($nom));
+            self::assertFalse($admin->fresh()->can($nom));
+        }
+        $this->putJson($url, ['label_fr' => 'Recette', 'permissions' => []])->assertOk();
+        foreach ($droits as $nom) {
+            self::assertFalse($this->candidate->fresh()->can($nom));
+        }
     }
 
     public function test_dependance_invisible_conservee_mais_non_accordable(): void
