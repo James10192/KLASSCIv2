@@ -4,6 +4,7 @@
     'filters' => [],
     'orientation' => 'portrait',
     'overrides' => [],
+    'paginationMpdf' => false,
     'signatureBlock' => null, // null|'director'|'secretary'|'both'
 ])
 @php
@@ -108,6 +109,9 @@
     <title>{{ $title }}</title>
     <style>
         @page {
+            @if($paginationMpdf)
+                footer: html_piedDocument;
+            @endif
             margin: {{ $marges['top'] }}mm {{ $marges['right'] }}mm {{ $marges['bottom'] }}mm {{ $marges['left'] }}mm;
         }
         body {
@@ -359,8 +363,10 @@
 
         /* ===== Footer paginé ===== */
         .pdf-footer {
-            position: fixed;
-            bottom: -10mm;
+            @unless($paginationMpdf)
+                position: fixed;
+                bottom: -10mm;
+            @endunless
             left: 0;
             right: 0;
             font-size: 8px;
@@ -390,15 +396,27 @@
     @endif
 
     {{-- Footer paginé : placé avant le contenu pour que DomPDF l'affiche aussi sur la première page. --}}
+    @if($paginationMpdf)
+        <htmlpagefooter name="piedDocument">
+    @endif
     <div class="pdf-footer">
         {{ $footerText }}
         @if(!empty($pdf['show_director_signature']) && !empty($school['director_name']))
             · {{ $directorTitle }} : {{ $school['director_name'] }}
         @endif
         @if(!empty($pdf['show_pagination']))
-            · Page <span class="pdf-footer-page"></span>
+            · Page
+            @if($paginationMpdf)
+                {PAGENO}
+            @else
+                <span class="pdf-footer-page"></span>
+            @endif
         @endif
     </div>
+
+    @if($paginationMpdf)
+        </htmlpagefooter>
+    @endif
 
     {{-- Header banner premium : table 2-col (logo carré bg primary | infos école + titre intégré) --}}
     <table class="pdf-banner">

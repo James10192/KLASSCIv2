@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- **Journal de caisse** — Les grands relevés utilisent désormais un seul document pour afficher et télécharger les écritures avec leurs totaux et leurs numéros de page.
+
 - **Caisse** — L’aperçu et le téléchargement PDF du journal mensuel fonctionnent par lots de 100 lignes. Au-delà de 1 000 mouvements, un message invite à préciser les filtres pour éviter un document incomplet.
 
 - **Jurys LMD** — Les inscriptions actives rattachées à une classe d’une autre année figurent dans les jurys, l’harmonisation et le suivi de l’année d’inscription. Le diagnostic des départements détaille les effectifs concernés.

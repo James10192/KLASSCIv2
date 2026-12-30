@@ -7,7 +7,7 @@ use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPClasse;
 use App\Models\ESBTPFiliere;
 use App\Models\ESBTPPaiement;
-use App\Services\Exports\PdfParLots;
+use App\Services\ExportRenderer;
 use App\Services\Mobile\MobileProfileResolver;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -38,9 +38,6 @@ class ESBTPJournalCaisseController extends Controller
     private const JOURS_PAR_PAGE = 5;
 
     private const MAX_LIGNES_PDF = 1000;
-
-    // Neuf colonnes, noms et dates sur plusieurs lignes : limiter le DOM d'un rendu.
-    private const LOT_PDF = 100;
 
     public function __construct()
     {
@@ -338,8 +335,7 @@ class ESBTPJournalCaisseController extends Controller
             ? 'apercu-journal-caisse_'.now()->format('Y-m-d_His').'.pdf'
             : 'journal-caisse_'.$filters['date_debut'].'_au_'.$filters['date_fin'].'.pdf';
 
-        return app(PdfParLots::class)->reponse(
-            'esbtp.comptabilite.journal-caisse.pdf',
+        return app(ExportRenderer::class)->journalCaissePdf(
             $paiements,
             [
                 'totals' => $totals,
@@ -347,11 +343,8 @@ class ESBTPJournalCaisseController extends Controller
                 'dateDebut' => $dateDebut,
                 'dateFin' => $dateFin,
             ],
-            'paiements',
             $filename,
-            inline: $inline,
-            orientation: 'landscape',
-            tailleLot: self::LOT_PDF,
+            $inline,
         );
     }
 
