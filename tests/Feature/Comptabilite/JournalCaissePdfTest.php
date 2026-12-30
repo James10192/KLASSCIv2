@@ -2,12 +2,14 @@
 
 namespace Tests\Feature\Comptabilite;
 
+use App\Helpers\SettingsHelper;
 use App\Models\ESBTPClasse;
 use App\Models\ESBTPFraisCategory;
 use App\Models\ESBTPInscription;
 use App\Models\ESBTPPaiement;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\File;
 use setasign\Fpdi\Fpdi;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -177,6 +179,35 @@ class JournalCaissePdfTest extends TestCase
         }
         $this->get(route('esbtp.comptabilite.journal-caisse.preview-pdf', ['statut' => 'tous']))->assertOk();
         self::assertSame([4, 86500.0, 'Tous'], end($vus));
+    }
+
+    public function test_un_logo_volumineux_ne_casse_pas_le_journal_meme_vide(): void
+    {
+        // PNG synthétique non compressé : ses octets en base64 dépassent à eux
+        // seuls le plafond PCRE usuel. Ne dépend ni de GD ni du logo d'une école.
+        $bloc = static fn (string $type, string $corps): string => pack('N', strlen($corps))
+            .$type.$corps.pack('N', crc32($type.$corps));
+        $png = "\x89PNG\r\n\x1a\n"
+            .$bloc('IHDR', pack('NNCCCCC', 512, 512, 8, 2, 0, 0, 0))
+            .$bloc('IDAT', gzcompress(str_repeat("\0".str_repeat("\x04\x53\xcb", 512), 512), 0))
+            .$bloc('IEND', '');
+        self::assertGreaterThan(1000000, strlen(base64_encode($png)));
+
+        $fichier = 'journal-'.bin2hex(random_bytes(8)).'.png';
+        $chemin = storage_path('app/public/'.$fichier);
+        File::ensureDirectoryExists(dirname($chemin));
+        try {
+            file_put_contents($chemin, $png);
+            SettingsHelper::setOrCreate('school_logo', $fichier);
+            SettingsHelper::setOrCreate('pdf_show_logo', '1');
+            $reponse = $this->get(route('esbtp.comptabilite.journal-caisse.preview-pdf', [
+                'date_debut' => '2000-01-01', 'date_fin' => '2000-01-01',
+            ]));
+            $reponse->assertOk()->assertHeader('Content-Type', 'application/pdf');
+            self::assertStringContainsString('/Subtype /Image', $reponse->getContent());
+        } finally {
+            @unlink($chemin);
+        }
     }
 
     public function test_un_journal_vide_peut_etre_ouvert(): void

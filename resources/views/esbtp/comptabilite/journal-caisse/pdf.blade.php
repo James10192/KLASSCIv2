@@ -11,7 +11,7 @@
     :subtitle="html_entity_decode('Livre des recettes chronologique &mdash; conforme OHADA')"
     :filters="$appliedFilters"
     orientation="landscape"
-    :pagination-mpdf="true">
+    :mpdf="$mpdf">
 
     <style>
         .jc-pdf-table {
