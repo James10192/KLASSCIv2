@@ -32,7 +32,7 @@ final class JournalCaisseExport extends DefaultValueBinder implements FromCollec
                 ($p->isAvoir() ? $p->numero_avoir : $p->numero_recu) ?: '#'.$p->id,
                 trim($etudiant?->prenoms.' '.$etudiant?->nom),
                 $p->fraisCategory?->name ?? $p->motif,
-                $p->mode_paiement,
+                \App\Enums\ModePaiement::libelleJournal($p->mode_paiement),
                 $p->montantCaisseSigne(),
                 $p->createdBy?->name,
                 $p->validatedBy?->name,

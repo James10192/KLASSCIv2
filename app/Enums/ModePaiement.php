@@ -89,6 +89,23 @@ enum ModePaiement: string
         return $mode?->estPriseEnCharge() ? $mode->label() : $raw;
     }
 
+    /** Les filtres du journal gardent la clé enregistrée, y compris pour les anciens modes. */
+    public static function libelleJournal(?string $valeur): ?string
+    {
+        if ($valeur === null || trim($valeur) === '') {
+            return null;
+        }
+        $mode = self::tryFrom(mb_strtolower(trim($valeur), 'UTF-8'));
+
+        if ($mode) {
+            return $mode->label();
+        }
+
+        $libelle = self::libelleDocument($valeur);
+
+        return str_contains($libelle, '_') ? \Illuminate\Support\Str::ucfirst(str_replace('_', ' ', $libelle)) : $libelle;
+    }
+
     public function estPriseEnCharge(): bool
     {
         return $this === self::PRISE_EN_CHARGE || $this->estFinanceurHistorique();

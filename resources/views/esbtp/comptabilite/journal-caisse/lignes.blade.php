@@ -26,7 +26,7 @@
                     @endif
                 </td>
                 <td>{{ $p->fraisCategory->name ?? $p->motif ?? '-' }}</td>
-                <td>{{ $p->mode_paiement ?? '-' }}</td>
+                <td>{{ \App\Enums\ModePaiement::libelleJournal($p->mode_paiement) ?? '-' }}</td>
                 <td class="amount {{ in_array($p->status, ['rejete', html_entity_decode('rejet&eacute;')], true) ? 'amount-rejected' : ($p->status === 'en_attente' ? 'amount-pending' : '') }}">
                     {{ number_format($p->isAvoir() ? -(float) $p->montant : (float) $p->montant, 0, ',', ' ') }} F
                 </td>

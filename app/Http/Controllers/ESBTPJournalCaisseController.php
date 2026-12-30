@@ -227,7 +227,7 @@ class ESBTPJournalCaisseController extends Controller
             'sous_titre' => implode(' · ', array_filter([
                 $reference ?? '#' . $p->id,
                 $sortie ? $frais : null,
-                $p->mode_paiement,
+                \App\Enums\ModePaiement::libelleJournal($p->mode_paiement),
                 $heure,
                 $this->nomCourt($p->createdBy?->name),
             ], $garder)),
@@ -488,7 +488,7 @@ class ESBTPJournalCaisseController extends Controller
         ];
 
         if (!empty($filters['mode_paiement'])) {
-            $human['Mode de paiement'] = $filters['mode_paiement'];
+            $human['Mode de paiement'] = \App\Enums\ModePaiement::libelleJournal($filters['mode_paiement']);
         }
         if (!empty($filters['filiere_id'])) {
             $human['Filière'] = optional(ESBTPFiliere::find($filters['filiere_id']))->name ?? '#' . $filters['filiere_id'];
