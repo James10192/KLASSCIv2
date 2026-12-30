@@ -1,0 +1,94 @@
+name: Comparatif des cohortes LMD
+on:
+  pull_request:
+    branches: [presentation]
+    paths:
+      - 'tests/Browser/ventilation/**'
+      - '.github/workflows/controle-visuel-soldes.yml'
+permissions:
+  contents: read
+jobs:
+  captures:
+    if: github.repository == github.event.pull_request.head.repo.full_name
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: avant
+            sha: 10cfb02324465d4516c11d885bbe9a83320d5e72
+          - version: apres
+            sha: 0443c2ffedce39d4c677417ad8c9c6ca21483bd9
+    env:
+      VERSION: ${{ matrix.version }}
+      APP_URL: http://127.0.0.1:8419
+      SESSION_DRIVER: array
+      CACHE_STORE: array
+
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: klassci_testing
+      DB_USERNAME: root
+      DB_PASSWORD: ''
+      DATABASE_URL: ''
+      DB_SOCKET: ''
+      CACHE_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+          MARIADB_DATABASE: klassci_testing
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: recette
+          sparse-checkout: tests/Browser/ventilation
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: gd, intl, zip, pdo_mysql, pdo_sqlite, bcmath, mbstring
+          coverage: none
+      - working-directory: source
+        run: |
+          test "$DB_HOST" = 127.0.0.1
+          test "$DB_DATABASE" = klassci_testing
+          test "$APP_ENV" = testing
+          cp .env.example .env
+          composer install --no-interaction --prefer-dist --no-progress
+          php artisan key:generate --force
+          php artisan migrate --force --no-interaction
+          cp -R ../recette/tests/Browser/ventilation ./recette
+          mkdir -p recette/rendus-finances
+          vendor/bin/phpunit --do-not-cache-result recette/RenduCohortesTest.php
+          cp -R recette/rendus-finances/. public/
+          cp vendor/phpunit/php-code-coverage/src/Report/Html/Renderer/Template/css/bootstrap.min.css public/bootstrap-recette.css
+          npm install --prefix "$RUNNER_TEMP/nav" --ignore-scripts puppeteer-core@24 alpinejs@3.14.9
+          cp "$RUNNER_TEMP/nav/node_modules/alpinejs/dist/cdn.min.js" public/alpine-recette.js
+          mkdir preuves
+          php -S 127.0.0.1:8419 -t public >"$RUNNER_TEMP/serveur.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          curl --fail --silent --retry 5 --retry-connrefused "$APP_URL/bootstrap-recette.css" >/dev/null
+          NODE_PATH="$RUNNER_TEMP/nav/node_modules" CHROME_PATH="$(which google-chrome)" node recette/controle.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: comparatif-${{ matrix.version }}
+          path: source/preuves
+          if-no-files-found: error
