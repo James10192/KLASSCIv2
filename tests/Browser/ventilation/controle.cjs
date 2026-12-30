@@ -12,7 +12,7 @@ async function capture(browser, width) {
     await page.setRequestInterception(true);
     page.on('request', req => {
         const url = req.url();
-        if (url.includes('annee_universitaire_id=')) return req.respond({status:200,contentType:'text/html',body:'<p>Aucune classe à préparer.</p>'});
+        if (url.includes('annee_universitaire_id=')) return req.respond({status:200,contentType:'text/html',body:'<p>Données de démonstration</p>'});
         const chemin = new URL(url).pathname;
         if(['/js/preparation-jury.js','/js/jurys-index.js'].includes(chemin)) return req.continue({url:APP_URL+chemin});
         if (url.startsWith(APP_URL + '/') || url.startsWith('data:')) return req.continue();
@@ -29,6 +29,8 @@ async function capture(browser, width) {
         if(r.url().includes('annee_universitaire_id=')) demandes.push(r.url());
     });
     await page.evaluate(async()=>{
+        const dialogue = document.querySelector('#prj-dialog');
+        dialogue.dataset.url = new URL(dialogue.dataset.url).pathname;
         const html=await (await fetch('/registre.html')).text();
         const autre=new DOMParser().parseFromString(html,'text/html');
         const cle='[data-juy-registre]';
@@ -36,6 +38,7 @@ async function capture(browser, width) {
     });
     await page.$eval('[data-prj-ouvrir]', button=>button.click());
     await page.waitForSelector('dialog[open]', {timeout:4500});
+    await page.waitForSelector('dialog [data-prj-liste] p',{timeout:5000});
     const annee=await page.$eval('dialog select[name="annee_universitaire_id"]',n=>n.value);
     assert.equal(annee, VERSION==='avant'?'1':'2');
     assert.equal(demandes.length,1);
