@@ -48,11 +48,11 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         await page.waitForFunction(()=>[...document.querySelectorAll('td .text-muted')].some(el=>el.textContent.trim()==='Non disponible' && el.getClientRects().length),{timeout:8000});
                     }
                     if (name === 'esbtp.inscriptions.show' && ['avant-caisse', 'apres'].includes(PHASE)) {
-                        await page.waitForFunction(() => [...document.querySelectorAll('strong,small,span')].some(el =>
+                        await page.waitForFunction(() => [...document.querySelectorAll('.financial-stat-extra, .financial-table-desktop small')].some(el =>
                             el.getClientRects().length && el.textContent.includes('Trop-perçu')), {timeout: 7000});
                         const trouve = await page.evaluate(() => {
                             const bouton = [...document.querySelectorAll('[data-remboursement]')].find(el => el.offsetWidth);
-                            const etiquette = [...document.querySelectorAll('small,span')].find(el =>
+                            const etiquette = [...document.querySelectorAll('.financial-stat-extra, .financial-table-desktop small')].find(el =>
                                 el.offsetWidth && el.textContent.includes('Trop-perçu'));
                             (bouton || etiquette)?.scrollIntoView({block:'center',behavior:'instant'});
                             return Boolean(bouton);
@@ -88,6 +88,13 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                         await page.screenshot({path:dir+'/doc-captures/'+PHASE+'-resultat-'+width+'.png'});
                     }
                 } catch(err) {
+                    if (name === 'esbtp.inscriptions.show') {
+                        item.fiche = await page.evaluate(() => ({
+                            finance: Boolean(document.querySelector('#inscription-financial-section')),
+                            actions:document.querySelectorAll('[data-remboursement]').length,
+                            soldes:[...document.querySelectorAll('.financial-stat-extra')].map(el => el.textContent.trim().slice(0,40))
+                        })).catch(()=>null);
+                    }
                     errors.push(err.message.slice(0,120));
                 } finally {
                     console.log(JSON.stringify(item));
