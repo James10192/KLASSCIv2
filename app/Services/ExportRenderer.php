@@ -6,7 +6,10 @@ use App\Domain\Exploitation\TracesLentes\EnregistreurDeTraces;
 use App\Domain\Exports\ExportableReport;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Mpdf\Mpdf;
+use Mpdf\HTMLParserMode;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -19,9 +22,46 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class ExportRenderer
 {
+    private const LIGNES_PAR_TABLEAU = 100;
+
     public const CACHE_TTL_SECONDS = 300;
 
     private const CACHE_LOCK_LEASE_SECONDS = 600;
+
+    /**
+     * Le tableau est libéré à chaque fermeture de table. Une seule instance
+     * conserve les fontes, le pied de page et le numéro de feuillet du journal.
+     * La sélection dépend des droits et des mouvements au moment de la demande.
+     */
+    public function journalCaissePdf(
+        Collection $paiements,
+        array $donnees,
+        string $filename,
+        bool $inline,
+    ): Response {
+        $pdf = new Mpdf([
+            'format' => 'A4-L',
+            'tempDir' => storage_path('framework/cache/journal-pdf'),
+            'default_font' => 'dejavusans',
+            'shrink_tables_to_fit' => 1,
+            'margin_footer' => 7,
+        ]);
+        $pdf->WriteHTML(view('esbtp.comptabilite.journal-caisse.pdf', $donnees)->render());
+
+        foreach ($paiements->chunk(self::LIGNES_PAR_TABLEAU) as $lot) {
+            $html = view('esbtp.comptabilite.journal-caisse.lignes', ['paiements' => $lot])->render();
+            $pdf->WriteHTML($html, HTMLParserMode::HTML_BODY);
+        }
+
+        $mode = $inline ? 'inline' : 'attachment';
+
+        return new Response($pdf->OutputBinaryData(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => $mode.'; filename="'.\App\Support\NomDeFichier::sur($filename).'"',
+            'X-Robots-Tag' => 'noindex, nofollow',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
 
     /**
      * Stream PDF inline — ouvre dans une nouvelle tab du navigateur (preview).

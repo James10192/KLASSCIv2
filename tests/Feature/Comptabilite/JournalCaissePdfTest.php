@@ -11,7 +11,6 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use setasign\Fpdi\Fpdi;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\TestCase;
 
 class JournalCaissePdfTest extends TestCase
@@ -110,42 +109,36 @@ class JournalCaissePdfTest extends TestCase
     {
         $this->ecritures(533);
         $lots = [];
-        view()->composer('esbtp.comptabilite.journal-caisse.pdf', function ($vue) use (&$lots) {
+        $syntheses = [];
+        view()->composer('esbtp.comptabilite.journal-caisse.pdf', function ($vue) use (&$syntheses) {
+            $syntheses[] = $vue->getData()['totals']['total'];
+        });
+        view()->composer('esbtp.comptabilite.journal-caisse.lignes', function ($vue) use (&$lots) {
             $data = $vue->getData();
             $dernier = $data['paiements']->last();
             self::assertTrue($dernier->relationLoaded('validatedBy'));
             self::assertTrue($this->comptable->is($dernier->validatedBy));
             self::assertStringEndsWith('14:37', $dernier->dateValidationLisible());
-            $lots[] = [
-                'recus' => $data['paiements']->pluck('numero_recu')->all(),
-                'debut' => $data['isFirstChunk'],
-                'pages' => $data['pageOffset'],
-                'total' => $data['totals']['total'],
-            ];
+            $lots[] = $data['paiements']->pluck('numero_recu')->all();
         });
         $r = $this->get(route('esbtp.comptabilite.journal-caisse.preview-pdf'));
         $r->assertOk()->assertHeader('Content-Type', 'application/pdf');
         self::assertStringStartsWith('inline;', $r->headers->get('Content-Disposition'));
-        self::assertInstanceOf(BinaryFileResponse::class, $r->baseResponse);
-        $chemin = $r->baseResponse->getFile()->getPathname();
+        self::assertSame([20542500.0], $syntheses);
+        self::assertSame([100, 100, 100, 100, 100, 33], array_map('count', $lots));
+        self::assertSame(array_map(fn ($i) => sprintf('JC%04d', $i), range(1, 533)), array_merge(...$lots));
+        self::assertStringStartsWith('%PDF-', $r->getContent());
+
+        $chemin = tempnam(sys_get_temp_dir(), 'jc_');
         try {
-            self::assertSame('%PDF-', file_get_contents($chemin, false, null, 0, 5));
-            self::assertSame(array_map(fn ($i) => sprintf('JC%04d', $i), range(1, 533)), array_merge(...array_column($lots, 'recus')));
-            self::assertTrue($lots[0]['debut']);
-            self::assertSame(1, count(array_filter(array_column($lots, 'debut'))));
-            self::assertSame([100, 100, 100, 100, 100, 33], array_map('count', array_column($lots, 'recus')));
-            self::assertSame([20542500.0], array_values(array_unique(array_column($lots, 'total'))));
-            self::assertSame(0, $lots[0]['pages']);
-            foreach (array_slice($lots, 1) as $index => $lot) {
-                self::assertGreaterThan($lots[$index]['pages'], $lot['pages']);
-            }
+            file_put_contents($chemin, $r->getContent());
             $lecteur = new Fpdi;
             $pages = $lecteur->setSourceFile($chemin);
-            foreach ($lots as $lot) {
-                $taille = $lecteur->getTemplateSize($lecteur->importPage($lot['pages'] + 1));
+            self::assertGreaterThan(count($lots), $pages);
+            foreach (range(1, $pages) as $page) {
+                $taille = $lecteur->getTemplateSize($lecteur->importPage($page));
                 self::assertSame('L', $taille['orientation']);
             }
-            self::assertGreaterThan(end($lots)['pages'], $pages);
         } finally {
             unset($lecteur);
             @unlink($chemin);
