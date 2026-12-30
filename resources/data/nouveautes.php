@@ -23,6 +23,42 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Comprendre le reste à payer',
+            'icone' => 'fa-scale-balanced',
+            'texte' => 'Comparez les versements validés et les sommes affectées à chaque frais. Avant une relance, vérifiez le solde annuel du dossier et les seules échéances déjà dépassées.',
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/dec30-classe-versements-avant.webp',
+                'apres' => 'images/nouveautes/2026-12/dec30-classe-versements-apres.webp',
+                'format' => 'bureau',
+                'legende' => 'Sur ces trois dossiers fictifs, il reste 70 000 FCFA par poste et 35 000 FCFA sur l’année, versements validés compris.',
+            ],
+            'permissions' => ['comptabilite.suivi_classes.view', 'comptabilite.dashboard.view'],
+        ],
+        [
+            'titre' => 'Lire les crédits par frais',
+            'icone' => 'fa-coins',
+            'texte' => 'Sur téléphone, les montants attendus et les paiements imputés restent lisibles dans chaque carte. Les crédits sur le frais apparaissent sous la barre de progression.',
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/dec30-ventilation-mobile-avant.webp',
+                'apres' => 'images/nouveautes/2026-12/dec30-ventilation-mobile-apres.webp',
+                'format' => 'telephone',
+                'legende' => 'La carte distingue les 480 000 FCFA affectés à la scolarité et les 25 000 FCFA de crédit.',
+            ],
+            'permissions' => ['paiements.view', 'paiements.view_own'],
+        ],
+        [
+            'titre' => 'Choisir les classes du jury',
+            'icone' => 'fa-graduation-cap',
+            'texte' => 'Filtrez les classes par année, département et parcours. Dans Harmonisation, repérez celles pour lesquelles il reste à préparer un jury.',
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/dec30-jurys-annee-avant.webp',
+                'apres' => 'images/nouveautes/2026-12/dec30-jurys-annee-apres.webp',
+                'format' => 'bureau',
+                'legende' => 'Le filtre propose les deux classes disponibles pour l’année choisie dans cet exemple.',
+            ],
+            'permissions' => ['lmd.jury.view'],
+        ],
+        [
             'titre' => 'Préparer les départements',
             'icone' => 'fa-sitemap',
             'texte' => 'Vérifiez les formations à rattacher et les responsables avant de regrouper les jurys. L’aperçu montre les changements avant confirmation.',
