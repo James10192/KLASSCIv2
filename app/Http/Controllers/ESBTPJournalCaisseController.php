@@ -7,13 +7,14 @@ use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPClasse;
 use App\Models\ESBTPFiliere;
 use App\Models\ESBTPPaiement;
+use App\Services\Exports\PdfParLots;
 use App\Services\Mobile\MobileProfileResolver;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * S1.3 — Journal de caisse OHADA.
@@ -35,6 +36,11 @@ class ESBTPJournalCaisseController extends Controller
      * comme la tranche de 50 du bureau).
      */
     private const JOURS_PAR_PAGE = 5;
+
+    private const MAX_LIGNES_PDF = 1000;
+
+    // Neuf colonnes, noms et dates sur plusieurs lignes : limiter le DOM d'un rendu.
+    private const LOT_PDF = 100;
 
     public function __construct()
     {
@@ -66,15 +72,7 @@ class ESBTPJournalCaisseController extends Controller
     public function index(Request $request)
     {
         [$dateDebut, $dateFin] = $this->resolvePeriod($request);
-
-        $filters = [
-            'date_debut' => $dateDebut->format('Y-m-d'),
-            'date_fin' => $dateFin->format('Y-m-d'),
-            'filiere_id' => $request->input('filiere_id'),
-            'classe_id' => $request->input('classe_id'),
-            'mode_paiement' => $request->input('mode_paiement'),
-            'statut' => $request->input('statut', 'validé'),
-        ];
+        $filters = $this->filtresJournal($request, $dateDebut, $dateFin);
 
         // Ecran mobile (shell m-*) : des donnees groupees par jour, pas du HTML.
         // La vue mobile rend ses cartes-lignes et demande les jours precedents
@@ -290,94 +288,83 @@ class ESBTPJournalCaisseController extends Controller
         return $mots[0] . ' ' . mb_strtoupper(mb_substr($mots[1], 0, 1, 'UTF-8'), 'UTF-8') . '.';
     }
 
-    /**
-     * Export PDF du journal — format officiel OHADA via x-pdf-document.
-     */
-    public function exportPdf(Request $request)
+    public function exportPdf(Request $request): Response
     {
-        [$dateDebut, $dateFin] = $this->resolvePeriod($request);
-
-        $filters = [
-            'date_debut' => $dateDebut->format('Y-m-d'),
-            'date_fin' => $dateFin->format('Y-m-d'),
-            'filiere_id' => $request->input('filiere_id'),
-            'classe_id' => $request->input('classe_id'),
-            'mode_paiement' => $request->input('mode_paiement'),
-            'statut' => $request->input('statut', 'validé'),
-        ];
-
-        // Garde-fou volume (rule exports-pdf-excel.md)
-        $count = $this->buildQuery($filters)->count();
-        if ($count > 1000) {
-            return back()->with('error', sprintf(
-                'Trop de lignes (%d) pour l\'export PDF (limite 1000). Affinez la période ou les filtres.',
-                $count,
-            ));
-        }
-
-        $paiements = $this->buildQuery($filters)->orderBy('date_paiement')->orderBy('id')->get();
-        $totals = $this->buildTotals($filters);
-
-        $appliedFilters = $this->humanFilters($filters);
-
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('esbtp.comptabilite.journal-caisse.pdf', [
-            'paiements' => $paiements,
-            'totals' => $totals,
-            'filters' => $filters,
-            'appliedFilters' => $appliedFilters,
-            'dateDebut' => $dateDebut,
-            'dateFin' => $dateFin,
-        ])->setPaper('a4', 'landscape');
-
-        $filename = sprintf(
-            'journal-caisse_%s_au_%s.pdf',
-            $dateDebut->format('Y-m-d'),
-            $dateFin->format('Y-m-d'),
-        );
-
-        return $pdf->download($filename);
+        return $this->journalPdf($request, false);
     }
 
-    /**
-     * Aperçu PDF inline (rule exports-pdf-excel.md — toujours offrir preview).
-     */
-    public function exportPdfPreview(Request $request)
+    public function exportPdfPreview(Request $request): Response
     {
         return $this->previewPdf($request);
     }
 
-    public function previewPdf(Request $request)
+    public function previewPdf(Request $request): Response
+    {
+        return $this->journalPdf($request, true);
+    }
+
+    private function journalPdf(Request $request, bool $inline): Response
     {
         [$dateDebut, $dateFin] = $this->resolvePeriod($request);
+        $filters = $this->filtresJournal($request, $dateDebut, $dateFin);
 
-        $filters = [
+        // La ligne sentinelle distingue un journal complet d'un extrait tronqué.
+        $paiements = $this->buildQuery($filters)
+            ->select([
+                'id', 'date_paiement', 'numero_recu', 'numero_avoir', 'nature', 'avoir_kind',
+                'inscription_id', 'frais_category_id', 'motif', 'mode_paiement', 'montant',
+                'created_by', 'validated_by', 'date_validation', 'status',
+            ])
+            ->orderBy('date_paiement')->orderBy('id')
+            ->limit(self::MAX_LIGNES_PDF + 1)->get();
+
+        if ($paiements->count() > self::MAX_LIGNES_PDF) {
+            return response('Le journal dépasse 1 000 lignes. Réduisez la période ou précisez les filtres pour obtenir un PDF complet.', 422, [
+                'Content-Type' => 'text/plain; charset=UTF-8',
+            ]);
+        }
+
+        // Le récapitulatif doit décrire exactement les mouvements du document,
+        // même si la caisse valide un autre paiement pendant le rendu.
+        $totals = [
+            'count' => $paiements->count(),
+            'total' => ESBTPPaiement::netCashFrom($paiements),
+            'by_mode' => $paiements->groupBy('mode_paiement')->map(fn ($groupe) => [
+                'count' => $groupe->count(),
+                'total' => ESBTPPaiement::netCashFrom($groupe),
+            ])->all(),
+        ];
+        $filename = $inline
+            ? 'apercu-journal-caisse_'.now()->format('Y-m-d_His').'.pdf'
+            : 'journal-caisse_'.$filters['date_debut'].'_au_'.$filters['date_fin'].'.pdf';
+
+        return app(PdfParLots::class)->reponse(
+            'esbtp.comptabilite.journal-caisse.pdf',
+            $paiements,
+            [
+                'totals' => $totals,
+                'appliedFilters' => $this->humanFilters($filters),
+                'dateDebut' => $dateDebut,
+                'dateFin' => $dateFin,
+            ],
+            'paiements',
+            $filename,
+            inline: $inline,
+            orientation: 'landscape',
+            tailleLot: self::LOT_PDF,
+        );
+    }
+
+    private function filtresJournal(Request $request, Carbon $dateDebut, Carbon $dateFin): array
+    {
+        return [
             'date_debut' => $dateDebut->format('Y-m-d'),
             'date_fin' => $dateFin->format('Y-m-d'),
             'filiere_id' => $request->input('filiere_id'),
             'classe_id' => $request->input('classe_id'),
             'mode_paiement' => $request->input('mode_paiement'),
-            'statut' => $request->input('statut', 'validé'),
+            'statut' => $request->has('statut') ? ($request->input('statut') ?: 'tous') : 'validé',
         ];
-
-        $paiements = $this->buildQuery($filters)->orderBy('date_paiement')->orderBy('id')->limit(1000)->get();
-        $totals = $this->buildTotals($filters);
-        $appliedFilters = $this->humanFilters($filters);
-
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('esbtp.comptabilite.journal-caisse.pdf', [
-            'paiements' => $paiements,
-            'totals' => $totals,
-            'filters' => $filters,
-            'appliedFilters' => $appliedFilters,
-            'dateDebut' => $dateDebut,
-            'dateFin' => $dateFin,
-        ])->setPaper('a4', 'landscape');
-
-        $filename = sprintf('apercu-journal-caisse_%s.pdf', now()->format('Y-m-d_His'));
-
-        return new Response($pdf->output(), 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $filename . '"',
-        ]);
     }
 
     private function resolvePeriod(Request $request): array
@@ -413,7 +400,7 @@ class ESBTPJournalCaisseController extends Controller
             ->whereDate('date_paiement', '<=', $filters['date_fin'])
             ->cashMovements();
 
-        if (!empty($filters['statut'])) {
+        if (!empty($filters['statut']) && $filters['statut'] !== 'tous') {
             $query->where('status', $filters['statut']);
         }
 
@@ -481,7 +468,7 @@ class ESBTPJournalCaisseController extends Controller
                 Carbon::parse($filters['date_debut'])->format('d/m/Y'),
                 Carbon::parse($filters['date_fin'])->format('d/m/Y'),
             ),
-            'Statut' => ucfirst($filters['statut'] ?? 'validé'),
+            'Statut' => Str::ucfirst(str_replace('_', ' ', $filters['statut'])),
         ];
 
         if (!empty($filters['mode_paiement'])) {

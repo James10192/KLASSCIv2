@@ -22,7 +22,7 @@ use Symfony\Component\HttpFoundation\Response;
  * debrouille-toi » — obligeait chaque appelant a brancher, pour une decision
  * qui ne le regarde pas.
  *
- * Les trois reperes de decoupage (`isFirstChunk`, `isLastChunk`, `rowOffset`)
+ * Les reperes de decoupage (`isFirstChunk`, `isLastChunk`, `rowOffset`, `pageOffset`)
  * sont TOUJOURS passes a la vue, y compris en rendu direct. Les vues n'ont donc
  * aucun defaut a se donner : un defaut declare apres sa premiere lecture est
  * precisement le defaut qui a casse l'export des petits volumes.
@@ -58,6 +58,7 @@ class PdfParLots
             'isFirstChunk' => true,
             'isLastChunk' => true,
             'rowOffset' => 0,
+            'pageOffset' => 0,
         ])->setPaper('a4', $orientation);
     }
 
@@ -74,11 +75,16 @@ class PdfParLots
         string $filename,
         bool $inline = false,
         string $orientation = 'portrait',
-        ?int $seuil = null
+        ?int $seuil = null,
+        ?int $tailleLot = null,
     ): Response {
+        if ($tailleLot !== null && $tailleLot < 1) {
+            throw new \InvalidArgumentException('Un lot PDF doit contenir au moins une ligne.');
+        }
+
         // Un appelant qui borne lui-meme son volume (le detail des paiements) passe
         // son plafond : au-dessous, le rendu reste en une passe, sans decoupage.
-        if ($lignes->count() <= ($seuil ?? self::SEUIL_DECOUPAGE)) {
+        if ($lignes->count() <= ($seuil ?? $tailleLot ?? self::SEUIL_DECOUPAGE)) {
             $pdf = $this->enUnePasse($vue, $lignes, $donnees, $cleLignes, $orientation);
 
             if (! $inline) {
@@ -92,12 +98,14 @@ class PdfParLots
             ]);
         }
 
-        // Le decoupage echange de la memoire contre du temps : sans ces deux
-        // relevements, on troquerait un mode de panne contre un autre.
-        ini_set('memory_limit', '512M');
-        set_time_limit(300);
+        // Conserver le plafond PHP si le rapport dimensionne ses propres lots.
+        // Les exports historiques conservent leur budget et leur taille de lot.
+        if ($tailleLot === null) {
+            ini_set('memory_limit', '512M');
+            set_time_limit(300);
+        }
 
-        $chemin = $this->fusionner($vue, $lignes, $donnees, $cleLignes, $orientation);
+        $chemin = $this->fusionner($vue, $lignes, $donnees, $cleLignes, $orientation, $tailleLot);
 
         // Un gros document passe par un fichier temporaire : le relire d'un
         // bloc en memoire annulerait le benefice du decoupage, on le diffuse.
@@ -128,28 +136,36 @@ class PdfParLots
         Collection $lignes,
         array $donnees,
         string $cleLignes,
-        string $orientation
+        string $orientation,
+        ?int $tailleLot,
     ): string {
         $dossier = storage_path('app/temp');
         if (! is_dir($dossier) && ! @mkdir($dossier, 0755, true) && ! is_dir($dossier)) {
             throw new \RuntimeException('Impossible de préparer le dossier temporaire PDF.');
         }
 
-        $lots = $lignes->chunk(self::LIGNES_PAR_LOT)->values();
+        $parLot = $tailleLot ?? self::LIGNES_PAR_LOT;
+        $lots = $lignes->chunk($parLot)->values();
         $dernier = $lots->count() - 1;
         $fichiers = [];
 
         $final = null;
 
         try {
+            $fusion = new Fpdi();
             foreach ($lots as $index => $lot) {
                 $pdf = Pdf::loadView($vue, $donnees + [
                     $cleLignes => $lot,
                     'isFirstChunk' => $index === 0,
                     'isLastChunk' => $index === $dernier,
-                    'rowOffset' => $index * self::LIGNES_PAR_LOT,
+                    'rowOffset' => $index * $parLot,
+                    'pageOffset' => $fusion->PageNo(),
                 ])->setPaper('a4', $orientation);
 
+                // En fusion, les fontes complètes seraient réembarquées à chaque lot.
+                if ($tailleLot !== null) {
+                    $pdf->setOption('isFontSubsettingEnabled', true);
+                }
                 $chemin = $dossier.'/lot_'.uniqid('', true).'_'.$index.'.pdf';
                 // Enregistrer le chemin AVANT l'écriture, même en cas de fichier partiel.
                 $fichiers[] = $chemin;
@@ -159,11 +175,11 @@ class PdfParLots
                 }
 
                 unset($pdf, $contenu);
-            }
+                // DomPDF garde des références circulaires entre les cadres et leurs parents.
+                gc_collect_cycles();
 
-            $fusion = new Fpdi();
-            foreach ($fichiers as $fichier) {
-                $pages = $fusion->setSourceFile($fichier);
+                // Le prochain lot repart du nombre réel de pages, pas du nombre de lignes.
+                $pages = $fusion->setSourceFile($chemin);
                 for ($page = 1; $page <= $pages; $page++) {
                     $modele = $fusion->importPage($page);
                     $taille = $fusion->getTemplateSize($modele);
