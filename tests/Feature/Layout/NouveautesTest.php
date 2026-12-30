@@ -25,6 +25,23 @@ class NouveautesTest extends TestCase
         ],
     ];
 
+    public function test_les_annonces_lmd_suivent_les_droits_du_registre_et_des_departements(): void
+    {
+        $compte = User::factory()->create();
+        $titres = fn () => array_column(Nouveautes::pour($compte)['entrees'], 'titre');
+        $jury = 'Préparer les documents de la bonne année';
+        $arbre = 'Retrouver les parcours incomplets';
+        foreach (['lmd.bulletins.export.bulk', 'lmd.departements.view', 'module.lmd.access', 'lmd.jury.view'] as $droit) {
+            $compte->givePermissionTo(Permission::findOrCreate($droit, 'web'));
+            self::assertNotContains($jury, $titres());
+        }
+        self::assertContains($arbre, $titres());
+        $compte->givePermissionTo(Permission::findOrCreate('lmd.bulletins.view', 'web'));
+        self::assertNotContains($jury, $titres());
+        $compte->givePermissionTo(Permission::findOrCreate('identity.registrar', 'web'));
+        self::assertContains($jury, $titres());
+    }
+
     public function test_une_entree_n_apparait_qu_a_qui_a_une_de_ses_permissions(): void
     {
         foreach (['paiements.create', 'paiements.create.non_cash', 'students.view'] as $p) {

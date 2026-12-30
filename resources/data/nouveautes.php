@@ -47,6 +47,24 @@ return [
             'permissions' => ['paiements.view', 'paiements.view_own'],
         ],
         [
+            'titre' => 'Préparer les documents de la bonne année',
+            'icone' => 'fa-calendar-check',
+            'texte' => 'Changez d’année dans le registre des jurys, puis ouvrez « Préparer un jury ». La fenêtre reprend cette année pour la sélection des classes et les exports PDF et Excel.',
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/dec30-registre-documents-avant.webp',
+                'apres' => 'images/nouveautes/2026-12/dec30-registre-documents-apres.webp',
+                'format' => 'bureau',
+                'legende' => 'Le registre affiche 2025-2026. La préparation du jury reprend désormais cette année au lieu de 2026-2027. Données fictives.',
+            ],
+            'si' => 'preparation_jury_registre',
+        ],
+        [
+            'titre' => 'Retrouver les parcours incomplets',
+            'icone' => 'fa-sitemap',
+            'texte' => 'Dans Départements, les classes dont la mention ou le domaine manque apparaissent dans une rubrique dédiée. Sur téléphone, la barre de navigation réserve une place à l’assistant pour garder les filtres accessibles.',
+            'si' => 'arbre_departements',
+        ],
+        [
             'titre' => 'Choisir les classes du jury',
             'icone' => 'fa-graduation-cap',
             'texte' => 'Filtrez les classes par année, département et parcours. Dans Harmonisation, repérez celles pour lesquelles il reste à préparer un jury.',

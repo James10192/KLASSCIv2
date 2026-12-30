@@ -1,3 +1,4 @@
+@include('esbtp.lmd.partials.navigation-mobile')
 <style>
 .jhm [x-cloak], .jhm [hidden] { display:none!important }
 .jhm { --ink:#0f213b; --blue:#0453cb; --line:#dce3ef; --light:#f4f8ff; color:var(--ink); font: .93rem/1.45 system-ui,sans-serif; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }

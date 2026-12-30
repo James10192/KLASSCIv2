@@ -125,6 +125,14 @@ final class DepartementsLmdController extends Controller
             $rattachements[] = ['classe_id' => $id, 'departement_id' => $d['id']];
         }
         $origines = $edition ? $this->origines() : [];
+        [$domaines, $sans_parcours] = $this->arbreFormations($classes, $edition);
+
+        return [compact('annees', 'annee', 'version', 'actif', 'droits', 'domaines', 'departements', 'sans_parcours', 'rattachements', 'origines'), $classes];
+    }
+
+    /** Parcours visibles et classes orphelines issus du même périmètre autorisé. */
+    private function arbreFormations(\Illuminate\Support\Collection $classes, bool $edition): array
+    {
         $parParcours = $classes->groupBy('parcours_id');
         $domaines = [];
         $classe = fn ($c) => ['id' => $c->id, 'nom' => $c->name];
@@ -165,7 +173,7 @@ final class DepartementsLmdController extends Controller
             $domaines[] = ['id' => null, 'nom' => 'Domaine non renseigné', 'mentions' => array_values($incomplets)];
         }
 
-        return [compact('annees', 'annee', 'version', 'actif', 'droits', 'domaines', 'departements', 'sans_parcours', 'rattachements', 'origines'), $classes];
+        return [$domaines, $sans_parcours];
     }
 
     public function enregistrer(Request $r): array

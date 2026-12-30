@@ -13,6 +13,10 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+## Préparation des documents de jury LMD
+
+Le [journal FR et EN](https://github.com/James10192/klassci-landing/commit/0f7f6e6f551f72a8788da38361ae20915a7a17a2) et le comparatif du registre complètent la livraison #2141. [Recette Chromium](https://github.com/James10192/KLASSCIv2/actions/runs/52667928215) sur c13e66f84 et 2e7161930, avec données fictives et fenêtres de 1440 × 900 et de 390 × 844. Le changement d’année déclenche une demande pour la bonne année. Le cadrage bureau montre le registre et le formulaire sur les deux versions.
+
 ## Suivi financier et sélection annuelle des jurys
 
 Le suivi par classe, le suivi par catégorie sur téléphone et les filtres du jury sont présentés dans la modale et le [journal bilingue](https://github.com/James10192/klassci-landing/pull/86). Les [comparatifs Chromium](https://github.com/James10192/KLASSCIv2/actions/runs/52658139109) utilisent des données fictives sur les vues Blade de l’ancien et du nouveau code. Le visuel des soldes sépare les montants imputés, les dettes par frais et le reste annuel. Les cartes se lisent sur 390 pixels. La sélection des jurys écarte la classe de l’année précédente.
@@ -42,4 +46,3 @@ Les 100 lignes présentes à c04fe06e sont regroupées en 20 annonces par métie
 Les 25 demandes des 18 et 19 décembre sont regroupées dans les 21 entrées de décembre consacrées aux diplômes, aux bilans, aux plannings, aux inscriptions, aux notes et aux résultats. Six comparatifs illustrent les changements dans la fenêtre Nouveautés.
 
 [Changelog public français et anglais](https://github.com/James10192/klassci-landing/commit/0615da13ef55c5caa63c3043b65f5ae3a2e0d29c) publié par la PR 75.
-- LMD — Les documents de jury suivent l’année du registre. Les départements affichent les branches incomplètes et l’assistant mobile laisse les filtres accessibles.

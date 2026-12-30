@@ -2,6 +2,7 @@
 @section('title', 'Jurys de délibération LMD')
 
 @push('styles')
+@include('esbtp.lmd.partials.navigation-mobile')
 <style>
 [x-cloak]{display:none !important;}
 .juy-hero{background:linear-gradient(135deg,#0a3d8f,#0453cb,#3b7ddb);border-radius:18px;padding:2rem 2.5rem 1.5rem;color:#fff;margin-bottom:1.25rem;}
