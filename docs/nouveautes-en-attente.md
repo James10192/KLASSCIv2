@@ -13,9 +13,9 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
-- 2026-12-30 · Sur téléphone, les cartes du suivi par catégorie gardent les sommes versées et les crédits dans la largeur de l’écran.
+## Suivi financier et sélection annuelle des jurys
 
-- 2026-12-30 · Rapprochement des frais et des versements — soldes individuels, crédits, montants à ventiler et échu avec reports sur les fiches, tableaux, suivis et exports.
+Le suivi par classe, le suivi par catégorie sur téléphone et les filtres du jury sont présentés dans la modale et le [journal bilingue](https://github.com/James10192/klassci-landing/pull/86). Les [comparatifs Chromium](https://github.com/James10192/KLASSCIv2/actions/runs/52658139109) utilisent des données fictives sur les vues Blade de l’ancien et du nouveau code. Le visuel des soldes sépare les montants imputés, les dettes par frais et le reste annuel. Les cartes se lisent sur 390 pixels. La sélection des jurys écarte la classe de l’année précédente.
 
 ## Démonstration Nanan du 28 décembre 2026
 
@@ -42,5 +42,4 @@ Les 100 lignes présentes à c04fe06e sont regroupées en 20 annonces par métie
 Les 25 demandes des 18 et 19 décembre sont regroupées dans les 21 entrées de décembre consacrées aux diplômes, aux bilans, aux plannings, aux inscriptions, aux notes et aux résultats. Six comparatifs illustrent les changements dans la fenêtre Nouveautés.
 
 [Changelog public français et anglais](https://github.com/James10192/klassci-landing/commit/0615da13ef55c5caa63c3043b65f5ae3a2e0d29c) publié par la PR 75.
-- Jurys LMD — Sélection annuelle des classes, filtres département et parcours, préparation depuis les départements et suivi des classes sans jury dans Harmonisation.
 - LMD — Les documents de jury suivent l’année du registre. Les départements affichent les branches incomplètes et l’assistant mobile laisse les filtres accessibles.
