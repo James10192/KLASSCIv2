@@ -13,6 +13,7 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-30 · Dans Rôles standards et les profils personnalisés, le super administrateur peut déléguer les droits de caisse sans les recevoir.
 - 2026-12-30 · #2151 · Caisse — Remise d’un trop-perçu, décharge, droits de date et de clôture, journal et export Excel.
 
 ## Préparation des documents de jury LMD
