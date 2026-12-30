@@ -54,4 +54,10 @@
     .dpt .dpt-changes td[data-label]::before{content:attr(data-label);font-weight:600;color:#033a8e}
 }
 @media print{.dpt .dpt-guide{display:none}}
+.dpt .dpt-diagnostic{border-left:4px solid var(--blue);padding-block:.4rem;overflow-wrap:anywhere}
+.dpt .dpt-diagnostic .dpt-count{display:inline-block;font-variant-numeric:tabular-nums}
+.dpt .dpt-diagnostic .jhm-scroll{max-height:42vh}
+.dpt .dpt-diagnostic td:last-child{font-weight:650;color:#033a8e;font-variant-numeric:tabular-nums}
+@media(max-width:576px){.dpt .dpt-diagnostic td[data-label]{grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:.5rem}}
+@media print{.dpt .dpt-diagnostic .jhm-scroll{max-height:none}}
 </style>

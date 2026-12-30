@@ -74,6 +74,46 @@ class DepartementsLmdTest extends TestCase
         $this->assertSame(2, DB::table('esbtp_annee_universitaires')->where('name', '2027')->count());
     }
 
+    public function test_diagnostic_des_inscriptions_interannuelles_sans_donnees_individuelles(): void
+    {
+        DB::statement('CREATE TABLE esbtp_inscriptions(id INTEGER PRIMARY KEY,classe_id INTEGER,annee_universitaire_id INTEGER,etudiant_id INTEGER,status TEXT,deleted_at TEXT)');
+        DB::statement("INSERT INTO esbtp_annee_universitaires VALUES(3,'2025',0,NULL,NULL)");
+        $inscriptions = [];
+        // 7 classes et 216 inscriptions sur un parcours, 6 classes et 75 sur l’autre.
+        foreach ([30, 30, 30, 30, 30, 30, 36, 12, 12, 12, 12, 12, 15] as $i => $effectif) {
+            DB::table('esbtp_classes')->insert([
+                'id' => 100 + $i, 'name' => "Classe fictive $i", 'systeme_academique' => 'LMD',
+                'parcours_id' => $i < 7 ? 1 : 2, 'annee_universitaire_id' => 3,
+            ]);
+            for ($j = 0; $j < $effectif; $j++) {
+                $inscriptions[] = [
+                    'etudiant_id' => count($inscriptions) + 1, 'classe_id' => 100 + $i,
+                    'annee_universitaire_id' => 1, 'status' => 'active',
+                ];
+            }
+        }
+        foreach (array_chunk($inscriptions, 100) as $lot) {
+            DB::table('esbtp_inscriptions')->insert($lot);
+        }
+        DB::statement("INSERT INTO esbtp_inscriptions(classe_id,annee_universitaire_id,etudiant_id,status,deleted_at)
+            VALUES(100,1,1,'active',NULL),(100,1,292,'en_attente',NULL),(100,1,293,'active','2026-01-01'),
+                  (100,3,294,'active',NULL),(1,1,295,'active',NULL),(5,1,296,'active',NULL)");
+
+        DB::statement('CREATE TABLE esbtp_etudiants(id INTEGER PRIMARY KEY,deleted_at TEXT)');
+        DB::statement('INSERT INTO esbtp_etudiants(id) SELECT DISTINCT etudiant_id FROM esbtp_inscriptions');
+        $url = route('departements.etat');
+        $diagnostic = $this->getJson($url)->assertOk()->assertJsonPath('diagnostic.total', 291)
+            ->assertJsonCount(13, 'diagnostic.classes')->json('diagnostic');
+        $this->assertSame(['id' => 100, 'nom' => 'Classe fictive 0', 'parcours' => 'IA', 'origine' => '2025', 'effectif' => 30], $diagnostic['classes'][0]);
+        $this->assertSame(216, collect($diagnostic['classes'])->where('parcours', 'IA')->sum('effectif'));
+        $this->getJson($url.'?annee=3')->assertOk()->assertJsonPath('diagnostic', ['total' => 0, 'classes' => []]);
+        $this->actingAs($this->agent)->getJson($url)->assertOk()->assertJsonMissingPath('diagnostic');
+        $this->gestion->revokePermissionTo('lmd.departements.manage');
+        $this->actingAs($this->gestion)->getJson($url)->assertOk()->assertJsonMissingPath('diagnostic');
+        $this->assertDatabaseCount('esbtp_inscriptions', 297);
+        $this->assertDatabaseCount('lmd_departement_journal', 0);
+    }
+
     private function enregistrer(array $data): array
     {
         $this->postJson($this->url, ['confirmer' => false] + $data)->assertOk();

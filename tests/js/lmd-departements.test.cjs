@@ -102,3 +102,11 @@ test('Les dossiers sans domaine ou mention comptent les classes sans créer de r
     assert.equal(app.counts[0].classes, 1);
     assert.equal(app.counts[1].classes, 1);
 });
+
+test('Le diagnostic suit le changement d’année sans réutiliser les effectifs précédents', () => {
+    const app = setup();
+    app.state.diagnostic = {total: 291, classes: Array(13).fill({})};
+    assert.equal(app.diagnosticResume, '291 inscriptions actives en 2026 · 13 classes');
+    app.load({...app.state, annee: 2, annees:[{id: 2, nom:'2027'}], diagnostic:{total:1,classes:[{}]}});
+    assert.equal(app.diagnosticResume, '1 inscription active en 2027 · 1 classe');
+});

@@ -56,7 +56,10 @@ final class DepartementsLmdController extends Controller
 
     public function etat(Request $r): array
     {
-        [$etat] = $this->organisation($r);
+        [$etat, $classes] = $this->organisation($r);
+        if ($etat['droits']['manage']) {
+            $etat['diagnostic'] = $this->diagnosticInscriptions($classes, $etat['annees']);
+        }
         $etat['preparations'] = [];
         if ($etat['actif'] && PerimetreJury::peutPreparer($r->user())) {
             $autorises = $this->service->idsAutorises($r->user(), 'jurys');
@@ -71,6 +74,30 @@ final class DepartementsLmdController extends Controller
         }
 
         return $etat;
+    }
+
+    /** Les effectifs portent sur les classes autorisées, sans charger les dossiers individuels. */
+    private function diagnosticInscriptions(iterable $classes, array $annees): array
+    {
+        $libelles = array_column($annees, 'nom', 'id');
+        $lignes = [];
+        $total = 0;
+        foreach ($classes as $classe) {
+            $effectif = (int) $classe->effectif_interannuel;
+            if ($effectif < 1) {
+                continue;
+            }
+            $total += $effectif;
+            $lignes[] = [
+                'id' => $classe->id,
+                'nom' => $classe->name,
+                'parcours' => $classe->parcours?->name ?? 'Parcours non renseigné',
+                'origine' => $libelles[$classe->annee_origine_id] ?? 'Année non disponible',
+                'effectif' => $effectif,
+            ];
+        }
+
+        return ['total' => $total, 'classes' => $lignes];
     }
 
     /** Les classes chargées pour l’arbre servent aussi au calcul de l’aperçu sous verrou. */

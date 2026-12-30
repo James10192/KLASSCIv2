@@ -63,7 +63,7 @@ final class ApprovedAnnualJuryEvidence
         $classe = $jury->relationLoaded('classe') && $jury->getRelation('classe') instanceof ESBTPClasse
             ? $jury->getRelation('classe') : $jury->classe()->without(['filiere', 'annee'])->with('niveau')->first();
         if (! $classe || ! $classe->isLMD() || $classe->niveau?->anneeCoherenteAvecSonCycle() !== true
-            || (int) $classe->annee_universitaire_id !== (int) $jury->annee_universitaire_id
+            || ! ClassesAnnuelles::correspond($classe, (int) $jury->annee_universitaire_id)
             || ($jury->parcours_id !== null && (int) $jury->parcours_id !== (int) $classe->parcours_id)) {
             throw new LogicException('Périmètre annuel LMD incohérent.');
         }

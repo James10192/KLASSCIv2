@@ -32,7 +32,7 @@
             <label>Rechercher une classe<input type="search" x-model.debounce.150ms="q" placeholder="Classe ou année"></label>
             <nav aria-label="Classes" class="dsu-nav">
             @foreach($classes as $c)
-                <a href="{{ route('departements.suivi',['classe'=>$c->id]) }}" @if($classe->is($c)) aria-current="page" @endif
+                <a href="{{ route('departements.suivi',['classe'=>$c->id, 'annee'=>$c->annee_universitaire_id]) }}" @if($classe === $c) aria-current="page" @endif
                    x-show="$el.textContent.toLowerCase().includes(q.trim().toLowerCase())">
                    <strong>{{ $c->name }}</strong><small>{{ $c->anneeUniversitaire?->name }}</small>
                 </a>

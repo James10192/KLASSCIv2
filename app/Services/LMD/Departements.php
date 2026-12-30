@@ -2,7 +2,7 @@
 
 namespace App\Services\LMD;
 
-use App\Models\ESBTPClasse;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -13,18 +13,39 @@ final class Departements
 
     public function idsAutorises($user, string $usage = 'jurys'): array
     {
-        if (! $user?->is_active || ! in_array($usage, self::USAGES, true) || ! $user->can('module.lmd.access')
+        return array_keys($this->usagesAutorises($user, [$usage]));
+    }
+
+    /** La même lecture couvre les permissions départementales des différents volets du suivi. */
+    private function usagesAutorises($user, array $usages): array
+    {
+        $usages = array_intersect(self::USAGES, $usages);
+        if (! $usages || ! $user?->is_active || ! $user->can('module.lmd.access')
             || ! $user->can('lmd.departements.view') || ! Schema::hasTable('lmd_departements')) {
             return [];
         }
         $q = DB::table('lmd_departements as d')->join('lmd_departement_annees as a', 'a.annee', '=', 'd.annee')
             ->where('a.actif', true)->where('d.archive', false);
-        if (! $user->can('lmd.departements.all')) {
-            $q->join('lmd_departement_responsables as r', 'r.departement_id', '=', 'd.id')
-                ->where('r.user_id', $user->id)->whereJsonContains('r.usages', $usage);
+        if ($user->can('lmd.departements.all')) {
+            return array_fill_keys($q->pluck('d.id')->all(), $usages);
         }
 
-        return $q->pluck('d.id')->map(fn ($id) => (int) $id)->all();
+        $droits = [];
+        $affectations = $q->join('lmd_departement_responsables as r', 'r.departement_id', '=', 'd.id')
+            ->where('r.user_id', $user->id)->get(['d.id', 'r.usages']);
+        foreach ($affectations as $ligne) {
+            $accordes = json_decode($ligne->usages, true);
+            if (! is_array($accordes) || ! array_is_list($accordes)) {
+                continue;
+            }
+            foreach ($usages as $usage) {
+                if (in_array($usage, $accordes, true)) {
+                    $droits[(int) $ligne->id][] = $usage;
+                }
+            }
+        }
+
+        return $droits;
     }
 
     public function autorise($user, $jury, string $usage = 'jurys'): bool
@@ -34,25 +55,41 @@ final class Departements
         return $ids && in_array($this->carte([$jury])[$jury->id]['id'] ?? null, $ids, true);
     }
 
-    public function idsClasses($user, string $usage = 'jurys'): array
+    /** Un identifiant seul ne doit jamais ouvrir les bulletins d'une autre année. */
+    public function idsClasses($user, string $usage = 'jurys', ?int $annee = null): array
     {
-        $ids = $this->idsAutorises($user, $usage);
-        if (! $ids) {
-            return [];
-        }
-        $annees = DB::table('lmd_departements')->whereIn('id', $ids)->distinct()->pluck('annee');
-        $classes = $this->classes($annees);
-        $carte = $this->affectations($classes, $this->definitions($annees));
-
-        return array_keys(array_filter($carte, fn ($dep) => in_array($dep['id'], $ids, true)));
+        return $this->classesParUsage($user, [$usage])[$usage]
+            ->filter(fn ($c) => $c->annee_universitaire_id == ($annee ?? $c->annee_origine_id))
+            ->modelKeys();
     }
 
-    public function classes($annees, ?array $ids = null)
+    /** Un seul catalogue de classes et une seule carte, même pour plusieurs usages. */
+    public function classesParUsage($user, array $usages): array
     {
-        return ESBTPClasse::whereIn('annee_universitaire_id', $annees)->where('systeme_academique', 'LMD')
-            ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))
-            ->with(['parcours:id,name,mention_id', 'parcours.mention:id,name,domaine_id', 'parcours.mention.domaine:id,name'])
-            ->orderBy('name')->get(['id', 'name', 'annee_universitaire_id', 'parcours_id']);
+        $droits = $this->usagesAutorises($user, $usages);
+        $resultat = [];
+        foreach ($usages as $usage) {
+            $resultat[$usage] = new Collection;
+        }
+        if (! $droits) {
+            return $resultat;
+        }
+        $annees = DB::table('lmd_departements')->whereIn('id', array_keys($droits))->distinct()->pluck('annee');
+        $classes = ClassesAnnuelles::catalogue($annees, null, true);
+        $carte = $this->affectationsAnnuelles($classes, $this->definitions($annees));
+        foreach ($classes as $classe) {
+            $id = $carte[$classe->annee_universitaire_id][$classe->id]['id'] ?? null;
+            foreach ($droits[$id] ?? [] as $usage) {
+                $resultat[$usage]->push($classe);
+            }
+        }
+
+        return $resultat;
+    }
+
+    public function classes($annees, ?array $ids = null): Collection
+    {
+        return ClassesAnnuelles::catalogue($annees, $ids);
     }
 
     public function definitions($annees): array
@@ -62,8 +99,19 @@ final class Departements
                 'origine' => $d->origine, 'annee' => (int) $d->annee, 'regles' => json_decode($d->regles, true, 512, JSON_THROW_ON_ERROR)])->all();
     }
 
-    /** L'exception retire seulement le département concerné. La règle positive la plus précise restante l'emporte. */
+    /** Compatibilité des formulaires de département, toujours limités à une seule année. */
     public function affectations(iterable $classes, array $departements): array
+    {
+        $carte = $this->affectationsAnnuelles($classes, $departements);
+        if (count($carte) > 1) {
+            throw new \LogicException('Utilisez la carte annuelle pour plusieurs années.');
+        }
+
+        return reset($carte) ?: [];
+    }
+
+    /** L'exception retire seulement le département concerné. La règle positive la plus précise restante l'emporte. */
+    public function affectationsAnnuelles(iterable $classes, array $departements): array
     {
         $index = $proprietaires = $resultats = [];
         foreach ($departements as $i => $d) {
@@ -93,7 +141,7 @@ final class Departements
                         continue;
                     }
                     if ($inclure) {
-                        $resultats[$c->id] = $departements[$i];
+                        $resultats[$c->annee_universitaire_id][$c->id] = $departements[$i];
                         break 2;
                     }
                     $ignores[$i] = true;
@@ -117,14 +165,14 @@ final class Departements
         }
         $figes = DB::table('lmd_departement_jurys')->whereIn('jury_id', $jurys->pluck('id'))->get()->keyBy('jury_id');
         $aCalculer = $jurys->reject(fn ($j) => $figes->has($j->id))->pluck('classe_id')->unique()->all();
-        $affectations = $aCalculer ? $this->affectations($this->classes($annees, $aCalculer), $this->definitions($annees)) : [];
+        $affectations = $aCalculer ? $this->affectationsAnnuelles($this->classes($annees, $aCalculer), $this->definitions($annees)) : [];
         $carte = [];
         foreach ($jurys as $jury) {
             if (! $annees->contains($jury->annee_universitaire_id)) {
                 continue;
             }
             $snapshot = $figes->get($jury->id);
-            $d = $affectations[$jury->classe_id] ?? null;
+            $d = $affectations[$jury->annee_universitaire_id][$jury->classe_id] ?? null;
             if ($d && $d['annee'] != $jury->annee_universitaire_id) {
                 $d = null;
             }

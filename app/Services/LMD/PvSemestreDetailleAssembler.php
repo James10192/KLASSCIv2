@@ -60,7 +60,7 @@ class PvSemestreDetailleAssembler
     public function pourPreparation(ESBTPClasse $classe, ESBTPAnneeUniversitaire $annee, int $semestre): array
     {
         $classe->loadMissing(['filiere', 'niveau', 'parcours']);
-        $bulletins = $this->charger(ESBTPLMDBulletin::query()
+        $bulletins = $this->charger(ESBTPLMDBulletin::query()->cohorteInterannuelle()
             ->where('classe_id', $classe->id)
             ->where('annee_universitaire_id', $annee->id)
             ->where('semestre', $semestre));
