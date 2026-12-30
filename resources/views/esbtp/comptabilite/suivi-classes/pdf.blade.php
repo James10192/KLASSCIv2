@@ -12,17 +12,17 @@
         <tr>
             <td class="pdf-kpi-cell"><div class="pdf-kpi-label">Attendu</div><div class="pdf-kpi-value">{{ number_format($rapport['totaux']['attendu'], 0, ',', ' ') }}</div></td>
             <td class="pdf-kpi-cell"><div class="pdf-kpi-label">Règlements imputés</div><div class="pdf-kpi-value">{{ number_format($rapport['totaux']['regle'], 0, ',', ' ') }}</div></td>
-            <td class="pdf-kpi-cell"><div class="pdf-kpi-label">Reste à payer</div><div class="pdf-kpi-value">{{ number_format($rapport['totaux']['restant'], 0, ',', ' ') }}</div></td>
+            <td class="pdf-kpi-cell"><div class="pdf-kpi-label">{{ $rapport['filtered_category'] ? 'Reste par frais' : 'Reste annuel' }}</div><div class="pdf-kpi-value">{{ number_format($rapport['totaux'][$rapport['filtered_category'] ? 'restant' : 'reste_annuel'], 0, ',', ' ') }}</div></td>
             <td class="pdf-kpi-cell"><div class="pdf-kpi-label">Échu impayé</div><div class="pdf-kpi-value">{{ number_format($rapport['totaux']['echu'], 0, ',', ' ') }}</div></td>
         </tr>
     </table>
-    <p class="sfc-note">Montants dans la monnaie de l'établissement. Le « reste à payer » découle des échéanciers et des règlements ventilés. Les reliquats historiques ne sont pas ajoutés aux frais annuels une seconde fois. Les encaissements de caisse ne se déduisent pas d'une ventilation par catégorie. Pris en charge : versements d’organismes financeurs, nets, ventilés, validés et hors reliquats, à ne pas additionner aux règlements imputés.</p>
+    <p class="sfc-note">Montants dans la monnaie de l'établissement. Le reste par frais suit les imputations. Le reste annuel additionne les dettes positives par inscription, hors arriérés. La part à ventiler comprend les crédits. Les reliquats historiques ne sont pas ajoutés aux frais annuels une seconde fois. Les encaissements de caisse ne se déduisent pas d'une ventilation par catégorie. Pris en charge : versements d’organismes financeurs, nets, ventilés, validés et hors reliquats, à ne pas additionner aux règlements imputés.</p>
     <table class="pdf-detail-table sfc-report">
         <thead>
         <tr>
             <th>Classe</th><th>Effectif</th><th class="money">Attendu</th><th class="money">Réglé</th><th class="money">Pris en charge (net)</th>
             @unless($rapport['filtered_category'])<th class="money">Caisse nette</th><th class="money">Écart d'imputation</th>@endunless
-            <th class="money">Reste</th><th class="money">Échu</th><th class="money">Taux</th>
+            <th class="money">Reste par frais</th><th class="money">Échu</th><th class="money">Taux</th>
         </tr>
         </thead>
         <tbody>
@@ -54,4 +54,29 @@
         </tr>
         </tbody>
     </table>
+    @unless($rapport['filtered_category'])
+        <p class="sfc-note">Situation annuelle par classe. Un crédit individuel ne réduit jamais le reste d’un autre inscrit. Le solde signé correspond à l’attendu moins le net validé.</p>
+        <table class="pdf-detail-table sfc-report">
+            <thead>
+                <tr>
+                    <th>Classe</th>
+                    <th class="money">Net validé année</th>
+                    <th class="money">Solde annuel signé</th>
+                    <th class="money">Reste annuel</th>
+                    <th class="money">À ventiler</th>
+                    <th class="money">Dont crédits</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($rapport['classes']->concat([['classe' => 'TOTAL GÉNÉRAL', ...$rapport['totaux']]]) as $ligne)
+                    <tr @class(['total' => $loop->last])>
+                        <td>{{ $ligne['classe'] }}</td>
+                        @foreach(['net_valide', 'solde_annuel', 'reste_annuel', 'a_ventiler', 'credit'] as $champ)
+                            <td class="money">{{ number_format($ligne[$champ], 0, ',', ' ') }}</td>
+                        @endforeach
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endunless
 </x-pdf-document>

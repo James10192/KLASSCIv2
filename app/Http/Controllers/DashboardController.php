@@ -34,10 +34,8 @@ use App\Models\ESBTPInscription;
 use App\Models\ESBTPTeacher;
 use App\Models\ESBTPSystemSetting;
 use App\Models\ESBTPEtablissement;
-use App\Models\ESBTPPaiement;
-use App\Models\ESBTPFraisSubscription;
+use App\Services\Finances\ResumeEtudiant;
 use App\Services\RelanceCalculationService;
-use App\Models\ESBTPInscriptionEcheancierSnapshot;
 use App\Models\ESBTPLMDResultatUE;
 use App\Enums\JustificationStatus;
 use App\Helpers\SettingsHelper;
@@ -1068,48 +1066,37 @@ class DashboardController extends Controller
         return ['total' => $total, 'derniere' => $derniere];
     }
 
-    /**
-     * Reste dû de l'inscription et prochaine tranche à régler.
-     *
-     * Même arithmétique que « Mes paiements » (frais dus + reliquats entrants
-     * − net encaissé). La tranche vient de l'échéancier figé de l'inscription
-     * quand il existe ; on ne le recalcule pas depuis un tableau de bord.
-     */
+    /** Lecture seule : même reste global que les fiches, sans rafraîchir un snapshot en GET. */
     private function financesInscription(ESBTPInscription $inscription): array
     {
-        $totalFrais = ESBTPFraisSubscription::dueAmountForInscription($inscription->id);
-        $totalReliquats = app(RelanceCalculationService::class)->reliquatAnterieur($inscription);
-        $totalAttendu = $totalFrais + $totalReliquats;
-        $totalPaye = ESBTPPaiement::netPaidForInscription((int) $inscription->id);
-        $resteDu = max(0, $totalAttendu - $totalPaye);
-
+        $resume = app(ResumeEtudiant::class)->pour($inscription);
         $prochaine = null;
-        if ($resteDu > 0) {
-            // Un instantane d'echeancier n'existe que si une regle couvre
-            // l'inscription : la plupart des dossiers n'en ont pas, et lire
-            // ->payload sur null faisait echouer tout le bloc financier — le
-            // reste du s'affichait « indisponible » alors qu'il est connu.
-            $snapshot = ESBTPInscriptionEcheancierSnapshot::where('inscription_id', $inscription->id)->first();
-            $ligne = collect($snapshot?->payload['due_lines'] ?? [])
-                ->filter(fn ($l) => (float) ($l['remaining_amount'] ?? 0) > 0 && ! empty($l['due_date']))
+        if ($resume['courant'] > 0) {
+            $calcul = app(RelanceCalculationService::class);
+            $calcul->preloadForInscriptions(collect([$inscription]));
+            $state = $calcul->getFinancialState($inscription);
+            $ligne = collect($state['due_lines'])
+                ->filter(fn ($l) => $l['remaining_amount'] > 0 && ! empty($l['due_date']))
                 ->sortBy('due_date')
                 ->first();
-
             if ($ligne) {
                 $echeance = Carbon::parse($ligne['due_date'])->addDays((int) ($ligne['grace_days'] ?? 0))->startOfDay();
                 $prochaine = [
                     'label' => (string) ($ligne['label'] ?? 'Prochaine tranche'),
                     'date' => $echeance,
-                    'montant' => (float) $ligne['remaining_amount'],
+                    'montant' => min($resume['courant'], (float) $ligne['remaining_amount']),
                     'en_retard' => $echeance->lt(now()->startOfDay()),
                 ];
             }
         }
 
         return [
-            'total_attendu' => round($totalAttendu, 2),
-            'total_paye' => round($totalPaye, 2),
-            'reste_du' => round($resteDu, 2),
+            'total_attendu' => $resume['du'],
+            'total_paye' => $resume['paye'],
+            'reste_annuel' => $resume['courant'],
+            'credit' => $resume['credit'],
+            'arrieres' => $resume['arrieres'],
+            'reste_du' => $resume['total'],
             'prochaine_echeance' => $prochaine,
         ];
     }

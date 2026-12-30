@@ -427,17 +427,19 @@
         </div>
     @else
         <div class="dw-grid">
+            @php
+                $financesWidgets = app(\App\Domain\Comptabilite\TableauDeBord\IndicateursWidgetsFinanciers::class);
+            @endphp
             @foreach ($widgets as $widget)
                 @php
                     $size = $widget['size'] ?? 'sm';
-                    // Cache HTML 60s par user × widget. Évite N queries DB par hit dashboard
-                    // sur le hot path (login → /dashboard/widgets, ~1500 hits/jour/tenant).
-                    $cacheKey = "dw:widget:{$widget['key']}:user:" . ($user->id ?? 0);
-                    $rendered = \Illuminate\Support\Facades\Cache::remember(
-                        $cacheKey,
-                        60,
-                        fn () => view($widget['partial'], ['widget' => $widget, 'user' => $user])->render()
-                    );
+                    $render = fn () => view($widget['partial'], ['widget' => $widget, 'user' => $user, 'financesWidgets' => $financesWidgets])->render();
+                    // Un règlement validé doit être visible dès le prochain affichage.
+                    $rendered = str_starts_with($widget['key'], 'paiements.')
+                        ? $render()
+                        : \Illuminate\Support\Facades\Cache::remember(
+                            "dw:widget:{$widget['key']}:user:" . ($user->id ?? 0), 60, $render
+                        );
                 @endphp
                 <div class="dw-grid-cell dw-grid-cell--{{ $size }}">
                     {!! $rendered !!}

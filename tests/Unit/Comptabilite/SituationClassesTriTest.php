@@ -45,4 +45,15 @@ final class SituationClassesTriTest extends TestCase
 
         $this->assertSame(['BTS 10', 'BTS 1'], array_column($surveiller, 'classe'));
     }
+
+    public function test_le_tri_par_reste_annuel_ne_reclame_pas_une_ventilation_soldée(): void
+    {
+        $classes = [
+            [...$this->ligne('Soldé', 20000, 0, 75), 'reste_annuel' => 0],
+            [...$this->ligne('Débiteur', 10000, 5000, 90), 'reste_annuel' => 10000],
+        ];
+
+        $this->assertSame('Débiteur', SituationClassesService::trier($classes, 'reste')[0]['classe']);
+        $this->assertSame('Soldé', SituationClassesService::trier($classes, 'reste', true)[0]['classe']);
+    }
 }

@@ -821,14 +821,9 @@ class ESBTPInscriptionPaiementController extends Controller
     }
 
 
-    /**
-     * Prévisualiser la situation financière de l'étudiant pour cette inscription
-     */
-    public function previewSituationFinanciere(ESBTPInscription $inscription)
+    /** Le document et son aperçu ont le même périmètre que les deux fiches. */
+    private function donneesSituationFinanciere(ESBTPInscription $inscription): array
     {
-        app(EnrollmentAmountVisibility::class)->abortIfHidden(auth()->user());
-
-        // Charger toutes les données nécessaires
         $inscription->load([
             "etudiant.user",
             "etudiant.parents",
@@ -841,7 +836,6 @@ class ESBTPInscriptionPaiementController extends Controller
             "paiements.fraisCategory",
         ]);
 
-        // Récupérer les frais souscrits pour cette inscription
         $fraisSouscrits = ESBTPFraisSubscription::where(
             "inscription_id",
             $inscription->id,
@@ -850,44 +844,40 @@ class ESBTPInscriptionPaiementController extends Controller
             ->with(["fraisCategory"])
             ->get();
 
-        // Récupérer les reliquats liés à cette inscription (entrants) - comme inscriptions.show
-        $reliquatsEntrants = \App\Models\ESBTPReliquatDetail::where(
-            "inscription_destination_id",
-            $inscription->id,
-        )
-            ->with([
-                "inscriptionSource.anneeUniversitaire",
-                "fraisSubscription.fraisCategory",
-                "fraisSubscription.selectedOption",
-            ])
-            ->actifs()
-            ->get();
+        $situation = app(\App\Services\Finances\SituationFinanciereEtudiant::class)
+            ->pour((int) $inscription->etudiant_id, (int) $inscription->id);
+        $parFrais = ESBTPPaiement::netPaidByCategory((int) $inscription->id);
+        $bilan = \App\Services\Finances\BilanAnnuelInscription::calculer(
+            $fraisSouscrits, $inscription->paiements, $parFrais
+        );
 
-        $totalReliquats = $reliquatsEntrants->sum("solde_restant");
-
-        // Calculer les totaux
-        $totalFraisAnnee = ESBTPFraisSubscription::dueAmountForInscription($inscription->id);
-        $totalAttendu = $totalFraisAnnee + $totalReliquats; // Total = Année courante + Reliquats
-
-        // Inclure TOUS les paiements validés (y compris reliquats)
-        $totalPaye = \App\Models\ESBTPPaiement::netPaidForInscription((int) $inscription->id);
-
-        $soldeRestant = $totalAttendu - $totalPaye;
-
-        // Statistiques
-        $statistiques = [
-            "total_frais_annee" => $totalFraisAnnee, // Frais année courante uniquement
-            "total_attendu" => $totalAttendu, // Frais année + reliquats
-            "total_paye" => $totalPaye, // Tous les paiements validés
-            "total_reliquats" => $totalReliquats,
-            "solde_restant" => $soldeRestant,
-            "pourcentage_paye" =>
-                $totalAttendu > 0
-                    ? round(($totalPaye / $totalAttendu) * 100, 2)
-                    : 0,
+        // Les versements et les crédits de l'année ne compensent pas les arriérés.
+        $ligne = $situation['annees']->firstWhere('inscription_id', $inscription->id);
+        $statistiques = $bilan + [
+            'total_attendu' => $bilan['attendu'],
+            'total_paye' => $bilan['net_valide'],
+            'solde_restant' => $bilan['solde_annuel'],
+            'pourcentage_paye' => $bilan['attendu'] > 0
+                ? min(100, round($bilan['net_valide'] / $bilan['attendu'] * 100, 2)) : 0,
+            'reporte' => $ligne['reporte'] ?? 0.0,
+            'total_dossier' => $ligne ? $situation['total'] : $bilan['reste_annuel'],
+            'autres_annees' => $ligne ? $situation['arrieres'] : 0.0,
         ];
 
-        // Récupérer les paramètres de l'établissement
+        $fraisSouscrits = $fraisSouscrits->unique('frais_category_id')->values();
+
+        return [$fraisSouscrits, $situation['reliquats'], $statistiques];
+    }
+
+    /**
+     * Prévisualiser la situation financière de l'étudiant pour cette inscription
+     */
+    public function previewSituationFinanciere(ESBTPInscription $inscription)
+    {
+        app(EnrollmentAmountVisibility::class)->abortIfHidden(auth()->user());
+
+        [$fraisSouscrits, $reliquatsEntrants, $statistiques] = $this->donneesSituationFinanciere($inscription);
+
         $etablissement = [
             "nom" => Setting::get("school_name", "KLASSCI"),
             "adresse" => Setting::get("school_address", ""),
@@ -928,64 +918,8 @@ class ESBTPInscriptionPaiementController extends Controller
     {
         app(EnrollmentAmountVisibility::class)->abortIfHidden(auth()->user());
 
-        // Récupérer les mêmes données que pour la preview
-        $inscription->load([
-            "etudiant.user",
-            "etudiant.parents",
-            "filiere",
-            "niveau",
-            "classe",
-            "classe.filiere",
-            "classe.niveau",
-            "anneeUniversitaire",
-            "paiements.fraisCategory",
-        ]);
+        [$fraisSouscrits, $reliquatsEntrants, $statistiques] = $this->donneesSituationFinanciere($inscription);
 
-        $fraisSouscrits = ESBTPFraisSubscription::where(
-            "inscription_id",
-            $inscription->id,
-        )
-            ->charged()
-            ->with(["fraisCategory"])
-            ->get();
-
-        // Récupérer les reliquats liés à cette inscription (entrants) - comme inscriptions.show
-        $reliquatsEntrants = \App\Models\ESBTPReliquatDetail::where(
-            "inscription_destination_id",
-            $inscription->id,
-        )
-            ->with([
-                "inscriptionSource.anneeUniversitaire",
-                "fraisSubscription.fraisCategory",
-                "fraisSubscription.selectedOption",
-            ])
-            ->actifs()
-            ->get();
-
-        $totalReliquats = $reliquatsEntrants->sum("solde_restant");
-
-        // Utiliser la même logique que la page show: PRIORITÉ à la souscription
-        $totalFraisAnnee = ESBTPFraisSubscription::dueAmountForInscription($inscription->id);
-        $totalAttendu = $totalFraisAnnee + $totalReliquats; // Total = Année courante + Reliquats
-
-        // Inclure TOUS les paiements validés (y compris reliquats)
-        $totalPaye = \App\Models\ESBTPPaiement::netPaidForInscription((int) $inscription->id);
-
-        $soldeRestant = $totalAttendu - $totalPaye;
-
-        $statistiques = [
-            "total_frais_annee" => $totalFraisAnnee, // Frais année courante uniquement
-            "total_attendu" => $totalAttendu, // Frais année + reliquats
-            "total_paye" => $totalPaye, // Tous les paiements validés
-            "total_reliquats" => $totalReliquats,
-            "solde_restant" => $soldeRestant,
-            "pourcentage_paye" =>
-                $totalAttendu > 0
-                    ? round(($totalPaye / $totalAttendu) * 100, 2)
-                    : 0,
-        ];
-
-        // Récupérer les paramètres de l'établissement
         $etablissement = [
             "nom" => Setting::get("school_name", "KLASSCI"),
             "adresse" => Setting::get("school_address", ""),
@@ -1091,6 +1025,7 @@ class ESBTPInscriptionPaiementController extends Controller
             $inscription->id,
         )
             ->where("frais_category_id", $category)
+            ->charged()
             ->first();
 
         // Si l'étudiant n'est pas souscrit à ce frais
@@ -1110,6 +1045,8 @@ class ESBTPInscriptionPaiementController extends Controller
         // Exclure les paiements rejetés et soft deleted
         $etat = app(\App\Services\Frais\EtatFraisAvantVersement::class)->pour((int) $inscription->id);
         $totalPaye = (float) ($etat['paye'][(int) $category] ?? 0);
+
+        $netValide = (float) ($etat['valide'][$category] ?? 0);
 
         // Même lecture des paiements pour le plafond et le montant affiché.
         $plafonds = $etat['reste'];
@@ -1132,6 +1069,8 @@ class ESBTPInscriptionPaiementController extends Controller
             "is_subscribed" => true,
             "montant_total" => $subscription->chargedAmount(),
             "montant_paye" => $totalPaye,
+            "montant_valide" => $netValide,
+            "montant_en_attente" => max(0.0, $totalPaye - $netValide),
             "montant_restant" => $montantRestant,
             "nom_categorie" => $fraisCategory->name,
         ]);
@@ -1156,33 +1095,27 @@ class ESBTPInscriptionPaiementController extends Controller
 
         $inscription->load(['fraisSubscriptions.fraisCategory', 'classe', 'anneeUniversitaire']);
 
-        // Single grouped query instead of N individual SUM queries
-        $paiementsParCategorie = \App\Models\ESBTPPaiement::netPaidByCategory($inscription->id);
-        $enAttente = \App\Models\ESBTPPaiement::where('inscription_id', $inscription->id)
-            ->enAttente()
-            ->encaissements()
-            ->groupBy('frais_category_id')
-            ->selectRaw('frais_category_id, SUM(montant) as total_paye')
-            ->pluck('total_paye', 'frais_category_id');
-        foreach ($enAttente as $categoryId => $total) {
-            $paiementsParCategorie[$categoryId] = (float) ($paiementsParCategorie[$categoryId] ?? 0) + (float) $total;
-        }
-
-        $plafonds = app(\App\Services\Frais\RepartitionDuVersement::class)->resteConnuParFrais((int) $inscription->id);
+        // Le plafond de caisse réserve les versements en attente. La dette validée reste distincte.
+        $etat = app(\App\Services\Frais\EtatFraisAvantVersement::class)->pour((int) $inscription->id);
+        $valides = $etat['valide'];
         $categories = $inscription->fraisSubscriptions
-            ->filter(fn ($sub) => $sub->chargedAmount() > 0)
-            ->map(function ($sub) use ($paiementsParCategorie, $plafonds) {
-            $totalPaye = $paiementsParCategorie[$sub->frais_category_id] ?? 0;
-            $restant = $plafonds[(int) $sub->frais_category_id] ?? max(0, $sub->chargedAmount() - $totalPaye);
+            ->filter(fn ($sub) => $sub->is_active && $sub->chargedAmount() > 0)
+            ->map(function ($sub) use ($etat, $valides) {
+                $cat = (int) $sub->frais_category_id;
+                $totalPaye = (float) ($etat['paye'][$cat] ?? 0);
+                $netValide = (float) ($valides[$cat] ?? 0);
+                $restant = $etat['reste'][$cat] ?? max(0.0, $sub->chargedAmount() - $totalPaye);
 
-            return [
-                'category_id' => $sub->frais_category_id,
-                'name' => $sub->fraisCategory->name ?? 'Catégorie #' . $sub->frais_category_id,
-                'montant_total' => $sub->chargedAmount(),
-                'montant_paye' => $totalPaye,
-                'montant_restant' => $restant,
-            ];
-        })->filter(fn($c) => $c['montant_restant'] > 0)->values();
+                return [
+                    'category_id' => $cat,
+                    'name' => $sub->fraisCategory->name ?? 'Catégorie #' . $cat,
+                    'montant_total' => $sub->chargedAmount(),
+                    'montant_paye' => $totalPaye,
+                    'montant_valide' => $netValide,
+                    'montant_en_attente' => max(0.0, $totalPaye - $netValide),
+                    'montant_restant' => $restant,
+                ];
+            })->filter(fn($c) => $c['montant_restant'] > 0)->values();
 
         return response()->json([
             'success' => true,

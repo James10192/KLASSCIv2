@@ -159,6 +159,7 @@
     $montantDu   = $stats['montant_total_du']   ?? $etudiants->sum(fn($e) => $e['montant_attendu'] ?? 0);
     $montantPaye = $stats['montant_total_paye'] ?? $etudiants->sum(fn($e) => $e['montant_paye'] ?? 0);
     $taux        = $stats['taux_recouvrement']  ?? ($montantDu > 0 ? round(($montantPaye / $montantDu) * 100, 1) : 0);
+    $creditTotal = $stats['credit_total'] ?? $etudiants->sum('credit');
     $soldeTotal  = $montantDu - $montantPaye;
 
     $statut     = $stats['statut'] ?? '';
@@ -180,7 +181,7 @@
         <td width="82%" style="background-color: {{ $headerBg }}; padding: 12px 16px; vertical-align: middle; -webkit-print-color-adjust: exact; color-adjust: exact;">
             <span style="font-size: 15px; font-weight: 700; color: {{ $headerText }};">{{ mb_strtoupper($schoolName ?? '', 'UTF-8') }}</span>
             @if($schoolAddress || $schoolPhone || $schoolEmail)
-            <br><span style="font-size: 8.5px; color: {{ $headerText }}; opacity: 0.85;">@if($schoolAddress){{ $schoolAddress }}@endif @if($schoolPhone)@if($schoolAddress) | @endif Tel: {{ $schoolPhone }}@endif @if($schoolEmail)@if($schoolAddress || $schoolPhone) | @endif Email: {{ $schoolEmail }}@endif</span>
+            <br><span style="font-size: 8.5px; color: {{ $headerText }}; opacity: 0.85;">@if($schoolAddress){{ $schoolAddress }}@endif @if($schoolPhone)@if($schoolAddress) | @endif Tel: {{ $schoolPhone }}@endif @if($schoolEmail)@if($schoolAddress || $schoolPhone) | @endif Email: {{ $schoolEmail }}@endif
             @endif
             <br><span style="font-size: 1px; color: {{ $headerBg }};">.</span>
             <table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-top: 1px solid rgba(255,255,255,0.35); margin-top: 4px; padding-top: 4px;">
@@ -273,8 +274,8 @@
             <td style="width: 80px;">Classe</td>
             <td style="width: 60px;">Filière</td>
             <td class="text-right" style="width: 80px;">Montant Dû</td>
-            <td class="text-right" style="width: 72px;">Payé</td>
-            <td class="text-right" style="width: 72px;">Solde</td>
+            <td class="text-right" style="width: 72px;">Imputé</td>
+            <td class="text-right" style="width: 72px;">Reste dû</td>
             <td class="text-center" style="width: 34px;">%</td>
         </tr>
     </thead>
@@ -308,6 +309,9 @@
             </td>
             <td class="text-right" style="font-size: 8.5px; color: #059669; font-weight: bold;">
                 {{ number_format($item['montant_paye'] ?? 0, 0, ',', ' ') }}
+                @if(($item['credit'] ?? 0) > 0)
+                    <br><small>Crédit : {{ number_format($item['credit'], 0, ',', ' ') }}</small>
+                @endif
             </td>
             <td class="text-right" style="font-size: 8.5px; font-weight: bold; color: {{ ($item['solde'] ?? 0) > 0 ? '#dc2626' : '#059669' }};">
                 {{ number_format($item['solde'] ?? 0, 0, ',', ' ') }}
@@ -353,7 +357,8 @@
                     </td>
                     <td width="50%" style="text-align: center; padding: 6px;">
                         <span style="font-size: 13px; font-weight: bold; color: #059669;">{{ number_format($montantPaye, 0, ',', ' ') }}</span><br>
-                        <span style="font-size: 8px; color: #6b7280;">Montant total payé (FCFA)</span>
+                        <span style="font-size: 8px; color: #6b7280;">Montant imputé (FCFA)</span>
+                        @if($creditTotal > 0)<br><span>Crédit : {{ number_format($creditTotal, 0, ',', ' ') }} FCFA</span>@endif
                     </td>
                 </tr>
                 <tr>

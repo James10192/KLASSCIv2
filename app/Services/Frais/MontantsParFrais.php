@@ -63,6 +63,12 @@ class MontantsParFrais
         return collect($this->agreger($query, false));
     }
 
+    /** Deux agrégats communs au plafond de caisse et au net validé de la fiche. */
+    public function parStatutEtFrais(Builder $query): array
+    {
+        return $this->agreger($query, false, true);
+    }
+
     /**
      * Idem, ventile aussi par inscription — pour traiter toute une promotion
      * sans repartir en base une fois par etudiant.
@@ -320,7 +326,7 @@ class MontantsParFrais
      *
      * @return array<int, mixed>
      */
-    private function agreger(Builder $query, bool $parInscription): array
+    private function agreger(Builder $query, bool $parInscription, bool $parStatut = false): array
     {
         $totaux = [];
 
@@ -335,6 +341,7 @@ class MontantsParFrais
                 fn ($q) => $q->groupBy('esbtp_paiement_allocations.frais_category_id')
                     ->selectRaw('esbtp_paiement_allocations.frais_category_id as frais_category_id, SUM(esbtp_paiement_allocations.montant) as total')
             )
+            ->when($parStatut, fn ($q) => $q->addSelect('esbtp_paiements.status')->groupBy('esbtp_paiements.status'))
             ->get();
 
         // 2. Les versements non repartis : leur propre categorie fait foi.
@@ -352,12 +359,17 @@ class MontantsParFrais
                 fn ($q) => $q->groupBy('frais_category_id')
                     ->selectRaw('frais_category_id, SUM(montant) as total')
             )
+            ->when($parStatut, fn ($q) => $q->addSelect('esbtp_paiements.status')->groupBy('esbtp_paiements.status'))
             ->get();
 
         foreach ([$allocations, $propres] as $lot) {
             foreach ($lot as $ligne) {
                 $fraisId = (int) $ligne->frais_category_id;
 
+                if ($parStatut) {
+                    $totaux[$ligne->status][$fraisId] = ($totaux[$ligne->status][$fraisId] ?? 0.0) + (float) $ligne->total;
+                    continue;
+                }
                 if ($parInscription) {
                     $inscriptionId = (int) $ligne->inscription_id;
                     $totaux[$inscriptionId][$fraisId] = (float) ($totaux[$inscriptionId][$fraisId] ?? 0)

@@ -293,18 +293,18 @@
             <table width="100%" border="0" cellspacing="0" cellpadding="0">
                 <tr>
                     <td width="25%" style="text-align: center; padding: 8px 6px; border-right: 1px solid #e2e8f0;">
-                        <div style="font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 3px;">Total Attendu</div>
+                        <div style="font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 3px;">Frais de l’année</div>
                         <div style="font-size: 16px; font-weight: 900; color: {{ $primary }};">{{ number_format($statistiques['total_attendu'], 0, ',', ' ') }}</div>
                         <div style="font-size: 8px; color: #64748b;">FCFA</div>
                     </td>
                     <td width="25%" style="text-align: center; padding: 8px 6px; border-right: 1px solid #e2e8f0;">
-                        <div style="font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 3px;">Total Payé</div>
+                        <div style="font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 3px;">Net validé de l’année</div>
                         <div style="font-size: 16px; font-weight: 900; color: #059669;">{{ number_format($statistiques['total_paye'], 0, ',', ' ') }}</div>
                         <div style="font-size: 8px; color: #64748b;">FCFA</div>
                     </td>
                     <td width="25%" style="text-align: center; padding: 8px 6px; border-right: 1px solid #e2e8f0;">
-                        <div style="font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 3px;">Solde Restant</div>
-                        <div style="font-size: 16px; font-weight: 900; color: {{ $statistiques['solde_restant'] > 0 ? '#dc2626' : '#059669' }};">{{ number_format($statistiques['solde_restant'], 0, ',', ' ') }}</div>
+                        <div style="font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 3px;">{{ $statistiques['credit'] > 0 ? 'Crédit annuel' : 'Solde annuel' }}</div>
+                        <div style="font-size: 16px; font-weight: 900; color: {{ $statistiques['solde_restant'] > 0 ? '#dc2626' : '#059669' }};">{{ number_format(abs($statistiques['solde_restant']), 0, ',', ' ') }}</div>
                         <div style="font-size: 8px; color: #64748b;">FCFA</div>
                     </td>
                     <td width="25%" style="text-align: center; padding: 8px 6px;">
@@ -414,11 +414,7 @@
                 </tr>
                 <tr>
                     <td style="padding: 0;">
-                        @if($fraisSouscrits->count() > 0)
-                        @php
-                            $totalAttendu = 0;
-                            $totalPaye    = 0;
-                        @endphp
+                        @if($fraisSouscrits->count() > 0 || $statistiques['total_paye'] > 0)
                         <table class="data-table">
                             <thead>
                                 <tr>
@@ -433,14 +429,9 @@
                             <tbody>
                                 @foreach($fraisSouscrits as $frais)
                                 @php
-                                    $montantPaye = \App\Models\ESBTPPaiement::netStudentPaidFrom(
-                                        $inscription->paiements
-                                            ->where('frais_category_id', $frais->frais_category_id)
-                                            ->filter(fn($p) => $p->type_paiement != 'reliquat' || is_null($p->type_paiement))
-                                    );
-                                    $solde = $frais->amount - $montantPaye;
-                                    $totalAttendu += $frais->amount;
-                                    $totalPaye    += $montantPaye;
+                                    $montantPaye = (float) ($statistiques['paye_par_frais'][$frais->frais_category_id] ?? 0);
+                                    $duFrais = $statistiques['attendus_par_frais'][$frais->frais_category_id] ?? 0.0;
+                                    $solde = $duFrais - $montantPaye;
                                 @endphp
                                 <tr>
                                     <td style="font-weight:600;">{{ $frais->fraisCategory->name ?? '—' }}</td>
@@ -453,12 +444,12 @@
                                             <span class="badge badge-info">Optionnel</span>
                                         @endif
                                     </td>
-                                    <td class="text-right" style="font-weight:600;">{{ number_format($frais->amount, 0, ',', ' ') }}</td>
+                                    <td class="text-right" style="font-weight:600;">{{ number_format($duFrais, 0, ',', ' ') }}</td>
                                     <td class="text-right green" style="font-weight:600;">{{ number_format($montantPaye, 0, ',', ' ') }}</td>
                                     <td class="text-right {{ $solde > 0 ? 'red' : 'green' }}" style="font-weight:700;">{{ number_format($solde, 0, ',', ' ') }}</td>
                                     <td class="text-center">
                                         @if($solde <= 0)
-                                            <span class="badge badge-success">Soldé</span>
+                                            <span class="badge badge-success">{{ $solde < 0 ? 'Crédit' : 'Soldé' }}</span>
                                         @elseif($montantPaye > 0)
                                             <span class="badge badge-warning">Partiel</span>
                                         @else
@@ -468,35 +459,21 @@
                                 </tr>
                                 @endforeach
 
-                                @if($reliquatsEntrants->count() > 0)
-                                    @foreach($reliquatsEntrants as $reliquat)
-                                        @if($reliquat->solde_restant > 0)
-                                        @php
-                                            $totalAttendu += $reliquat->montant_reliquat;
-                                            $totalPaye    += $reliquat->montant_regle;
-                                        @endphp
-                                        <tr class="row-reliquat">
-                                            <td>
-                                                <span style="font-weight:600;">{{ $reliquat->fraisSubscription->fraisCategory->name ?? '—' }}</span><br>
-                                                <small style="color:#64748b;">Reliquat {{ $reliquat->inscriptionSource->anneeUniversitaire->name ?? 'N/A' }}</small>
-                                            </td>
-                                            <td class="text-center"><span class="badge badge-reliquat">Reliquat</span></td>
-                                            <td class="text-right" style="font-weight:600;">{{ number_format($reliquat->montant_reliquat, 0, ',', ' ') }}</td>
-                                            <td class="text-right green" style="font-weight:600;">{{ number_format($reliquat->montant_regle, 0, ',', ' ') }}</td>
-                                            <td class="text-right amber" style="font-weight:700;">{{ number_format($reliquat->solde_restant, 0, ',', ' ') }}</td>
-                                            <td class="text-center"><span class="badge badge-reliquat">Reliquat</span></td>
-                                        </tr>
-                                        @endif
-                                    @endforeach
+                                @if($statistiques['hors_souscription'] > 0)
+                                    <tr>
+                                        <td colspan="3">Versements hors souscription</td>
+                                        <td style="text-align:right;">{{ number_format($statistiques['hors_souscription'], 0, ',', ' ') }}</td>
+                                        <td colspan="2">À ventiler</td>
+                                    </tr>
                                 @endif
                             </tbody>
                             <tfoot>
                                 <tr>
-                                    <td style="font-weight:800;">TOTAL (FCFA)</td>
+                                    <td style="font-weight:800;">TOTAL ANNÉE (FCFA)</td>
                                     <td></td>
-                                    <td class="text-right">{{ number_format($totalAttendu, 0, ',', ' ') }}</td>
-                                    <td class="text-right green">{{ number_format($totalPaye, 0, ',', ' ') }}</td>
-                                    <td class="text-right {{ ($totalAttendu - $totalPaye) > 0 ? 'red' : 'green' }}">{{ number_format($totalAttendu - $totalPaye, 0, ',', ' ') }}</td>
+                                    <td class="text-right">{{ number_format($statistiques['total_attendu'], 0, ',', ' ') }}</td>
+                                    <td class="text-right green">{{ number_format($statistiques['total_paye'], 0, ',', ' ') }}</td>
+                                    <td class="text-right {{ $statistiques['solde_restant'] > 0 ? 'red' : 'green' }}">{{ number_format($statistiques['solde_restant'], 0, ',', ' ') }}</td>
                                     <td></td>
                                 </tr>
                             </tfoot>
@@ -510,6 +487,21 @@
                 </tr>
             </table>
         </div>
+
+        @include('esbtp.inscriptions.partials.ventilation-annuelle', ['bilan' => $statistiques])
+        @if($statistiques['autres_annees'] > 0 || $statistiques['reporte'] > 0)
+            <p style="font-size:12px">
+                @if($statistiques['reporte'] > 0)
+                    Déjà reporté : {{ number_format($statistiques['reporte'], 0, ',', ' ') }} FCFA.
+                @endif
+                Autres années et reports restant dus : {{ number_format($statistiques['autres_annees'], 0, ',', ' ') }} FCFA.
+                <strong>Total à régulariser toutes années : {{ number_format($statistiques['total_dossier'], 0, ',', ' ') }} FCFA.</strong>
+            </p>
+            @foreach($reliquatsEntrants as $report)
+                <div style="font-size:11px">Dont reliquat de {{ $report['annee_origine'] }} · {{ $report['frais'] }} :
+                    {{ number_format($report['restant'], 0, ',', ' ') }} FCFA.</div>
+            @endforeach
+        @endif
 
         @if(!empty($fournituresDeposees) && $fournituresDeposees->isNotEmpty())
         <div class="card-section">
@@ -577,12 +569,13 @@
                                     <td>{{ $paiement->date_paiement ? \Carbon\Carbon::parse($paiement->date_paiement)->format('d/m/Y') : '—' }}</td>
                                     <td>
                                         {{ $paiement->fraisCategory->name ?? '—' }}
+                                        @if($paiement->isAvoir()) <span class="badge badge-info">Avoir</span> @endif
                                         @if($paiement->type_paiement === 'reliquat')
                                             <span class="badge badge-reliquat">Reliquat</span>
                                         @endif
                                     </td>
                                     <td class="text-center">{{ ucfirst($paiement->mode_paiement ?? '—') }}</td>
-                                    <td class="text-right green" style="font-weight:700;">{{ number_format($paiement->montant, 0, ',', ' ') }}</td>
+                                    <td class="text-right green" style="font-weight:700;">{{ number_format($paiement->isAvoir() ? -$paiement->montant : $paiement->montant, 0, ',', ' ') }}</td>
                                     <td class="text-center">
                                         @if($paiement->status === 'validé')
                                             <span class="badge badge-success">Validé</span>
@@ -613,7 +606,7 @@
             <table width="100%" border="0" cellspacing="0" cellpadding="0">
                 <tr>
                     <td style="background-color: #dc2626; color: white; padding: 5px 14px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; text-align: center;">
-                        Solde Restant à Payer
+                        Reste annuel avant report
                     </td>
                 </tr>
                 <tr>
@@ -637,7 +630,7 @@
                 <tr>
                     <td style="padding: 8px 14px; text-align: center; background-color: #ecfdf5;">
                         <div style="font-size: 14px; font-weight: 900; color: #059669;">
-                            TOUS LES FRAIS SONT SOLDÉS
+                            {{ $statistiques['credit'] > 0 ? 'CRÉDIT SUR L’ANNÉE' : 'SOLDE ANNUEL NUL' }}
                         </div>
                     </td>
                 </tr>

@@ -32,7 +32,7 @@ use Illuminate\View\View;
  */
 class ESBTPRecouvrementController extends Controller
 {
-    private const TEMPLATE_DEFAULT = "Bonjour {prenom}, votre solde de scolarité de {solde} FCFA est en retard de {retard} jours. Merci de régulariser dès que possible. — {ecole}";
+    private const TEMPLATE_DEFAULT = "Bonjour {prenom}, votre montant échu de {solde} FCFA est en retard de {retard} jours. Merci de régulariser dès que possible. — {ecole}";
 
     public function __construct()
     {
@@ -75,7 +75,7 @@ class ESBTPRecouvrementController extends Controller
 
     private function buildReport(Request $request, DefaultRiskPredictor $predictor): RecouvrementReport
     {
-        [$context, $prediction, $topAtRisk, $contacts] = $this->loadPrediction($request, $predictor);
+        [$context, , $topAtRisk, $contacts] = $this->loadPrediction($request, $predictor);
 
         $rows = collect($topAtRisk)->map(fn ($student) => $this->enrichStudentRow($student, $contacts, withMeta: false));
 
@@ -94,6 +94,12 @@ class ESBTPRecouvrementController extends Controller
             $rows = $rows->filter(fn ($r) => str_contains(mb_strtolower($r['etudiant_nom'] ?? ''), mb_strtolower($search)));
         }
 
+        // Le segment mobile des relances confirmées est local à la session Alpine.
+        if ($request->has('file_ids')) {
+            $ids = array_map('intval', explode(',', (string) $request->query('file_ids')));
+            $rows = $rows->whereIn('inscription_id', $ids);
+        }
+
         $appliedFilters = array_filter([
             'Niveau' => $level ? mb_strtoupper(mb_substr($level, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($level, 1, null, 'UTF-8') : null,
             'Retard min.' => $retardMin > 0 ? "{$retardMin} jours" : null,
@@ -105,7 +111,11 @@ class ESBTPRecouvrementController extends Controller
         return new RecouvrementReport(
             rows: $rows->values()->all(),
             appliedFilters: $appliedFilters,
-            kpis: $prediction->metadata ?? [],
+            kpis: [
+                'buckets' => $rows->countBy('level')->all(),
+                'total_echu' => $rows->sum('montant_echu'),
+                'total_actifs' => $rows->count(),
+            ],
         );
     }
 
@@ -124,7 +134,6 @@ class ESBTPRecouvrementController extends Controller
             'totalActifs' => $prediction->metadata['total_actifs'] ?? 0,
             'buckets' => $prediction->metadata['buckets'] ?? [],
             'tauxRisque' => $prediction->metadata['taux_risque_pct'] ?? 0.0,
-            'totalSoldeHaut' => $prediction->metadata['total_solde_haut_risque'] ?? 0.0,
             'context' => $context,
             'annees' => \App\Models\ESBTPAnneeUniversitaire::orderBy('name', 'desc')->get(),
             'filieres' => ESBTPFiliere::orderBy('name')->get(),
@@ -146,7 +155,10 @@ class ESBTPRecouvrementController extends Controller
         $cached = new CachedPredictor($predictor, ttlSeconds: 1800);
         $prediction = $cached->predict($context);
 
-        $topAtRisk = $prediction->metadata['top_at_risk'] ?? [];
+        // Un ancien cache peut contenir des dossiers soldés ou sans échéance en retard.
+        $topAtRisk = array_values(array_filter($prediction->metadata['top_at_risk'] ?? [],
+            fn ($row) => ($row['montant_echu'] ?? 0) > 0 && ($row['solde_restant'] ?? 0) > 0
+        ));
         $contacts = $this->loadContacts(array_column($topAtRisk, 'inscription_id'));
 
         return [$context, $prediction, $topAtRisk, $contacts];

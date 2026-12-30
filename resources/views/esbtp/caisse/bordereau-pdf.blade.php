@@ -18,9 +18,10 @@
 </style>
 
 <div class="bd-hero">
-    <div>Total encaissé ce jour</div>
+    <div>Versements validés bruts du jour</div>
     <strong>{{ number_format($aggregat['total'], 0, ',', ' ') }} FCFA</strong>
     <div>{{ $aggregat['count'] }} versement(s) validé(s) · {{ $aggregat['annules'] }} annulé(s)</div>
+    <div>Caisse nette après remboursements : {{ number_format($aggregat['net_jour'] ?? $aggregat['total'], 0, ',', ' ') }} FCFA</div>
     <div>Caissier : {{ $caissier->name }} · Édité le {{ now()->format('d/m/Y H:i') }}</div>
 </div>
 
@@ -50,7 +51,7 @@
             <td>{{ trim(($p->etudiant->nom ?? '').' '.($p->etudiant->prenoms ?? '')) ?: '—' }}</td>
             <td>{{ $p->mode_paiement }}</td>
             <td>{{ $p->status }}</td>
-            <td>{{ number_format((float)$p->montant, 0, ',', ' ') }} F</td>
+            <td>@if($p->isAvoir()){{ $p->avoir_kind === 'refund' ? 'Remboursé −' : 'Avoir ' }}@endif{{ number_format((float)$p->montant, 0, ',', ' ') }} F</td>
         </tr>
     @endforeach
     </tbody>

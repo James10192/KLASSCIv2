@@ -175,13 +175,7 @@ class ESBTPPaiementController extends Controller
         // versement entier (meme regle que la ligne du tableau).
         $fraisFiltre = (int) $request->input('frais_category_id');
 
-        $initiales = static fn (string $nom): string => collect(preg_split('/\s+/u', trim($nom)) ?: [])
-            ->filter()
-            ->take(2)
-            ->map(fn ($mot) => mb_strtoupper(mb_substr($mot, 0, 1, 'UTF-8'), 'UTF-8'))
-            ->implode('');
-
-        $items = collect($paiements->items())->map(function (ESBTPPaiement $p) use ($fraisFiltre, $initiales) {
+        $items = collect($paiements->items())->map(function (ESBTPPaiement $p) use ($fraisFiltre) {
             $etudiant = $p->etudiant;
             $inscription = $p->inscription;
             $classe = $inscription?->classe;
@@ -202,7 +196,7 @@ class ESBTPPaiementController extends Controller
                 'url' => route('esbtp.paiements.show', $p->id),
                 'numero_recu' => (string) $p->numero_recu,
                 'nom' => $nom,
-                'initiales' => $initiales($nom),
+                'initiales' => $this->initialesPaiement($nom),
                 'matricule' => $etudiant?->matricule,
                 'classe' => $classeLabel !== '' ? $classeLabel : null,
                 'parcours' => $estLmd ? ($classe?->parcours?->name ?? $inscription?->filiere?->name) : null,
@@ -242,6 +236,7 @@ class ESBTPPaiementController extends Controller
                 'rejetes' => (int) ($stats['rejetes'] ?? 0),
                 'montant_total' => (float) ($stats['montant_total'] ?? 0),
                 'montant_valide' => (float) ($stats['montant_valide'] ?? 0),
+                'montant_credit_avoir' => (float) ($stats['montant_credit_avoir'] ?? 0),
             ],
             'url' => $navUrl,
             'last_updated_at' => optional($data['last_updated_at'])->toIso8601String(),
@@ -1164,7 +1159,7 @@ class ESBTPPaiementController extends Controller
             ->orderBy('date_paiement', 'desc')
             ->get();
 
-        // Calculer le total des paiements validés
+        // Net validé de toutes les années, reliquats inclus dans l'historique.
         $totalValide = ESBTPPaiement::netStudentPaidFrom($paiements);
 
         return view('esbtp.paiements.etudiant', compact('etudiant', 'paiements', 'totalValide'));
@@ -1173,136 +1168,66 @@ class ESBTPPaiementController extends Controller
     /**
      * Charger les étudiants par statut avec pagination AJAX
      */
+    private function etudiantsDuSuivi(Request $request, $category, string $statut)
+    {
+        $anneeId = $request->input('annee_id') ?: ESBTPAnneeUniversitaire::where('is_current', true)->value('id');
+        $inscriptions = $this->statsService->inscriptionsSuivi(
+            $anneeId, $request->input('filiere_id'), $request->input('niveau_id'), true
+        );
+        $details = $this->statsService->suivi($inscriptions, collect([$category]), (int) $category->id)['detailsCategorie'];
+        $etudiants = match ($statut) {
+            'non_payes' => $details['etudiants_non_payes'],
+            'en_retard' => $details['etudiants_en_retard'],
+            'a_jour' => $details['etudiants_a_jour'],
+            default => collect(),
+        };
+
+        $search = mb_strtolower(trim((string) $request->input('search')));
+        if ($search === '') {
+            return $etudiants;
+        }
+
+        return $etudiants->filter(function ($item) use ($search) {
+            $etudiant = $item['inscription']->etudiant;
+            return $etudiant && collect([$etudiant->matricule, $etudiant->nom.' '.$etudiant->prenoms,
+                $etudiant->prenoms.' '.$etudiant->nom])->contains(
+                    fn ($champ) => str_contains(mb_strtolower((string) $champ), $search)
+                );
+        })->values();
+    }
+
     public function loadStudentsByStatut(Request $request, $statut)
     {
         try {
             $categoryId = $request->input('category_id');
-            $page = $request->get('page', 1);
-            $perPage = $request->get('per_page', 20);
-
+            $page = max(1, $request->integer('page', 1));
+            $perPage = max(1, min(100, $request->integer('per_page', 20)));
             if (!$categoryId) {
                 return response()->json(['error' => 'Category ID required'], 400);
             }
-
             $category = \App\Models\ESBTPFraisCategory::find($categoryId);
             if (!$category) {
                 return response()->json(['error' => 'Category not found'], 404);
             }
+            $etudiants = $this->etudiantsDuSuivi($request, $category, $statut);
 
-            // Récupérer les paramètres de filtrage
-            $filiereId = $request->input('filiere_id');
-            $niveauId = $request->input('niveau_id');
-            $anneeId = $request->input('annee_id');
+            $total = $etudiants->count();
+            $etudiantsPagines = $etudiants->forPage($page, $perPage);
+            $versements = $this->statsService->derniersVersements(
+                $etudiantsPagines->pluck('inscription.id')->all(), (int) $category->id
+            );
+            $etudiantsPagines->transform(function ($ligne) use ($versements) {
+                $ligne['derniers_paiements'] = $versements[$ligne['inscription']->id] ?? collect();
 
-            // Année par défaut
-            if (!$anneeId) {
-                $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
-                $anneeId = $anneeEnCours ? $anneeEnCours->id : null;
-            }
-
-            // Requête pour les inscriptions actives
-        $inscriptionsQuery = \App\Models\ESBTPInscription::with([
-            'etudiant.user',
-            'filiere',
-            'niveauEtude',
-            'anneeUniversitaire'
-        ])->whereIn('status', ['active', 'en_attente', 'validée']);
-
-        // Appliquer les filtres
-        if ($anneeId) {
-            $inscriptionsQuery->where('annee_universitaire_id', $anneeId);
-        }
-        if ($filiereId) {
-            $inscriptionsQuery->where('filiere_id', $filiereId);
-        }
-        if ($niveauId) {
-            $inscriptionsQuery->where('niveau_id', $niveauId);
-        }
-
-        $inscriptions = $inscriptionsQuery->get();
-        $inscriptionIds = $inscriptions->pluck('id')->toArray();
-
-        // Pré-charger données pour performance
-        $configurations = collect();
-        if (!empty($inscriptions)) {
-            $configurations = \App\Models\ESBTPFraisConfiguration::where('is_active', true)
-                ->where('frais_category_id', $categoryId)
-                ->get()
-                ->groupBy(function($config) {
-                    return $config->frais_category_id . '_' . $config->filiere_id . '_' . $config->niveau_id;
-                });
-        }
-
-        $subscriptions = collect();
-        if (!empty($inscriptionIds)) {
-            $subscriptions = \App\Models\ESBTPFraisSubscription::where('is_active', true)
-                ->whereIn('inscription_id', $inscriptionIds)
-                ->where('frais_category_id', $categoryId)
-                ->get()
-                ->groupBy('inscription_id');
-        }
-
-        // Allocation-aware : un versement reparti compte pour chacun des frais
-        // qu'il a couverts, et seulement a hauteur de sa part.
-        ['paye' => $payeParFrais, 'versements' => $paiements] = $this->statsService->preparerPaiements($inscriptionIds);
-
-        // Analyser les détails avec données pré-chargées
-        $details = $this->statsService->analyserCategorieDetailleOptimisee($category, $inscriptions, $configurations, $subscriptions, $paiements, $payeParFrais);
-
-        // Filtrer par statut demandé
-        $etudiants = collect();
-        switch ($statut) {
-            case 'non_payes':
-                $etudiants = $details['etudiants_non_payes'];
-                break;
-            case 'en_retard':
-                $etudiants = $details['etudiants_en_retard'];
-                break;
-            case 'a_jour':
-                $etudiants = $details['etudiants_a_jour'];
-                break;
-        }
-
-        // Filtre de recherche texte (nom, prénom, matricule)
-        $search = $request->input('search');
-        if ($search && trim($search) !== '') {
-            $searchLower = mb_strtolower(trim($search));
-            $etudiants = $etudiants->filter(function ($item) use ($searchLower) {
-                $etudiant = $item['inscription']->etudiant ?? null;
-                if (!$etudiant) return false;
-
-                $nom = mb_strtolower($etudiant->nom ?? '');
-                $prenoms = mb_strtolower($etudiant->prenoms ?? '');
-                $matricule = mb_strtolower($etudiant->matricule ?? '');
-
-                return str_contains($nom, $searchLower)
-                    || str_contains($prenoms, $searchLower)
-                    || str_contains($matricule, $searchLower)
-                    || str_contains($nom . ' ' . $prenoms, $searchLower)
-                    || str_contains($prenoms . ' ' . $nom, $searchLower);
-            })->values();
-        }
-
-        // Paginer les résultats
-        $total = $etudiants->count();
-        $offset = ($page - 1) * $perPage;
-        $etudiantsPagines = $etudiants->slice($offset, $perPage);
-        $hasMore = $total > ($offset + $perPage);
-
-        // Render template approprié
-        if ((int)$page === 1) {
-            $html = view('esbtp.paiements.partials.liste-etudiants', [
+                return $ligne;
+            });
+            $hasMore = $total > $page * $perPage;
+            $partial = $page === 1 ? 'liste-etudiants' : 'lignes-etudiants';
+            $html = view('esbtp.paiements.partials.'.$partial, [
                 'etudiants' => $etudiantsPagines,
                 'statut' => $statut,
-                'category' => $category
+                'category' => $category,
             ])->render();
-        } else {
-            $html = view('esbtp.paiements.partials.lignes-etudiants', [
-                'etudiants' => $etudiantsPagines,
-                'statut' => $statut,
-                'category' => $category
-            ])->render();
-            }
 
             return response()->json([
                 'html' => $html,
@@ -1320,7 +1245,7 @@ class ESBTPPaiementController extends Controller
             ]);
 
             return response()->json([
-                'error' => 'Erreur serveur: ' . $e->getMessage(),
+                'error' => 'Impossible de charger la liste des étudiants.',
                 'debug' => config('app.debug') ? $e->getTraceAsString() : null
             ], 500);
         }
@@ -1343,43 +1268,7 @@ class ESBTPPaiementController extends Controller
 
         $filiereId = $request->input('filiere_id');
         $niveauId  = $request->input('niveau_id');
-        $anneeId   = $request->input('annee_id');
-
-        if (!$anneeId) {
-            $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
-            $anneeId = $anneeEnCours ? $anneeEnCours->id : null;
-        }
-
-        $inscriptionsQuery = \App\Models\ESBTPInscription::with([
-            'etudiant', 'filiere', 'niveauEtude', 'anneeUniversitaire', 'classe'
-        ])->whereIn('status', ['active', 'en_attente', 'validée']);
-
-        if ($anneeId)   $inscriptionsQuery->where('annee_universitaire_id', $anneeId);
-        if ($filiereId) $inscriptionsQuery->where('filiere_id', $filiereId);
-        if ($niveauId)  $inscriptionsQuery->where('niveau_id', $niveauId);
-
-        $inscriptions   = $inscriptionsQuery->get();
-        $inscriptionIds = $inscriptions->pluck('id')->toArray();
-
-        $configurations = \App\Models\ESBTPFraisConfiguration::where('is_active', true)
-            ->where('frais_category_id', $categoryId)->get()
-            ->groupBy(fn($c) => $c->frais_category_id . '_' . $c->filiere_id . '_' . $c->niveau_id);
-
-        $subscriptions = \App\Models\ESBTPFraisSubscription::where('is_active', true)
-            ->whereIn('inscription_id', $inscriptionIds)
-            ->where('frais_category_id', $categoryId)->get()
-            ->groupBy('inscription_id');
-
-        ['paye' => $payeParFrais, 'versements' => $paiements] = $this->statsService->preparerPaiements($inscriptionIds);
-
-        $details = $this->statsService->analyserCategorieDetailleOptimisee($category, $inscriptions, $configurations, $subscriptions, $paiements, $payeParFrais);
-
-        $etudiants = match($statut) {
-            'non_payes' => $details['etudiants_non_payes'],
-            'en_retard' => $details['etudiants_en_retard'],
-            'a_jour'    => $details['etudiants_a_jour'],
-            default     => collect(),
-        };
+        $etudiants = $this->etudiantsDuSuivi($request, $category, $statut);
 
         $statutLabel = match($statut) {
             'non_payes' => 'Aucun paiement',
@@ -1395,6 +1284,7 @@ class ESBTPPaiementController extends Controller
             'total'             => $etudiants->count(),
             'montant_total_du'  => $montantDu,
             'montant_total_paye'=> $montantPaye,
+            'credit_total' => $etudiants->sum('credit'),
         ];
 
         $filiere = $filiereId ? \App\Models\ESBTPFiliere::find($filiereId) : null;
@@ -1447,43 +1337,7 @@ class ESBTPPaiementController extends Controller
 
         $filiereId = $request->input('filiere_id');
         $niveauId  = $request->input('niveau_id');
-        $anneeId   = $request->input('annee_id');
-
-        if (!$anneeId) {
-            $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
-            $anneeId = $anneeEnCours ? $anneeEnCours->id : null;
-        }
-
-        $inscriptionsQuery = \App\Models\ESBTPInscription::with([
-            'etudiant', 'filiere', 'niveauEtude', 'anneeUniversitaire', 'classe'
-        ])->whereIn('status', ['active', 'en_attente', 'validée']);
-
-        if ($anneeId)   $inscriptionsQuery->where('annee_universitaire_id', $anneeId);
-        if ($filiereId) $inscriptionsQuery->where('filiere_id', $filiereId);
-        if ($niveauId)  $inscriptionsQuery->where('niveau_id', $niveauId);
-
-        $inscriptions   = $inscriptionsQuery->get();
-        $inscriptionIds = $inscriptions->pluck('id')->toArray();
-
-        $configurations = \App\Models\ESBTPFraisConfiguration::where('is_active', true)
-            ->where('frais_category_id', $categoryId)->get()
-            ->groupBy(fn($c) => $c->frais_category_id . '_' . $c->filiere_id . '_' . $c->niveau_id);
-
-        $subscriptions = \App\Models\ESBTPFraisSubscription::where('is_active', true)
-            ->whereIn('inscription_id', $inscriptionIds)
-            ->where('frais_category_id', $categoryId)->get()
-            ->groupBy('inscription_id');
-
-        ['paye' => $payeParFrais, 'versements' => $paiements] = $this->statsService->preparerPaiements($inscriptionIds);
-
-        $details = $this->statsService->analyserCategorieDetailleOptimisee($category, $inscriptions, $configurations, $subscriptions, $paiements, $payeParFrais);
-
-        $etudiants = match($statut) {
-            'non_payes' => $details['etudiants_non_payes'],
-            'en_retard' => $details['etudiants_en_retard'],
-            'a_jour'    => $details['etudiants_a_jour'],
-            default     => collect(),
-        };
+        $etudiants = $this->etudiantsDuSuivi($request, $category, $statut);
 
         $statutLabel = match($statut) {
             'non_payes' => 'Aucun paiement',
@@ -1502,6 +1356,7 @@ class ESBTPPaiementController extends Controller
             'total'              => $etudiants->count(),
             'montant_total_du'   => $montantDu,
             'montant_total_paye' => $montantPaye,
+            'credit_total' => $etudiants->sum('credit'),
             'taux_recouvrement'  => $montantDu > 0 ? round(($montantPaye / $montantDu) * 100, 1) : 0,
             'statut'             => $statut,
             'filiere_name'       => $filiere?->name,
@@ -2249,40 +2104,10 @@ class ESBTPPaiementController extends Controller
 
         $anneeEnCours = ESBTPAnneeUniversitaire::where('is_current', true)->first();
 
-        $query = ESBTPPaiement::query();
-
-        // Appliquer les filtres
-        if ($filters['status']) {
-            $query->where('status', $filters['status']);
-        }
-
-        if ($filters['date_debut']) {
-            $query->whereDate('date_paiement', '>=', $filters['date_debut']);
-        }
-
-        if ($filters['date_fin']) {
-            $query->whereDate('date_paiement', '<=', $filters['date_fin']);
-        }
-
-        if ($anneeEnCours) {
-            $query->whereHas('inscription', function ($q) use ($anneeEnCours) {
-                $q->where('annee_universitaire_id', $anneeEnCours->id);
-            });
-        }
-
-        // Calculer les statistiques sur les paiements filtrés
-        $stats = [
-            'total' => (clone $query)->count(),
-            'valides' => (clone $query)->where('status', 'validé')->count(),
-            'en_attente' => (clone $query)->where('status', 'en_attente')->count(),
-            'rejetes' => (clone $query)->where('status', 'rejeté')->count(),
-            'montant_valide' => ESBTPPaiement::netCashSum((clone $query)->where('status', 'validé')),
-            'montant_en_attente' => (clone $query)->where('status', 'en_attente')->encaissements()->sum('montant') ?? 0,
-        ];
-        $stats['montant_total'] = $stats['montant_valide'] + $stats['montant_en_attente'];
-
-        // Récupérer un échantillon
-        $paiements = $query->with(['etudiant', 'inscription'])->limit(5)->get();
+        $stats = $this->filterService->statistiquesPourExport($request);
+        $paiements = $this->filterService->preparePaiementListing(
+            $request, app(FuzzyNameMatcher::class), [], microtime(true), 'testFilters', avecStats: false
+        )['paiements']->getCollection()->take(5);
 
         return response()->json([
             'success' => true,
@@ -2293,18 +2118,18 @@ class ESBTPPaiementController extends Controller
                 'valides' => $stats['valides'],
                 'en_attente' => $stats['en_attente'],
                 'rejetes' => $stats['rejetes'],
-                'montant_total' => number_format($stats['montant_total'], 0, ',', ' ') . ' FCFA',
+                'montant_total' => number_format($stats['montant_valide'], 0, ',', ' ') . ' FCFA',
                 'montant_valide' => number_format($stats['montant_valide'], 0, ',', ' ') . ' FCFA',
                 'montant_en_attente' => number_format($stats['montant_en_attente'], 0, ',', ' ') . ' FCFA',
                 'recovery_rate' => $stats['montant_total'] > 0
                     ? round(($stats['montant_valide'] / $stats['montant_total']) * 100, 1) . '%'
                     : '0%',
             ],
-            'sample_data' => $paiements->map(function($p) {
+            'sample_data' => $paiements->map(function($p) use ($categorieFiltree) {
                 return [
                     'id' => $p->id,
                     'date_paiement' => $p->date_paiement ? $p->date_paiement->format('Y-m-d') : null,
-                    'montant' => number_format($p->montant, 0, ',', ' ') . ' FCFA',
+                    'montant' => number_format($categorieFiltree ? $p->partPourCategorie((int) $categorieFiltree) : $p->montant, 0, ',', ' ') . ' FCFA',
                     'status' => $p->status,
                     'etudiant' => $p->etudiant ? $p->etudiant->nom : 'N/A',
                     'matricule' => $p->etudiant ? $p->etudiant->matricule : 'N/A',
@@ -2319,11 +2144,8 @@ class ESBTPPaiementController extends Controller
     public function exportExcel(Request $request, FuzzyNameMatcher $matcher)
     {
         try {
-            // Récupérer les données filtrées pour les stats
-            $stats = $this->filterService->statistiquesPourExport($request);
-
-            // Récupérer TOUS les paiements filtrés (sans pagination)
             $paiements = $this->filterService->getAllFilteredPaiements($request, $matcher);
+            $stats = $this->filterService->statistiquesPourExport($request, $paiements);
 
             // Préparer les filtres pour l'export
             $filters = [
@@ -2422,11 +2244,8 @@ class ESBTPPaiementController extends Controller
     public function exportCsv(Request $request, FuzzyNameMatcher $matcher)
     {
         try {
-            // Récupérer les données filtrées pour les stats
-            $stats = $this->filterService->statistiquesPourExport($request);
-
-            // Récupérer TOUS les paiements filtrés (sans pagination)
             $paiements = $this->filterService->getAllFilteredPaiements($request, $matcher);
+            $stats = $this->filterService->statistiquesPourExport($request, $paiements);
 
             // Préparer les filtres
             $filters = [
@@ -2526,7 +2345,7 @@ class ESBTPPaiementController extends Controller
         // Refuser les sélections trop larges avant les relations, les KPI et
         // le rendu. Le PDF conserve son plafond historique de temps de réponse.
         $paiements = $this->filterService->getAllFilteredPaiements($request, $matcher, self::PDF_PAIEMENTS_MAX_LIGNES);
-        $stats = $this->filterService->statistiquesPourExport($request);
+        $stats = $this->filterService->statistiquesPourExport($request, $paiements);
 
         // Eager load createdBy si on va afficher la colonne (évite N+1)
         $paiements->loadMissing('createdBy:id,name');
@@ -2595,4 +2414,13 @@ class ESBTPPaiementController extends Controller
     }
 
 
+
+    private function initialesPaiement(string $nom): string
+    {
+        return collect(preg_split('/\s+/u', trim($nom)) ?: [])
+                    ->filter()
+                    ->take(2)
+                    ->map(fn ($mot) => mb_strtoupper(mb_substr($mot, 0, 1, 'UTF-8'), 'UTF-8'))
+                    ->implode('');
+    }
 }

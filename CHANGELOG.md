@@ -32,6 +32,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 - Nanan utilise le même panneau dans la démonstration et le tableau de bord. Elle indique comment rattacher une classe de tronc commun à sa mention sans créer de parcours.
 
+### Rapprochement des frais et des versements
+
+Le tableau de bord reprend les frais souscrits sur la fiche d’inscription. Le suivi par classe distingue les sommes validées, les montants affectés aux frais, les crédits et le reste de chaque dossier. Les relances séparent les échéances futures des montants échus et des reports antérieurs encore dus.
+
 ### Départements et délibérations LMD
 
 - Les nouveaux PV précisent l’année universitaire et distinguent la délibération annuelle des séances semestrielles. Les documents déjà émis restent inchangés.

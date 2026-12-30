@@ -546,7 +546,7 @@
 <script>
 function renvoyerRelance(id) {
     if (confirm('Êtes-vous sûr de vouloir renvoyer cette relance ?')) {
-        fetch(`{{ route('esbtp.comptabilite.relances.renvoyer', '') }}/${id}`, {
+        fetch(`{{ route('esbtp.comptabilite.relances.renvoyer', $relance->id) }}`, {
             method: 'POST',
             headers: {
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')

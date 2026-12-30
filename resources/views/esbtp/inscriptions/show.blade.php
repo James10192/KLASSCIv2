@@ -1623,9 +1623,9 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
 
                             @if($canViewFinancials ?? false)
                             @php
-                                $totalAttendu = collect($feeCategoriesWithRules)->where('is_configured', true)->sum('montant_attendu');
-                                $totalPaye = collect($feeCategoriesWithRules)->sum('total_paye');
-                                $soldeGlobal = $totalAttendu - $totalPaye;
+                                $totalAttendu = $bilanAnnuel['attendu'];
+                                $totalPaye = $bilanAnnuel['net_valide'];
+                                $soldeGlobal = $bilanAnnuel['solde_annuel'];
                                 $obligatoiresConfigures = collect($feeCategoriesWithRules)->where('is_mandatory', true)->where('is_configured', true)->count();
                                 $obligatoiresTotal = collect($feeCategoriesWithRules)->where('is_mandatory', true)->count();
                                 $progressPct = $totalAttendu > 0 ? min(100, round(($totalPaye / $totalAttendu) * 100)) : 0;
@@ -1636,7 +1636,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                     <div class="is-finance-kpi">
                                         <div class="is-finance-kpi-icon"><i class="fas fa-receipt"></i></div>
                                         <div>
-                                            <div class="is-finance-kpi-label">Total attendu</div>
+                                            <div class="is-finance-kpi-label">Attendu de l’année</div>
                                             <div class="is-finance-kpi-val">{{ number_format($totalAttendu, 0, ',', ' ') }} <small>F</small></div>
                                         </div>
                                     </div>
@@ -1644,7 +1644,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                     <div class="is-finance-kpi">
                                         <div class="is-finance-kpi-icon success"><i class="fas fa-check-circle"></i></div>
                                         <div>
-                                            <div class="is-finance-kpi-label">Total payé</div>
+                                            <div class="is-finance-kpi-label">Net validé de l’année</div>
                                             <div class="is-finance-kpi-val" style="color:#059669;">{{ number_format($totalPaye, 0, ',', ' ') }} <small>F</small></div>
                                         </div>
                                     </div>
@@ -1652,11 +1652,12 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                     <div class="is-finance-kpi">
                                         <div class="is-finance-kpi-icon {{ $soldeGlobal <= 0 ? 'success' : 'danger' }}"><i class="fas fa-{{ $soldeGlobal <= 0 ? 'check-double' : 'exclamation-circle' }}"></i></div>
                                         <div>
-                                            <div class="is-finance-kpi-label">Solde restant</div>
-                                            <div class="is-finance-kpi-val" style="color:{{ $soldeGlobal <= 0 ? '#059669' : '#dc2626' }};">{{ number_format($soldeGlobal, 0, ',', ' ') }} <small>F</small></div>
+                                            <div class="is-finance-kpi-label">{{ $soldeGlobal < 0 ? 'Crédit annuel' : 'Solde de l’année' }}</div>
+                                            <div class="is-finance-kpi-val" style="color:{{ $soldeGlobal <= 0 ? '#059669' : '#dc2626' }};">{{ number_format(abs($soldeGlobal), 0, ',', ' ') }} <small>F</small></div>
                                         </div>
                                     </div>
                                 </div>
+                                @include('esbtp.inscriptions.partials.ventilation-annuelle', ['bilan' => $bilanAnnuel])
                                 <div style="margin-top:14px;">
                                     <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;">
                                         <span style="font-size:0.75rem;font-weight:700;color:#0453cb;">{{ $progressPct }}% payé</span>
@@ -2283,11 +2284,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                                         <td>
                                                             @php
                                                                 // Paiements en attente pour ce reliquat
-                                                                $paiementsReliquatEnAttente = \App\Models\ESBTPPaiement::where('type_paiement', 'reliquat')
-                                                                    ->where('reliquat_detail_id', $reliquat->id)
-                                                                    ->where('status', 'en_attente')
-                                                                    ->encaissements()
-                                                                    ->sum('montant');
+                                                                $paiementsReliquatEnAttente = $attentesParReliquat[$reliquat->id] ?? 0;
                                                             @endphp
 
                                                             @if($reliquat->montant_regle > 0)
@@ -2554,11 +2551,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                                     <!-- Stats reliquat -->
                                                     <div class="financial-stats">
                                                         @php
-                                                            $paiementsReliquatEnAttente = \App\Models\ESBTPPaiement::where('type_paiement', 'reliquat')
-                                                                ->where('reliquat_detail_id', $reliquat->id)
-                                                                ->where('status', 'en_attente')
-                                                                ->encaissements()
-                                                                ->sum('montant');
+                                                            $paiementsReliquatEnAttente = $attentesParReliquat[$reliquat->id] ?? 0;
                                                         @endphp
 
                                                         <!-- Montant Total -->
@@ -3772,7 +3765,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                                         <br>
                                         <small style="color: #6c757d;">
                                             Total: ${data.montant_total.toLocaleString('fr-FR')} FCFA •
-                                            Déjà payé: ${data.montant_paye.toLocaleString('fr-FR')} FCFA
+                                            Validé : ${(data.montant_valide ?? data.montant_paye).toLocaleString('fr-FR')} FCFA · En attente : ${(data.montant_en_attente ?? 0).toLocaleString('fr-FR')} FCFA
                                         </small>
                                     </div>
                                 </div>

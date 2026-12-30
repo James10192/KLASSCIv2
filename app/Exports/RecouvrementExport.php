@@ -62,7 +62,8 @@ class RecouvrementExport implements
             'Classe',
             'Téléphone',
             'Email',
-            'Solde restant (FCFA)',
+            'Montant échu (FCFA)',
+            'Solde total (FCFA)',
             'Jours retard',
             '% payé',
             'Niveau',
@@ -79,6 +80,7 @@ class RecouvrementExport implements
             $row['classe_nom'] ?? '',
             PhoneFormatter::toReadable($row['phone'] ?? null) ?? '—',
             $row['email'] ?? '—',
+            (float) ($row['montant_echu'] ?? 0),
             (float) ($row['solde_restant'] ?? 0),
             (int) ($row['jours_retard'] ?? 0),
             round(((float) ($row['ratio_paye'] ?? 0)) * 100, 1) . ' %',
@@ -93,6 +95,7 @@ class RecouvrementExport implements
             'D' => NumberFormat::FORMAT_TEXT,
             'F' => '#,##0',
             'G' => '#,##0',
+            'H' => '#,##0',
         ];
     }
 
@@ -113,12 +116,12 @@ class RecouvrementExport implements
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet = $event->sheet->getDelegate();
                 $highestRow = $sheet->getHighestRow();
-                $sheet->getStyle("A1:J{$highestRow}")
+                $sheet->getStyle("A1:K{$highestRow}")
                     ->getAlignment()
                     ->setVertical(Alignment::VERTICAL_CENTER);
 
                 if ($highestRow > 1) {
-                    $sheet->getStyle("A2:J{$highestRow}")
+                    $sheet->getStyle("A2:K{$highestRow}")
                         ->getBorders()
                         ->getAllBorders()
                         ->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN)

@@ -61,6 +61,11 @@ class TriageCorrectionsComptaTest extends TestCase
             ->assertOk();
     }
 
+    private function urlJs(string $url): string
+    {
+        return str_replace('/', '\\\\\/', $url);
+    }
+
     public function test_la_planification_avancee_a_une_route_gardee_par_relances_send(): void
     {
         $this->actingAs($this->utilisateur(['comptabilite.access']))
@@ -70,8 +75,8 @@ class TriageCorrectionsComptaTest extends TestCase
         $this->actingAs($this->utilisateur(['comptabilite.access', 'comptabilite.relances.send']))
             ->get(route('esbtp.comptabilite.relances.planification-avancee'))
             ->assertOk()
-            ->assertSee(route('esbtp.comptabilite.relances.planifier.avancees'), false)
-            ->assertSee(route('esbtp.comptabilite.relances.preview.segmentation'), false);
+            ->assertSee($this->urlJs(route('esbtp.comptabilite.relances.planifier.avancees')), false)
+            ->assertSee($this->urlJs(route('esbtp.comptabilite.relances.preview.segmentation')), false);
     }
 
     public function test_settings_helper_set_ecrit_l_auteur_et_non_le_groupe(): void

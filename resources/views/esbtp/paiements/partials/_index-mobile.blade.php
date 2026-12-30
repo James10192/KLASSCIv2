@@ -28,8 +28,8 @@
         'url' => route('esbtp.paiements.index'),
     ];
     $pimTotal = (int) ($pimListe['summary']['total'] ?? 0);
-    $pimMontant = (float) ($pimListe['stats']['montant_total'] ?? 0);
-    $pimSousTitre = $pimTotal . ' · ' . number_format($pimMontant, 0, ',', ' ') . ' ' . $pimDevise;
+    $pimMontant = (float) ($pimListe['stats']['montant_valide'] ?? 0);
+    $pimSousTitre = $pimTotal . ' · Caisse nette ' . number_format($pimMontant, 0, ',', ' ') . ' ' . $pimDevise;
 
     $pimFrais = collect($fraisCategories ?? [])
         ->map(fn ($nom, $id) => ['id' => (string) $id, 'nom' => (string) $nom])
@@ -77,6 +77,10 @@
     <div class="m-body" x-ref="corps">
 
         <div class="m-sticky pim-sticky">
+            <div class="small mb-1" x-text="filtres.portee === 'annee' ? 'Inscription courante, hors reliquats' : (filtres.portee === 'arrieres' ? 'Anciennes dettes' : 'Toutes années')"></div>
+            <div class="small mb-1" x-show="creditAvoir > 0" x-cloak>
+                Dont crédit sur compte : <span x-text="format(creditAvoir)"></span> FCFA
+            </div>
             <div class="pim-bar">
                 <label class="m-search">
                     <x-m.icon name="search" />
@@ -341,7 +345,8 @@
                 hasMore: !!initial.has_more,
                 nextPage: initial.next_page || 2,
                 total: (initial.summary && initial.summary.total) || 0,
-                montantTotal: Number(stats.montant_total || 0),
+                montantTotal: Number(stats.montant_valide || 0),
+                creditAvoir: Number(stats.montant_credit_avoir || 0),
                 // Les compteurs des segments ne sont fiables que quand aucun
                 // statut n'est filtre : null = inconnu, le segment reste sans chiffre.
                 compteurs: filtresInit.status === ''
@@ -414,7 +419,7 @@
                 majSousTitre() {
                     var small = this.$root.querySelector('.m-appbar .t small');
                     if (small) {
-                        small.textContent = this.format(this.total) + ' · ' + this.format(this.montantTotal) + ' ' + this.devise;
+                        small.textContent = this.format(this.total) + ' · Caisse nette ' + this.format(this.montantTotal) + ' ' + this.devise;
                     }
                 },
 
@@ -501,7 +506,8 @@
                         this.nextPage = data.next_page || (page + 1);
                         this.total = (data.summary && data.summary.total) || 0;
                         var s = data.stats || {};
-                        this.montantTotal = Number(s.montant_total || 0);
+                        this.montantTotal = Number(s.montant_valide || 0);
+                        this.creditAvoir = Number(s.montant_credit_avoir || 0);
                         if (this.filtres.status === '') {
                             this.compteurs = { tous: Number(s.total || 0), en_attente: Number(s.en_attente || 0), rejetes: Number(s.rejetes || 0) };
                         } else if (this.filtres.status === 'en_attente') {

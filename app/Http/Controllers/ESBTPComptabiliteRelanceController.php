@@ -57,21 +57,18 @@ class ESBTPComptabiliteRelanceController extends Controller
 
         $calcService = app(RelanceCalculationService::class)->preloadForSingle($inscription);
 
-        $totalDu         = $calcService->calculerTotalDu($inscription);
-        // Hors versements « reliquat » : ils sont déjà déduits du reliquat ci-dessous.
-        $totalPaye       = \App\Models\ESBTPPaiement::netStudentPaidFrom(
-            $inscription->paiements->reject(fn ($p) => ($p->type_paiement ?? null) === 'reliquat')
-        );
-        // Le reliquat des années précédentes fait partie de ce que l'étudiant doit.
-        $reliquatAnterieur = $calcService->reliquatAnterieur($inscription);
-        $soldeRestant    = max(0, $totalDu - $totalPaye) + $reliquatAnterieur;
-        $pourcentagePaye = $totalDu > 0 ? min(100, round($totalPaye / $totalDu * 100)) : 0;
+        $ligne = $calcService->buildRow($inscription);
+        $totalDu = $ligne->totalDu;
+        $totalPaye = $ligne->totalPaye;
+        $reliquatAnterieur = $ligne->reliquatAnterieur;
+        $soldeRestant = $ligne->soldeRestant;
+        $resteAnnuel = $ligne->remainingTotal;
+        $pourcentagePaye = $ligne->pourcentage;
         $fraisImpayés    = $calcService->calculerFraisDetail($inscription);
 
-        $riskInfo  = $calcService->getRiskLevel($totalDu, $totalPaye);
-        $riskLevel = $riskInfo['risk'];
-        $riskLabel = $riskInfo['label'];
-        $riskColor = $riskInfo['color'];
+        $riskLevel = $ligne->risk;
+        $riskLabel = $ligne->riskLabel;
+        $riskColor = $ligne->riskColor;
 
         $autresInscriptions = \App\Models\ESBTPInscription::with(['anneeUniversitaire', 'classe'])
             ->where('etudiant_id', $etudiant->id)
@@ -100,8 +97,8 @@ class ESBTPComptabiliteRelanceController extends Controller
         $joursRetard = $calcService->getJoursRetard($inscription);
 
         return view('esbtp.comptabilite.relances.etudiant', compact(
-            'inscription', 'etudiant',
-            'totalDu', 'totalPaye', 'soldeRestant', 'pourcentagePaye', 'reliquatAnterieur',
+            'inscription', 'etudiant', 'ligne',
+            'totalDu', 'totalPaye', 'soldeRestant', 'resteAnnuel', 'pourcentagePaye', 'reliquatAnterieur',
             'fraisImpayés', 'historique',
             'riskLevel', 'riskLabel', 'riskColor',
             'autresInscriptions', 'relancesEnregistrees', 'joursRetard'
@@ -251,22 +248,7 @@ class ESBTPComptabiliteRelanceController extends Controller
         ->when($search, fn ($q) => $q->whereHas('etudiant', fn ($e) => $e->where('nom', 'like', "%$search%")->orWhere('prenoms', 'like', "%$search%")->orWhere('matricule', 'like', "%$search%")))
         ->get();
 
-        $calcService = app(RelanceCalculationService::class)->preloadForInscriptions($allInscriptions);
-
-        $rows = $allInscriptions->map(function ($inscription) use ($calcService) {
-            $row = $calcService->buildRow($inscription);
-            return [
-                'matricule'    => $inscription->etudiant->matricule ?? 'N/A',
-                'nom'          => $inscription->etudiant->nom ?? '',
-                'prenoms'      => $inscription->etudiant->prenoms ?? '',
-                'classe'       => $inscription->classe->name ?? 'N/A',
-                'filiere'      => $inscription->classe->filiere->name ?? 'N/A',
-                'total_du'     => $row->totalDu,
-                'total_paye'   => $row->totalPaye,
-                'solde_restant'=> $row->soldeRestant,
-                'risk_level'   => $row->risk,
-            ];
-        })->filter(fn ($r) => $r['solde_restant'] > 0);
+        $rows = $this->lignesExportRelances($allInscriptions);
 
         if ($riskFilter) {
             $rows = $rows->filter(fn ($r) => $r['risk_level'] === $riskFilter);
@@ -337,22 +319,7 @@ class ESBTPComptabiliteRelanceController extends Controller
         ->when($search, fn ($q) => $q->whereHas('etudiant', fn ($e) => $e->where('nom', 'like', "%$search%")->orWhere('prenoms', 'like', "%$search%")->orWhere('matricule', 'like', "%$search%")))
         ->get();
 
-        $calcService = app(RelanceCalculationService::class)->preloadForInscriptions($allInscriptions);
-
-        $relances = $allInscriptions->map(function ($inscription) use ($calcService) {
-            $row = $calcService->buildRow($inscription);
-            return [
-                'matricule'    => $inscription->etudiant->matricule ?? 'N/A',
-                'nom'          => $inscription->etudiant->nom ?? '',
-                'prenoms'      => $inscription->etudiant->prenoms ?? '',
-                'classe'       => $inscription->classe->name ?? 'N/A',
-                'filiere'      => $inscription->classe->filiere->name ?? 'N/A',
-                'total_du'     => $row->totalDu,
-                'total_paye'   => $row->totalPaye,
-                'solde_restant'=> $row->soldeRestant,
-                'risk_level'   => $row->risk,
-            ];
-        })->filter(fn ($r) => $r['solde_restant'] > 0);
+        $relances = $this->lignesExportRelances($allInscriptions);
 
         if ($riskFilter) {
             $relances = $relances->filter(fn ($r) => $r['risk_level'] === $riskFilter);
@@ -551,20 +518,12 @@ class ESBTPComptabiliteRelanceController extends Controller
 
         $calcService->preloadForInscriptions($inscriptions);
 
-        $etudiantsAvecDette = $inscriptions->filter(function ($ins) use ($calcService, $seuilDette) {
-            $state = $calcService->getFinancialState($ins);
-            $dette = (float) ($state['overdue_amount'] ?? 0);
-
-            return $dette >= $seuilDette;
-        });
-
-        $totalDette = $etudiantsAvecDette->sum(function ($ins) use ($calcService) {
-            $state = $calcService->getFinancialState($ins);
-
-            return (float) ($state['overdue_amount'] ?? 0);
-        });
-
-        $count = $etudiantsAvecDette->count();
+        $montants = $inscriptions->map(fn ($ins) =>
+            (float) $calcService->getFinancialState($ins)['overdue_amount'] + $calcService->reliquatAnterieur($ins)
+        )
+            ->filter(fn ($dette) => $dette > 0 && $dette >= $seuilDette);
+        $totalDette = $montants->sum();
+        $count = $montants->count();
         $moyenneDette = $count > 0 ? $totalDette / $count : 0;
 
         return response()->json([
@@ -615,21 +574,18 @@ class ESBTPComptabiliteRelanceController extends Controller
 
             foreach ($inscriptions as $inscription) {
                 $state = $calcService->getFinancialState($inscription);
-                $dette = (float) ($state['overdue_amount'] ?? 0);
+                $report = $calcService->reliquatAnterieur($inscription);
+                $dette = (float) ($state['overdue_amount'] ?? 0) + $report;
 
-                if ($dette < $critereDette) continue;
+                if ($dette <= 0 || $dette < $critereDette) continue;
 
                 // Vérifier que l'échéance est dépassée de X jours
                 $joursRetard = (int) ($state['overdue_days'] ?? 0);
                 if ($joursRetard < $critereJours) continue;
 
-                // Vérifier pas de relance récente (7 jours)
-                $relanceRecente = \App\Models\ESBTPRelance::where('etudiant_id', $inscription->etudiant_id)
-                    ->where('created_at', '>', now()->subDays(7))
-                    ->whereIn('statut', ['planifiee', 'envoyee', 'intent'])
-                    ->exists();
-
-                if ($relanceRecente) continue;
+                if ($this->relanceRecente($inscription->etudiant_id)) {
+                    continue;
+                }
 
                 // Niveau = dernier niveau + 1 (max 3)
                 $dernierNiveau = \App\Models\ESBTPRelance::where('etudiant_id', $inscription->etudiant_id)
@@ -655,7 +611,7 @@ class ESBTPComptabiliteRelanceController extends Controller
                         'jours_retard' => $joursRetard,
                         'attendu_a_date' => (float) ($state['expected_due_to_date'] ?? 0),
                         'paye_a_date' => (float) ($state['paid_due_to_date'] ?? 0),
-                        'solde_total' => (float) ($state['remaining_total'] ?? 0),
+                        'solde_total' => (float) ($state['remaining_total'] ?? 0) + $report,
                     ],
                 ]);
 
@@ -1209,5 +1165,36 @@ class ESBTPComptabiliteRelanceController extends Controller
         };
 
         return response()->stream($callback, 200, $headers);
+    }
+
+    private function lignesExportRelances(\Illuminate\Support\Collection $allInscriptions): \Illuminate\Support\Collection
+    {
+        $calcService = app(RelanceCalculationService::class)->preloadForInscriptions($allInscriptions);
+
+        return $allInscriptions->map(function ($inscription) use ($calcService) {
+            $row = $calcService->buildRow($inscription);
+            return [
+                'matricule'    => $inscription->etudiant->matricule ?? 'N/A',
+                'nom'          => $inscription->etudiant->nom ?? '',
+                'prenoms'      => $inscription->etudiant->prenoms ?? '',
+                'classe'       => $inscription->classe->name ?? 'N/A',
+                'filiere'      => $inscription->classe->filiere->name ?? 'N/A',
+                'total_du'     => $row->totalDu,
+                'total_paye'   => $row->totalPaye,
+                'reste_annuel' => $row->remainingTotal,
+                'a_ventiler' => $row->aVentiler,
+                'reliquat' => $row->reliquatAnterieur,
+                'solde_restant'=> $row->soldeRestant,
+                'risk_level'   => $row->risk,
+            ];
+        })->filter(fn ($r) => $r['solde_restant'] > 0);
+    }
+
+    private function relanceRecente(int $etudiantId): bool
+    {
+        return \App\Models\ESBTPRelance::where('etudiant_id', $etudiantId)
+            ->where('created_at', '>', now()->subDays(7))
+            ->whereIn('statut', ['planifiee', 'envoyee', 'intent'])
+            ->exists();
     }
 }

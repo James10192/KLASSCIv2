@@ -2263,7 +2263,7 @@
     $doitProposerReinscription = $doitProposerReinscription ?? false;
 
     $inscCourante = $anneeCourante
-        ? $etudiant->inscriptions->first(fn($i) => $i->annee_universitaire_id === $anneeCourante->id)
+        ? $etudiant->inscriptions->first(fn($i) => $i->annee_universitaire_id === $anneeCourante->id && $i->status !== 'annulée')
         : null;
     // Vrai "actif" = statut actif ET inscrit pour l'année courante
     $estInscritCetteAnnee = $inscCourante !== null;
@@ -2458,7 +2458,7 @@
     @php
         // KPI Hero : uniquement l'année courante — si pas inscrit, tout à zéro/nul
         $totalPaiements  = $inscCourante
-            ? \App\Models\ESBTPPaiement::netStudentPaidFrom($inscCourante->paiements)
+            ? \App\Services\Finances\BilanAnnuelInscription::netAnnuel($inscCourante->paiements)
             : null; // null = non inscrit cette année
         $totalAbsences   = null; // calculé après $tauxPresence (dépend de $inscCourante)
         $nbInscriptions  = $etudiant->inscriptions->count();
@@ -2707,13 +2707,11 @@
         $kpiSnapshot = $kpiMetrics['bilan']['snapshot'] ?? null;
 
         $kpiPaiTotal = $kpiInscActive
-            ? \App\Models\ESBTPPaiement::netStudentPaidFrom($kpiInscActive->paiements)
+            ? \App\Services\Finances\BilanAnnuelInscription::netAnnuel($kpiInscActive->paiements)
             : null; // null = pas inscrit cette année
-        // Total attendu via fraisSubscriptions (même logique que tab Finance L.3365)
-        $kpiTotalAttendu = 0;
-        if ($kpiInscActive) {
-            try { $kpiTotalAttendu = $kpiInscActive->fraisSubscriptions->sum(fn ($s) => $s->chargedAmount()); } catch(\Exception $e) {}
-        }
+        $kpiTotalAttendu = $kpiInscActive
+            ? $kpiInscActive->fraisSubscriptions->where('is_active', true)->sum(fn ($s) => $s->chargedAmount())
+            : 0;
         $kpiPaiDu = max(0, $kpiTotalAttendu - ($kpiPaiTotal ?? 0));
 
         // Moyenne : LMD → depuis bulletinLMD, BTS → depuis ESBTPBulletin/ESBTPResultat
@@ -2897,7 +2895,7 @@
         @if($voirFinances)
         @php
             $kpiPaiTotalSafe = $kpiPaiTotal ?? 0;
-            $totalDu2 = $kpiPaiTotalSafe + ($kpiPaiDu ?? 0);
+            $totalDu2 = $kpiTotalAttendu;
             $ppct  = ($kpiPaiTotal !== null && $totalDu2 > 0) ? min(100, round($kpiPaiTotalSafe / $totalDu2 * 100)) : null;
             $payc  = $ppct !== null ? ($ppct >= 80 ? '#10b981' : ($ppct >= 50 ? '#f59e0b' : '#ef4444')) : '#94a3b8';
             $ppctVal = $ppct ?? 0;
@@ -3271,11 +3269,13 @@
         @endforelse
     @can('frais.souscriptions.ajuster')
     @php
+        $reductionNets = app(\App\Services\Frais\MontantsParFrais::class)
+            ->netParInscriptionEtFrais($reductionSubscriptions->keys()->all(), inclurePending: true);
         $reductionFeeOptions = $reductionSubscriptions->map(fn ($subs) => $subs->map(fn ($sub) => [
             'id' => $sub->id,
             'name' => $sub->fraisCategory?->name ?? 'Frais',
             'amount' => (float) $sub->amount,
-            'paid' => (float) \App\Models\ESBTPPaiement::netPaidForInscription((int) $sub->inscription_id, (int) $sub->frais_category_id, true),
+            'paid' => (float) ($reductionNets[$sub->inscription_id][$sub->frais_category_id] ?? 0),
         ])->values());
     @endphp
     <div class="modal fade" id="studentFeeReductionModal" tabindex="-1" aria-labelledby="studentFeeReductionTitle" aria-hidden="true">
@@ -5311,24 +5311,22 @@
     @php
         /* ── Inscription de l'année courante (priorité absolue) ── */
         $finAnneeCourante = $anneeCourante;
-        $finInscActive = $finAnneeCourante
-            ? $etudiant->inscriptions->first(fn($i) => $i->annee_universitaire_id === $finAnneeCourante->id)
-            : null;
-
+        $finInscActive = $inscCourante;
         /* ── Fallback : inscription future sous réserve comme référence ── */
         $finUseFutureFallback = !$finInscActive && ($inscFutureSousReserve ?? null);
         $finInscRef = $finInscActive ?? ($finUseFutureFallback ? $inscFutureSousReserve : null);
 
         /* ── Autres inscriptions (exclure l'inscription de référence) ── */
-        $finAutresInscs = $etudiant->inscriptions->filter(fn($i) => !$finInscRef || $i->id !== $finInscRef->id)->sortByDesc('created_at');
+        $finAutresInscs = $etudiant->inscriptions
+            ->reject(fn ($i) => $i->status === 'annulée' || $i->id === $finInscRef?->id)
+            ->sortByDesc('created_at');
 
         // Les tableaux de frais partagent la règle canonique de ventilation.
         // Seulement les inscriptions dont un tableau est rendu, sous la porte
         // $voirFinances : aucune lecture supplémentaire pour un profil pédagogique.
-        $finIdsAvecFrais = $finAutresInscs->filter(fn ($i) => $i->fraisSubscriptions->isNotEmpty())->pluck('id');
-        if ($finInscActive && $finInscActive->fraisSubscriptions->isNotEmpty()) {
-            $finIdsAvecFrais->push($finInscActive->id);
-        }
+        $finIdsAvecFrais = $etudiant->inscriptions->where('status', '!=', 'annulée')->filter(
+            fn ($i) => $i->fraisSubscriptions->isNotEmpty() || $i->paiements->isNotEmpty()
+        )->pluck('id');
         $finNetsParInscription = app(\App\Services\Frais\MontantsParFrais::class)
             ->netParInscriptionEtFrais($finIdsAvecFrais->unique()->values()->all(), inclurePending: false);
 
@@ -5347,29 +5345,23 @@
         $finPaiementsActive = $finPaiementsActive->sortByDesc('date_paiement');
 
         /* ── Calculs pour inscription de référence ── */
-        $finTotalPaye    = \App\Models\ESBTPPaiement::netStudentPaidFrom($finPaiementsActive);
-        $finEnAttente    = \App\Models\ESBTPPaiement::pendingEncaissementsFrom($finPaiementsActive);
-        $finNbPaiements  = $finPaiementsActive->count();
-        $finReliquats    = $statistiques['total_reliquats_entrants'] ?? 0;
+        $finAnnuel = \App\Services\Finances\BilanAnnuelInscription::calculer(
+            $finInscRef?->fraisSubscriptions ?? [], $finPaiementsActive, $finNetsParInscription[$finInscRef?->id] ?? []
+        );
+        $finPaiementsAnnee = \App\Services\Finances\BilanAnnuelInscription::paiementsAnnee($finPaiementsActive);
+        $finEnAttente = \App\Models\ESBTPPaiement::pendingEncaissementsFrom($finPaiementsAnnee);
+        $finNbPaiements = $finPaiementsAnnee->count();
+        $finTotalAttendu = $finAnnuel['attendu'];
+        $finTotalPaye = $finAnnuel['net_valide'];
+        $finSolde = $finAnnuel['solde_annuel'];
+        $finLignesParAnnee = collect($situationFinanciere['annees'] ?? [])->keyBy('inscription_id');
+        $finLigneAnnuelle = $finLignesParAnnee->get($finInscRef?->id);
+        $finDuDirect = $finLigneAnnuelle['non_reporte'] ?? $finAnnuel['reste_annuel'];
+        $finReliquatsActifs = $reliquatsEntrants
+            ->filter(fn ($r) => $finInscRef && $r->inscription_destination_id == $finInscRef->id)
+            ->whereIn('id', collect($situationFinanciere['reliquats'] ?? [])->pluck('reliquat_id'));
 
-        $finTotalAttendu = 0;
-        if($finInscRef) {
-            try { $finTotalAttendu = $finInscRef->fraisSubscriptions->sum(fn ($s) => $s->chargedAmount()); } catch(\Exception $e) {}
-        }
-
-        // Reliquats entrants pour l'inscription de référence
-        $finReliquatsActifs = isset($reliquatsEntrants) ? $reliquatsEntrants->filter(fn($r) =>
-            $finInscRef && $r->inscription_destination_id == $finInscRef->id
-        ) : collect();
-        $finTotalReliquat = $finReliquatsActifs->sum('montant_reliquat');
-        $finReliquatPaye  = $finReliquatsActifs->sum('montant_regle');
-        $finReliquatSolde = $finReliquatsActifs->sum('solde_restant');
-
-        // Total global = frais inscrits + reliquats
-        $finTotalAttenduGlobal = $finTotalAttendu + $finTotalReliquat;
-        $finTotalPayeGlobal    = $finTotalPaye + $finReliquatPaye;
-        $finSolde  = $finTotalAttenduGlobal - $finTotalPayeGlobal;
-        $finTaux   = $finTotalAttenduGlobal > 0 ? min(100, round($finTotalPayeGlobal / $finTotalAttenduGlobal * 100)) : 0;
+        $finTaux   = $finTotalAttendu > 0 ? min(100, round($finTotalPaye / $finTotalAttendu * 100)) : 0;
     @endphp
 
     {{-- La situation de l'inscription de référence précède les agrégats multi-années. --}}
@@ -5400,75 +5392,7 @@
             <span style="color:#ef4444;">Aucune inscription pour {{ $finAnneeCourante?->name ?? 'l\'année en cours' }}</span>
         </div>
         @endif
-        <div class="fin-hero-grid">
-            {{-- KPI 1 : Total attendu --}}
-            <div class="fin-kpi-block">
-                <div class="fin-kpi-label">
-                    <i class="fas fa-file-invoice-dollar"></i>
-                    Total attendu
-                </div>
-                <div class="fin-kpi-amount neutral">
-                    {{ number_format($finTotalAttenduGlobal, 0, ',', ' ') }}
-                    <span class="fin-kpi-currency">FCFA</span>
-                </div>
-                <div class="fin-kpi-sub">
-                    {{ $finNbPaiements }} transaction(s)
-                    @if($finTotalReliquat > 0)
-                        · <span style="color:#f59e0b;">Reliquat {{ number_format($finTotalReliquat, 0, ',', ' ') }}</span>
-                    @endif
-                </div>
-            </div>
-
-            {{-- Séparateur vertical --}}
-            <div class="fin-sep"></div>
-
-            {{-- KPI 2 : Total payé --}}
-            <div class="fin-kpi-block">
-                <div class="fin-kpi-label">
-                    <i class="fas fa-check-circle"></i>
-                    Total payé
-                </div>
-                <div class="fin-kpi-amount paid">
-                    {{ number_format($finTotalPayeGlobal, 0, ',', ' ') }}
-                    <span class="fin-kpi-currency">FCFA</span>
-                </div>
-                @if($finEnAttente > 0)
-                <div class="fin-kpi-sub fin-kpi-sub-warn">
-                    <i class="fas fa-clock"></i>
-                    + {{ number_format($finEnAttente, 0, ',', ' ') }} FCFA en attente
-                </div>
-                @else
-                <div class="fin-kpi-sub">
-                    Paiements validés uniquement
-                </div>
-                @endif
-            </div>
-
-            {{-- Séparateur vertical --}}
-            <div class="fin-sep"></div>
-
-            {{-- KPI 3 : Solde --}}
-            <div class="fin-kpi-block">
-                <div class="fin-kpi-label">
-                    <i class="fas fa-balance-scale"></i>
-                    Solde restant
-                </div>
-                <div class="fin-kpi-amount {{ $finSolde > 0 ? 'due' : ($finSolde < 0 ? 'excess' : 'zero') }}">
-                    {{ $finSolde > 0 ? '' : ($finSolde < 0 ? '-' : '') }}{{ number_format(abs($finSolde), 0, ',', ' ') }}
-                    <span class="fin-kpi-currency">FCFA</span>
-                </div>
-                <div class="fin-kpi-sub {{ $finSolde > 0 ? 'fin-kpi-sub-danger' : '' }}">
-                    @if($finSolde > 0)
-                        <i class="fas fa-exclamation-circle"></i> Reste à régler
-                    @elseif($finSolde < 0)
-                        <i class="fas fa-info-circle"></i> Trop-perçu
-                    @else
-                        <i class="fas fa-check"></i> Situation apurée
-                    @endif
-                </div>
-            </div>
-        </div>
-
+        @include('esbtp.etudiants.partials.synthese-annuelle')
         {{-- Barre de progression globale --}}
         <div class="fin-progress-wrap">
             <div class="fin-progress-header">
@@ -5478,7 +5402,7 @@
             <div class="fin-progress-track">
                 {{-- Segment en attente --}}
                 @php
-                    $finAttenteW = $finTotalAttenduGlobal > 0 ? min(100, round(($finTotalPayeGlobal + $finEnAttente) / $finTotalAttenduGlobal * 100)) : 0;
+                    $finAttenteW = $finTotalAttendu > 0 ? min(100, round(($finTotalPaye + $finEnAttente) / $finTotalAttendu * 100)) : 0;
                 @endphp
                 @if($finEnAttente > 0 && $finTotalAttendu > 0)
                 <div class="fin-progress-segment attente" style="width:{{ $finAttenteW }}%"></div>
@@ -5487,9 +5411,8 @@
                 <div class="fin-progress-segment valide" style="width:{{ $finTaux }}%"></div>
             </div>
             <div class="fin-progress-legend">
-                <span><span class="fin-legend-dot valide"></span>Validé ({{ number_format($finTotalPayeGlobal, 0, ',', ' ') }} FCFA)</span>
+                <span><span class="fin-legend-dot valide"></span>Validé ({{ number_format($finTotalPaye, 0, ',', ' ') }} FCFA)</span>
                 @if($finEnAttente > 0)<span><span class="fin-legend-dot attente"></span>En attente ({{ number_format($finEnAttente, 0, ',', ' ') }} FCFA)</span>@endif
-                @if($finReliquats > 0)<span><span class="fin-legend-dot reliquat"></span>Reliquat ({{ number_format($finReliquats, 0, ',', ' ') }} FCFA)</span>@endif
             </div>
         </div>
 
@@ -5505,7 +5428,7 @@
                 <i class="fas fa-file-pdf"></i> PDF Situation
             </a>
             @endif
-            @if($finInscRef && $finSolde > 0)
+            @if($finInscRef && $finDuDirect > 0)
             @can('paiements.create')
             <button type="button" class="hero-btn primary" style="display:inline-flex; align-items:center; gap:8px; padding:10px 24px; font-size:.88rem; border-radius:10px; background:linear-gradient(135deg, var(--k-blue), var(--k-blue-2)); color:#fff; border:none; cursor:pointer; font-weight:600; box-shadow:0 4px 12px rgba(4,83,203,.3);"
                     data-bs-toggle="modal" data-bs-target="#etudiantPaymentModal"
@@ -5523,14 +5446,14 @@
     </div>
     @endif
     <nav class="fin-shortcuts" aria-label="Naviguer dans la situation financière">
-        @if($finInscActive && $finInscActive->fraisSubscriptions->isNotEmpty())<a href="#fin-frais-inscription">Frais de l'inscription</a>@endif
+        @if($finInscActive && $finInscActive->fraisSubscriptions->where('is_active', true)->isNotEmpty())<a href="#fin-frais-inscription">Frais de l'inscription</a>@endif
         <a href="#fin-global-multi">Situation globale toutes années</a>
         @if($finAutresInscs->isNotEmpty())<a href="#fin-autres-annees">Autres inscriptions ({{ $finAutresInscs->count() }})</a>@endif
     </nav>
 
     {{-- ── BANDEAU PAIEMENTS EN ATTENTE ── --}}
     @php
-        $finPaiementsEnAttente = $finPaiementsActive->filter(fn($p) =>
+        $finPaiementsEnAttente = $finPaiementsAnnee->filter(fn($p) =>
             str_contains(strtolower($p->status ?? $p->statut ?? ''), 'attente')
         );
     @endphp
@@ -5576,7 +5499,7 @@
         $finHasSubscriptions = false;
         if($finInscActive) {
             try {
-                if($finInscActive->fraisSubscriptions->count() > 0) { $finHasSubscriptions = true; }
+                if($finInscActive->fraisSubscriptions->where('is_active', true)->isNotEmpty()) { $finHasSubscriptions = true; }
             } catch(\Exception $e) {}
         }
     @endphp
@@ -5622,7 +5545,7 @@
                         : [];
                     $finInKind = app(\App\Services\InKindDepositService::class);
                 @endphp
-                @foreach($finInscActive->fraisSubscriptions as $sub)
+                @foreach($finInscActive->fraisSubscriptions->where('is_active', true) as $sub)
                     @php
                         $subPaye  = (float) ($finPayeParCategorie[$sub->frais_category_id] ?? 0);
                         $subDue = $sub->chargedAmount();
@@ -5638,7 +5561,7 @@
                         <td style="text-align:right; font-weight:600; color:var(--k-text);">{{ number_format($subDue, 0, ',', ' ') }}</td>
                         <td style="text-align:right; font-weight:700; color:#10b981;">{{ number_format($subPaye, 0, ',', ' ') }}</td>
                         <td style="text-align:right; font-weight:700; color:{{ $subSolde > 0 ? '#f59e0b' : '#10b981' }};">
-                            {{ $subSolde > 0 ? number_format($subSolde, 0, ',', ' ') : '✓' }}
+                            {{ $subSolde < 0 ? 'Crédit '.number_format(-$subSolde, 0, ',', ' ') : ($subSolde > 0 ? number_format($subSolde, 0, ',', ' ') : '✓') }}
                         </td>
                         <td style="text-align:center; min-width:100px;">
                             <div class="fin-mini-track">
@@ -5833,11 +5756,15 @@
         /* calculs pour cette inscription archivée */
         $autrePaiements = collect();
         foreach($autreInsc->paiements ?? [] as $p) { $autrePaiements->push($p); }
-        $autrePaye    = \App\Models\ESBTPPaiement::netStudentPaidFrom($autrePaiements);
-        $autreAttente = \App\Models\ESBTPPaiement::pendingEncaissementsFrom($autrePaiements);
-        $autreAttendu = 0;
-        try { $autreAttendu = $autreInsc->fraisSubscriptions->sum(fn ($s) => $s->chargedAmount()); } catch(\Exception $e) {}
-        $autreSituation = $situationFinanciere['annees']->firstWhere('inscription_id', $autreInsc->id);
+        $autreBilan = \App\Services\Finances\BilanAnnuelInscription::calculer(
+            $autreInsc->fraisSubscriptions, $autrePaiements, $finNetsParInscription[$autreInsc->id] ?? []
+        );
+        $autrePaye = $autreBilan['net_valide'];
+        $autreAttente = \App\Models\ESBTPPaiement::pendingEncaissementsFrom(
+            \App\Services\Finances\BilanAnnuelInscription::paiementsAnnee($autrePaiements)
+        );
+        $autreAttendu = $autreBilan['attendu'];
+        $autreSituation = $finLignesParAnnee->get($autreInsc->id);
         $autreReporte = (float) ($autreSituation['reporte'] ?? 0);
         // Le montant reporté appartient toujours à cette année d'origine,
         // mais il se règle depuis le reliquat, pas depuis les frais directs.
@@ -5887,7 +5814,11 @@
                     <div class="fin-arch-stat">
                         <div class="fin-arch-stat-lbl">Solde</div>
                         <div class="fin-arch-stat-val {{ $autreSolde > 0 ? 'due' : 'zero' }}">
-                            {{ $autreSolde > 0 ? number_format($autreSolde, 0, ',', ' ') : '✓ Apuré' }}
+                            @if($autreBilan['credit'] > 0)
+                                Crédit {{ number_format($autreBilan['credit'], 0, ',', ' ') }}
+                            @else
+                                {{ $autreSolde > 0 ? number_format($autreSolde, 0, ',', ' ') : '✓ Apuré' }}
+                            @endif
                         </div>
                     </div>
                     @if($autreAttente > 0)
@@ -5898,8 +5829,9 @@
                     @endif
                 </div>
 
+                @include('esbtp.inscriptions.partials.ventilation-annuelle', ['bilan' => $autreBilan])
                 {{-- Détail frais --}}
-                @if($autreInsc->fraisSubscriptions->count())
+                @if($autreInsc->fraisSubscriptions->where('is_active', true)->isNotEmpty())
                 <div style="overflow-x:auto; margin-bottom:12px;">
                     <table class="fin-table" style="font-size:.82rem;">
                         <thead>
@@ -5915,7 +5847,7 @@
                         @php
                             $autrePayeParCategorie = $finNetsParInscription[$autreInsc->id] ?? [];
                         @endphp
-                        @foreach($autreInsc->fraisSubscriptions as $sub)
+                        @foreach($autreInsc->fraisSubscriptions->where('is_active', true) as $sub)
                             @php
                                 $aSubPaye  = (float) ($autrePayeParCategorie[$sub->frais_category_id] ?? 0);
                                 $aSubDue = $sub->chargedAmount();
@@ -5927,7 +5859,7 @@
                                 <td style="text-align:right; color:var(--k-text);">{{ number_format($aSubDue, 0, ',', ' ') }}</td>
                                 <td style="text-align:right; color:#10b981; font-weight:700;">{{ number_format($aSubPaye, 0, ',', ' ') }}</td>
                                 <td style="text-align:right; color:{{ $aSubSolde > 0 ? '#f59e0b' : '#10b981' }}; font-weight:700;">
-                                    {{ $aSubSolde > 0 ? number_format($aSubSolde, 0, ',', ' ') : '✓' }}
+                                    {{ $aSubSolde < 0 ? 'Crédit '.number_format(-$aSubSolde, 0, ',', ' ') : ($aSubSolde > 0 ? number_format($aSubSolde, 0, ',', ' ') : '✓') }}
                                 </td>
                                 <td style="text-align:center; color:var(--k-muted); font-size:.75rem;">{{ $aSubTaux }}%</td>
                             </tr>
@@ -7241,7 +7173,7 @@ function prepareEtudiantPaymentModal(inscriptionId, ancienneInscription = false)
             data.categories.forEach(c => {
                 const opt = document.createElement('option');
                 opt.value = c.category_id;
-                opt.textContent = c.name + ' — reste ' + Number(c.montant_restant).toLocaleString('fr-FR') + ' FCFA';
+                opt.textContent = c.name + ' — encaissable ' + Number(c.montant_restant).toLocaleString('fr-FR') + ' FCFA';
                 sel.appendChild(opt);
             });
             sel.disabled = false;
@@ -7291,7 +7223,7 @@ function etdUpdateMontantRestant() {
                     <div style="flex:1;">
                         <strong style="color:#084298;">Montant maximum :</strong>
                         <span style="color:#052c65;font-weight:600;">${Number(cached.montant_restant).toLocaleString('fr-FR')} FCFA</span><br>
-                        <small style="color:var(--k-muted);">Total: ${Number(cached.montant_total).toLocaleString('fr-FR')} FCFA · Payé: ${Number(cached.montant_paye).toLocaleString('fr-FR')} FCFA</small>
+                        <small style="color:var(--k-muted);">Total: ${Number(cached.montant_total).toLocaleString('fr-FR')} FCFA · Validé : ${Number(cached.montant_valide ?? cached.montant_paye).toLocaleString('fr-FR')} FCFA · En attente : ${Number(cached.montant_en_attente ?? 0).toLocaleString('fr-FR')} FCFA</small>
                     </div>
                 </div>
             </div>`;

@@ -720,7 +720,7 @@ class ESBTPStudentController extends Controller
 
         $voirFinances = auth()->user()->can('finances.etudiants.voir');
         $situationFinanciere = $voirFinances
-            ? app(\App\Services\Finances\SituationFinanciereEtudiant::class)->pour((int) $etudiant->id)
+            ? app(\App\Services\Finances\SituationFinanciereEtudiant::class)->pour((int) $etudiant->id, $inscActive?->id)
             : null;
 
         return view('esbtp.etudiants.show', compact(

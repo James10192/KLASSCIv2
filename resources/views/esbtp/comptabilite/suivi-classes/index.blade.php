@@ -52,9 +52,9 @@
 
     <p class="sfc-note">
         <i class="fas fa-circle-info" aria-hidden="true"></i>
-        <span>« Réglé » compte les versements imputés aux frais, avoirs déduits. Le montant attendu correspond aux souscriptions actives de chaque inscription. Les tranches déterminent la part échue.
+        <span>Le montant attendu provient des souscriptions actives. Le reste par frais dépend de la ventilation des paiements et les tranches déterminent la part échue.
             <span x-show="categorieFiltre" x-cloak>Avec une catégorie de frais choisie, la caisse n’est pas répartie par catégorie : sa colonne disparaît.</span>
-            <span x-show="!categorieFiltre">L’écart entre caisse et imputations est détaillé dans l’export Excel.</span>
+            <span x-show="!categorieFiltre">Le reste annuel additionne les dettes individuelles, hors reliquats. Les crédits restent sur leur dossier. Les versements à ventiler incluent les crédits et les montants à vérifier entre frais.</span>
         </span>
     </p>
 

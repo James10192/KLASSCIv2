@@ -22,7 +22,7 @@ final class SituationClassesReport extends ExportableReport
 
     public function subtitle(): ?string
     {
-        return 'Prévisionnel, règlements, reste à recouvrer et échéances échues';
+        return 'Frais souscrits, règlements et soldes de l’année';
     }
 
     public function pdfView(): string
@@ -60,6 +60,7 @@ final class SituationClassesReport extends ExportableReport
             $this->rapport['classes']->map(fn ($c) => [
                 $c['classe_id'], $c['attendu'], $c['regle'], $c['encaisse'],
                 $c['ajustements'], $c['restant'], $c['echu'], $c['effectif'],
+                $c['net_valide'], $c['reste_annuel'], $c['credit'], $c['a_ventiler'],
                 $c['prises_en_charge'] ?? [],
             ])->all(),
         ]));

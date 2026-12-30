@@ -16,7 +16,7 @@
     // L'aria-label remplace le contenu du lien pour un lecteur d'ecran : la
     // mention du credit doit donc y figurer, sans quoi elle serait visible a
     // l'ecran et muette a la lecture.
-    $labelValides = 'Filtrer les paiements validés'
+    $labelValides = 'Filtrer les paiements validés, caisse nette après remboursements'
         . ($creditAvoir > 0
             ? ', dont ' . number_format($creditAvoir, 0, ',', ' ') . ' FCFA conservés en crédit sur compte'
             : '');
@@ -25,7 +25,7 @@
     <a href="{{ $buildStatusUrl('validé') }}" class="pi-hero-kpi {{ $currentStatus === 'validé' ? 'is-active' : '' }}" title="Filtrer sur les paiements validés" aria-label="{{ $labelValides }}">
         <div class="pi-hero-kpi-head">
             <i class="fas fa-check-circle"></i>
-            <span class="pi-hero-kpi-label">Validés</span>
+            <span class="pi-hero-kpi-label">Caisse nette validée</span>
         </div>
         <div class="pi-hero-kpi-value">{{ number_format($stats['montant_valide'], 0, ',', ' ') }}<span class="pi-hero-kpi-unit">FCFA</span></div>
         <div class="pi-hero-kpi-meta">{{ $stats['valides'] ?? 0 }} paiement(s)</div>
@@ -61,9 +61,9 @@
     <a href="{{ $buildStatusUrl(null) }}" class="pi-hero-kpi {{ empty($currentStatus) ? 'is-active' : '' }}" title="Afficher tous les paiements" aria-label="Afficher tous les paiements">
         <div class="pi-hero-kpi-head">
             <i class="fas fa-wallet"></i>
-            <span class="pi-hero-kpi-label">Total</span>
+            <span class="pi-hero-kpi-label">Opérations filtrées</span>
         </div>
-        <div class="pi-hero-kpi-value">{{ number_format($stats['montant_total'], 0, ',', ' ') }}<span class="pi-hero-kpi-unit">FCFA</span></div>
-        <div class="pi-hero-kpi-meta">{{ $stats['total'] ?? 0 }} paiement(s)</div>
+        <div class="pi-hero-kpi-value">{{ $stats['total'] ?? 0 }}</div>
+        <div class="pi-hero-kpi-meta">Tous statuts sélectionnés</div>
     </a>
 </div>

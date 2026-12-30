@@ -2,351 +2,220 @@
 
 namespace App\Services;
 
+use App\Models\ESBTPFraisCategory;
 use App\Models\ESBTPInscription;
 use App\Models\ESBTPPaiement;
+use App\Services\Finances\MontantsNetsParInscription;
+use App\Services\Finances\SoldeAnnuel;
 use App\Services\Frais\MontantsParFrais;
+use App\Services\Frais\SoldesParSouscription;
+use Illuminate\Support\Collection;
 
 class PaymentStatsService
 {
-    /**
-     * Calculer la vue d'ensemble globale
-     */
-    public function calculerVueEnsemble($inscriptions)
+    private const TOTAUX = [
+        'montant_total_attendu' => 0.0,
+        'montant_total_recu' => 0.0,
+        'net_valide' => 0.0,
+        'reste_annuel' => 0.0,
+        'credit' => 0.0,
+        'a_ventiler' => 0.0,
+        'prises_en_charge' => [],
+    ];
+
+    /** Même périmètre pour les cartes, la liste AJAX et les exports par statut. */
+    public function inscriptionsSuivi($anneeId, $filiereId, $niveauId, bool $avecDetails): Collection
     {
-        $totalEtudiants = $inscriptions->count();
-        $etudiantsEnRegle = 0;
-        $etudiantsEnRetard = 0;
-        $etudiantsNonPayes = 0;
-        $montantTotalAttendu = 0;
-        $montantTotalRecu = 0;
+        $query = ESBTPInscription::query()
+            ->whereIn('status', ESBTPInscription::STATUTS_ACTIFS_COMPTABLES)
+            ->when($anneeId, fn ($q) => $q->where('annee_universitaire_id', $anneeId))
+            ->when($filiereId, fn ($q) => $q->where('filiere_id', $filiereId))
+            ->when($niveauId, fn ($q) => $q->where('niveau_id', $niveauId))
+            ->orderBy('id');
 
-        $categories = \App\Models\ESBTPFraisCategory::where('is_active', true)->get();
-
-        foreach ($inscriptions as $inscription) {
-            $etudiantEnRegle = true;
-            $etudiantAPayeQuelqueChose = false;
-            $montantEtudiantAttendu = 0;
-            $montantEtudiantPaye = 0;
-
-            foreach ($categories as $category) {
-                $montantAttendu = FeeCalculationService::getMontantAttendu($category, $inscription);
-                $estConcerne = $montantAttendu > 0;
-
-                // Traiter seulement si l'étudiant est concerné
-                if ($estConcerne) {
-                    $montantEtudiantAttendu += $montantAttendu;
-                    $montantTotalAttendu += $montantAttendu;
-
-                    // Paiements de l'étudiant
-                    $montantPaye = ESBTPPaiement::netPaidForInscription((int) $inscription->id, (int) $category->id);
-
-                    $montantEtudiantPaye += $montantPaye;
-                    $montantTotalRecu += $montantPaye;
-
-                    if ($montantPaye < $montantAttendu) {
-                        $etudiantEnRegle = false;
-                    }
-
-                    if ($montantPaye > 0) {
-                        $etudiantAPayeQuelqueChose = true;
-                    }
-                }
-            }
-
-            // Catégorisation globale de l'étudiant (seulement s'il a des frais attendus)
-            if ($montantEtudiantAttendu > 0) {
-                if ($etudiantEnRegle) {
-                    $etudiantsEnRegle++;
-                } elseif ($etudiantAPayeQuelqueChose) {
-                    $etudiantsEnRetard++;
-                } else {
-                    $etudiantsNonPayes++;
-                }
-            }
-        }
-
-        return [
-            'total_etudiants' => $totalEtudiants,
-            'etudiants_en_regle' => $etudiantsEnRegle,
-            'etudiants_en_retard' => $etudiantsEnRetard,
-            'etudiants_non_payes' => $etudiantsNonPayes,
-            'montant_total_attendu' => $montantTotalAttendu,
-            'montant_total_recu' => $montantTotalRecu,
-            'taux_recouvrement_global' => $montantTotalAttendu > 0
-                ? round(($montantTotalRecu / $montantTotalAttendu) * 100, 1)
-                : 0,
-        ];
+        return $avecDetails
+            ? $query->with(['etudiant.user', 'filiere', 'niveauEtude', 'anneeUniversitaire', 'classe'])->get()
+            : $query->get(['id']);
     }
 
-    /**
-     * Version optimisée de calculerVueEnsemble - évite les requêtes N+1
-     */
-    public function calculerVueEnsembleOptimisee($inscriptions, $categories, $configurations, $subscriptions, $paiements, array $payeParFrais = [])
+    /** Le catalogue ne crée pas de dette. Un versement sans souscription reste visible en crédit. */
+    public function suivi(Collection $inscriptions, ?Collection $categories = null, ?int $categorieId = null): array
     {
-        $totalEtudiants = $inscriptions->count();
-        $etudiantsEnRegle = 0;
-        $etudiantsEnRetard = 0;
-        $etudiantsNonPayes = 0;
-        $montantTotalAttendu = 0;
-        $montantTotalRecu = 0;
-
-        foreach ($inscriptions as $inscription) {
-            $etudiantEnRegle = true;
-            $etudiantAPayeQuelqueChose = false;
-            $montantEtudiantAttendu = 0;
-            $montantEtudiantPaye = 0;
-
-            foreach ($categories as $category) {
-                [$estConcerne, $montantAttendu] = $this->resolvePreloadedCharge($inscription, $category, $subscriptions, $configurations);
-
-                if ($estConcerne) {
-                    $montantEtudiantAttendu += $montantAttendu;
-
-                    $montantPaye = (float) ($payeParFrais[$inscription->id][$category->id] ?? 0);
-                    $montantEtudiantPaye += $montantPaye;
-
-                    if ($montantPaye > 0) {
-                        $etudiantAPayeQuelqueChose = true;
-                    }
-                    if ($montantPaye < $montantAttendu) {
-                        $etudiantEnRegle = false;
-                    }
+        $ids = $inscriptions->pluck('id')->all();
+        $du = SoldesParSouscription::montantsActifs($ids);
+        $parFrais = app(MontantsParFrais::class);
+        $paye = $parFrais->netParInscriptionEtFrais($ids);
+        // Un frais archivé peut encore être souscrit ou avoir reçu un règlement
+        // sur l'année sélectionnée. Conserver alors sa carte et son détail.
+        if ($categories === null) {
+            $references = [];
+            foreach ([$du, $paye] as $parInscription) {
+                foreach ($parInscription as $postes) {
+                    $references += $postes;
                 }
             }
-
-            // Si on filtre par catégorie spécifique, ne compter que les étudiants concernés par cette catégorie
-            // (c'est-à-dire qui ont des frais > 0 pour cette catégorie)
-            if ($montantEtudiantAttendu > 0) {
-                $montantTotalAttendu += $montantEtudiantAttendu;
-                $montantTotalRecu += $montantEtudiantPaye;
-
-                // Catégoriser l'étudiant globalement
-                if ($etudiantEnRegle) {
-                    $etudiantsEnRegle++;
-                } elseif ($etudiantAPayeQuelqueChose) {
-                    $etudiantsEnRetard++;
-                } else {
-                    $etudiantsNonPayes++;
-                }
-            }
+            $categories = ESBTPFraisCategory::query()
+                ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', array_keys($references)))
+                ->get();
         }
 
-        $tauxRecouvrement = $montantTotalAttendu > 0
-            ? round(($montantTotalRecu / $montantTotalAttendu) * 100, 1)
-            : 0;
+        $nets = $categorieId ? [] : MontantsNetsParInscription::pour($ids);
+        $financeurs = $parFrais->prisesEnChargePour($ids);
 
-        // Le total d'étudiants pour les pourcentages doit correspondre aux étudiants concernés
-        $totalEtudiantsConcernes = $etudiantsEnRegle + $etudiantsEnRetard + $etudiantsNonPayes;
-
-        return [
-            'total_etudiants' => $totalEtudiantsConcernes,
-            'etudiants_en_regle' => $etudiantsEnRegle,
-            'etudiants_en_retard' => $etudiantsEnRetard,
-            'etudiants_non_payes' => $etudiantsNonPayes,
-            'montant_total_attendu' => $montantTotalAttendu,
-            'montant_total_recu' => $montantTotalRecu,
-            'taux_recouvrement' => $tauxRecouvrement,
-            'taux_recouvrement_global' => $tauxRecouvrement, // Ajouté pour compatibilité avec la vue
-            'pourcentage_en_regle' => $totalEtudiantsConcernes > 0 ? round(($etudiantsEnRegle / $totalEtudiantsConcernes) * 100, 1) : 0,
-            'pourcentage_en_retard' => $totalEtudiantsConcernes > 0 ? round(($etudiantsEnRetard / $totalEtudiantsConcernes) * 100, 1) : 0,
-            'pourcentage_non_payes' => $totalEtudiantsConcernes > 0 ? round(($etudiantsNonPayes / $totalEtudiantsConcernes) * 100, 1) : 0,
-        ];
+        return $this->rapprocher($inscriptions, $categories, $du, $paye, $nets, $categorieId, $financeurs);
     }
 
-    /**
-     * Version optimisée de analyserCategorieDetaille - évite les requêtes N+1
-     */
-    /**
-     * Ce que chaque frais a recu, et les versements a montrer, pour un lot
-     * d'inscriptions.
-     *
-     * Ces analyses lisaient jusqu'ici les versements filtres sur
-     * `frais_category_id`, donc en IGNORANT les allocations : un versement
-     * reparti ne comptait que pour le frais designe au guichet, et tous les
-     * autres paraissaient impayes. Un etudiant a jour ressortait « en retard »,
-     * et le taux de recouvrement d'une categorie etait faux.
-     *
-     * Les montants viennent desormais de {@see MontantsParFrais}, seule
-     * detentrice de la regle. Les versements, eux, ne servent plus qu'a
-     * afficher les derniers reglements : un versement reparti apparait sous
-     * CHACUN des frais qu'il a couverts.
-     *
-     * @param  array<int, int>  $inscriptionIds
-     * @return array{paye: array<int, array<int, float>>, versements: Collection}
-     */
-    public function preparerPaiements(array $inscriptionIds): array
-    {
-        if ($inscriptionIds === []) {
-            return ['paye' => [], 'versements' => collect(), 'prises_en_charge' => []];
-        }
-
-        $versements = ESBTPPaiement::query()
-            ->whereIn('inscription_id', $inscriptionIds)
-            ->where('status', 'validé')
-            ->horsReliquat()
-            ->with(['allocations.fraisCategory:id,name,category_type', 'fraisCategory:id,name,category_type', 'categorie'])
-            ->get();
-
-        // Un versement reparti se montre sous CHACUN des frais qu'il a
-        // couverts : sinon la colonne « derniers paiements » d'un frais reste
-        // vide alors qu'il a bien ete regle.
-        $parFrais = [];
-        foreach ($versements as $versement) {
-            foreach ($versement->ventilation() as $part) {
-                if ($part['frais_id'] === null) {
-                    continue;
-                }
-                $parFrais[$versement->inscription_id.'_'.$part['frais_id']][] = $versement;
-            }
-        }
-
-        return [
-            // NET des avoirs. Les compter comme des encaissements ferait
-            // apparaitre un etudiant rembourse comme ayant paye plus qu'il n'a
-            // verse, et le ferait basculer de « en retard » a « a jour ».
-            'paye' => app(MontantsParFrais::class)->netParInscriptionEtFrais($inscriptionIds),
-            'prises_en_charge' => app(MontantsParFrais::class)->prisesEnChargeParInscriptionEtFrais($versements),
-            'versements' => collect($parFrais)->map(fn (array $lot) => collect($lot)),
-        ];
-    }
-
-    public function analyserCategorieDetailleOptimisee($category, $inscriptions, $configurations, $subscriptions, $paiements, array $payeParFrais = [])
-    {
-        $details = [
-            'category' => $category,
-            'etudiants_a_jour' => collect(),
-            'etudiants_en_retard' => collect(),
-            'etudiants_non_payes' => collect(),
-            'montant_total_attendu' => 0,
-            'montant_total_recu' => 0,
-        ];
-
-        foreach ($inscriptions as $inscription) {
-            [$estConcerne, $montantAttendu] = $this->resolvePreloadedCharge($inscription, $category, $subscriptions, $configurations);
-
-            // Traiter seulement les étudiants concernés ET qui ont des frais > 0
-            if ($estConcerne && $montantAttendu > 0) {
-                $details['montant_total_attendu'] += $montantAttendu;
-
-                // Vérifier les paiements de l'étudiant pour cette catégorie
-                $paiementKey = $inscription->id . '_' . $category->id;
-                $paiementsEtudiant = $paiements->get($paiementKey, collect());
-                // Le montant vient de la regle unique, pas d'une somme des
-                // versements affiches : un versement reparti n'a laisse sur ce
-                // frais que sa part.
-                $montantPaye = (float) ($payeParFrais[$inscription->id][$category->id] ?? 0);
-                $details['montant_total_recu'] += $montantPaye;
-
-                $statutEtudiant = [
-                    'inscription' => $inscription,
-                    'montant_attendu' => $montantAttendu,
-                    'montant_paye' => $montantPaye,
-                    'solde' => $montantAttendu - $montantPaye,
-                    'pourcentage' => $montantAttendu > 0 ? round(($montantPaye / $montantAttendu) * 100, 1) : 0,
-                    'derniers_paiements' => $paiementsEtudiant->sortByDesc('date_paiement')->take(3),
-                ];
-
-                // Catégoriser l'étudiant
-                if ($montantPaye >= $montantAttendu) {
-                    $details['etudiants_a_jour']->push($statutEtudiant);
-                } elseif ($montantPaye > 0) {
-                    $details['etudiants_en_retard']->push($statutEtudiant);
-                } else {
-                    $details['etudiants_non_payes']->push($statutEtudiant);
-                }
-            }
-        }
-
-        return $details;
-    }
-
-    /**
-     * Version optimisée de calculerStatistiquesCategories - évite les requêtes N+1
-     */
-    public function calculerStatistiquesCategoriesOptimisees($inscriptions, $categories, $configurations, $subscriptions, $paiements, array $payeParFrais = [])
-    {
-        $statistiques = [];
-
+    /** Chaque poste est plafonné sur son propre dossier, avant toute somme. */
+    public function rapprocher(
+        Collection $inscriptions, Collection $categories, array $du, array $paye, array $nets,
+        ?int $categorieId = null, array $financeurs = []
+    ): array {
+        $stats = [];
         foreach ($categories as $category) {
-            $stats = [
+            $stats[$category->id] = self::TOTAUX + [
                 'category' => $category,
                 'total_etudiants' => $inscriptions->count(),
                 'etudiants_concernes' => 0,
                 'etudiants_a_jour' => 0,
                 'etudiants_en_retard' => 0,
                 'etudiants_non_payes' => 0,
-                'montant_total_attendu' => 0,
-                'montant_total_recu' => 0,
-                'taux_recouvrement' => 0,
             ];
-
-            foreach ($inscriptions as $inscription) {
-                [$estConcerne, $montantAttendu] = $this->resolvePreloadedCharge($inscription, $category, $subscriptions, $configurations);
-
-                // Traiter seulement les étudiants concernés ET qui ont des frais > 0
-                if ($estConcerne && $montantAttendu > 0) {
-                    $stats['etudiants_concernes']++;
-                    $stats['montant_total_attendu'] += $montantAttendu;
-
-                    // Paiements de l'étudiant pour cette catégorie
-                    // Le montant vient de la regle unique (MontantsParFrais).
-                    $montantPaye = (float) ($payeParFrais[$inscription->id][$category->id] ?? 0);
-                    $stats['montant_total_recu'] += $montantPaye;
-
-                    // Catégorisation
-                    if ($montantPaye >= $montantAttendu) {
-                        $stats['etudiants_a_jour']++;
-                    } elseif ($montantPaye > 0) {
-                        $stats['etudiants_en_retard']++;
-                    } else {
-                        $stats['etudiants_non_payes']++;
-                    }
+        }
+        $groupes = ['etudiants_a_jour' => collect(), 'etudiants_en_retard' => collect(), 'etudiants_non_payes' => collect()];
+        $vue = self::TOTAUX + ['etudiants_en_regle' => 0, 'etudiants_en_retard' => 0, 'etudiants_non_payes' => 0];
+        $aVerifier = collect();
+        foreach ($inscriptions as $inscription) {
+            $id = $inscription->id;
+            $charges = $du[$id] ?? [];
+            $netsFrais = $paye[$id] ?? [];
+            $net = (float) ($categorieId ? ($netsFrais[$categorieId] ?? 0) : ($nets[$id] ?? 0));
+            $attendu = $regle = 0.0;
+            foreach (array_unique(array_merge(array_keys($charges), array_keys($netsFrais))) as $cat) {
+                if ($categorieId && $cat != $categorieId) {
+                    continue;
                 }
+                $montant = (float) ($charges[$cat] ?? 0);
+                $verse = (float) ($netsFrais[$cat] ?? 0);
+                $impute = min($montant, $verse);
+                $attendu += $montant;
+                $regle += $impute;
+
+                if (! isset($stats[$cat])) {
+                    continue;
+                }
+                $this->cumulerPoste(
+                    $stats[$cat], $inscription, $montant, $verse, $impute,
+                    $financeurs[$id][$cat] ?? [], $categorieId ? $groupes : null,
+                );
             }
 
-            // Calcul du taux de recouvrement basé sur les montants attendus réels
-            $stats['taux_recouvrement'] = $stats['montant_total_attendu'] > 0
-                ? round(($stats['montant_total_recu'] / $stats['montant_total_attendu']) * 100, 1)
-                : 0;
-
-            // Mettre à jour total_etudiants avec le nombre réel d'étudiants concernés
-            $stats['total_etudiants'] = $stats['etudiants_concernes'];
-
-            $statistiques[] = $stats;
+            // Un versement non ventilé réduit le solde annuel sans solder un poste.
+            $solde = SoldeAnnuel::calculer($attendu, $net, $regle);
+            $reste = $solde['reste_annuel'];
+            $credit = $solde['credit'];
+            $aVentiler = $solde['a_ventiler'];
+            $vue['montant_total_attendu'] += $attendu;
+            $vue['montant_total_recu'] += $regle;
+            $vue['net_valide'] += $net;
+            $vue['reste_annuel'] += $reste;
+            $vue['credit'] += $credit;
+            $vue['a_ventiler'] += $aVentiler;
+            $vue['prises_en_charge'] = MontantsParFrais::cumuler($vue['prises_en_charge'],
+                MontantsParFrais::totalParFinanceur($financeurs[$id] ?? [], $categorieId ?? 0));
+            if ($aVentiler > 0) {
+                $aVerifier->push(['inscription' => $inscription, 'montant' => $aVentiler, 'credit' => $credit]);
+            }
+            if ($attendu > 0) {
+                $vue[$reste <= 0 ? 'etudiants_en_regle' : ($net > 0 ? 'etudiants_en_retard' : 'etudiants_non_payes')]++;
+            }
         }
 
-        return collect($statistiques);
+        foreach ($stats as &$s) {
+            $s['taux_recouvrement'] = self::taux($s);
+        }
+        unset($s);
+        $vue['taux_recouvrement_global'] = self::taux($vue);
+
+        return [
+            'categories' => $categories,
+            'vueEnsemble' => $vue,
+            'statistiquesCategories' => collect($stats)->values(),
+            'detailsCategorie' => isset($stats[$categorieId]) ? array_merge($stats[$categorieId], $groupes) : null,
+            'aVerifier' => $aVerifier,
+        ];
     }
 
-    /**
-     * Calcule les frais attendus et payés pour une inscription donnée.
-     */
+    private function cumulerPoste(
+        array &$stats, object $inscription, float $montant, float $verse, float $impute,
+        array $prisesEnCharge, ?array $groupes
+    ): void {
+        $stats['montant_total_attendu'] += $montant;
+        $stats['montant_total_recu'] += $impute;
+        $stats['net_valide'] += $verse;
+        $stats['credit'] += $verse - $impute;
+        $stats['prises_en_charge'] = MontantsParFrais::cumuler($stats['prises_en_charge'], $prisesEnCharge);
+        if ($montant > 0) {
+            $stats['etudiants_concernes']++;
+            $statut = $impute >= $montant ? 'etudiants_a_jour' : ($impute > 0 ? 'etudiants_en_retard' : 'etudiants_non_payes');
+            $stats[$statut]++;
+            if ($groupes !== null) {
+                $groupes[$statut]->push([
+                    'inscription' => $inscription,
+                    'montant_attendu' => $montant,
+                    'montant_paye' => $impute,
+                    'net_valide' => $verse,
+                    'credit' => $verse - $impute,
+                    'solde' => $montant - $impute,
+                    'pourcentage' => round(100 * $impute / $montant, 1),
+                    'derniers_paiements' => collect(),
+                ]);
+            }
+        }
+    }
+
+    private static function taux(array $stats): float
+    {
+        return $stats['montant_total_attendu'] > 0
+            ? round(100 * $stats['montant_total_recu'] / $stats['montant_total_attendu'], 1)
+            : 0.0;
+    }
+
+    /** Les reçus servent uniquement au détail, jamais aux agrégats. */
+    public function derniersVersements(array $ids, int $categorieId): array
+    {
+        $parInscription = [];
+        $versements = ESBTPPaiement::query()->whereIn('inscription_id', $ids)
+            ->valides()->horsReliquat()->pourCategorie($categorieId)
+            ->with(['allocations.fraisCategory:id,name,category_type', 'fraisCategory:id,name,category_type', 'categorie'])
+            ->orderByDesc('date_paiement')->orderByDesc('id')->get();
+        foreach ($versements as $v) {
+            $lot = $parInscription[$v->inscription_id] ??= collect();
+            if ($lot->count() < 3) {
+                $lot->push($v);
+            }
+        }
+
+        return $parInscription;
+    }
+
     public function calculateFraisForInscription($inscription)
     {
-        $fraisStats = [
+        $stats = [
             'academic' => ['expected' => 0, 'paid' => 0],
             'service' => ['expected' => 0, 'paid' => 0],
             'administrative' => ['expected' => 0, 'paid' => 0],
         ];
-
-        // Récupérer toutes les catégories de frais actives
-        $categories = \App\Models\ESBTPFraisCategory::where('is_active', true)->get();
-
-        foreach ($categories as $category) {
-            $categoryType = $category->category_type ?? 'academic';
-            $expectedAmount = FeeCalculationService::getMontantAttendu($category, $inscription);
-
-            if ($expectedAmount > 0) {
-                $fraisStats[$categoryType]['expected'] += $expectedAmount;
-
-                // Calculer le montant payé pour cette catégorie (exclure les reliquats)
-                $paidAmount = ESBTPPaiement::netPaidForInscription((int) $inscription->id, (int) $category->id);
-
-                $fraisStats[$categoryType]['paid'] += $paidAmount;
-            }
+        $id = (int) $inscription->id;
+        $du = SoldesParSouscription::montantsActifs([$id])[$id] ?? [];
+        $paye = app(MontantsParFrais::class)->netParInscriptionEtFrais([$id])[$id] ?? [];
+        foreach (ESBTPFraisCategory::whereIn('id', array_keys($du))->get() as $cat) {
+            $type = $cat->category_type ?? 'academic';
+            $stats[$type] ??= ['expected' => 0, 'paid' => 0];
+            $stats[$type]['expected'] += $du[$cat->id];
+            $stats[$type]['paid'] += min($du[$cat->id], $paye[$cat->id] ?? 0);
         }
 
-        return $fraisStats;
+        return $stats;
     }
 
     /**
@@ -366,12 +235,9 @@ class PaymentStatsService
         // Récupérer tous les reliquats entrants pour les inscriptions données
         $inscriptionIds = $inscriptions->pluck('id');
 
-        $reliquats = \App\Models\ESBTPReliquatDetail::with([
-            'fraisSubscription.fraisCategory'
-        ])
-        ->whereIn('inscription_destination_id', $inscriptionIds)
-        ->where('statut', '!=', 'totalement_regle')  // Seulement les reliquats non soldés
-        ->get();
+        $reliquats = \App\Services\Finances\SituationFinanciereEtudiant::reportsActifsParDestination($inscriptionIds->all())
+            ->with('fraisSubscription.fraisCategory')
+            ->get();
 
         foreach ($reliquats as $reliquat) {
             if ($reliquat->fraisSubscription && $reliquat->fraisSubscription->fraisCategory) {
@@ -379,25 +245,13 @@ class PaymentStatsService
                 $categoryType = $category->category_type ?? 'academic';
                 $montantRestant = $reliquat->solde_restant;
 
-                if ($montantRestant > 0) {
-                    $reliquatsStats[$categoryType . '_pending'] += $montantRestant;
-                    $reliquatsStats[$categoryType . '_total'] += $montantRestant;
+                if ($montantRestant > 0 && isset($reliquatsStats[$categoryType.'_pending'])) {
+                    $reliquatsStats[$categoryType.'_pending'] += $montantRestant;
+                    $reliquatsStats[$categoryType.'_total'] += $montantRestant;
                 }
             }
         }
 
         return $reliquatsStats;
-    }
-
-    private function resolvePreloadedCharge($inscription, $category, $subscriptions, $configurations): array
-    {
-        $amount = (float) FeeCalculationService::getMontantAttendu(
-            $category,
-            $inscription,
-            $configurations,
-            $subscriptions,
-        );
-
-        return [$amount > 0, $amount];
     }
 }

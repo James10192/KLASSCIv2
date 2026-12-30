@@ -412,11 +412,12 @@
             </div>
         @endif
 
+        <p class="small">Caisse nette du jour après remboursements : {{ $mcmFmt($aggregat['net_jour'] ?? $aggregat['total']) }} FCFA</p>
         {{-- Registre du jour --}}
         <div class="m-list one">
             <div class="m-sec">
                 <b>Registre du jour</b>
-                <span class="mcm-count">{{ $aggregat['count'] }} validé(s) · {{ $mcmFmt($aggregat['total']) }} FCFA</span>
+                <span class="mcm-count">{{ $aggregat['count'] }} versement(s) validé(s) · brut {{ $mcmFmt($aggregat['total']) }} FCFA</span>
             </div>
             @if($paiements->isEmpty())
                 <x-m.empty icon="inbox" title="Aucun versement pour l'instant" text="Le premier encaissement du jour apparaîtra ici.">
@@ -442,7 +443,7 @@
                              :av="$mcmAv"
                              :title="$mcmNom"
                              :sub="($p->created_at?->format('H:i') ?? '—') . ' · ' . ($mcmCanon?->label() ?? ($p->mode_paiement ?: '—'))"
-                             :amount="$mcmFmt($p->montant) . ' FCFA'"
+                             :amount="($p->isAvoir() ? ($p->avoir_kind === 'refund' ? 'Remboursé −' : 'Avoir ') : '') . $mcmFmt($p->montant) . ' FCFA'"
                              :neg="$mcmSt === 'rejeté' || $mcmSt === 'rejete'"
                              :chip="$mcmStLabel"
                              :chip-type="$mcmStTone" />
@@ -533,8 +534,9 @@
             <section class="mc-panel" aria-labelledby="mc-ledger-title">
                 <div class="mc-panel-head">
                     <h2 id="mc-ledger-title">Registre du jour</h2>
-                    <span>{{ $aggregat['count'] }} validé(s) · {{ $fmt($aggregat['total']) }}</span>
+                    <span>{{ $aggregat['count'] }} versement(s) validé(s) · brut {{ $fmt($aggregat['total']) }}</span>
                 </div>
+                <p class="px-3 pt-2">Caisse nette du jour après remboursements : {{ $fmt($aggregat['net_jour'] ?? $aggregat['total']) }}</p>
                 @if($paiements->isEmpty())
                     <div class="mc-empty">
                         <strong>Aucun versement pour l’instant</strong>
@@ -575,7 +577,7 @@
                                         <td>{{ trim(($p->etudiant->nom ?? '').' '.($p->etudiant->prenoms ?? '')) ?: '—' }}</td>
                                         <td>{{ $canon?->label() ?? ($p->mode_paiement ?: '—') }}</td>
                                         <td><span class="mc-badge {{ $stClass }}">{{ $stLabel }}</span></td>
-                                        <td class="mc-amount">{{ $fmt($p->montant) }}</td>
+                                        <td class="mc-amount">@if($p->isAvoir()){{ $p->avoir_kind === 'refund' ? 'Remboursé −' : 'Avoir ' }}@endif{{ $fmt($p->montant) }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>

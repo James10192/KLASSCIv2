@@ -4,7 +4,7 @@ namespace App\Domain\Comptabilite\SuiviClasses;
 
 use App\Models\ESBTPClasse;
 use App\Models\ESBTPInscription;
-use App\Models\ESBTPPaiement;
+use App\Services\Finances\BilanAnnuelInscription;
 use App\Services\Frais\MontantsParFrais;
 use App\Services\RelanceCalculationService;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -19,6 +19,9 @@ use Illuminate\Pagination\LengthAwarePaginator;
  */
 final class SituationClassesService
 {
+    private const POSTES = ['attendu', 'regle', 'restant', 'echu', 'pris_en_charge'];
+    private const ANNUELS = ['encaisse', 'ajustements', 'net_valide', 'solde_annuel', 'reste_annuel', 'credit', 'a_ventiler'];
+
     public const PAGE_SIZE = 20;
     public const PDF_MAX_ROWS = 1000;
     public const EXCEL_MAX_ROWS = 50000;
@@ -38,7 +41,8 @@ final class SituationClassesService
         // modifiée ne doit pas laisser un total de classe périmé pendant 90 s.
         $calcul = $this->calculer($filters, $avecEtudiants);
 
-        $liste = self::trier($calcul['liste'], (string) ($filters['tri'] ?? self::TRI_DEFAUT));
+        $parCategorie = (int) ($filters['categorie'] ?? 0) > 0;
+        $liste = self::trier($calcul['liste'], (string) ($filters['tri'] ?? self::TRI_DEFAUT), $parCategorie);
         $page = max(1, (int) ($filters['page'] ?? 1));
         return [
             'classes' => $pagination
@@ -48,7 +52,7 @@ final class SituationClassesService
                 : collect($liste),
             'totaux' => $calcul['totaux'],
             'a_surveiller' => self::aSurveiller($calcul['liste']),
-            'filtered_category' => (int) ($filters['categorie'] ?? 0) > 0,
+            'filtered_category' => $parCategorie,
         ];
     }
 
@@ -66,10 +70,11 @@ final class SituationClassesService
      * @param array<int, array<string, mixed>> $liste
      * @return array<int, array<string, mixed>>
      */
-    public static function trier(array $liste, string $tri): array
+    public static function trier(array $liste, string $tri, bool $parCategorie = false): array
     {
+        $solde = $parCategorie ? 'restant' : 'reste_annuel';
         $cle = match ($tri) {
-            'reste' => fn (array $a, array $b) => $b['restant'] <=> $a['restant'],
+            'reste' => fn (array $a, array $b) => ($b[$solde] ?? $b['restant']) <=> ($a[$solde] ?? $a['restant']),
             'echu' => fn (array $a, array $b) => $b['echu'] <=> $a['echu'],
             // Une classe sans montant attendu n'a pas de taux : elle passe en dernier.
             'taux' => fn (array $a, array $b) => ($a['taux'] ?? INF) <=> ($b['taux'] ?? INF),
@@ -114,6 +119,8 @@ final class SituationClassesService
             ->orderBy('name')
             ->get();
 
+        $champs = $categoryId === 0 ? [...self::POSTES, ...self::ANNUELS] : self::POSTES;
+        $vide = array_fill_keys([...self::POSTES, ...self::ANNUELS], 0.0);
         $rows = [];
         foreach ($classes as $classe) {
             $rows[(int) $classe->id] = [
@@ -122,14 +129,8 @@ final class SituationClassesService
                 'filiere' => (string) ($classe->filiere?->name ?? '—'),
                 'niveau' => (string) ($classe->niveau?->name ?? '—'),
                 'effectif' => 0,
-                'attendu' => 0.0,
-                'regle' => 0.0,
-                'pris_en_charge' => 0.0,
+                ...$vide,
                 'prises_en_charge' => [],
-                'encaisse' => 0.0,
-                'ajustements' => 0.0,
-                'restant' => 0.0,
-                'echu' => 0.0,
                 'etudiants' => [],
                 'taux' => null,
             ];
@@ -140,27 +141,25 @@ final class SituationClassesService
             // Un lot réduit la mémoire et pré-charge paiements + références.
             ESBTPInscription::query()
                 ->with([
-                    'etudiant',
+                    ...($avecEtudiants ? ['etudiant'] : []),
                     'paiements' => fn ($q) => $q->where('status', 'validé')->whereNull('deleted_at'),
                 ])
                 ->where('annee_universitaire_id', $anneeId)
                 ->whereIn('classe_id', array_keys($rows))
                 ->whereIn('status', ESBTPInscription::STATUTS_ACTIFS_COMPTABLES)
-                ->chunkById(250, function ($lot) use (&$rows, &$uniques, $categoryId, $avecEtudiants) {
+                ->chunkById(250, function ($lot) use (&$rows, &$uniques, $categoryId, $avecEtudiants, $champs) {
                     $ids = $lot->pluck('id')->map(fn ($id) => (int) $id)->all();
                     // Source canonique des allocations et des avoirs, hors reliquats.
-                    // Une seule agrégation par lot évite une requête par étudiant.
+                    // Agrégats par lot, indépendants du nombre de dossiers.
                     $parFrais = $this->montantsParFrais->netParInscriptionEtFrais($ids);
                     $prisesEnCharge = $this->montantsParFrais->prisesEnChargePour($ids);
-                    $nets = ESBTPPaiement::query()
-                        ->whereIn('inscription_id', $ids)
-                        ->valides()
-                        ->horsReliquat()
-                        ->selectRaw('inscription_id, SUM('.ESBTPPaiement::sqlStudentPaidCase().') AS total_net')
-                        ->groupBy('inscription_id')
-                        ->pluck('total_net', 'inscription_id');
+                    // Les paiements sont déjà chargés pour la caisse et les échéances.
+                    // Même formule que la fiche, sans seconde lecture par lot.
+                    $nets = $lot->mapWithKeys(fn ($ins) => [
+                        (int) $ins->id => BilanAnnuelInscription::netAnnuel($ins->paiements),
+                    ])->all();
 
-                    $this->calculs->preloadForInscriptions($lot);
+                    $this->calculs->prechargerAvecMontants($lot, $parFrais, $nets);
                     foreach ($lot as $inscription) {
                         $id = (int) $inscription->classe_id;
                         $state = $this->calculs->getFinancialState($inscription);
@@ -181,14 +180,10 @@ final class SituationClassesService
                             $row['effectif']++;
                         }
 
-                        foreach (['attendu', 'regle', 'restant', 'echu', 'pris_en_charge'] as $field) {
+                        foreach ($champs as $field) {
                             $row[$field] += $montants[$field];
                         }
                         $row['prises_en_charge'] = MontantsParFrais::cumuler($row['prises_en_charge'], $montants['prises_en_charge']);
-                        if ($categoryId === 0) {
-                            $row['encaisse'] += $montants['encaisse'];
-                            $row['ajustements'] += $montants['ajustements'];
-                        }
                         if ($avecEtudiants) {
                             $row['etudiants'][] = [
                                 'inscription_id' => (int) $inscription->id,
@@ -204,7 +199,7 @@ final class SituationClassesService
         }
 
         foreach ($rows as &$row) {
-            foreach (['attendu', 'regle', 'encaisse', 'ajustements', 'restant', 'echu', 'pris_en_charge'] as $field) {
+            foreach ($champs as $field) {
                 $row[$field] = round($row[$field], 2);
             }
             $row['taux'] = $row['attendu'] > 0
@@ -215,13 +210,11 @@ final class SituationClassesService
 
         $totaux = [
             'classes' => count($rows), 'effectif' => 0,
-            'attendu' => 0.0, 'regle' => 0.0, 'encaisse' => 0.0,
-            'ajustements' => 0.0, 'restant' => 0.0, 'echu' => 0.0, 'taux' => null,
-            'pris_en_charge' => 0.0, 'prises_en_charge' => [],
+            ...$vide, 'taux' => null, 'prises_en_charge' => [],
         ];
         foreach ($rows as $row) {
             $totaux['effectif'] += $row['effectif'];
-            foreach (['attendu', 'regle', 'encaisse', 'ajustements', 'restant', 'echu', 'pris_en_charge'] as $k) {
+            foreach ($champs as $k) {
                 $totaux[$k] += $row[$k];
             }
             $totaux['prises_en_charge'] = MontantsParFrais::cumuler($totaux['prises_en_charge'], $row['prises_en_charge']);

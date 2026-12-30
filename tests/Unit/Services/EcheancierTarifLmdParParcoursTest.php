@@ -76,7 +76,7 @@ class EcheancierTarifLmdParParcoursTest extends TestCase
         // Groupé comme le font RelanceCalculationService et EcheancierSnapshotService.
         $groupees = collect($configurations)->groupBy(fn ($c) => $c->frais_category_id.'_'.$c->filiere_id.'_'.$c->niveau_id);
 
-        return $service->buildScheduleForInscription($inscription, collect([$categorie]), $groupees, collect())['items'][0];
+        return $service->buildScheduleForInscription($inscription, collect([$categorie]), $groupees, collect(), simulationTarifaire: true)['items'][0];
     }
 
     private function inscription(string $systeme, int $parcoursId): ESBTPInscription

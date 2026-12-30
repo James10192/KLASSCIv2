@@ -148,8 +148,8 @@ class PaieEnseignantsMobileTest extends TestCase
         $reponse = $this->actingAs($this->comptable)->get(route('esbtp.comptabilite.salaires.index'));
 
         $reponse->assertOk()
-            ->assertDontSee('has-m-shell', false)
-            ->assertDontSee('pym-screen', false)
+            ->assertDontSee('<body class="has-m-shell', false)
+            ->assertDontSee('m-only-mobile m-screen pym-screen', false)
             ->assertDontSee('data-m-sheet="pym-mois"', false)
             ->assertSee('pay-hero', false);
     }

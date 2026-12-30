@@ -4,7 +4,8 @@ namespace App\Services\Paiements;
 
 use App\Models\ESBTPFraisSubscription;
 use App\Models\ESBTPPaiement;
-use App\Models\ESBTPReliquatDetail;
+use App\Services\Finances\BilanAnnuelInscription;
+use App\Services\Finances\SituationFinanciereEtudiant;
 use Illuminate\Support\Collection;
 
 class EtatRecuPaiement
@@ -16,6 +17,11 @@ class EtatRecuPaiement
      *     reste: float,
      *     totalDu: float,
      *     totalVerse: float,
+     *     attenteAnnee: float,
+     *     resteAnnee: float,
+     *     creditAnnee: float,
+     *     autresAnnees: float,
+     *     aVentiler: float,
      *     versementsAvant: Collection,
      *     versementsApres: Collection,
      *     affectationLabel: string
@@ -30,45 +36,25 @@ class EtatRecuPaiement
             ->with('fraisCategory')
             ->get();
 
-        // Le recu doit voir l'argent DEJA ENTRE, y compris un versement encore
-        // en attente : le caissier imprime souvent avant la validation.
-        $payeParCategorie = ESBTPPaiement::netPaidByCategory($inscriptionId, true);
-
+        // La pièce imprimée peut concerner une saisie en attente. Son montant
+        // est indiqué séparément, sans solder un frais avant validation.
+        $payeParCategorie = ESBTPPaiement::netPaidByCategory($inscriptionId);
         $ventilation = $paiement->ventilation();
         $lignes = $this->lignesDeFrais($subscriptions, $payeParCategorie, $ventilation);
 
-        // Le reste du recu est le SOLDE GLOBAL : ce que les frais reclament,
-        // moins TOUT ce qui a ete encaisse sur l'inscription.
-        //
-        // Sommer les restes par frais (`max(0, du - paye)` categorie par
-        // categorie) avalait l'argent qui n'avait pas atterri sur une
-        // souscription — categorie absente, montant encore a definir, ou
-        // ventilation qui n'a pas suivi le versement. Deux paiements de
-        // 40 000 et 60 000 pouvaient ainsi laisser le « reste a payer »
-        // identique sur les deux recus, comme s'ils n'avaient pas eu lieu.
-        $totalDu = (float) $subscriptions->sum(fn ($sub) => $sub->chargedAmount());
-        $totalVerse = (float) ESBTPPaiement::query()
-            ->where('inscription_id', $inscriptionId)
-            ->whereIn('status', ['validé', 'en_attente'])
-            ->encaissements()
-            ->horsReliquat()
-            ->sum('montant');
-        $avoirs = (float) ESBTPPaiement::query()
-            ->where('inscription_id', $inscriptionId)
-            ->valides()
-            ->avoires()
-            ->sum('montant');
-        $reliquats = (float) ESBTPReliquatDetail::where('inscription_destination_id', $inscriptionId)
-            ->actifs()
-            ->get()
-            ->sum(fn ($r) => $r->solde_restant);
-        $netVerse = max(0.0, $totalVerse - $avoirs);
-        $reste = self::soldeGlobal($totalDu, $netVerse, $reliquats);
+        $versements = ESBTPPaiement::query()->where('inscription_id', $inscriptionId)
+            ->whereIn('status', ['validé', 'en_attente'])->horsReliquat()
+            ->get(['id', 'type_paiement', 'status', 'nature', 'montant']);
+        $bilan = BilanAnnuelInscription::calculer($subscriptions, $versements, $payeParCategorie);
+        $inscription = $paiement->inscription;
+        $dossier = $inscription?->etudiant_id
+            ? app(SituationFinanciereEtudiant::class)->pour((int) $inscription->etudiant_id, $inscriptionId)
+            : null;
+        $rapproche = ($dossier['inscription_courante_id'] ?? null) === $inscriptionId;
 
-        $autres = ESBTPPaiement::encaissements()
+        $autres = ESBTPPaiement::encaissements()->valides()->horsReliquat()
             ->where('inscription_id', $inscriptionId)
             ->where('id', '!=', $paiement->id)
-            ->whereIn('status', ['validé', 'en_attente'])
             ->orderBy('date_paiement')
             ->orderBy('id')
             ->get(['id', 'date_paiement', 'montant', 'numero_recu', 'status']);
@@ -78,9 +64,14 @@ class EtatRecuPaiement
         return [
             'lignes' => $lignes,
             'ventilation' => $ventilation,
-            'reste' => $reste,
-            'totalDu' => $totalDu,
-            'totalVerse' => $netVerse,
+            'reste' => $rapproche ? $dossier['total'] : $bilan['reste_annuel'],
+            'totalDu' => $bilan['attendu'],
+            'totalVerse' => $bilan['net_valide'],
+            'creditAnnee' => $bilan['credit'],
+            'resteAnnee' => $rapproche ? $dossier['courant'] : $bilan['reste_annuel'],
+            'autresAnnees' => $rapproche ? $dossier['arrieres'] : 0.0,
+            'attenteAnnee' => ESBTPPaiement::pendingEncaissementsFrom($versements),
+            'aVentiler' => $bilan['a_ventiler'],
             'versementsAvant' => $classes['avant'],
             'versementsApres' => $classes['apres'],
             'affectationLabel' => $paiement->inscription?->affectationStatusLabel() ?? '—',

@@ -76,6 +76,26 @@ class EtatRecuPaiementTest extends TestCase
         $this->assertFalse($etat['versementsApres']->contains('id', $courant->id));
     }
 
+    public function test_le_recu_voit_le_credit_de_l_annee_sans_imputer_ni_l_attente_ni_le_report(): void
+    {
+        $inscription = $this->creerInscription();
+        $frais = ESBTPFraisCategory::factory()->create();
+        ESBTPFraisSubscription::factory()->create([
+            'inscription_id' => $inscription->id, 'frais_category_id' => $frais->id,
+            'amount' => 270000, 'is_active' => true, 'satisfied_in_kind' => false,
+        ]);
+        $courant = ESBTPPaiement::factory()->pour($inscription)->montant(280000)->create(['frais_category_id' => $frais->id]);
+        ESBTPPaiement::factory()->pour($inscription)->enAttente()->montant(5000)->create(['frais_category_id' => $frais->id]);
+        ESBTPPaiement::factory()->pour($inscription)->reliquat()->montant(15000)->create(['frais_category_id' => $frais->id]);
+
+        $etat = app(EtatRecuPaiement::class)->construire($courant->fresh(['inscription', 'allocations']));
+        $this->assertSame(280000.0, $etat['totalVerse']);
+        $this->assertSame(5000.0, $etat['attenteAnnee']);
+        $this->assertSame(0.0, $etat['reste']);
+        $this->assertSame(10000.0, $etat['creditAnnee']);
+        $this->assertSame(10000.0, $etat['aVentiler']);
+    }
+
     /**
      * @param  array<string, mixed>  $attributs
      */

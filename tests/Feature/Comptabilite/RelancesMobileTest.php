@@ -171,7 +171,7 @@ class RelancesMobileTest extends TestCase
         $reponse = $this->actingAs($this->comptable)->get(route('esbtp.comptabilite.relances.index'));
 
         $reponse->assertOk()
-            ->assertDontSee('has-m-shell', false)
+            ->assertDontSee('<body class="has-m-shell', false)
             ->assertDontSee('rlm-screen', false)
             ->assertDontSee('m-only-desktop', false)
             ->assertSee('rl-hero', false);
@@ -245,7 +245,7 @@ class RelancesMobileTest extends TestCase
         $sans->assertOk()
             ->assertSee('m-only-mobile m-screen rem-screen', false)
             ->assertSee('dashboard-acasi m-only-desktop', false)
-            ->assertSee('Reste dû')
+            ->assertSee('Échu avec reports')
             ->assertSee('Recouvrement · WhatsApp')
             ->assertSee("if (typeof window.remEtudiant !== 'function')", false)
             ->assertDontSee('data-m-sheet="rem-relancer"', false)

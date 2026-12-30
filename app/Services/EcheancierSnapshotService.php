@@ -23,7 +23,9 @@ class EcheancierSnapshotService
             },
         ]);
 
-        $categories = ESBTPFraisCategory::query()->where('is_active', true)->get();
+        $categories = ESBTPFraisCategory::query()
+            ->whereIn('id', $inscription->fraisSubscriptions->pluck('frais_category_id'))
+            ->orderBy('id')->get();
         $configurations = ESBTPFraisConfiguration::query()
             ->where('is_active', true)
             ->whereIn('frais_category_id', $categories->pluck('id'))
@@ -34,15 +36,24 @@ class EcheancierSnapshotService
             $inscription,
             $categories,
             $configurations,
-            $inscription->fraisSubscriptions
+            $inscription->fraisSubscriptions,
+            simulationTarifaire: false,
         );
 
         $computed = $this->computation->computeOverdueForSchedule(
             $schedule,
             $inscription->paiements,
-            Carbon::now()
+            Carbon::now(),
+            app(\App\Services\Frais\MontantsParFrais::class)->netParInscriptionEtFrais([$inscription->id])[$inscription->id] ?? [],
+            \App\Services\Finances\BilanAnnuelInscription::netAnnuel($inscription->paiements),
         );
 
+        return $this->enregistrerEtat($inscription, $computed);
+    }
+
+    /** Une fiche déjà calculée conserve sa ventilation et ses échéances. */
+    public function enregistrerEtat(ESBTPInscription $inscription, array $computed): ESBTPInscriptionEcheancierSnapshot
+    {
         $payload = [
             'version' => 1,
             'generated_at' => now()->toDateTimeString(),
@@ -64,6 +75,9 @@ class EcheancierSnapshotService
                 'metadata' => [
                     'total_due' => (float) ($computed['total_due'] ?? 0),
                     'total_paid_validated' => (float) ($computed['total_paid_validated'] ?? 0),
+                    'paid_on_schedule' => (float) ($computed['total_paid'] ?? 0),
+                    'unallocated_amount' => (float) $computed['unallocated_amount'],
+                    'remaining_by_fee' => (float) $computed['remaining_by_fee'],
                     'remaining_total' => (float) ($computed['remaining_total'] ?? 0),
                     'credit_amount' => (float) ($computed['credit_amount'] ?? 0),
                 ],

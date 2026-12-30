@@ -96,17 +96,11 @@ class RelancesArriveeTest extends TestCase
         ], $arrivee['kpis']);
         $this->assertGreaterThan(0, $arrivee['kpis']['count_critical'] + $arrivee['kpis']['count_high']);
 
-        // Une valeur absolue, pour ne pas seulement comparer le calcul a lui-meme :
-        // le 3e eleve est non affecte, sans souscription ni paiement. Il doit
-        // 50 000 (inscription) + 600 000 (scolarite, tarif non affecte) + 25 000.
+        // Le catalogue est configuré mais le troisième dossier n’a pas
+        // souscrit. Une prévision ne doit pas le faire apparaître en relance.
         $troisieme = ESBTPInscription::where('annee_universitaire_id', $this->annee->id)->orderBy('id')->skip(2)->first();
-        $this->assertSame('non_affecté', $troisieme->affectation_status);
-        $ligne = $arrivee['paginated']->getCollection()->first(fn ($r) => $r->inscription->id === $troisieme->id)
-            ?? $suite['paginated']->getCollection()->first(fn ($r) => $r->inscription->id === $troisieme->id);
-        $this->assertNotNull($ligne, 'Debiteur, il figure dans les deux premieres tranches.');
-        $this->assertSame(675000.0, $ligne->totalDu);
-        $this->assertSame(675000.0, $ligne->remainingTotal);
-        $this->assertSame(0.0, $ligne->totalPaye);
+        $this->assertFalse($debiteurs->contains(fn ($r) => $r->inscription->id === $troisieme->id));
+        $this->assertSame(0.0, app(RelanceCalculationService::class)->calculerTotalDu($troisieme));
         $this->assertGreaterThan(0, $arrivee['kpis']['total_en_attente']);
     }
 
@@ -124,6 +118,10 @@ class RelancesArriveeTest extends TestCase
         $courante = ESBTPInscription::factory()->create([
             'etudiant_id' => $ancienne->etudiant_id, 'annee_universitaire_id' => $this->annee->id,
             'filiere_id' => $filiere->id, 'niveau_id' => $niveau->id, 'classe_id' => $classe->id,
+        ]);
+        ESBTPFraisSubscription::factory()->create([
+            'inscription_id' => $courante->id, 'frais_category_id' => $categorie->id,
+            'amount' => 200000, 'is_active' => true, 'created_by' => $createur->id,
         ]);
         $souscription = ESBTPFraisSubscription::create([
             'inscription_id' => $ancienne->id, 'frais_category_id' => $categorie->id,
@@ -184,7 +182,7 @@ class RelancesArriveeTest extends TestCase
         $categories = collect([$categorie]);
         $configurations = ESBTPFraisConfiguration::where('frais_category_id', $categorie->id)->get()
             ->groupBy(fn ($c) => $c->frais_category_id.'_'.$c->filiere_id.'_'.$c->niveau_id);
-        $total = fn () => collect($calcul->buildScheduleForInscription($inscription, $categories, $configurations, collect())['items'])->sum('amount');
+        $total = fn () => collect($calcul->buildScheduleForInscription($inscription, $categories, $configurations, collect(), simulationTarifaire: true)['items'])->sum('amount');
 
         $this->assertEquals(100000, $total());
         Carbon::setTestNow('2026-10-12 10:00:00');
@@ -318,6 +316,12 @@ class RelancesArriveeTest extends TestCase
                 'created_at' => now()->subDays($i % 9)->startOfSecond(),
                 'affectation_status' => ['affecté', 'réaffecté', 'non_affecté'][$i % 3],
             ]);
+            if ($i % 3 !== 2) {
+                ESBTPFraisSubscription::factory()->create([
+                    'inscription_id' => $ins->id, 'frais_category_id' => $scolarite->id,
+                    'amount' => 600000, 'is_active' => true, 'created_by' => $references['createur']->id,
+                ]);
+            }
             if ($i % 4 === 0) {
                 ESBTPFraisSubscription::factory()->create([
                     'inscription_id' => $ins->id, 'frais_category_id' => $references['optionnelle']->id,

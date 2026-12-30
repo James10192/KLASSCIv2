@@ -81,7 +81,7 @@
         </span>
         <div class="amount-info" style="text-align: right; display: flex; flex-direction: column; gap: 6px;">
             <div class="amount-paid" style="background: #059669; color: white; padding: 6px 12px; border-radius: 20px; font-weight: 600; font-size: 12px; box-shadow: 0 2px 4px rgba(5, 150, 105, 0.2);">
-                {{ number_format($etudiant['montant_paye'], 0, ',', ' ') }} FCFA payé
+                {{ number_format($etudiant['montant_paye'], 0, ',', ' ') }} FCFA imputés
             </div>
             <div class="amount-due" style="background: #dc2626; color: white; padding: 6px 12px; border-radius: 20px; font-weight: 600; font-size: 12px; box-shadow: 0 2px 4px rgba(220, 38, 38, 0.2);">
                 {{ number_format($etudiant['montant_attendu'], 0, ',', ' ') }} FCFA dû
@@ -89,7 +89,10 @@
         </div>
     </div>
 
-    @if($etudiant['solde'] > 0)
+    @if(($etudiant['credit'] ?? 0) > 0)
+            <small class="d-block mt-2">Crédit sur ce frais : {{ number_format($etudiant['credit'], 0, ',', ' ') }} FCFA</small>
+        @endif
+        @if($etudiant['solde'] > 0)
     <div style="margin-top: 8px; padding: 6px 8px; background: rgba(239, 68, 68, 0.1); border-radius: 6px; border-left: 3px solid #dc2626;">
         <small style="color: #dc2626; font-weight: 500;">
             <i class="fas fa-exclamation-circle me-1"></i>
@@ -101,11 +104,11 @@
     @if($etudiant['derniers_paiements']->count() > 0)
     <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #f3f4f6;">
         <small style="color: #6b7280; font-weight: 500; display: block; margin-bottom: 4px;">
-            <i class="fas fa-history me-1"></i>Derniers paiements :
+            <i class="fas fa-history me-1"></i>Derniers versements et avoirs sur ce frais :
         </small>
         @foreach($etudiant['derniers_paiements']->take(2) as $paiement)
         <small style="display: block; color: #059669; font-size: 11px;">
-            • {{ number_format($paiement->montant, 0, ',', ' ') }} FCFA - {{ $paiement->date_paiement ? \Carbon\Carbon::parse($paiement->date_paiement)->format('d/m/Y') : 'Date N/A' }}
+            • {{ $paiement->isAvoir() ? 'Avoir −' : '' }}{{ number_format($paiement->partPourCategorie((int) $category->id), 0, ',', ' ') }} FCFA - {{ $paiement->date_paiement ? \Carbon\Carbon::parse($paiement->date_paiement)->format('d/m/Y') : 'Date N/A' }}
         </small>
         @endforeach
     </div>

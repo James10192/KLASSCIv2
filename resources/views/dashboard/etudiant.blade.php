@@ -66,6 +66,8 @@
     $mabAbsences = (int) ($mab['absences'] ?? 0);
     $mabAJustifier = (int) ($mab['a_justifier']['total'] ?? 0);
     $mabResteDu = $mab['finances']['reste_du'] ?? null;
+    $mabArrieres = $mab['finances']['arrieres'] ?? 0;
+    $mabCredit = $mab['finances']['credit'] ?? 0;
     $mabEcheance = $mab['finances']['prochaine_echeance'] ?? null;
 
     if ($mab['credits']) {
@@ -103,7 +105,7 @@
         ],
         [
             'value' => $mabResteDu === null ? '—' : $mabMontant($mabResteDu),
-            'label' => 'Reste dû · FCFA',
+            'label' => 'Reste global · FCFA',
             'delta' => $mabResteDu === null ? 'indisponible' : ($mabResteDu > 0 ? ($mabEcheance ? mb_strtolower($mabEcheance['label'], 'UTF-8') : 'à régler') : 'à jour'),
             'tone' => $mabResteDu === null ? 'mute' : ($mabResteDu > 0 ? (($mabEcheance['en_retard'] ?? false) ? 'bad' : 'warn') : 'ok'),
             'href' => $mabPeutPaiements ? route('esbtp.mes-paiements.index') : null,
@@ -141,6 +143,13 @@
         [$mabPayChip, $mabPayTon] = ['À régler', 'warn'];
     }
     $mabPaySous = $mabResteDu !== null ? $mabMontant($mabResteDu) . ' FCFA restants' : null;
+    if ($mabArrieres > 0) {
+        if (! $mabEcheance) {
+            $mabPayTitre = 'Consulter mes arriérés';
+            [$mabPayChip, $mabPayTon] = ['Arriérés', 'warn'];
+        }
+        $mabPaySous = $mabMontant($mabArrieres) . ' FCFA antérieurs · ' . $mabMontant($mab['finances']['reste_annuel']) . ' FCFA cette année';
+    }
     $mabNotifUrl = Route::has('esbtp.mes-notifications.index') ? route('esbtp.mes-notifications.index') : null;
 @endphp
 <div class="m-only-mobile m-screen mab-screen">
@@ -152,6 +161,9 @@
         <x-m.hero :label="$mabHeroLabel" :value="$mabHeroValeur" :unit="$mabHeroUnite" :pills="$mabHeroPills" :class="$mabHeroCalme ? 'mab-hero-calme' : ''" />
 
         <x-m.kpi :items="$mabKpis" />
+        @if($mabCredit > 0)
+            <div class="m-sec">Crédit de l’année · {{ $mabMontant($mabCredit) }} FCFA</div>
+        @endif
 
         <div class="m-sec"><b>À faire</b></div>
         @if($mabAFaireAbsence || $mabAFairePaiement)

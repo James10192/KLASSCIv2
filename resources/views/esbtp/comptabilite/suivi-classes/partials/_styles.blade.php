@@ -67,6 +67,9 @@
 .sfc-panel-head h2 { margin:0; font-size:1rem; font-weight:800; color:#0f172a; }
 .sfc-panel-head p { margin:.2rem 0 0; font-size:.76rem; color:#64748b; }
 .sfc-count { font-size:.78rem; color:#475569; font-weight:600; }
+.sfc-reconciliation { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr)); gap:.7rem; padding:.7rem 1.2rem; border-bottom:1px solid #eef4f8; }
+.sfc-reconciliation span { display:block; color:#526379; font-size:.76rem; }
+.sfc-reconciliation strong { font-size:.9rem; font-variant-numeric:tabular-nums; }
 .sfc-table-scroll { overflow-x:auto; }
 .sfc-table { width:100%; border-collapse:collapse; font-size:.83rem; }
 .sfc-table thead th { background:#f6f9fd; color:#5b6b82; font-size:.7rem; font-weight:800; text-transform:uppercase; letter-spacing:.03em; padding:.8rem .8rem; text-align:left; white-space:nowrap; border-bottom:1px solid #e2e8f0; }

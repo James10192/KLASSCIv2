@@ -29,7 +29,7 @@
     })->values()->all();
 
     $reFileCount = count($reRows);
-    $reSoldeFile = array_sum(array_map(fn ($r) => (float) ($r['solde_restant'] ?? 0), $reRows));
+    $reSoldeFile = array_sum(array_map(fn ($r) => (float) ($r['montant_echu'] ?? 0), $reRows));
     $reRetards = array_map(fn ($r) => (int) ($r['jours_retard'] ?? 0), $reRows);
     $reRetardMin = $reFileCount > 0 ? min($reRetards) : 0;
     $reDejaRelances = count(array_filter($reRows, fn ($r) => (int) ($r['relances_today'] ?? 0) > 0));
@@ -40,6 +40,7 @@
 
     $reConfig = [
         'rows' => $reRows,
+        'scope' => request()->only(['annee', 'filiere', 'classe', 'etudiant']),
         'whatsappTemplate' => $whatsappTemplate,
         'schoolName' => $schoolName,
         'logIntentUrl' => route('esbtp.comptabilite.recouvrement.log-intent'),
@@ -87,8 +88,8 @@
             <div class="re-kpi">
                 <div class="re-kpi-icon"><i class="fas fa-coins"></i></div>
                 <div>
-                    <div class="re-kpi-value">{{ number_format($totalSoldeHaut, 0, ',', ' ') }} <span class="re-kpi-unit">FCFA</span></div>
-                    <div class="re-kpi-label">Solde non recouvré (haut risque)</div>
+                    <div class="re-kpi-value"><span x-text="formatMoney(totalEchu)">{{ number_format($reSoldeFile, 0, ',', ' ') }}</span> <span class="re-kpi-unit">FCFA</span></div>
+                    <div class="re-kpi-label">Échu de la file filtrée</div>
                 </div>
             </div>
 
@@ -147,7 +148,7 @@
                         <tr>
                             <th>Étudiant</th>
                             <th>Classe</th>
-                            <th class="text-end">Solde</th>
+                            <th class="text-end">Échu et solde total</th>
                             <th class="text-center">Retard</th>
                             <th class="text-center">Niveau</th>
                             <th class="text-center" style="min-width: 280px;">Actions</th>
@@ -174,7 +175,8 @@
                                 </td>
                                 <td x-text="row.classe_nom"></td>
                                 <td class="text-end">
-                                    <strong x-text="formatMoney(row.solde_restant)"></strong> FCFA
+                                    <strong x-text="formatMoney(row.montant_echu)"></strong> FCFA
+                                    <small class="d-block" x-text="'Solde total ' + formatMoney(row.solde_restant) + ' FCFA'"></small>
                                 </td>
                                 <td class="text-center">
                                     <span class="re-chip re-chip--retard" x-text="row.jours_retard + ' j'"></span>
@@ -241,7 +243,7 @@
     <div class="m-body" data-m-ptr="reload">
         <section class="m-hero">
             <span class="k" x-text="mLibelleFile()">File du jour{{ $reRetardMin > 0 ? ' · retards ≥ ' . $reRetardMin . ' j' : '' }}</span>
-            <span class="v"><span x-text="mFileTotale.length">{{ $reFileCount }}</span><small x-text="mLibelleSolde()">{{ $reFileCount > 1 ? 'étudiants' : 'étudiant' }} · {{ number_format($reSoldeFile, 0, ',', ' ') }} FCFA</small></span>
+            <span class="v"><span x-text="mListe.length">{{ $reFileCount }}</span><small x-text="mLibelleSolde()">{{ $reFileCount > 1 ? 'étudiants' : 'étudiant' }} · {{ number_format($reSoldeFile, 0, ',', ' ') }} FCFA</small></span>
             <div class="row">
                 <span class="pill" x-text="mDejaRelances + (mDejaRelances > 1 ? ' relancés aujourd\'hui' : ' relancé aujourd\'hui')">{{ $reDejaRelances }} {{ $reDejaRelances > 1 ? 'relancés' : 'relancé' }} aujourd'hui</span>
                 <span class="pill">{{ $buckets['haut'] ?? 0 }} à haut risque</span>
@@ -329,11 +331,12 @@
                 </div>
 
                 <div class="rcm-cnt">
-                    <div><b x-text="formatMoney(mSel.solde_restant) + ' FCFA'"></b><span>Reste dû</span></div>
+                    <div><b x-text="formatMoney(mSel.montant_echu) + ' FCFA'"></b><span>Échu</span></div>
                     <div><b x-text="mSel.jours_retard + ' j'"></b><span>Retard</span></div>
                     <div><b x-text="mSel.relances_today"></b><span>Relances ce jour</span></div>
                 </div>
 
+                <p class="rcm-hint" x-text="'Solde total ' + formatMoney(mSel.solde_restant) + ' FCFA'"></p>
                 <div class="m-menu">
                     <a x-show="mSel.wa_id" x-bind:href="mWaUrl(mSel)" target="_blank" rel="noopener"
                        x-on:click="mIntent(mSel, 'whatsapp_deeplink')">
@@ -653,7 +656,8 @@ window.recouvrement = function (config) {
 
         init() {
             window.exportFilters = () => ({
-                search: this.search,
+                ...config.scope,
+                search: this.search.trim(),
                 level: this.levelFilter,
                 retard_min: this.retardFilter,
             });
@@ -663,9 +667,13 @@ window.recouvrement = function (config) {
             return this.rows.filter(row => {
                 if (this.levelFilter && row.level !== this.levelFilter) return false;
                 if (this.retardFilter && row.jours_retard < parseInt(this.retardFilter)) return false;
-                if (this.search && !row.etudiant_nom.toLowerCase().includes(this.search.toLowerCase())) return false;
+                if (this.search.trim() && !(row.etudiant_nom || '').toLowerCase().includes(this.search.trim().toLowerCase())) return false;
                 return true;
             });
+        },
+
+        get totalEchu() {
+            return this.filteredRows.reduce((s, r) => s + Number(r.montant_echu), 0);
         },
 
         formatMoney(value) {
@@ -681,7 +689,7 @@ window.recouvrement = function (config) {
             return this.config.whatsappTemplate
                 .replace(/\{prenom\}/g, prenom)
                 .replace(/\{nom\}/g, row.etudiant_nom)
-                .replace(/\{solde\}/g, this.formatMoney(row.solde_restant))
+                .replace(/\{solde\}/g, this.formatMoney(row.montant_echu))
                 .replace(/\{retard\}/g, row.jours_retard)
                 .replace(/\{ecole\}/g, this.config.schoolName);
         },
@@ -774,35 +782,32 @@ window.recouvrement = function (config) {
         },
 
         /* ---------- écran mobile : file, segments, fiche ---------- */
-        mMatch(row) {
-            return !this.search || row.etudiant_nom.toLowerCase().includes(this.search.toLowerCase());
-        },
-        get mFileTotale() { return this.rows.filter(r => !r.confirmed); },
-        get mRelancesTotale() { return this.rows.filter(r => r.confirmed); },
+        get mFileTotale() { return this.filteredRows.filter(r => !r.confirmed); },
+        get mRelancesTotale() { return this.filteredRows.filter(r => r.confirmed); },
         get mListe() {
-            const base = this.mSeg === 'file' ? this.mFileTotale : this.mRelancesTotale;
-            return base.filter(r => this.mMatch(r));
+            return this.mSeg === 'file' ? this.mFileTotale : this.mRelancesTotale;
         },
         get mSolde() {
-            return this.mFileTotale.reduce((s, r) => s + (Number(r.solde_restant) || 0), 0);
+            return this.mListe.reduce((s, r) => s + Number(r.montant_echu), 0);
         },
         get mRetardMin() {
-            if (this.mFileTotale.length === 0) return null;
-            const min = Math.min(...this.mFileTotale.map(r => Number(r.jours_retard) || 0));
+            if (this.mListe.length === 0) return null;
+            const min = Math.min(...this.mListe.map(r => Number(r.jours_retard) || 0));
             return min > 0 ? min : null;
         },
         get mDejaRelances() {
             return this.rows.filter(r => r.confirmed || (Number(r.relances_today) || 0) > 0).length;
         },
         mLibelleFile() {
+            if (this.mSeg !== 'file') return 'Relancés';
             return this.mRetardMin !== null ? 'File du jour · retards ≥ ' + this.mRetardMin + ' j' : 'File du jour';
         },
         mLibelleSolde() {
-            const n = this.mFileTotale.length;
-            return (n > 1 ? 'étudiants' : 'étudiant') + ' · ' + this.formatMoney(this.mSolde) + ' FCFA';
+            const n = this.mListe.length;
+            return (n > 1 ? 'étudiants' : 'étudiant') + ' · ' + this.formatMoney(this.mSolde) + ' FCFA échus';
         },
         mSousTitre(row) {
-            return [row.classe_nom, this.formatMoney(row.solde_restant) + ' FCFA', row.jours_retard + ' j de retard']
+            return [row.classe_nom, this.formatMoney(row.montant_echu) + ' FCFA échus', row.jours_retard + ' j de retard']
                 .filter(Boolean).join(' · ');
         },
         mNiveauChip(level) {
@@ -826,9 +831,9 @@ window.recouvrement = function (config) {
                 + '&body=' + encodeURIComponent(this.buildMessage(row));
         },
         mExportUrl(base) {
-            const q = (this.search || '').trim();
-            if (!q) return base;
-            return base + (base.includes('?') ? '&' : '?') + 'search=' + encodeURIComponent(q);
+            const params = new URLSearchParams(window.exportFilters());
+            params.set('file_ids', this.mListe.map(row => row.inscription_id).join(','));
+            return base + (base.includes('?') ? '&' : '?') + params.toString();
         },
         mOuvrir(id) {
             window.dispatchEvent(new CustomEvent('m-sheet:open', { detail: { id: id } }));

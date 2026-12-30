@@ -47,11 +47,14 @@ class RelancesExport implements FromCollection, WithHeadings, WithMapping, WithT
             'Prénoms',
             'Classe',
             'Filière',
-            'Total dû (FCFA)',
-            'Total payé (FCFA)',
-            'Solde restant (FCFA)',
-            '% payé',
+            'Frais annuels (FCFA)',
+            'Net annuel (FCFA)',
+            'Échu avec reports (FCFA)',
+            '% annuel réglé',
             'Niveau risque',
+            'Reste annuel (FCFA)',
+            'Reports antérieurs (FCFA)',
+            'À ventiler (FCFA)',
         ];
     }
 
@@ -62,7 +65,7 @@ class RelancesExport implements FromCollection, WithHeadings, WithMapping, WithT
         $totalDu = $row['total_du'] ?? 0;
         $totalPaye = $row['total_paye'] ?? 0;
         $soldeRestant = $row['solde_restant'] ?? 0;
-        $pctPaye = $totalDu > 0 ? round(($totalPaye / $totalDu) * 100, 1) : 0;
+        $pctPaye = $totalDu > 0 ? min(100, round(($totalPaye / $totalDu) * 100, 1)) : 100;
 
         return [
             $this->rowCounter,
@@ -76,6 +79,9 @@ class RelancesExport implements FromCollection, WithHeadings, WithMapping, WithT
             $soldeRestant,
             $pctPaye . '%',
             $this->getRiskLabel($row['risk_level'] ?? 'low'),
+            $row['reste_annuel'] ?? 0,
+            $row['reliquat'] ?? 0,
+            $row['a_ventiler'] ?? 0,
         ];
     }
 
@@ -105,7 +111,7 @@ class RelancesExport implements FromCollection, WithHeadings, WithMapping, WithT
                     $this->applyRiskBadges($sheet, $dataStartRow, $dataEndRow);
 
                     // Format montants
-                    foreach (['G', 'H', 'I'] as $col) {
+                    foreach (['G', 'H', 'I', 'L', 'M', 'N'] as $col) {
                         $sheet->getStyle("{$col}{$dataStartRow}:{$col}{$dataEndRow}")
                             ->getNumberFormat()
                             ->setFormatCode('#,##0 "FCFA"');
@@ -169,7 +175,7 @@ class RelancesExport implements FromCollection, WithHeadings, WithMapping, WithT
         $exportDate  = now()->format('d/m/Y H:i');
 
         $sheet->mergeCells('A4:C4');
-        $sheet->setCellValue('A4', 'Total impayé : ' . $this->formatMontant($totalImpaye));
+        $sheet->setCellValue('A4', 'Total échu avec reports · ' . $this->formatMontant($totalImpaye));
         $sheet->mergeCells('D4:F4');
         $sheet->setCellValue('D4', 'Critiques : ' . $nbCritical . ' | Élevés : ' . $nbHigh);
         $sheet->mergeCells('G4:I4');
@@ -280,7 +286,7 @@ class RelancesExport implements FromCollection, WithHeadings, WithMapping, WithT
 
         $metrics = [
             ['label' => 'Nombre total d\'étudiants à relancer',         'value' => $this->kpis['nb_relances'] ?? $this->relances->count()],
-            ['label' => 'Total impayé (tous étudiants)',                'value' => $this->formatMontant($this->kpis['total_impaye'] ?? 0)],
+            ['label' => 'Total échu avec reports',                'value' => $this->formatMontant($this->kpis['total_impaye'] ?? 0)],
             ['label' => 'Étudiants critiques (aucun paiement)',         'value' => $this->kpis['nb_critical'] ?? 0],
             ['label' => 'Étudiants à risque élevé (partiel < 25%)',    'value' => $this->kpis['nb_high'] ?? 0],
             ['label' => 'Étudiants à risque moyen (partiel > 25%)',    'value' => $this->kpis['nb_medium'] ?? 0],

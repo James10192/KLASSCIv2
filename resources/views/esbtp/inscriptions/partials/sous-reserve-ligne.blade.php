@@ -1,7 +1,6 @@
 {{-- Une inscription sous reserve : rendue par la page et par la suite chargee au defilement. Attend $inscription et $anneeEnCours. --}}
 @php
-    $paiementValide = $inscription->paiements->firstWhere('status', 'validé');
-    $totalPaye = \App\Models\ESBTPPaiement::netStudentPaidFrom($inscription->paiements);
+    $totalPaye = \App\Services\Finances\BilanAnnuelInscription::netAnnuel($inscription->paiements);
     $fullName = trim(($inscription->etudiant->nom ?? '') . ' ' . ($inscription->etudiant->prenoms ?? ''));
     $initials = strtoupper(substr($inscription->etudiant->nom ?? '?', 0, 1));
     $hue = crc32($fullName) % 360;
@@ -46,7 +45,7 @@
     <td>
         @if($totalPaye > 0)
             <span class="ii-paiement-chip ii-paiement-chip--paye">
-                <i class="fas fa-check"></i> @can('finances.etudiants.voir'){{ number_format($totalPaye, 0, ',', ' ') }} F @else Payé @endcan
+                <i class="fas fa-check"></i> @can('finances.etudiants.voir'){{ number_format($totalPaye, 0, ',', ' ') }} F @else Versement validé @endcan
             </span>
         @else
             <span class="ii-paiement-chip ii-paiement-chip--aucun">

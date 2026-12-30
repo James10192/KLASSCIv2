@@ -13,6 +13,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-30 · Rapprochement des frais et des versements — soldes individuels, crédits, montants à ventiler et échu avec reports sur les fiches, tableaux, suivis et exports.
+
 ## Démonstration Nanan du 28 décembre 2026
 
 [Journal en français et anglais](https://github.com/James10192/klassci-landing/pull/84) et fenêtre Nouveautés. [Comparatif Chromium](https://github.com/James10192/KLASSCIv2/actions/runs/52409375410) sur données de démonstration entre 0160e5891 et 69de59664.

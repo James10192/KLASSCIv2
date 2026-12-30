@@ -11,6 +11,7 @@ use App\Models\ESBTPPaiement;
 use App\Models\ESBTPReliquatDetail;
 use App\Models\User;
 use App\Services\AvoirService;
+use App\Services\Finances\ReportsFicheInscription;
 use App\Services\Finances\SituationFinanciereEtudiant;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
@@ -93,6 +94,23 @@ class SituationFinanciereEtudiantTest extends TestCase
         $this->assertSame('2024-2025', $s['reliquats']->first()['annee_origine']);
     }
 
+    public function test_les_reports_de_la_fiche_separent_attentes_et_soldes_et_respectent_les_droits(): void
+    {
+        $this->paiementReliquat(5000);
+        $this->paiementReliquat(7000);
+        $fiche = app(ReportsFicheInscription::class);
+        $entrant = $fiche->pour($this->nouveau, true);
+        $this->assertEquals(12000, $entrant['attentesParReliquat'][$this->report->id]);
+        $this->assertEquals(150000, $entrant['statistiquesReliquats']['total_reliquats_entrants']);
+        $sortant = $fiche->pour($this->ancien, true);
+        $this->assertEquals(150000, $sortant['statistiquesReliquats']['total_reliquats_sortants']);
+        $masque = $fiche->pour($this->nouveau, false);
+        $this->assertNull($masque['situationFinanciereEtudiant']);
+        $this->assertEmpty($masque['reliquatsEntrants']);
+        $this->assertSame([], $masque['attentesParReliquat']);
+        $this->assertEmpty($fiche->pour($this->ancien, false)['reliquatsSortants']);
+    }
+
     public function test_prise_en_charge_validee_appartient_a_son_inscription(): void
     {
         $cat = ESBTPFraisSubscription::where('inscription_id', $this->nouveau->id)->firstOrFail()->frais_category_id;
@@ -108,6 +126,99 @@ class SituationFinanciereEtudiantTest extends TestCase
         $this->assertEquals(0, $ligne['prises_en_charge']['Conseil régional'] ?? 0);
         $this->assertEquals(240000, $s['courant']);
         $this->assertEquals(150000, $s['arrieres']);
+    }
+
+    public function test_dernier_report_du_poste_meme_solde_ou_hors_du_lot_prime_sans_double_dette(): void
+    {
+        $autre = ESBTPInscription::factory()->create([
+            'etudiant_id' => $this->nouveau->etudiant_id, 'status' => 'active',
+        ]);
+        $dernier = $this->report->replicate();
+        $dernier->inscription_destination_id = $autre->id;
+        $dernier->montant_regle = 50000;
+        $dernier->statut = 'partiellement_regle';
+        $dernier->save();
+
+        $this->assertSame([], SituationFinanciereEtudiant::reportsRestantsParDestination([]));
+        $this->assertSame([$this->nouveau->id => 0.0],
+            SituationFinanciereEtudiant::reportsRestantsParDestination([$this->nouveau->id]));
+        $ids = [$this->nouveau->id, $autre->id];
+        $soldes = SituationFinanciereEtudiant::reportsRestantsParDestination($ids);
+        $this->assertSame([$this->nouveau->id => 0.0, $autre->id => 100000.0], $soldes);
+        $this->assertSame($this->situation()['arrieres_reportes'], array_sum($soldes));
+
+        $stats = app(\App\Services\PaymentStatsService::class);
+        $totaux = $stats->calculateReliquatsStats(collect([$this->nouveau, $autre]));
+        $this->assertEquals(100000, collect($totaux)->filter(fn ($v, $cle) => str_ends_with($cle, '_pending'))->sum());
+        $this->assertEquals(0, array_sum($stats->calculateReliquatsStats(collect([$this->nouveau]))));
+
+        $dernier->update(['statut' => 'totalement_regle', 'montant_regle' => 150000]);
+        $this->assertSame([$this->nouveau->id => 0.0, $autre->id => 0.0],
+            SituationFinanciereEtudiant::reportsRestantsParDestination($ids));
+    }
+
+    public function test_les_deux_lectures_de_caisse_distinguent_le_net_et_les_versements_reserves(): void
+    {
+        $this->mock(\App\Services\EnrollmentAmountVisibility::class)
+            ->shouldReceive('abortIfHidden')->twice()->with($this->caissier);
+        $cat = ESBTPFraisSubscription::where('inscription_id', $this->nouveau->id)->firstOrFail()->frais_category_id;
+        ESBTPPaiement::factory()->pour($this->nouveau)->montant(180000)->create(['frais_category_id' => $cat]);
+        ESBTPPaiement::factory()->pour($this->nouveau)->enAttente()->montant(10000)->create(['frais_category_id' => $cat]);
+        ESBTPPaiement::factory()->pour($this->nouveau)->reliquat()->montant(50000)->create(['frais_category_id' => $cat]);
+        $controleur = app(\App\Http\Controllers\ESBTPInscriptionPaiementController::class);
+        $unitaire = $controleur->getMontantRestant($this->nouveau, $cat)->getData(true);
+        $lot = $controleur->getFraisRestants($this->nouveau)->getData(true)['categories'];
+        $this->assertCount(1, $lot);
+        foreach ([$unitaire, $lot[0]] as $ligne) {
+            $this->assertEquals(300000, $ligne['montant_total']);
+            $this->assertEquals(180000, $ligne['montant_valide']);
+            $this->assertEquals(10000, $ligne['montant_en_attente']);
+            $this->assertEquals(110000, $ligne['montant_restant']);
+        }
+    }
+
+    public function test_situation_imprimee_separe_les_reports_valides_du_net_annuel(): void
+    {
+        $versement = $this->paiementReliquat(50000);
+        app(ValiderPaiement::class)->execute($versement, $this->caissier);
+        $cat = ESBTPFraisSubscription::where('inscription_id', $this->nouveau->id)->firstOrFail()->frais_category_id;
+        ESBTPPaiement::factory()->pour($this->nouveau)->montant(260000)->create(['frais_category_id' => $cat]);
+        ESBTPPaiement::factory()->pour($this->nouveau)->enAttente()->montant(20000)->create(['frais_category_id' => $cat]);
+
+        $donnees = new \ReflectionMethod(
+            \App\Http\Controllers\ESBTPInscriptionPaiementController::class, 'donneesSituationFinanciere'
+        );
+        [$frais, $reports, $statistiques] = $donnees->invoke(
+            app(\App\Http\Controllers\ESBTPInscriptionPaiementController::class), $this->nouveau->fresh()
+        );
+
+        $recu = app(\App\Services\Paiements\EtatRecuPaiement::class)->construire(
+            $versement->fresh(['inscription', 'allocations'])
+        );
+        $this->assertSame($statistiques['total_paye'], $recu['totalVerse']);
+        $this->assertSame($statistiques['total_dossier'], $recu['reste']);
+        $this->assertSame(20000.0, $recu['attenteAnnee']);
+
+        $this->assertCount(1, $frais);
+        $this->assertCount(1, $reports);
+        $this->assertSame(300000.0, $statistiques['total_attendu']);
+        $this->assertSame(260000.0, $statistiques['total_paye']);
+        $this->assertSame(40000.0, $statistiques['solde_restant']);
+        $this->assertSame(100000.0, $statistiques['autres_annees']);
+        $this->assertSame(140000.0, $statistiques['total_dossier']);
+        $this->assertEquals(260000, $statistiques['paye_par_frais'][$cat]);
+
+        $commun = [
+            'inscription' => $this->nouveau, 'fraisSouscrits' => $frais, 'reliquatsEntrants' => $reports,
+            'statistiques' => $statistiques, 'etablissement' => ['nom' => 'École de test'],
+            'settings' => [], 'fournituresDeposees' => collect(),
+        ];
+        foreach (['preview', 'pdf'] as $format) {
+            $rendu = view('esbtp.inscriptions.situation-financiere-'.$format, $commun)->render();
+            $this->assertStringContainsString('140 000 FCFA', $rendu);
+            $this->assertStringContainsString('40 000', $rendu);
+            $this->assertStringContainsString('260 000', $rendu);
+        }
     }
 
     public function test_validation_reduit_uniquement_l_ancienne_dette(): void

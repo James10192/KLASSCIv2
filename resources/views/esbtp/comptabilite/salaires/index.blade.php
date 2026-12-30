@@ -291,6 +291,7 @@
     </div>
 
     {{-- ===== Modal Préparer ===== --}}
+    @if($canCreate)
     <div class="pay-modal-overlay" x-show="showPrepare" x-cloak @keydown.escape.window="showPrepare=false" style="display:none;">
         <div class="pay-modal" @click.outside="showPrepare=false">
             <div class="pay-modal-head">
@@ -415,6 +416,7 @@
             </div>
         </div>
     </div>
+    @endif
 
     {{-- ===== Modal Configuration ===== --}}
     @if($canConfigure)

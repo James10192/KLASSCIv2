@@ -798,7 +798,7 @@
 
 @section('content')
 @php
-    $anneeNom = \App\Models\ESBTPAnneeUniversitaire::where('is_current', true)->value('name') ?? (date('Y').'-'.(date('Y')+1));
+    $anneeNom = $annees->firstWhere('id', $anneeId)?->name ?? (date('Y').'-'.(date('Y')+1));
     $activeFilters = collect(['filiere_id', 'niveau_id', 'category_id'])
         ->filter(fn($k) => filled(request($k)))
         ->count();
@@ -899,46 +899,7 @@
                     </button>
                 </div>
             </div>
-            <form id="suivi-filter-form" method="GET">
-                <div class="sc-filters-row">
-                    <div class="sc-field">
-                        <label for="filiere_id">Filière</label>
-                        <select name="filiere_id" id="filiere_id" class="form-select">
-                            <option value="">Toutes les filières</option>
-                            @foreach($filieres as $filiere)
-                                <option value="{{ $filiere->id }}" {{ $filiereId == $filiere->id ? 'selected' : '' }}>
-                                    {{ $filiere->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="sc-field">
-                        <label for="niveau_id">Niveau d'étude</label>
-                        <select name="niveau_id" id="niveau_id" class="form-select">
-                            <option value="">Tous les niveaux</option>
-                            @foreach($niveaux as $niveau)
-                                <option value="{{ $niveau->id }}" {{ $niveauId == $niveau->id ? 'selected' : '' }}>
-                                    {{ $niveau->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="sc-field">
-                        <label for="category_id">Catégorie détaillée</label>
-                        <select name="category_id" id="category_id" class="form-select">
-                            <option value="">Vue d'ensemble</option>
-                            @foreach($categories as $category)
-                                <option value="{{ $category->id }}" {{ $categoryId == $category->id ? 'selected' : '' }}>
-                                    {{ $category->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <button type="submit" class="sc-filter-submit">
-                        <i class="fas fa-filter"></i>Filtrer
-                    </button>
-                </div>
-            </form>
+            @include('esbtp.paiements.partials.filtres-categories')
         </div>
 
         {{-- Content Section (AJAX-refreshable) --}}
@@ -1111,6 +1072,8 @@ window.scClearAllFilters = function() {
             for (const [key, value] of data.entries()) {
                 if (value) params[key] = value;
             }
+            const recherche = document.getElementById('suivi-search-input')?.value.trim();
+            if (recherche) params.search = recherche;
             return params;
         }
 
@@ -1753,7 +1716,8 @@ window.loadMore = function(statut, nextPage) {
     const params = {
         ...baseParams,
         page: nextPage,
-        per_page: 20
+        per_page: 20,
+        search: document.getElementById('suivi-search-input')?.value.trim() || ''
     };
 
     debugLog(`📡 DEBUG PAIEMENTS GLOBAL: AJAX vers ${ajaxUrl}`);

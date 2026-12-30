@@ -71,6 +71,7 @@ class ESBTPComptabiliteController extends Controller
 
         return view('esbtp.comptabilite.dashboard', array_merge($data, [
             'annee' => $annee,
+            'liensRapprochement' => $this->liensRapprochement($effectiveFilters),
             'anneeActive' => $anneeActive,
             'annees' => $referentiels['annees'],
             'filieres' => $referentiels['filieres'],
@@ -94,35 +95,42 @@ class ESBTPComptabiliteController extends Controller
         $data = $build($effectiveFilters, $annee);
 
         return response()->json([
-            'totalDue' => $data['totalDue'],
-            'totalPaid' => $data['totalPaid'],
-            'totalOverdue' => $data['totalOverdue'],
-            'countPaid' => $data['countPaid'],
-            'countPartiallyPaid' => $data['countPartiallyPaid'],
-            'countOverdue' => $data['countOverdue'],
-            'countDue' => $data['countDue'],
-            'countToValidate' => $data['countToValidate'],
-            'countOverdueTotal' => $data['countOverdueTotal'],
-            'countARelancer' => $data['countARelancer'],
-            'totalARelancer' => $data['totalARelancer'],
-            'countValidatedToday' => $data['countValidatedToday'],
-            'totalValidatedToday' => $data['totalValidatedToday'],
-            'labelsMois' => $data['labelsMois'],
-            'dataEncaissements' => $data['dataEncaissements'],
-            'agingBuckets' => $data['agingBuckets'],
-            'totalPending' => $data['totalPending'],
-            'totalPaidYesterday' => $data['totalPaidYesterday'],
-            'totalPaidMonth' => $data['totalPaidMonth'],
-            'totalPaidPrevMonthToDate' => $data['totalPaidPrevMonthToDate'],
-            'labelAnneePrecedente' => $data['labelAnneePrecedente'],
-            'dataEncaissementsPrecedente' => $data['dataEncaissementsPrecedente'],
-            'serieJours' => $data['serieJours'],
-            'modes' => $data['modes'],
-            'recouvrementParClasse' => $data['recouvrementParClasse'],
+            'liensRapprochement' => $this->liensRapprochement($effectiveFilters),
+            ...\Illuminate\Support\Arr::only($data, [
+                'totalDue', 'totalPaid', 'totalRemaining', 'totalCredit',
+                'totalApplied', 'totalStudentPaid', 'totalUnallocated', 'totalOverdueYear',
+                'totalArrears', 'countOverdueActive', 'totalAging', 'totalOverdue',
+                'countPaid', 'countPartiallyPaid', 'countOverdue', 'countDue',
+                'countToValidate', 'countOverdueTotal', 'countARelancer', 'totalARelancer',
+                'countValidatedToday', 'totalValidatedToday', 'labelsMois', 'dataEncaissements',
+                'agingBuckets', 'totalPending', 'totalPaidYesterday', 'totalPaidMonth',
+                'totalPaidPrevMonthToDate', 'labelAnneePrecedente', 'dataEncaissementsPrecedente', 'serieJours',
+                'modes', 'recouvrementParClasse',
+            ]),
             'paiementsEnAttente' => BuildDashboardDataAction::pendingPaymentsToArray($data['paiementsEnAttente']),
             'anneeLabel' => $annee?->name ?? $annee?->libelle ?? '',
             'serieRecente' => $this->serieEncaissementsRecents($data['serieJours']),
         ]);
+    }
+
+    /** Les URL suivent les filtres actifs et les droits du demandeur, hors cache des totaux. */
+    private function liensRapprochement(ComptabiliteFilters $filters): array
+    {
+        $perimetre = array_filter([
+            'annee' => $filters->anneeId, 'filiere' => $filters->filiereId, 'classe' => $filters->classeId,
+        ]);
+        $user = auth()->user();
+
+        return [
+            'classes' => $user?->can('comptabilite.suivi_classes.view')
+                ? route('esbtp.comptabilite.suivi-classes.index', $perimetre) : null,
+            'relances' => $user?->can('comptabilite.relances.send')
+                ? route('esbtp.comptabilite.relances.index', [
+                    'annee_id' => $filters->anneeId,
+                    'filiere_id' => $filters->filiereId,
+                    'classe_id' => $filters->classeId,
+                ]) : null,
+        ];
     }
 
     /**

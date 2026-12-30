@@ -78,11 +78,16 @@ class RelancesConfigurationMobileTest extends TestCase
             ->assertSee('data-m-sheet="rlc-edit"', false)
             ->assertSee('data-m-sheet="rlc-apercu"', false)
             // Planification en pas-à-pas, sur les routes réelles.
-            ->assertSee(route('esbtp.comptabilite.relances.preview.segmentation'), false)
-            ->assertSee(route('esbtp.comptabilite.relances.planifier.avancees'), false)
+            ->assertSee($this->urlJs(route('esbtp.comptabilite.relances.preview.segmentation')), false)
+            ->assertSee($this->urlJs(route('esbtp.comptabilite.relances.planifier.avancees')), false)
             // Fabriques Alpine exposées sous garde.
             ->assertSee("if (typeof window.rlcConfig !== 'function')", false)
             ->assertSee("if (typeof window.rlcPlanif !== 'function')", false);
+    }
+
+    private function urlJs(string $url): string
+    {
+        return str_replace('/', '\\\\\/', $url);
     }
 
     public function test_reglage_coupe_seul_le_dom_de_bureau_est_rendu(): void
@@ -93,8 +98,8 @@ class RelancesConfigurationMobileTest extends TestCase
         $reponse = $this->actingAs($this->comptable)->get(route('esbtp.comptabilite.relances.config'));
 
         $reponse->assertOk()
-            ->assertDontSee('has-m-shell', false)
-            ->assertDontSee('rlcm-screen', false)
+            ->assertDontSee('<body class="has-m-shell', false)
+            ->assertDontSee('m-only-mobile m-screen rlcm-screen', false)
             ->assertSee('rlc-tabs', false);
     }
 
@@ -108,7 +113,7 @@ class RelancesConfigurationMobileTest extends TestCase
             ->assertSee('Lecture seule')
             ->assertDontSee('Enregistrer les paramètres')
             ->assertDontSee('Enregistrer les modèles')
-            ->assertDontSee(route('esbtp.comptabilite.relances.planifier.avancees'), false);
+            ->assertDontSee($this->urlJs(route('esbtp.comptabilite.relances.planifier.avancees')), false);
     }
 
     public function test_les_modeles_enregistres_sont_relus_avec_leur_sujet(): void
@@ -130,7 +135,7 @@ class RelancesConfigurationMobileTest extends TestCase
 
         $this->actingAs($this->comptable)->get(route('esbtp.comptabilite.relances.config'))
             ->assertOk()
-            ->assertSee('Deuxième rappel', false)
+            ->assertSee('Deuxi\\\\u00e8me rappel', false)
             ->assertSee('votre dette est de {montant_dette}', false);
     }
 

@@ -7,7 +7,7 @@ use App\Models\ESBTPEtudiant;
 use App\Models\ESBTPPaiement;
 use App\Models\ESBTPInscription;
 use App\Models\ESBTPFraisSubscription;
-use App\Models\ESBTPReliquatDetail;
+use App\Services\Finances\ResumeEtudiant;
 use App\Models\ESBTPAnneeUniversitaire;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -30,11 +30,13 @@ class MesPaiementsController extends Controller
             }
 
             // 2. Récupérer l'année universitaire courante
-            $anneeCourante = ESBTPAnneeUniversitaire::where('is_current', true)->first();
+            $anneeCourante = ESBTPAnneeUniversitaire::getCurrent();
 
             if (!$anneeCourante) {
                 return view('etudiants.mes-paiements.index', [
                     'etudiant' => $etudiant,
+                    'inscription' => null,
+                    'anneeCourante' => null,
                     'paiements' => collect([]),
                     'kpiStats' => [
                         'totalFrais' => 0,
@@ -69,35 +71,13 @@ class MesPaiementsController extends Controller
                 ])->with('warning', 'Vous n\'avez pas d\'inscription active pour l\'année en cours. Veuillez contacter l\'administration.');
             }
 
-            // 4. Calculer les KPI financiers (même logique que NotificationService)
-
-            // Frais souscrits année courante
-            $fraisSouscrits = ESBTPFraisSubscription::where('inscription_id', $inscription->id)
+            $resume = app(ResumeEtudiant::class)->pour($inscription);
+            $inKindDeposited = ESBTPFraisSubscription::query()
+                ->where('inscription_id', $inscription->id)
                 ->where('is_active', true)
+                ->where('satisfied_in_kind', true)
                 ->with('fraisCategory')
                 ->get();
-            $inKindDeposited = $fraisSouscrits->where('satisfied_in_kind', true);
-            $totalFraisAnnee = ESBTPFraisSubscription::dueAmountForInscription($inscription->id);
-
-            // Reliquats entrants années précédentes
-            $reliquatsEntrants = ESBTPReliquatDetail::where('inscription_destination_id', $inscription->id)
-                ->actifs()
-                ->get();
-            $totalReliquats = $reliquatsEntrants->sum('solde_restant');
-
-            // Total attendu
-            $totalAttendu = $totalFraisAnnee + $totalReliquats;
-
-            // Total payé (tous les paiements validés)
-            $totalPaye = ESBTPPaiement::netPaidForInscription((int) $inscription->id);
-
-            // Solde restant
-            $soldeRestant = max(0, $totalAttendu - $totalPaye);
-
-            // Taux de paiement
-            $tauxPaiement = $totalAttendu > 0
-                ? round(($totalPaye / $totalAttendu) * 100, 2)
-                : 0;
 
             // 5. Récupérer tous les paiements de l'inscription courante
             $paiements = ESBTPPaiement::where('inscription_id', $inscription->id)
@@ -107,10 +87,13 @@ class MesPaiementsController extends Controller
 
             // 6. Préparer les stats KPI
             $kpiStats = [
-                'totalFrais' => $totalAttendu,
-                'totalPaye' => $totalPaye,
-                'resteDu' => $soldeRestant,
-                'tauxPaiement' => $tauxPaiement,
+                'totalFrais' => $resume['du'],
+                'totalPaye' => $resume['paye'],
+                'resteDu' => $resume['total'],
+                'resteAnnuel' => $resume['courant'],
+                'arrieres' => $resume['arrieres'],
+                'credit' => $resume['credit'],
+                'tauxPaiement' => $resume['taux'],
                 'nombrePaiements' => $paiements->count(),
                 'nombreValides' => $paiements->where('status', 'validé')->count(),
                 'nombreEnAttente' => $paiements->where('status', 'en_attente')->count(),

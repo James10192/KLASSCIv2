@@ -26,8 +26,7 @@ class PaymentFilterService
      * ce que l'utilisateur avait sous les yeux, ce qui est pire qu'un document
      * absent : il a l'air juste. Une seule definition, donc.
      *
-     * La recherche reste en dehors : l'ecran la traite en approche floue et
-     * l'export en LIKE simple, et c'est voulu.
+     * Le même classement des candidats s’applique à la liste, aux KPI et aux exports.
      */
     public function baseFilteredQuery(Request $request)
     {
@@ -154,9 +153,6 @@ class PaymentFilterService
     }
 
     /**
-     * Prépare les données de listing des paiements (liste, statistiques, timestamp).
-     */
-    /**
      * @param  bool  $avecStats  false pour la suite d'une liste au defilement :
      *                           les lignes seules, sans la dizaine d'agregats
      *                           des compteurs, que la page a deja
@@ -173,8 +169,6 @@ class PaymentFilterService
         $perPage = 15;
         $currentPage = LengthAwarePaginator::resolveCurrentPage();
 
-        [$applyQuickSearch, $applyFallbackQuickSearch] = $this->predicatsRechercheListe($search);
-
         Log::info("{$logPrefix} processing", array_merge($baseLogContext, [
             'has_search' => $search !== '',
             'filters' => [
@@ -188,42 +182,7 @@ class PaymentFilterService
         $scored = collect();
 
         if ($search !== '') {
-            $candidatesQuery = clone $baseQuery;
-            $applyQuickSearch($candidatesQuery);
-
-            try {
-                $candidates = $candidatesQuery->limit(250)->get();
-            } catch (QueryException $exception) {
-                Log::warning("{$logPrefix} fallback search triggered", array_merge($baseLogContext, [
-                    'message' => $exception->getMessage(),
-                ]));
-
-                $fallbackQuery = clone $baseQuery;
-                $applyFallbackQuickSearch($fallbackQuery);
-
-                $candidates = $fallbackQuery->limit(250)->get();
-            }
-
-            $scored = $matcher->match($search, $candidates, function ($paiement) {
-                $etudiant = $paiement->etudiant;
-
-                return [
-                    'matricule' => $etudiant?->matricule,
-                    'nom' => $etudiant?->nom,
-                    'prenoms' => $etudiant?->prenoms,
-                    'full_name' => $etudiant ? trim($etudiant->nom . ' ' . $etudiant->prenoms) : null,
-                    'numero_recu' => $paiement->numero_recu,
-                    'reference' => $paiement->reference_paiement,
-                ];
-            }, [
-                'threshold' => 35,
-                'limit' => 200,
-                'boosts' => [
-                    'numero_recu' => 20,
-                    'reference' => 15,
-                    'matricule' => 10,
-                ],
-            ]);
+            $scored = $this->rechercheClassee($baseQuery, $search, $matcher, $baseLogContext, $logPrefix);
 
             $total = $scored->count();
             $items = $scored->forPage($currentPage, $perPage)->values();
@@ -257,7 +216,12 @@ class PaymentFilterService
             ];
         }
 
-        $stats = $this->statistiquesFiltrees($baseQuery, $request, $search, $applyQuickSearch, $applyFallbackQuickSearch, $baseLogContext, $logPrefix, avecCategories: true);
+        // Les compteurs suivent exactement les résultats classés, pas les candidats SQL écartés.
+        $pourStats = clone $baseQuery;
+        if ($search !== '') {
+            $pourStats->whereKey($scored->pluck('id')->all());
+        }
+        $stats = $this->statistiquesFiltrees($pourStats, $request, avecCategories: true);
 
         $lastUpdatedAt = null;
 
@@ -291,20 +255,16 @@ class PaymentFilterService
         ];
     }
 
-    /**
-     * Les exports ont besoin des KPI, pas d'une page de 15 paiements,
-     * des candidats hydratés pour le classement flou, ni du timestamp
-     * de polling. Conserver strictement les prédicats historiques des KPI.
-     */
-    public function statistiquesPourExport(Request $request): array
+    /** Les KPI des exports portent sur le lot exporté, après le même classement que la liste. */
+    public function statistiquesPourExport(Request $request, ?iterable $selection = null): array
     {
-        $search = trim((string) $request->input('search'));
-        [$exact, $repli] = $this->predicatsRechercheListe($search);
+        $base = $this->baseFilteredQuery($request);
+        if (trim((string) $request->input('search')) !== '') {
+            $selection ??= $this->rechercheClassee($base, trim((string) $request->input('search')), app(FuzzyNameMatcher::class));
+            $base->whereKey(collect($selection)->pluck('id')->all());
+        }
 
-        return $this->statistiquesFiltrees(
-            $this->baseFilteredQuery($request), $request, $search, $exact, $repli,
-            [], 'PaymentFilterService@statistiquesPourExport', avecCategories: false
-        );
+        return $this->statistiquesFiltrees($base, $request, avecCategories: false);
     }
 
     private function predicatsRechercheListe(string $search): array
@@ -379,27 +339,50 @@ class PaymentFilterService
         return [$applyQuickSearch, $applyFallbackQuickSearch];
     }
 
-    private function statistiquesFiltrees(
-        Builder $baseQuery, Request $request, string $search,
-        \Closure $applyQuickSearch, \Closure $applyFallbackQuickSearch,
-        array $baseLogContext, string $logPrefix, bool $avecCategories
-    ): array {
-        $statsQueryBase = clone $baseQuery;
-        if ($search !== '') {
-            try {
-                $applyQuickSearch($statsQueryBase);
-            } catch (QueryException $exception) {
-                Log::warning("{$logPrefix} stats fallback triggered", array_merge($baseLogContext, [
-                    'message' => $exception->getMessage(),
-                ]));
-                $applyFallbackQuickSearch($statsQueryBase);
-            }
+    private function rechercheClassee(Builder $baseQuery, string $search, FuzzyNameMatcher $matcher, array $baseLogContext = [], string $logPrefix = 'Paiements')
+    {
+        [$applyQuickSearch, $applyFallbackQuickSearch] = $this->predicatsRechercheListe($search);
+        $candidatesQuery = clone $baseQuery;
+        $applyQuickSearch($candidatesQuery);
+
+        try {
+            $candidates = $candidatesQuery->limit(250)->get();
+        } catch (QueryException $exception) {
+            Log::warning("{$logPrefix} fallback search triggered", array_merge($baseLogContext, [
+                'message' => $exception->getMessage(),
+            ]));
+
+            $fallbackQuery = clone $baseQuery;
+            $applyFallbackQuickSearch($fallbackQuery);
+
+            $candidates = $fallbackQuery->limit(250)->get();
         }
 
-        // ===================================================================
-        // IMPORTANT: Calculer les stats UNIQUEMENT sur les paiements filtrés
-        // ===================================================================
+        return $matcher->match($search, $candidates, function ($paiement) {
+            $etudiant = $paiement->etudiant;
 
+            return [
+                'matricule' => $etudiant?->matricule,
+                'nom' => $etudiant?->nom,
+                'prenoms' => $etudiant?->prenoms,
+                'full_name' => $etudiant ? trim($etudiant->nom . ' ' . $etudiant->prenoms) : null,
+                'numero_recu' => $paiement->numero_recu,
+                'reference' => $paiement->reference_paiement,
+            ];
+        }, [
+            'threshold' => 35,
+            'limit' => 200,
+            'boosts' => [
+                'numero_recu' => 20,
+                'reference' => 15,
+                'matricule' => 10,
+            ],
+        ]);
+
+    }
+
+    private function statistiquesFiltrees(Builder $statsQueryBase, Request $request, bool $avecCategories): array
+    {
         $stats = $this->compteurs($statsQueryBase);
 
         // Calculer les montants sur les paiements filtrés
@@ -422,10 +405,8 @@ class PaymentFilterService
             $montants = app(MontantsParFrais::class);
             $surCeFrais = fn ($query) => (float) ($montants->parFrais($query)[$categorieId] ?? 0);
 
-            $montantValide = max(0.0,
-                $surCeFrais((clone $statsQueryBase)->where('status', 'validé')->encaissements())
-                - $surCeFrais((clone $statsQueryBase)->where('status', 'validé')->avoires()->where('avoir_kind', 'refund'))
-            );
+            $montantValide = $surCeFrais((clone $statsQueryBase)->where('status', 'validé')->encaissements())
+                - $surCeFrais((clone $statsQueryBase)->where('status', 'validé')->avoires()->where('avoir_kind', 'refund'));
             $montantEnAttente = $surCeFrais((clone $statsQueryBase)->where('status', 'en_attente')->encaissements());
             $montantRejete = $surCeFrais((clone $statsQueryBase)->where('status', 'rejeté')->encaissements());
             $creditsSurCompte = $surCeFrais($avoirsCredit());
@@ -435,6 +416,7 @@ class PaymentFilterService
             $montantRejete = (clone $statsQueryBase)->where('status', 'rejeté')->encaissements()->sum('montant') ?? 0;
             $creditsSurCompte = (float) ($avoirsCredit()->sum('montant') ?? 0);
         }
+        // Valeur technique conservée pour les consommateurs historiques. La caisse utilise montant_valide.
         $montantTotal = $montantValide + $montantEnAttente + $montantRejete;
 
         $stats['montant_total'] = $montantTotal;
@@ -450,7 +432,7 @@ class PaymentFilterService
 
         if ($avecCategories) {
             // Calculer les stats par catégorie sur les paiements filtrés
-            $statsParCategorie = $this->calculateFilteredCategoryStats(clone $statsQueryBase);
+            $statsParCategorie = $this->calculateFilteredCategoryStats(clone $statsQueryBase, $request->integer('frais_category_id'));
             $stats = array_merge($stats, $statsParCategorie);
         }
 
@@ -621,7 +603,7 @@ class PaymentFilterService
     /**
      * Calcule les statistiques par catégorie UNIQUEMENT sur les paiements filtrés
      */
-    public function calculateFilteredCategoryStats($filteredQuery)
+    public function calculateFilteredCategoryStats($filteredQuery, ?int $categorieId = null)
     {
         // Initialiser les stats
         $stats = [
@@ -636,33 +618,25 @@ class PaymentFilterService
             'administrative_pending' => 0,
         ];
 
-        // Récupérer les catégories de frais
-        $categories = \App\Models\ESBTPFraisCategory::all()->keyBy('id');
-
-        // Calculer les montants par catégorie sur les paiements filtrés
-        $paiementsParCategorie = (clone $filteredQuery)
-            ->selectRaw('frais_category_id, status, SUM('.ESBTPPaiement::sqlCashCase().') as total_montant')
-            ->whereNotNull('frais_category_id')
-            ->groupBy('frais_category_id', 'status')
-            ->get();
-
-        foreach ($paiementsParCategorie as $stat) {
-            $category = $categories->get($stat->frais_category_id);
-            if (!$category) continue;
-
-            $montant = (float) $stat->total_montant;
-            $type = strtolower($category->type); // academic, service, administrative
-
-            // Ajouter au total de la catégorie
-            if (isset($stats["{$type}_total"])) {
-                $stats["{$type}_total"] += $montant;
-            }
-
-            // Répartir selon le statut
-            if ($stat->status === 'validé' && isset($stats["{$type}_paid"])) {
-                $stats["{$type}_paid"] += $montant;
-            } elseif ($stat->status === 'en_attente' && isset($stats["{$type}_pending"])) {
-                $stats["{$type}_pending"] += $montant;
+        // Regrouper une fois les parts par frais, comme le KPI et les exports.
+        $types = \App\Models\ESBTPFraisCategory::query()->pluck('category_type', 'id');
+        $ventilation = app(MontantsParFrais::class);
+        $valide = (clone $filteredQuery)->reorder()->valides();
+        $flux = [
+            [1, 'paid', (clone $valide)->encaissements()],
+            [-1, 'paid', (clone $valide)->avoires()->where('avoir_kind', 'refund')],
+            [1, 'pending', (clone $filteredQuery)->reorder()->where('status', 'en_attente')->encaissements()],
+        ];
+        foreach ($flux as [$signe, $cle, $query]) {
+            foreach ($ventilation->parFrais($query) as $id => $part) {
+                if ($categorieId && $id != $categorieId) {
+                    continue;
+                }
+                $type = $types[$id] ?? null;
+                if (isset($stats[$type.'_total'])) {
+                    $stats[$type.'_'.$cle] += $signe * $part;
+                    $stats[$type.'_total'] += $signe * $part;
+                }
             }
         }
 
@@ -686,40 +660,20 @@ class PaymentFilterService
             return $this->getEmptyStats();
         }
 
-        // Récupérer toutes les inscriptions de l'année en cours (même filtrage que suivi-categories)
-        $inscriptions = \App\Models\ESBTPInscription::with(['filiere', 'niveauEtude'])
-            ->where('annee_universitaire_id', $anneeEnCours->id)
-            ->whereIn('status', ['active', 'en_attente', 'validée'])
-            ->get();
-
         $statsService = app(PaymentStatsService::class);
-
-        $stats = [
-            'academic_paid' => 0,
-            'service_paid' => 0,
-            'administrative_paid' => 0,
-            'academic_pending' => 0,
-            'service_pending' => 0,
-            'administrative_pending' => 0,
-            'academic_total' => 0,
-            'service_total' => 0,
-            'administrative_total' => 0,
-        ];
-
-        // Pour chaque inscription, calculer les montants attendus et payés
-        foreach ($inscriptions as $inscription) {
-            $fraisStats = $statsService->calculateFraisForInscription($inscription);
-
-            foreach (['academic', 'service', 'administrative'] as $type) {
-                $stats[$type . '_total'] += $fraisStats[$type]['expected'];
-                $stats[$type . '_paid'] += $fraisStats[$type]['paid'];
-                $stats[$type . '_pending'] += $fraisStats[$type]['expected'] - $fraisStats[$type]['paid'];
+        $inscriptions = $statsService->inscriptionsSuivi($anneeEnCours->id, null, null, false);
+        $categories = \App\Models\ESBTPFraisCategory::query()->get(['id', 'category_type']);
+        $suivi = $statsService->suivi($inscriptions, $categories);
+        $stats = $this->getEmptyStats();
+        foreach ($suivi['statistiquesCategories'] as $ligne) {
+            $type = $ligne['category']->category_type ?? 'academic';
+            if (! isset($stats[$type.'_total'])) {
+                continue;
             }
-        }
 
-        // S'assurer que les pending ne sont jamais négatifs
-        foreach (['academic', 'service', 'administrative'] as $type) {
-            $stats[$type . '_pending'] = max(0, $stats[$type . '_pending']);
+            $stats[$type.'_total'] += $ligne['montant_total_attendu'];
+            $stats[$type.'_paid'] += $ligne['montant_total_recu'];
+            $stats[$type.'_pending'] += $ligne['montant_total_attendu'] - $ligne['montant_total_recu'];
         }
 
         // Ajouter les reliquats aux montants en attente
@@ -762,40 +716,26 @@ class PaymentFilterService
         // les yeux est un document faux.
         $query = $this->baseFilteredQuery($request);
 
-        // Appliquer le filtre de recherche si présent
         if ($search !== '') {
-            $escapeLike = static function (string $value): string {
-                return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
-            };
-
-            $escapedSearch = $escapeLike($search);
-            $likeSearch = "%{$escapedSearch}%";
-
-            $query->where(function ($q) use ($likeSearch) {
-                $q->whereHas('etudiant', function ($etudiantQuery) use ($likeSearch) {
-                    $etudiantQuery->where('matricule', 'like', $likeSearch)
-                        ->orWhere('nom', 'like', $likeSearch)
-                        ->orWhere('prenoms', 'like', $likeSearch)
-                        ->orWhereHas('user', function ($userQuery) use ($likeSearch) {
-                            $userQuery->where('name', 'like', $likeSearch)
-                                ->orWhere('email', 'like', $likeSearch);
-                        })
-                        ->orWhereRaw("CONCAT_WS(' ', prenoms, nom) LIKE ?", [$likeSearch])
-                        ->orWhereRaw("CONCAT_WS(' ', nom, prenoms) LIKE ?", [$likeSearch]);
-                })
-                ->orWhere('numero_recu', 'like', $likeSearch)
-                ->orWhere('reference_paiement', 'like', $likeSearch);
-            });
+            // Contrôle du plafond avant toute hydratation sur un PDF borné.
+            if ($maximumPdf !== null && $maximumPdf < 200) {
+                [$predicat] = $this->predicatsRechercheListe($search);
+                $borne = clone $query;
+                $predicat($borne);
+                $this->verifierPlafondPdf($borne, $maximumPdf);
+            }
+            return $this->rechercheClassee($query, $search, $matcher);
         }
 
         if ($maximumPdf === null) {
             return $query->get();
         }
 
-        // Ne pas hydrater les relations d'un PDF qui sera refusé. La borne
-        // s'applique à la lecture elle-même, pas à un précomptage susceptible
-        // de devenir obsolète pendant un encaissement concurrent.
-        $relations = $query->getEagerLoads();
+        return $this->verifierPlafondPdf($query, $maximumPdf)->load($query->getEagerLoads());
+    }
+
+    private function verifierPlafondPdf(Builder $query, int $maximumPdf)
+    {
         $paiements = (clone $query)->setEagerLoads([])->limit($maximumPdf + 1)->get();
 
         if ($paiements->count() > $maximumPdf) {
@@ -810,6 +750,6 @@ class PaymentFilterService
             ));
         }
 
-        return $paiements->load($relations);
+        return $paiements;
     }
 }

@@ -69,6 +69,9 @@
             Reste à payer : {{ number_format($row->resteTotal, 0, ',', ' ') }}
         </div>
         @endif
+        @if(($row->aVentiler ?? 0) > 0)
+            <span class="d-block">À ventiler · {{ number_format($row->aVentiler, 0, ',', ' ') }} FCFA</span>
+        @endif
         @if(($row->totalPayeEnAttente ?? 0) > 0)
         <div class="pending-badge" title="Paiement enregistré mais en attente de validation par le secrétariat">
             <i class="fas fa-clock"></i>

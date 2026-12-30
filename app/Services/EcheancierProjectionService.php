@@ -71,7 +71,8 @@ class EcheancierProjectionService
             $lineAmount = $this->resolveLineAmount($line, $amount);
             $dueDate = $this->resolveDueDate($line, $referenceDate, $fallbackDays);
 
-            $lineAmount = round(max(0, $lineAmount), 2);
+            // Les tranches fixes d’un tarif standard ne peuvent dépasser le prix souscrit.
+            $lineAmount = min(round(max(0, $amount - $runningTotal), 2), round(max(0, $lineAmount), 2));
             $runningTotal += $lineAmount;
 
             $projected[] = [

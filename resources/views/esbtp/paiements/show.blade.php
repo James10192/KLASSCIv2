@@ -324,7 +324,11 @@
                     <code>{{ $paiement->numero_recu }}</code>
                     <span class="ps-copy-hint" style="font-size:.7rem; opacity:.6;">Copier</span>
                 </div>
+                @if($paiement->isAvoir())
+                    <strong>{{ $paiement->avoir_kind === 'refund' ? 'Remboursement' : 'Avoir sur compte, sans sortie de caisse' }}</strong>
+                @endif
                 <div class="ps-amount">
+                    @if($paiement->isAvoir())−@endif
                     {{ number_format($paiement->montant, 0, ',', ' ') }}<span class="ps-amount-currency">FCFA</span>
                 </div>
                 <div class="ps-date">
@@ -657,7 +661,7 @@
             @forelse($psAllocations as $psAllocation)
                 <div class="ps-info">
                     <span class="ps-info-lbl">{{ $psAllocation->fraisCategory->name ?? ('Frais #' . $psAllocation->frais_category_id) }}</span>
-                    <span class="ps-info-val">{{ number_format((float) $psAllocation->montant, 0, ',', ' ') }} FCFA</span>
+                    <span class="ps-info-val">@if($paiement->isAvoir())− @endif{{ number_format((float) $psAllocation->montant, 0, ',', ' ') }} FCFA</span>
                 </div>
             @empty
                 <div class="ps-info" style="border-bottom:none;">

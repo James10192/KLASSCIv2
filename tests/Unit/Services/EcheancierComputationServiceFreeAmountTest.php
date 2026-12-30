@@ -43,7 +43,7 @@ class EcheancierComputationServiceFreeAmountTest extends TestCase
         $configurations = collect([$this->makeConfiguration(1, $inscription->filiere_id, $inscription->niveau_id, amountAffecte: 0.0)]);
         $subscriptions = collect();
 
-        $result = $service->buildScheduleForInscription($inscription, $categories, $configurations, $subscriptions);
+        $result = $service->buildScheduleForInscription($inscription, $categories, $configurations, $subscriptions, simulationTarifaire: true);
 
         $this->assertCount(1, $result['items'], 'Free category should still emit an item');
         $this->assertSame(0.0, $result['items'][0]['amount']);
@@ -68,7 +68,7 @@ class EcheancierComputationServiceFreeAmountTest extends TestCase
         $configurations = collect([$this->makeConfiguration(1, $inscription->filiere_id, $inscription->niveau_id, amountAffecte: 600_000.0)]);
         $subscriptions = collect();
 
-        $result = $service->buildScheduleForInscription($inscription, $categories, $configurations, $subscriptions);
+        $result = $service->buildScheduleForInscription($inscription, $categories, $configurations, $subscriptions, simulationTarifaire: true);
 
         $this->assertCount(1, $result['items']);
         $this->assertSame(600_000.0, $result['items'][0]['amount']);

@@ -46,7 +46,7 @@ class RecouvrementGapService
         // La fenêtre entre dans la clé : au passage d'un mois, « les 6 derniers
         // mois clos » ne désignent plus la même période, l'entrée mémorisée doit
         // donc cesser d'être servie sans attendre l'expiration.
-        $cacheKey = $context->hash() . ':' . $pastMonths . ':' . $endMonth->format('Y-m');
+        $cacheKey = 'souscriptions-v2:' . $context->hash() . ':' . $pastMonths . ':' . $endMonth->format('Y-m');
 
         if (isset($this->cache[$cacheKey])) {
             $this->lastComputedAt = $this->cache[$cacheKey]['computed_at'];
@@ -158,13 +158,12 @@ class RecouvrementGapService
     {
         return ESBTPInscription::query()
             ->with([
-                'fraisSubscriptions.selectedOption.assignments',
                 'paiements' => fn ($query) => $query->where('status', 'validé')->whereNull('deleted_at'),
             ])
             ->where('workflow_step', 'etudiant_cree')
             ->where('status', 'active')
             ->when($context->anneeId, fn ($query) => $query->where('annee_universitaire_id', $context->anneeId))
-            ->when($context->filiereId, fn ($query) => $query->where('filiere_id', $context->filiereId))
+            ->when($context->filiereId, fn ($query) => $query->whereHas('classe', fn ($classe) => $classe->where('filiere_id', $context->filiereId)))
             ->when($context->classeId, fn ($query) => $query->where('classe_id', $context->classeId))
             ->when($context->etudiantId, fn ($query) => $query->where('etudiant_id', $context->etudiantId))
             ->when(! $context->anneeId, function ($query) {

@@ -4,7 +4,7 @@
         <div class="d-flex justify-content-between align-items-center mb-md">
             <div class="section-title mb-0">
                 <i class="fas fa-chart-pie me-2"></i>
-                Répartition des Étudiants et Recouvrement
+                Recouvrement sur les frais souscrits
             </div>
         </div>
 
@@ -16,7 +16,7 @@
                         $totalConcernes = $vueEnsemble['etudiants_en_regle'] + $vueEnsemble['etudiants_en_retard'] + $vueEnsemble['etudiants_non_payes'];
                         $enReglePercent = $totalConcernes > 0 ? ($vueEnsemble['etudiants_en_regle'] / $totalConcernes) * 100 : 0;
                         $enRetardPercent = $totalConcernes > 0 ? ($vueEnsemble['etudiants_en_retard'] / $totalConcernes) * 100 : 0;
-                        $nonPayesPercent = 100 - $enReglePercent - $enRetardPercent;
+                        $nonPayesPercent = $totalConcernes > 0 ? ($vueEnsemble['etudiants_non_payes'] / $totalConcernes) * 100 : 0;
                     @endphp
 
                     <div class="progress mb-3" style="height: 20px;">
@@ -38,7 +38,7 @@
 
             <div class="col-md-6">
                 <div class="resultat-card border-start border-primary border-3">
-                    <div class="resultat-title">Recouvrement Financier</div>
+                    <div class="resultat-title">Réglé par frais / attendu</div>
                     <div class="progress mb-3" style="height: 20px;">
                         <div class="progress-bar bg-primary" style="width: {{ $vueEnsemble['taux_recouvrement_global'] }}%"></div>
                     </div>
@@ -48,13 +48,40 @@
                     </div>
                     <x-prises-en-charge :montants="$vueEnsemble['prises_en_charge'] ?? []" ligne />
                     <small class="text-muted">
-                        Restant : {{ number_format($vueEnsemble['montant_total_attendu'] - $vueEnsemble['montant_total_recu'], 0, ',', ' ') }} FCFA
+                        Reste par frais : {{ number_format($vueEnsemble['montant_total_attendu'] - $vueEnsemble['montant_total_recu'], 0, ',', ' ') }} FCFA
                     </small>
+                    <div class="small mt-2">
+                        Net validé : {{ number_format($vueEnsemble['net_valide'], 0, ',', ' ') }} FCFA
+                        · Reste par inscription : {{ number_format($vueEnsemble['reste_annuel'], 0, ',', ' ') }} FCFA
+                    </div>
+                    @if($vueEnsemble['a_ventiler'] > 0)
+                        <div class="small">
+                            À ventiler ou en crédit : {{ number_format($vueEnsemble['a_ventiler'], 0, ',', ' ') }} FCFA
+                            dont {{ number_format($vueEnsemble['credit'], 0, ',', ' ') }} FCFA de crédit net.
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
     </div>
 </div>
+
+            @if(isset($aVerifier) && $aVerifier->isNotEmpty())
+                <details class="mb-3">
+                    <summary>Ventilations à vérifier · {{ $aVerifier->count() }} dossier(s)</summary>
+                    <ul>
+                        @foreach($aVerifier as $ligne)
+                            <li>
+                                <a href="{{ route('esbtp.inscriptions.show', $ligne['inscription']->id) }}">Inscription n° {{ $ligne['inscription']->id }}</a>
+                                · {{ number_format($ligne['montant'], 0, ',', ' ') }} FCFA
+                                @if($ligne['credit'] > 0)
+                                    dont {{ number_format($ligne['credit'], 0, ',', ' ') }} FCFA de crédit
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                </details>
+            @endif
 
 {{-- Statistiques par catégorie avec style visuel original --}}
 @if(!$categoryId)
@@ -115,7 +142,7 @@
                             <span class="badge bg-primary">
                                 <i class="fas fa-star me-1"></i>Frais obligatoire
                             </span>
-                            <small class="text-muted d-block mt-1">{{ $stats['total_etudiants'] }} étudiants concernés</small>
+                            <small class="text-muted d-block mt-1">{{ $stats['etudiants_concernes'] }} étudiants concernés</small>
                         @else
                             <span class="badge bg-secondary">
                                 <i class="fas fa-plus-circle me-1"></i>Service optionnel
@@ -132,6 +159,9 @@
                         <span class="color-success font-medium">{{ number_format($stats['montant_total_recu'], 0, ',', ' ') }} FCFA</span>
                         <span class="color-secondary">/ {{ number_format($stats['montant_total_attendu'], 0, ',', ' ') }} FCFA</span>
                     </div>
+                    @if($stats['credit'] > 0)
+                        <div class="text-small">Crédit sur ce frais : {{ number_format($stats['credit'], 0, ',', ' ') }} FCFA</div>
+                    @endif
                     <x-prises-en-charge :montants="$stats['prises_en_charge'] ?? []" ligne />
                 </div>
             </div>
@@ -180,7 +210,7 @@
                         <span>Aucun paiement</span>
                     </div>
                     <div class="sc-stat-value">{{ $detailsCategorie['etudiants_non_payes']->count() }}</div>
-                    <div class="sc-stat-label">À relancer</div>
+                    <div class="sc-stat-label">Sans règlement imputé</div>
                 </div>
                 <div class="sc-stat is-primary">
                     <div class="sc-stat-head">
