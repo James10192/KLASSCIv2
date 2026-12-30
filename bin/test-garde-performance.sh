@@ -156,4 +156,13 @@ elif [ "${GITHUB_ACTIONS:-}" = true ]; then
     echo "Historique #2125 indisponible en CI" >&2
     exit 1
 fi
+# Caisse et décharge #2151
+fusion=f65c2e27c3debfcfe45fea2ab1bc562202ca3183
+if git cat-file -e "$fusion^{commit}" 2>/dev/null; then
+    sh "$guard" range "$fusion^1..$fusion"
+    sh "$guard" range "$fusion^2..$fusion"
+elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+    echo "Historique #2151 indisponible en CI" >&2
+    exit 1
+fi
 echo "Garde performance : tests OK"

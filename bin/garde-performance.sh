@@ -121,6 +121,11 @@ historical_attestation() {
             tree='fc39147185d4273133cae8ac48ee0b48e03eeead'
             attestation='Performance: verifie | démo Nanan #2125 | traitement en session sans accès métier supplémentaire | CI 52394378137, arbre identique à b6d5c6496'
             ;;
+        f65c2e27c3debfcfe45fea2ab1bc562202ca3183)
+            parents='48086fec6b47a47de7989c7335d2d32f799c8d8d 1dcea8fc93e6e7f6e1d3b22de2ff88c02bf9f10f'
+            tree='e2903143a7bd0e2be91944a30953e111ea3ca6b3'
+            attestation='Performance: verifie | caisse et décharge #2151 | ventilation à la demande et export borné, 533 mouvements en PDF et Excel | CI 52790734932 et 52794854084, arbre identique à 1dcea8fc9'
+            ;;
         *) return 1 ;;
     esac
     [ "$(git rev-list --parents -n 1 "$1")" = "$1 $parents" ] || return 1
