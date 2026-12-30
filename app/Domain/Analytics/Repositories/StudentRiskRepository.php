@@ -48,12 +48,18 @@ class StudentRiskRepository
             $totalDu = (float) ($state['total_due'] ?? 0);
             $totalPaye = (float) ($state['total_paid_validated'] ?? 0);
             $soldeRestant = (float) ($state['remaining_total'] ?? max(0.0, $totalDu - $totalPaye));
+            $report = $this->relances->reliquatAnterieur($inscription);
+            $totalDu += $report;
+            $soldeRestant += $report;
             $ratioPaye = $totalDu > 0 ? min(1.0, $totalPaye / $totalDu) : 1.0;
             $joursRetard = (int) ($state['overdue_days'] ?? 0);
             $expectedDueToDate = (float) ($state['expected_due_to_date'] ?? 0);
             $paidDueToDate = (float) ($state['paid_due_to_date'] ?? 0);
             $overdueAmount = (float) ($state['overdue_amount'] ?? 0);
-            $nbPaiements = $inscription->paiements->where('status', 'validé')->count();
+            $overdueAmount += $report;
+            $expectedDueToDate += $report;
+            $nbPaiements = $inscription->paiements->where('status', 'validé')
+                ->reject(fn ($p) => $p->isAvoir() || $p->type_paiement === 'reliquat')->count();
 
             $etudiant = $inscription->etudiant;
             $classe = $inscription->classe;

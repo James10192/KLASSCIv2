@@ -128,7 +128,8 @@ class ReliquatCaisseAjaxTest extends TestCase
             $db->flushQueryLog();
         }
         $response->assertOk()->assertJsonPath('montant_total', 100000)
-            ->assertJsonPath('montant_paye', 35000)->assertJsonPath('montant_restant', 65000);
+            ->assertJsonPath('montant_paye', 35000)->assertJsonPath('montant_restant', 65000)
+            ->assertJsonPath('montant_valide', 10000)->assertJsonPath('montant_en_attente', 25000);
         $agregats = array_filter($queries, static function (array $q): bool {
             $sql = strtolower($q['query']);
             return str_contains($sql, 'esbtp_paiement_allocations')

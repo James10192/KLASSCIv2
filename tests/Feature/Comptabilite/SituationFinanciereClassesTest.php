@@ -218,7 +218,7 @@ class SituationFinanciereClassesTest extends TestCase
         }
 
         $calcs = Mockery::mock(RelanceCalculationService::class);
-        $calcs->shouldReceive('preloadForInscriptions')->once()->andReturnSelf();
+        $calcs->shouldReceive('prechargerAvecMontants')->once()->andReturnSelf();
         $calcs->shouldReceive('getFinancialState')->once()->andReturn([
             'total_due' => 100000,
             'total_paid' => 60000,
@@ -303,5 +303,50 @@ class SituationFinanciereClassesTest extends TestCase
         $this->assertStringContainsString('.xlsx', (string) $excel->headers->get('Content-Disposition'));
     }
 
+    public function test_un_credit_individuel_ne_solde_pas_un_autre_etudiant_de_la_classe(): void
+    {
+        $classe = ESBTPClasse::factory()->create();
+        $categorie = \App\Models\ESBTPFraisCategory::factory()->create([
+            'is_active' => true, 'is_mandatory' => true,
+        ]);
+        $createur = User::factory()->create();
+        foreach ([[270000, 280000], [220000, 180000]] as [$du, $versement]) {
+            $inscription = ESBTPInscription::factory()->create([
+                'classe_id' => $classe->id, 'annee_universitaire_id' => $this->annee->id,
+                'filiere_id' => $classe->filiere_id, 'niveau_id' => $classe->niveau_etude_id,
+                'status' => 'active',
+            ]);
+            \App\Models\ESBTPFraisSubscription::factory()->create([
+                'inscription_id' => $inscription->id, 'frais_category_id' => $categorie->id,
+                'amount' => $du, 'is_active' => true, 'satisfied_in_kind' => false,
+                'created_by' => $createur->id,
+            ]);
+            \App\Models\ESBTPPaiement::factory()->pour($inscription)->surCategorie($categorie->id)
+                ->montant($versement)->create();
+        }
 
+        $service = app(SituationClassesService::class);
+        $filtres = ['annee' => $this->annee->id, 'classe' => $classe->id];
+        $rapport = $service->build($filtres, avecEtudiants: true, pagination: false);
+        $classeRapport = $rapport['classes']->first();
+        $excel = new \App\Exports\SituationClassesExport($rapport, []);
+        $colonnes = $excel->headings()[3];
+        $ligne = array_combine($colonnes, $excel->map($classeRapport));
+
+        $this->assertCount(2, $classeRapport['etudiants']);
+        foreach (['attendu' => 490000, 'net_valide' => 460000, 'regle' => 450000,
+            'solde_annuel' => 30000, 'reste_annuel' => 40000, 'credit' => 10000, 'a_ventiler' => 10000] as $champ => $valeur) {
+            $this->assertEquals($valeur, $classeRapport[$champ], $champ);
+            $this->assertEquals($valeur, $rapport['totaux'][$champ], $champ);
+            $this->assertEquals($valeur, collect($classeRapport['etudiants'])->sum($champ), $champ);
+        }
+        $this->assertEquals(40000, $ligne['Reste annuel']);
+        $this->assertEquals(10000, $ligne['Crédits individuels']);
+        $this->assertEquals(460000, $ligne['Net validé année']);
+        $this->assertEquals(30000, $ligne['Solde annuel signé']);
+
+        $filtre = $service->build($filtres + ['categorie' => $categorie->id], pagination: false);
+        $excelFiltre = new \App\Exports\SituationClassesExport($filtre, []);
+        $this->assertNull(array_combine($colonnes, $excelFiltre->map($filtre['classes']->first()))['Reste annuel']);
+    }
 }

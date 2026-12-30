@@ -15,7 +15,7 @@
     </div>
     @php($fcfaSfe = fn ($n) => number_format((float) $n, 0, ',', ' ').' FCFA')
     <div class="sfe-kpis">
-        <div class="sfe-kpi"><small>Inscription la plus récente</small><strong>{{ $fcfaSfe($situation['courant']) }}</strong><span>Frais propres à cette année, restant dus</span></div>
+        <div class="sfe-kpi"><small>Inscription de référence</small><strong>{{ $fcfaSfe($situation['courant']) }}</strong><span>Frais propres à cette année, restant dus</span></div>
         <div class="sfe-kpi"><small>Années antérieures</small><strong>{{ $fcfaSfe($situation['arrieres']) }}</strong><span>Impayés et reliquats antérieurs</span></div>
         <div class="sfe-kpi sfe-kpi--primary"><small>Total à régulariser</small><strong>{{ $fcfaSfe($situation['total']) }}</strong><span>Après paiements validés, sans double report</span></div>
     </div>
@@ -52,7 +52,11 @@
                         <x-prises-en-charge :montants="$ligne['prises_en_charge'] ?? []" />
                     </td>
                     <td>{{ $fcfaSfe($ligne['reporte']) }}</td>
-                    <td><strong>{{ $fcfaSfe($ligne['non_reporte']) }}</strong></td>
+                    <td><strong>{{ $fcfaSfe($ligne['non_reporte']) }}</strong>
+                        @if(($ligne['credit'] ?? 0) > 0)
+                            <small>Crédit annuel : {{ $fcfaSfe($ligne['credit']) }}</small>
+                        @endif
+                    </td>
                 </tr>
             @empty
                 <tr><td colspan="5" class="sfe-empty">Aucune inscription à présenter.</td></tr>

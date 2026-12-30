@@ -62,6 +62,7 @@
                         @endif
                     </div>
                     <div class="an-kpi-label">Recettes prévues le mois prochain</div>
+                    <small>Les versements à ventiler diminuent le montant prévisionnel.</small>
                 </div>
             </div>
 
@@ -199,7 +200,7 @@
             <div class="an-section-icon"><i class="fas fa-chart-area"></i></div>
             <div>
                 <h2 class="an-section-title">Projection cash-flow — mois prochain</h2>
-                <p class="an-section-sub">Tranches restantes des échéanciers actifs combinées à la saisonnalité des encaissements (jusqu'à 24 mois d'historique).</p>
+                <p class="an-section-sub">La projection combine les échéances souscrites et la saisonnalité des encaissements.</p>
             </div>
         </div>
 
@@ -281,9 +282,9 @@
         <div class="an-section-header">
             <div class="an-section-icon"><i class="fas fa-balance-scale"></i></div>
             <div>
-                <h2 class="an-section-title">Recouvrement mois par mois — attendu vs encaissé</h2>
+                <h2 class="an-section-title">Échéances et montants imputés par mois</h2>
                 <p class="an-section-sub">
-                    Sur les 6 derniers mois clos, ce que les échéanciers prévoyaient comparé à ce qui est effectivement rentré.
+                    Les règlements sont regroupés par mois d’échéance. La caisse utilise le jour du versement.
                     @isset($recouvrementGapsComputedAt)
                         <span class="an-gap-freshness" title="{{ $recouvrementGapsComputedAt->locale('fr')->isoFormat('D MMMM YYYY [à] HH:mm') }}">
                             <i class="fas fa-clock"></i>
@@ -306,11 +307,11 @@
                     <div class="an-gap-summary-value">{{ number_format($totalExpected, 0, ',', ' ') }} <span class="an-gap-summary-unit">FCFA</span></div>
                 </div>
                 <div class="an-gap-summary-item">
-                    <div class="an-gap-summary-label">Encaissé cumulé</div>
+                    <div class="an-gap-summary-label">Imputé aux échéances</div>
                     <div class="an-gap-summary-value">{{ number_format($totalPaid, 0, ',', ' ') }} <span class="an-gap-summary-unit">FCFA</span></div>
                 </div>
                 <div class="an-gap-summary-item">
-                    <div class="an-gap-summary-label">Écart restant</div>
+                    <div class="an-gap-summary-label">Reste par tranche</div>
                     <div class="an-gap-summary-value an-gap-summary-value--gap">{{ number_format($totalGap, 0, ',', ' ') }} <span class="an-gap-summary-unit">FCFA</span></div>
                 </div>
                 <div class="an-gap-summary-item">
@@ -896,6 +897,7 @@
             </div>
             <p class="anm-hero-exact" x-show="etat.cash_flow.available"
                x-text="etat.cash_flow.value_fmt + ' ' + etat.devise + (etat.cash_flow.intervalle ? ' · fourchette de ' + etat.cash_flow.intervalle.lower_fmt + ' à ' + etat.cash_flow.intervalle.upper_fmt : '')"></p>
+            <p class="anm-hero-exact" x-show="etat.cash_flow.available">Échéances souscrites et historique de caisse. Les versements à ventiler réduisent la prévision.</p>
             <p class="anm-hero-exact" x-show="!etat.cash_flow.available" x-text="etat.cash_flow.explanation[0] || 'Prévision indisponible.'"></p>
         </section>
 

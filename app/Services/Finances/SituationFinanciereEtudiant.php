@@ -63,6 +63,7 @@ final class SituationFinanciereEtudiant
             $paye = $payes[$ins->id] ?? 0.0;
             $reporte = (float) ($reportParSource->get($ins->id) ?? 0);
             $nonReporte = $this->nonReporte($du, $paye, $reporte);
+            $solde = round($du - $paye, 2);
 
             return [
                 'inscription_id' => (int) $ins->id,
@@ -71,6 +72,8 @@ final class SituationFinanciereEtudiant
                 'courante' => (int) $ins->id === (int) $actuelle->id,
                 'du' => $du,
                 'paye' => $paye,
+                'solde_annuel' => $solde,
+                'credit' => max(0.0, -$solde),
                 'prises_en_charge' => \App\Services\Frais\MontantsParFrais::totalParFinanceur($prisesEnCharge[$ins->id] ?? []),
                 'reporte' => $reporte,
                 'non_reporte' => $nonReporte,
@@ -138,6 +141,44 @@ final class SituationFinanciereEtudiant
     private function inscriptionsDuDossier(int $etudiantId): \Illuminate\Database\Eloquent\Builder
     {
         return ESBTPInscription::query()->where('etudiant_id', $etudiantId)->where('status', '!=', 'annulée');
+    }
+
+    /**
+     * Somme restant due sur les reports réellement portés par chaque destination.
+     * Chercher le dernier report avant de filtrer sur le statut et la destination :
+     * sa dernière ligne peut être soldée ou appartenir à une année hors du lot.
+     *
+     * @param list<int> $ids
+     * @return array<int, float>
+     */
+    public static function reportsRestantsParDestination(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $totaux = array_fill_keys($ids, 0.0);
+        $reports = self::reportsActifsParDestination($ids)
+            ->get(['inscription_destination_id', 'montant_reliquat', 'montant_regle']);
+        foreach ($reports as $report) {
+            $totaux[$report->inscription_destination_id] += max(0.0, $report->solde_restant);
+        }
+
+        return array_map(fn ($total) => round($total, 2), $totaux);
+    }
+
+    /** La dernière ligne d’une même créance prévaut, y compris si elle est soldée. */
+    public static function reportsActifsParDestination(array $ids): \Illuminate\Database\Eloquent\Builder
+    {
+        $table = (new ESBTPReliquatDetail())->getTable();
+
+        return ESBTPReliquatDetail::query()
+            ->whereIn('inscription_destination_id', $ids)
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from($table.' as suivant')
+                ->whereColumn('suivant.frais_subscription_id', $table.'.frais_subscription_id')
+                ->whereColumn('suivant.id', '>', $table.'.id'))
+            ->whereHas('inscriptionSource', fn ($q) => $q->where('status', '!=', 'annulée'))
+            ->actifs();
     }
 
     /** Les lignes sont lues par id croissant : le dernier report fait foi. */

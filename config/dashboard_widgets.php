@@ -105,8 +105,8 @@ return [
     ],
 
     'paiements.month_total' => [
-        'label' => 'Encaissements du mois',
-        'description' => 'Somme des paiements validés ce mois (en FCFA)',
+        'label' => 'Caisse nette du mois',
+        'description' => 'Encaissements validés du mois, remboursements déduits (FCFA)',
         'icon' => 'fa-coins',
         'color' => 'primary',
         'permission' => 'paiements.view',
@@ -117,8 +117,8 @@ return [
     ],
 
     'paiements.outstanding_balance' => [
-        'label' => 'Solde restant à recouvrer',
-        'description' => 'Estimation des frais dus restant à payer (année en cours)',
+        'label' => 'Reste annuel à recouvrer',
+        'description' => 'Restes individuels sur les frais souscrits cette année, hors reliquats',
         'icon' => 'fa-balance-scale',
         'color' => 'warning',
         'permission' => 'paiements.view',
@@ -129,8 +129,8 @@ return [
     ],
 
     'paiements.by_mode' => [
-        'label' => 'Paiements par mode (mois)',
-        'description' => 'Répartition des encaissements validés du mois par mode de paiement (espèces, mobile money, virement, etc.)',
+        'label' => 'Caisse nette par mode (mois)',
+        'description' => 'Caisse du mois par mode, remboursements déduits',
         'icon' => 'fa-list-ul',
         'color' => 'primary',
         'permission' => 'paiements.view',

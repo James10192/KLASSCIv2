@@ -55,7 +55,7 @@
                                     <div class="info-box bg-success">
                                         <span class="info-box-icon"><i class="fas fa-money-bill"></i></span>
                                         <div class="info-box-content">
-                                            <span class="info-box-text">Total des paiements validés</span>
+                                            <span class="info-box-text">Net validé · toutes années, reliquats inclus</span>
                                             <span class="info-box-number">{{ number_format($totalValide, 0, ',', ' ') }} FCFA</span>
                                         </div>
                                     </div>
@@ -103,8 +103,11 @@
                                             <tr>
                                                 <td>{{ $paiement->numero_recu }}</td>
                                                 <td>{{ $paiement->date_paiement->format('d/m/Y') }}</td>
-                                                <td class="text-right">{{ number_format($paiement->montant, 0, ',', ' ') }} FCFA</td>
+                                                <td class="text-right">@if($paiement->isAvoir())− @endif{{ number_format($paiement->montant, 0, ',', ' ') }} FCFA</td>
                                                 <td>
+                                                    @if($paiement->isAvoir())
+                                                        {{ $paiement->avoir_kind === 'refund' ? 'Remboursement' : 'Crédit sur compte' }} ·
+                                                    @endif
                                                     {{ $paiement->motifAffiche() }}
                                                     @if($paiement->tranche)
                                                         <br><small class="text-muted">{{ $paiement->tranche }}</small>

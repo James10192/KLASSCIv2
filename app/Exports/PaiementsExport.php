@@ -100,8 +100,8 @@ class PaiementsExport implements FromCollection, WithHeadings, WithMapping, With
             $inscription && $inscription->classe ? $inscription->classe->name : 'N/A',
             $inscription && $inscription->filiere ? $inscription->filiere->name : 'N/A',
             $inscription && $inscription->niveauEtude ? $inscription->niveauEtude->name : 'N/A',
-            $libelleFrais,
-            $montantLigne,
+            ($paiement->isAvoir() ? ($paiement->avoir_kind === 'refund' ? 'Remboursement · ' : 'Avoir sur compte · ') : '').$libelleFrais,
+            $paiement->isAvoir() ? -$montantLigne : $montantLigne,
             $paiement->libelleModeDocument() ?? 'N/A',
             $this->getStatutLabel($paiement->status),
             $paiement->numero_recu ?? 'N/A',
@@ -229,13 +229,13 @@ class PaiementsExport implements FromCollection, WithHeadings, WithMapping, With
         $sheet->getRowDimension(3)->setRowHeight(22);
 
         $totalPaiements = $this->stats['total'] ?? $this->paiements->count();
-        $montantTotal = $this->stats['montant_total'] ?? \App\Models\ESBTPPaiement::netCashFrom($this->paiements);
+        $montantTotal = $this->stats['montant_valide'] ?? \App\Models\ESBTPPaiement::netCashFrom($this->paiements->where('status', 'validé'));
         $exportDate = now()->format('d/m/Y H:i');
 
         $sheet->mergeCells('A4:F4');
         $sheet->setCellValue('A4', "Total paiements : {$totalPaiements}");
         $sheet->mergeCells('G4:L4');
-        $sheet->setCellValue('G4', 'Montant total : ' . $this->formatMontant($montantTotal));
+        $sheet->setCellValue('G4', 'Caisse nette : ' . $this->formatMontant($montantTotal));
         $sheet->mergeCells("M4:{$highestColumn}4");
         $sheet->setCellValue('M4', "Exporté le : {$exportDate}");
         $sheet->getStyle("A4:{$highestColumn}4")->applyFromArray([
@@ -413,8 +413,8 @@ class PaiementsExport implements FromCollection, WithHeadings, WithMapping, With
                 'value' => $this->stats['total'] ?? $this->paiements->count(),
             ],
             [
-                'label' => 'Montant total encaissé',
-                'value' => $this->formatMontant($this->stats['montant_total'] ?? \App\Models\ESBTPPaiement::netCashFrom($this->paiements)),
+                'label' => 'Caisse nette validée',
+                'value' => $this->formatMontant($this->stats['montant_valide'] ?? \App\Models\ESBTPPaiement::netCashFrom($this->paiements->where('status', 'validé'))),
             ],
             [
                 'label' => 'Paiements validés',
@@ -434,9 +434,15 @@ class PaiementsExport implements FromCollection, WithHeadings, WithMapping, With
             ],
         ];
 
+        if (($this->stats['montant_credit_avoir'] ?? 0) > 0) {
+            $metrics[] = [
+                'label' => 'Dont avoirs conservés en crédit',
+                'value' => $this->formatMontant($this->stats['montant_credit_avoir']),
+            ];
+        }
         if (isset($this->stats['recovery_rate'])) {
             $metrics[] = [
-                'label' => 'Taux de recouvrement',
+                'label' => 'Part validée des saisies',
                 'value' => $this->stats['recovery_rate'] . ' %',
             ];
         }

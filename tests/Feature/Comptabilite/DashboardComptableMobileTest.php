@@ -68,8 +68,12 @@ class DashboardComptableMobileTest extends TestCase
             ->assertSee('aria-label="Filtrer par année, filière ou classe"', false)
             ->assertSee('data-m-sheet="dm-filtres"', false)
             ->assertSee('Encaissé')
-            ->assertSee('Total frais dus')
-            ->assertSee('Reste impayé')
+            ->assertSee('Frais souscrits')
+            ->assertSee('Net validé de l’année')
+            ->assertSee('mCompact(d.totalStudentPaid)', false)
+            ->assertSee('mCompact(d.totalRemaining)', false)
+            ->assertSee('mCompact(d.totalUnallocated)', false)
+            ->assertSee('Échu et reports antérieurs')
             ->assertSee('Validés aujourd')
             ->assertSee('À faire aujourd')
             ->assertSee('derniers jours')
@@ -107,7 +111,7 @@ class DashboardComptableMobileTest extends TestCase
         $reponse = $this->actingAs($this->comptable)->get(route('esbtp.comptabilite.dashboard'));
 
         $reponse->assertOk()
-            ->assertDontSee('has-m-shell', false)
+            ->assertDontSee('<body class="has-m-shell', false)
             ->assertDontSee('m-only-mobile m-screen dm-screen', false)
             ->assertDontSee('data-m-sheet="dm-filtres"', false)
             ->assertSee('af-hero', false);

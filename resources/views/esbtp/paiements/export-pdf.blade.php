@@ -1,7 +1,8 @@
 @php
-    // isFirstChunk / isLastChunk / rowOffset sont TOUJOURS fournis par
-    // PdfParLots, y compris en rendu direct : cette vue n'a donc aucun defaut a
-    // se donner. Les lui faire declarer, c'etait deja les declarer trop tard.
+    // Le rendu autonome et les lots PDF utilisent les mêmes compteurs.
+    $isFirstChunk ??= true;
+    $isLastChunk ??= true;
+    $rowOffset ??= 0;
     // Couleurs resolues AVANT la feuille de style : les libelles de KPI en ont besoin.
     // Le fond des cellules vient d'un parametre d'etablissement ; la couleur du texte
     // s'en deduit (contraste WCAG) au lieu d'etre decretee blanche.
@@ -212,7 +213,7 @@
     };
 
     $totalPaiements = $stats['total'] ?? $paiements->count();
-    $montantTotal = $stats['montant_total'] ?? \App\Models\ESBTPPaiement::netCashFrom($paiements);
+    $montantTotal = $stats['montant_valide'] ?? \App\Models\ESBTPPaiement::netCashFrom($paiements->where('status', 'validé'));
     $valides = $stats['valides'] ?? 0;
     $montantValide = $stats['montant_valide'] ?? 0;
     $enAttente = $stats['en_attente'] ?? 0;
@@ -295,7 +296,7 @@
                                     <strong>{{ now()->format('d/m/Y') }}</strong>
                                 </td>
                                 <td width="34%" style="font-size: 9px; color: {{ $hdrText }}; text-align: right;">
-                                    <span style="opacity: 0.75;">Montant :</span>
+                                    <span style="opacity: 0.75;">Caisse nette :</span>
                                     <strong>{{ $formatMontant($montantTotal) }}</strong>
                                 </td>
                             </tr>
@@ -316,9 +317,9 @@
                 <div class="pay-kpi-sub">Paiements</div>
             </td>
             <td width="25%" style="background-color: {{ $primary }}; padding: 8px 6px; text-align: center; vertical-align: middle; border-right: 1px solid rgba(255,255,255,0.25);">
-                <div class="pay-kpi-label">MONTANT CUMULÉ</div>
+                <div class="pay-kpi-label">CAISSE NETTE</div>
                 <div class="pay-kpi-value" style="font-size:13px;">{{ $formatMontant($montantTotal) }}</div>
-                <div class="pay-kpi-sub">Tous paiements</div>
+                <div class="pay-kpi-sub">Après remboursements</div>
             </td>
             <td width="20%" style="background-color: {{ $primary }}; padding: 8px 6px; text-align: center; vertical-align: middle; border-right: 1px solid rgba(255,255,255,0.25);">
                 <div class="pay-kpi-label">VALIDÉS</div>
@@ -332,13 +333,17 @@
             </td>
             @if(!is_null($recoveryRate))
             <td width="15%" style="background-color: {{ $primary }}; padding: 8px 6px; text-align: center; vertical-align: middle;">
-                <div class="pay-kpi-label">RECOUVREMENT</div>
+                <div class="pay-kpi-label">VALIDATION</div>
                 <div class="pay-kpi-value">{{ $recoveryRate }}%</div>
                 <div class="pay-kpi-sub">Taux</div>
             </td>
             @endif
         </tr>
     </table>
+    @endif
+
+    @if($isFirstChunk && ($stats['montant_credit_avoir'] ?? 0) > 0)
+        <p>Dont {{ $formatMontant($stats['montant_credit_avoir']) }} conservés en crédit sur compte.</p>
     @endif
 
     {{-- ═══ TABLE PAIEMENTS ═══ --}}
@@ -409,7 +414,7 @@
                                 : ($paiement->montant ?? 0);
                         @endphp
                         <td style="font-size:9px;">{{ $libelleFrais }}</td>
-                        <td class="montant-col">{{ $formatMontant($montantLigne) }}</td>
+                        <td class="montant-col">{{ $formatMontant($paiement->isAvoir() ? -$montantLigne : $montantLigne) }}</td>
                         <td style="text-align:center; font-size:9px;">{{ $paiement->libelleModeDocument() ?? 'N/A' }}</td>
                         <td style="text-align:center;"><span class="status-badge {{ $statusClass }}">{{ $statusLabel }}</span></td>
                         <td style="text-align:center; font-family:'Courier New',monospace; font-size:8.5px;">{{ $paiement->numero_recu ?? '-' }}</td>

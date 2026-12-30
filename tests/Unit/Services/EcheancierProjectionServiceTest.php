@@ -73,6 +73,18 @@ class EcheancierProjectionServiceTest extends TestCase
         $this->assertSame('2026-05-14', $projected[0]['due_date']);
     }
 
+    public function test_les_tranches_fixes_respectent_le_montant_individuel(): void
+    {
+        $lignes = collect([
+            $this->line('Acompte', 1, 'fixed', 100000, 'days_after_inscription', '0'),
+            $this->line('Deuxième', 2, 'fixed', 100000, 'days_after_inscription', '30'),
+            $this->line('Solde', 3, 'fixed', 50000, 'days_after_inscription', '60'),
+        ]);
+        $tranches = (new EcheancierProjectionService())->projectDueLines(150000, $lignes, Carbon::parse('2026-09-01'));
+        $this->assertEquals([100000, 50000], array_column($tranches, 'amount'));
+        $this->assertSame('2026-10-01', $tranches[1]['due_date']);
+    }
+
     private function line(
         string $label,
         int $sortOrder,

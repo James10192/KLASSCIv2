@@ -28,15 +28,15 @@
             <div class="sfc-kpi-note" x-text="totaux.effectif + ' inscriptions · ' + totaux.classes + ' classes'">{{ $rapport['totaux']['effectif'] }} inscriptions · {{ $rapport['totaux']['classes'] }} classes</div>
         </div>
         <div class="sfc-kpi">
-            <div class="sfc-kpi-label"><i class="fas fa-circle-check"></i> Réglé</div>
+            <div class="sfc-kpi-label"><i class="fas fa-circle-check"></i> Imputé aux frais</div>
             <div class="sfc-kpi-value"><span x-text="money(totaux.regle)">{{ number_format($rapport['totaux']['regle'], 0, ',', ' ') }}</span><small>FCFA</small></div>
             <div class="sfc-kpi-bar" aria-hidden="true"><i :style="'width:' + Math.min(100, Number(totaux.taux || 0)) + '%'" style="width:{{ min(100, (float) ($rapport['totaux']['taux'] ?? 0)) }}%"></i></div>
             <div class="sfc-kpi-note" x-text="percent(totaux.taux) + ' recouvré'"></div>
         </div>
         <div class="sfc-kpi">
-            <div class="sfc-kpi-label"><i class="fas fa-hourglass-half"></i> Reste à payer</div>
-            <div class="sfc-kpi-value"><span x-text="money(totaux.restant)">{{ number_format($rapport['totaux']['restant'], 0, ',', ' ') }}</span><small>FCFA</small></div>
-            <div class="sfc-kpi-note">Échu ou pas encore</div>
+            <div class="sfc-kpi-label"><i class="fas fa-hourglass-half"></i> <span x-text="categorieFiltre ? 'Reste sur le frais' : 'Reste annuel'">{{ $rapport['filtered_category'] ? 'Reste sur le frais' : 'Reste annuel' }}</span></div>
+            <div class="sfc-kpi-value"><span x-text="money(categorieFiltre ? totaux.restant : totaux.reste_annuel)">{{ number_format($rapport['totaux'][$rapport['filtered_category'] ? 'restant' : 'reste_annuel'], 0, ',', ' ') }}</span><small>FCFA</small></div>
+            <div class="sfc-kpi-note" x-text="categorieFiltre ? 'Imputations de la catégorie' : 'Par frais : ' + money(totaux.restant) + ' FCFA'"></div>
         </div>
         <div class="sfc-kpi">
             <div class="sfc-kpi-label"><i class="fas fa-triangle-exclamation"></i> Échu impayé</div>

@@ -161,6 +161,6 @@ class ListeDesRelances
         // les quatre onglets de situation.
         unset($filtres['risk']);
 
-        return 'relances:liste:'.$utilisateurId.':'.md5(json_encode($filtres));
+        return 'relances:liste:v2:'.$utilisateurId.':'.md5(json_encode($filtres));
     }
 }

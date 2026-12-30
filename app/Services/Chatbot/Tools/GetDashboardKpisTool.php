@@ -2,6 +2,7 @@
 
 namespace App\Services\Chatbot\Tools;
 
+use App\Models\ESBTPPaiement;
 use Illuminate\Support\Facades\DB;
 
 class GetDashboardKpisTool extends ChatbotTool
@@ -53,14 +54,13 @@ class GetDashboardKpisTool extends ChatbotTool
         // Cet outil est ouvert a dashboard.view, que portent aussi l'etudiant et
         // l'enseignant : l'encaisse de l'ecole reste derriere la porte financiere.
         if (($focus === 'general' || $focus === 'finance') && $user?->can('finances.etudiants.voir')) {
-            $kpis['total_paiements'] = number_format(
-                (float) DB::table('esbtp_paiements')->where('status', 'validé')->whereNull('deleted_at')->sum(DB::raw(\App\Models\ESBTPPaiement::sqlCashCase())),
-                0, ',', ' '
-            ) . ' FCFA';
-            $kpis['paiements_en_attente'] = DB::table('esbtp_paiements')
-                ->where('status', 'en_attente')
-                ->whereNull('deleted_at')
-                ->count();
+            $annee = $comptes['annee_courante_id'] ?? null;
+            if ($annee) {
+                $paiements = ESBTPPaiement::query()->parAnnee($annee);
+                $net = (clone $paiements)->valides()->sum(DB::raw(ESBTPPaiement::sqlCashCase()));
+                $kpis['total_paiements'] = number_format((float) $net, 0, ',', ' ') . ' FCFA';
+                $kpis['paiements_en_attente'] = $paiements->enAttente()->count();
+            }
         }
 
         if ($focus === 'general' || $focus === 'academic') {
@@ -141,7 +141,7 @@ class GetDashboardKpisTool extends ChatbotTool
         $elements[] = ['libelle' => 'Classes', 'valeur' => (int) $kpis['classes'], 'unite' => null, 'repere' => null, 'ton' => null, 'url' => $lien('esbtp.classes.index')];
         $elements[] = ['libelle' => 'Enseignants actifs', 'valeur' => (int) $kpis['enseignants'], 'unite' => null, 'repere' => null, 'ton' => null, 'url' => null];
         if (isset($kpis['total_paiements'])) {
-            $elements[] = ['libelle' => 'Encaissé (validé)', 'valeur' => (int) preg_replace('/\D/', '', $kpis['total_paiements']), 'unite' => 'FCFA', 'repere' => $kpis['paiements_en_attente'] . ' paiement(s) en attente', 'ton' => $kpis['paiements_en_attente'] > 0 ? 'alerte' : null, 'url' => $lien('esbtp.paiements.index')];
+            $elements[] = ['libelle' => 'Caisse nette ' . $kpis['annee_courante'], 'valeur' => (int) preg_replace('/[^\d-]/', '', $kpis['total_paiements']), 'unite' => 'FCFA', 'repere' => $kpis['paiements_en_attente'] . ' paiement(s) en attente', 'ton' => $kpis['paiements_en_attente'] > 0 ? 'alerte' : null, 'url' => $lien('esbtp.paiements.index')];
         }
         if (isset($kpis['taux_presence'])) {
             $elements[] = ['libelle' => 'Taux de présence', 'valeur' => $kpis['taux_presence'] === 'N/A' ? null : $kpis['taux_presence'], 'unite' => null, 'repere' => $kpis['absences_non_justifiees'] . ' absence(s) non justifiée(s)', 'ton' => null, 'url' => null];

@@ -47,7 +47,7 @@ class BuildDashboardDataAction
         // Le reglage des relances change le compteur « a relancer » : il est
         // dans la cle, sinon le changement n'apparaitrait qu'a expiration.
         $cacheKey = sprintf(
-            'dashboard_compta_v2_%s_%s_%s_%s_r%d',
+            'dashboard_compta_v4_%s_%s_%s_%s_r%d',
             $filters->anneeId ?? 'all',
             $filters->filiereId ?? 'all',
             $filters->classeId ?? 'all',
@@ -105,7 +105,7 @@ class BuildDashboardDataAction
         $totalDuResult = ['totalDue' => $analyse['totalDue'], 'countDue' => $analyse['countDue'], 'parClasse' => $analyse['parClasse']];
         $agingBuckets = $analyse['buckets'];
         $countOverdueTotal = (int) array_sum(array_column($agingBuckets, 'count'));
-        $totalOverdue = (float) array_sum(array_column($agingBuckets, 'amount'));
+        $totalOverdue = $analyse['soldes']['totalOverdueYear'] + $analyse['soldes']['totalArrears'];
 
         $countPaid = (int) ($statusAgg->count_paid ?? 0);
         $countPartiallyPaid = (int) ($statusAgg->count_pending ?? 0);
@@ -120,7 +120,9 @@ class BuildDashboardDataAction
             'totalDue' => $totalDuResult['totalDue'],
             'countDue' => $totalDuResult['countDue'],
             'totalPaid' => $totalPaid,
+            ...$analyse['soldes'],
             'totalOverdue' => $totalOverdue,
+            'totalAging' => (float) array_sum(array_column($agingBuckets, 'amount')),
             'totalPending' => round((float) ($statusAgg->total_pending ?? 0), 2),
             'countPaid' => $countPaid,
             'countPartiallyPaid' => $countPartiallyPaid,
@@ -138,7 +140,7 @@ class BuildDashboardDataAction
             'serieJours' => $this->serieJours($filters, self::SERIE_JOURS),
             'modes' => $this->parMode($filters, null),
             'modesMois' => $this->parMode($filters, Carbon::today()->startOfMonth()),
-            'recouvrementParClasse' => $this->recouvrementParClasse($filters, $totalDuResult['parClasse'], $analyse['inscriptionsActives']),
+            'recouvrementParClasse' => $this->recouvrementParClasse($totalDuResult['parClasse'], $analyse['regleParClasse']),
             'topEchus' => $analyse['top'],
             'agingBuckets' => $agingBuckets,
             'paiementsEnAttente' => $this->fetchPendingPayments($filters),
@@ -205,30 +207,13 @@ class BuildDashboardDataAction
      * sinon le versement d'une inscription abandonnée gonflait le taux.
      *
      * @param  array<int, float>  $duParClasse
-     * @param  array<int, int>  $inscriptionsActives
+     * @param  array<int, float>  $payeParClasse
      * @return array<int, array{classe_id: int, classe: string, du: float, paye: float, taux: float}>
      */
-    private function recouvrementParClasse(ComptabiliteFilters $filters, array $duParClasse, array $inscriptionsActives): array
+    private function recouvrementParClasse(array $duParClasse, array $payeParClasse): array
     {
-        if ($duParClasse === [] || $inscriptionsActives === []) {
+        if ($duParClasse === []) {
             return [];
-        }
-
-        // Par inscription puis ramené à la classe : une jointure rendrait
-        // ambiguës les colonnes que les deux tables partagent (status, deleted_at).
-        $payeParInscription = $this->paiementsQuery($filters)
-            ->where('status', self::PAYMENT_STATUS_VALIDATED)
-            ->whereIn('inscription_id', $inscriptionsActives)
-            ->groupBy('inscription_id')
-            ->selectRaw('inscription_id, SUM('.ESBTPPaiement::sqlCashCase().') as total')
-            ->pluck('total', 'inscription_id');
-        $classeDe = ESBTPInscription::query()
-            ->whereIn('id', $payeParInscription->keys())
-            ->pluck('classe_id', 'id');
-        $payeParClasse = [];
-        foreach ($payeParInscription as $inscriptionId => $total) {
-            $cle = (int) ($classeDe[$inscriptionId] ?? 0);
-            $payeParClasse[$cle] = ($payeParClasse[$cle] ?? 0.0) + (float) $total;
         }
 
         $noms = ESBTPClasse::query()->whereIn('id', array_keys($duParClasse))->pluck('name', 'id');

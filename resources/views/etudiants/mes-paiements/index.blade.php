@@ -453,7 +453,7 @@
             <!-- Total Frais -->
             <div class="kpi-stat-card primary">
                 <div class="kpi-stat-header">
-                    <span class="kpi-stat-label">Total Frais</span>
+                    <span class="kpi-stat-label">Frais de l’année</span>
                     <div class="kpi-stat-icon">
                         <i class="fas fa-money-bill-wave"></i>
                     </div>
@@ -464,7 +464,7 @@
             <!-- Total Payé -->
             <div class="kpi-stat-card success">
                 <div class="kpi-stat-header">
-                    <span class="kpi-stat-label">Total Payé</span>
+                    <span class="kpi-stat-label">Validé sur l’année</span>
                     <div class="kpi-stat-icon">
                         <i class="fas fa-check-circle"></i>
                     </div>
@@ -475,7 +475,7 @@
             <!-- Reste à Payer -->
             <div class="kpi-stat-card warning">
                 <div class="kpi-stat-header">
-                    <span class="kpi-stat-label">Reste à Payer</span>
+                    <span class="kpi-stat-label">Reste global</span>
                     <div class="kpi-stat-icon">
                         <i class="fas fa-exclamation-triangle"></i>
                     </div>
@@ -486,12 +486,23 @@
             <!-- Taux de Paiement -->
             <div class="kpi-stat-card info">
                 <div class="kpi-stat-header">
-                    <span class="kpi-stat-label">Taux de Paiement</span>
+                    <span class="kpi-stat-label">Taux annuel</span>
                     <div class="kpi-stat-icon">
                         <i class="fas fa-chart-line"></i>
                     </div>
                 </div>
                 <h3 class="kpi-stat-value">{{ number_format($kpiStats['tauxPaiement'], 1) }}%</h3>
+            </div>
+        </div>
+
+        <div class="card-moderne mb-3">
+            <div class="section-card-body p-3">
+                <strong>Reste de l’année : {{ number_format($kpiStats['resteAnnuel'], 0, ',', ' ') }} FCFA</strong>
+                <span class="ms-2">Arriérés : {{ number_format($kpiStats['arrieres'], 0, ',', ' ') }} FCFA</span>
+                @if($kpiStats['credit'] > 0)
+                    <div>Crédit de l’année : {{ number_format($kpiStats['credit'], 0, ',', ' ') }} FCFA</div>
+                @endif
+                <small class="d-block mt-1">Les règlements de reliquats réduisent les arriérés uniquement. Les avoirs validés sont déduits du payé.</small>
             </div>
         </div>
 
@@ -544,7 +555,9 @@
                             <div class="stu-pay-card">
                                 <div class="stu-pay-card-top">
                                     <div>
-                                        <div class="stu-pay-card-montant">{{ number_format($paiement->montant, 0, ',', ' ') }} FCFA</div>
+                                        <div class="stu-pay-card-montant">{{ $paiement->isAvoir() ? '− ' : '' }}{{ number_format($paiement->montant, 0, ',', ' ') }} FCFA
+                                            @if($paiement->isAvoir())<small>Avoir</small>@endif
+                                            @if($paiement->type_paiement === 'reliquat')<small>Arriéré</small>@endif</div>
                                         <div class="stu-pay-card-date">
                                             <i class="fas fa-calendar-alt me-1"></i>
                                             {{ \Carbon\Carbon::parse($paiement->date_paiement)->format('d/m/Y à H:i') }}
@@ -579,7 +592,7 @@
                                         data-bs-target="#paiementDetailModal"
                                         data-paiement-id="{{ $paiement->id }}"
                                         data-date="{{ \Carbon\Carbon::parse($paiement->date_paiement)->format('d/m/Y') }}"
-                                        data-montant="{{ number_format($paiement->montant, 0, ',', ' ') }}"
+                                        data-montant="{{ $paiement->isAvoir() ? '− ' : '' }}{{ number_format($paiement->montant, 0, ',', ' ') }}"
                                         data-mode="{{ $paiement->mode_paiement }}"
                                         data-reference="{{ $paiement->reference_paiement ?? 'N/A' }}"
                                         data-motif="{{ $paiement->motif ?? 'N/A' }}"
@@ -631,7 +644,9 @@
                                         <!-- Montant -->
                                         <td>
                                             <span style="font-weight: 700; color: var(--text-primary); font-size: 1.05rem;">
-                                                {{ number_format($paiement->montant, 0, ',', ' ') }} FCFA
+                                                {{ $paiement->isAvoir() ? '− ' : '' }}{{ number_format($paiement->montant, 0, ',', ' ') }} FCFA
+                                            @if($paiement->isAvoir())<small>Avoir</small>@endif
+                                            @if($paiement->type_paiement === 'reliquat')<small>Arriéré</small>@endif
                                             </span>
                                         </td>
 
@@ -695,7 +710,7 @@
                                                     data-bs-target="#paiementDetailModal"
                                                     data-paiement-id="{{ $paiement->id }}"
                                                     data-date="{{ \Carbon\Carbon::parse($paiement->date_paiement)->format('d/m/Y') }}"
-                                                    data-montant="{{ number_format($paiement->montant, 0, ',', ' ') }}"
+                                                    data-montant="{{ $paiement->isAvoir() ? '− ' : '' }}{{ number_format($paiement->montant, 0, ',', ' ') }}"
                                                     data-mode="{{ $paiement->mode_paiement }}"
                                                     data-reference="{{ $paiement->reference_paiement ?? 'N/A' }}"
                                                     data-motif="{{ $paiement->motif ?? 'N/A' }}"

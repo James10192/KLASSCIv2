@@ -102,7 +102,7 @@
         <table class="pdf-kpi-table">
             <tr>
                 <td class="pdf-kpi-cell" style="width:25%;">
-                    <div class="pdf-kpi-label">Total impayé</div>
+                    <div class="pdf-kpi-label">Échu avec reports</div>
                     <div class="pdf-kpi-value">{{ number_format($totalImpaye, 0, ',', ' ') }}</div>
                     <div class="pdf-kpi-sub">FCFA</div>
                 </td>
@@ -134,9 +134,9 @@
                     <th>Nom & prénoms</th>
                     <th style="width:11%;">Classe</th>
                     <th style="width:11%;">Filière</th>
-                    <th style="width:10%; text-align:right;">Total dû</th>
-                    <th style="width:10%; text-align:right;">Payé</th>
-                    <th style="width:11%; text-align:right;">Solde</th>
+                    <th style="width:10%; text-align:right;">Frais annuels</th>
+                    <th style="width:10%; text-align:right;">Net annuel</th>
+                    <th style="width:11%; text-align:right;">Échu avec reports</th>
                     <th style="width:8%;">Risque</th>
                 </tr>
             </thead>
@@ -154,7 +154,14 @@
                         <td>{{ $row['filiere'] ?? 'N/A' }}</td>
                         <td class="amount">{{ number_format($row['total_du'] ?? 0, 0, ',', ' ') }}</td>
                         <td class="amount">{{ number_format($row['total_paye'] ?? 0, 0, ',', ' ') }}</td>
-                        <td class="amount">{{ number_format($row['solde_restant'] ?? 0, 0, ',', ' ') }}</td>
+                        <td class="amount">{{ number_format($row['solde_restant'] ?? 0, 0, ',', ' ') }}
+                            @if(($row['reliquat'] ?? 0) > 0)
+                                <br><small>dont {{ number_format($row['reliquat'], 0, ',', ' ') }} de reports</small>
+                            @endif
+                            @if(($row['a_ventiler'] ?? 0) > 0)
+                                <br><small>{{ number_format($row['a_ventiler'], 0, ',', ' ') }} à ventiler</small>
+                            @endif
+                        </td>
                         <td><span class="risk-badge {{ $riskInfo['class'] }}">{{ $riskInfo['label'] }}</span></td>
                     </tr>
                 @endforeach

@@ -19,11 +19,15 @@ class CashSessionService
         $jour = ($date ?? now())->toDateString();
         $session = $this->lazyOpen($user, $jour);
         $aggregat = $this->aggregat($user->id, $jour);
+        $paiements = $this->lignes($user->id, $jour);
+        // La clôture conserve son attendu de tiroir. Le relevé du jour expose aussi
+        // la caisse nette, remboursement déduit, sans compter les crédits internes.
+        $aggregat['net_jour'] = ESBTPPaiement::netCashFrom($paiements->where('status', 'validé'));
 
         return [
             'session' => $session,
             'aggregat' => $aggregat,
-            'paiements' => $this->lignes($user->id, $jour),
+            'paiements' => $paiements,
         ];
     }
 

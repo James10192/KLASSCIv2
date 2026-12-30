@@ -64,9 +64,10 @@ class SuiviPaiementsExport implements FromCollection, WithHeadings, WithMapping,
             'Filière',
             'Niveau',
             'Montant Dû (FCFA)',
-            'Montant Payé (FCFA)',
-            'Solde Restant (FCFA)',
+            'Imputé (FCFA)',
+            'Reste dû (FCFA)',
             'Taux (%)',
+            'Crédit sur le frais (FCFA)',
         ];
     }
 
@@ -89,6 +90,7 @@ class SuiviPaiementsExport implements FromCollection, WithHeadings, WithMapping,
             $item['montant_paye'] ?? 0,
             $item['solde'] ?? 0,
             $item['pourcentage'] ?? 0,
+            $item['credit'] ?? 0,
         ];
     }
 
@@ -185,7 +187,7 @@ class SuiviPaiementsExport implements FromCollection, WithHeadings, WithMapping,
         $sheet->mergeCells('D4:F4');
         $sheet->setCellValue('D4', 'Dû : ' . $this->formatMontant($montantDu));
         $sheet->mergeCells('G4:I4');
-        $sheet->setCellValue('G4', 'Payé : ' . $this->formatMontant($montantPaye));
+        $sheet->setCellValue('G4', 'Imputé : ' . $this->formatMontant($montantPaye));
         $sheet->mergeCells("J4:{$highestColumn}4");
         $sheet->setCellValue('J4', "Exporté le : {$exportDate}");
         $sheet->getStyle("A4:{$highestColumn}4")->applyFromArray([
@@ -233,7 +235,7 @@ class SuiviPaiementsExport implements FromCollection, WithHeadings, WithMapping,
                     ->getStartColor()->setRGB('F8FAFC');
             }
             // Aligner à droite les colonnes montants (H, I, J, K = colonnes 8-11)
-            $sheet->getStyle("H{$row}:K{$row}")
+            $sheet->getStyle("H{$row}:L{$row}")
                 ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
         }
 
@@ -245,7 +247,7 @@ class SuiviPaiementsExport implements FromCollection, WithHeadings, WithMapping,
     private function applyAmountFormatting(Worksheet $sheet, int $startRow, int $endRow): void
     {
         // Colonnes H (Montant Dû), I (Montant Payé), J (Solde) → format FCFA
-        foreach (['H', 'I', 'J'] as $col) {
+        foreach (['H', 'I', 'J', 'L'] as $col) {
             $sheet->getStyle("{$col}{$startRow}:{$col}{$endRow}")
                 ->getNumberFormat()->setFormatCode('#,##0 "FCFA"');
         }
@@ -278,7 +280,8 @@ class SuiviPaiementsExport implements FromCollection, WithHeadings, WithMapping,
         $statsData = [
             ['Total étudiants',    $total,                          ''],
             ['Montant total dû',   $this->formatMontant($montantDu),  ''],
-            ['Montant total payé', $this->formatMontant($montantPaye), ''],
+            ['Montant imputé', $this->formatMontant($montantPaye), ''],
+            ['Crédit sur le frais', $this->formatMontant($this->stats['credit_total'] ?? $this->etudiants->sum('credit')), ''],
             ['Solde restant',      $this->formatMontant($solde),       ''],
             ['Taux de recouvrement', $taux . '%',                     ''],
         ];

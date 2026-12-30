@@ -35,7 +35,7 @@
         $subtitle        = $reportSubtitle ?? 'Liste priorisée des étudiants à relancer';
         $appliedFilters  = $reportFilters ?? [];
 
-        $totalSolde      = collect($rows ?? [])->sum('solde_restant');
+        $totalSolde      = collect($rows ?? [])->sum('montant_echu');
         $countRows       = count($rows ?? []);
     @endphp
     <style>
@@ -314,9 +314,9 @@
                     <div style="font-size: 7px; color: {{ $onPrimary }}; opacity: 0.65;">Étudiants critiques</div>
                 </td>
                 <td width="25%" style="background-color: {{ $primary }}; padding: 10px 8px; text-align: center; vertical-align: middle; border-right: 1px solid rgba(255,255,255,0.25);">
-                    <div style="font-size: 7.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: {{ $onPrimary }}; opacity: 0.85; margin-bottom: 4px;">Solde haut risque</div>
-                    <div style="font-size: 14px; font-weight: 700; color: {{ $onPrimary }}; line-height: 1.2; margin-bottom: 3px;">{{ number_format($kpis['total_solde_haut_risque'] ?? 0, 0, ',', ' ') }}</div>
-                    <div style="font-size: 7px; color: {{ $onPrimary }}; opacity: 0.65;">FCFA non recouvrés</div>
+                    <div style="font-size: 7.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: {{ $onPrimary }}; opacity: 0.85; margin-bottom: 4px;">Échu de la file</div>
+                    <div style="font-size: 14px; font-weight: 700; color: {{ $onPrimary }}; line-height: 1.2; margin-bottom: 3px;">{{ number_format($kpis['total_echu'] ?? 0, 0, ',', ' ') }}</div>
+                    <div style="font-size: 7px; color: {{ $onPrimary }}; opacity: 0.65;">FCFA échus</div>
                 </td>
                 <td width="25%" style="background-color: {{ $primary }}; padding: 10px 8px; text-align: center; vertical-align: middle; border-right: 1px solid rgba(255,255,255,0.25);">
                     <div style="font-size: 7.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: {{ $onPrimary }}; opacity: 0.85; margin-bottom: 4px;">Surveillance</div>
@@ -324,7 +324,7 @@
                     <div style="font-size: 7px; color: {{ $onPrimary }}; opacity: 0.65;">Sous surveillance</div>
                 </td>
                 <td width="25%" style="background-color: {{ $primary }}; padding: 10px 8px; text-align: center; vertical-align: middle;">
-                    <div style="font-size: 7.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: {{ $onPrimary }}; opacity: 0.85; margin-bottom: 4px;">Total actifs</div>
+                    <div style="font-size: 7.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: {{ $onPrimary }}; opacity: 0.85; margin-bottom: 4px;">File filtrée</div>
                     <div style="font-size: 18px; font-weight: 700; color: {{ $onPrimary }}; line-height: 1.1; margin-bottom: 3px;">{{ $kpis['total_actifs'] ?? $countRows }}</div>
                     <div style="font-size: 7px; color: {{ $onPrimary }}; opacity: 0.65;">Étudiants suivis</div>
                 </td>
@@ -352,7 +352,7 @@
                     <th>Étudiant</th>
                     <th>Classe</th>
                     <th>Téléphone</th>
-                    <th class="text-right">Solde restant</th>
+                    <th class="text-right">Échu / solde total</th>
                     <th class="text-center">Retard</th>
                     <th class="text-center">% payé</th>
                     <th class="text-center">Niveau</th>
@@ -369,7 +369,8 @@
                             {{ \App\Domain\Notifications\PhoneFormatter::toReadable($row['phone'] ?? null) ?? '—' }}
                         </td>
                         <td class="text-right amount-cell">
-                            {{ number_format($row['solde_restant'] ?? 0, 0, ',', ' ') }} FCFA
+                            {{ number_format($row['montant_echu'], 0, ',', ' ') }} FCFA
+                            <br><small>Solde total {{ number_format($row['solde_restant'] ?? 0, 0, ',', ' ') }} FCFA</small>
                         </td>
                         <td class="text-center">
                             @php $r = (int) ($row['jours_retard'] ?? 0); @endphp
@@ -409,7 +410,7 @@
                             </div>
                             <div class="summary-cell">
                                 <div class="summary-value">{{ number_format($totalSolde, 0, ',', ' ') }}</div>
-                                <div class="summary-label">FCFA cumulés</div>
+                                <div class="summary-label">FCFA échus</div>
                             </div>
                         </div>
                     </div>

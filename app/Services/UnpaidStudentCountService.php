@@ -4,9 +4,7 @@ namespace App\Services;
 
 use App\Domain\Students\StudentCountService;
 use App\Models\ESBTPAnneeUniversitaire;
-use App\Models\ESBTPFraisSubscription;
-use App\Models\ESBTPPaiement;
-use App\Services\Frais\MontantsParFrais;
+use App\Services\Finances\SoldeAnnuel;
 use Illuminate\Database\QueryException;
 
 class UnpaidStudentCountService
@@ -19,29 +17,20 @@ class UnpaidStudentCountService
         }
 
         try {
-            $inscrits = app(StudentCountService::class)->requeteInscrits($anneeId)
-                ->whereNotNull('etudiant_id')->select(['id', 'etudiant_id'])->toBase();
-            $du = ESBTPFraisSubscription::charged()->toBase()
-                ->joinSub(clone $inscrits, 'i', 'i.id', '=', 'inscription_id')
-                ->selectRaw('i.etudiant_id, inscription_id, frais_category_id, SUM(amount) AS total_du')
-                ->groupBy('i.etudiant_id', 'inscription_id', 'frais_category_id');
+            $nonSoldes = [];
+            app(StudentCountService::class)->requeteInscrits($anneeId)
+                ->whereNotNull('etudiant_id')
+                ->select(['id', 'etudiant_id'])
+                ->chunkById(500, function ($lot) use (&$nonSoldes) {
+                    $restes = SoldeAnnuel::restesParInscription($lot->modelKeys());
+                    foreach ($lot as $inscription) {
+                        if ($restes[$inscription->id] > 0) {
+                            $nonSoldes[$inscription->etudiant_id] = true;
+                        }
+                    }
+                });
 
-            // Les deux orthographes existent dans les anciennes écritures.
-            $versements = ESBTPPaiement::whereIn('status', ['valide', 'validé'])
-                ->horsReliquat()->whereIn('inscription_id', $inscrits->select('id'));
-            $repartition = app(MontantsParFrais::class);
-            $payes = $repartition->parInscriptionEtFrais((clone $versements)->encaissements());
-            $avoirs = $repartition->parInscriptionEtFrais($versements->avoires());
-            $soldes = [];
-            foreach ($du->cursor() as $ligne) {
-                $id = $ligne->inscription_id;
-                $frais = $ligne->frais_category_id;
-                $net = max(0, ($payes[$id][$frais] ?? 0) - ($avoirs[$id][$frais] ?? 0));
-                $eleve = $ligne->etudiant_id;
-                $soldes[$eleve] = ($soldes[$eleve] ?? 0) + $ligne->total_du - $net;
-            }
-
-            return count(array_filter($soldes, fn ($solde) => round($solde, 2) > 0));
+            return count($nonSoldes);
         } catch (QueryException $exception) {
             report($exception);
 

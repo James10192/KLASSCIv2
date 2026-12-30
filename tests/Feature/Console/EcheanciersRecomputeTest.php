@@ -28,6 +28,7 @@ class EcheanciersRecomputeTest extends TestCase
     use RefreshDatabase;
 
     private ESBTPAnneeUniversitaire $annee;
+    private ESBTPFraisCategory $categorie;
 
     protected function setUp(): void
     {
@@ -35,9 +36,7 @@ class EcheanciersRecomputeTest extends TestCase
 
         $this->annee = ESBTPAnneeUniversitaire::factory()->create(['is_current' => true]);
 
-        // Une categorie obligatoire avec un montant : sans elle le snapshot
-        // existerait mais sans aucune tranche, et le test ne prouverait rien.
-        ESBTPFraisCategory::factory()->create(['default_amount' => 150000]);
+        $this->categorie = ESBTPFraisCategory::factory()->create(['default_amount' => 190000]);
     }
 
     /** @test */
@@ -67,7 +66,7 @@ class EcheanciersRecomputeTest extends TestCase
         ESBTPInscription::factory()->create();
         ESBTPInscription::factory()->create([
             'annee_universitaire_id' => $this->annee->id,
-            'workflow_step' => 'en_attente_paiement',
+            'workflow_step' => 'en_validation',
         ]);
 
         $this->artisan(EcheanciersRecompute::NOM)->assertExitCode(0);
@@ -76,6 +75,8 @@ class EcheanciersRecomputeTest extends TestCase
         $this->assertNotNull($a->fresh()->echeancierSnapshot);
         $this->assertNotNull($b->fresh()->echeancierSnapshot);
 
+        $this->assertEmpty($b->fresh()->echeancierSnapshot->payload['due_lines']);
+        $this->assertEquals(0, $b->fresh()->echeancierSnapshot->metadata['total_due']);
         $payload = $a->fresh()->echeancierSnapshot->payload;
         $this->assertNotEmpty($payload['due_lines'], 'la categorie obligatoire a bien ete projetee en tranche(s)');
         $this->assertSame(150000.0, (float) $a->fresh()->echeancierSnapshot->metadata['total_due']);
@@ -170,10 +171,14 @@ class EcheanciersRecomputeTest extends TestCase
      */
     private function deuxInscriptionsActives(): array
     {
-        return [
-            ESBTPInscription::factory()->create(['annee_universitaire_id' => $this->annee->id]),
-            ESBTPInscription::factory()->create(['annee_universitaire_id' => $this->annee->id]),
-        ];
+        $dossiers = ESBTPInscription::factory()->count(2)->create(['annee_universitaire_id' => $this->annee->id]);
+        \App\Models\ESBTPFraisSubscription::factory()->create([
+            'inscription_id' => $dossiers[0]->id, 'frais_category_id' => $this->categorie->id,
+            'amount' => 150000, 'is_active' => true, 'satisfied_in_kind' => false,
+            'created_by' => User::factory()->create()->id,
+        ]);
+
+        return $dossiers->all();
     }
 
     /**

@@ -9,6 +9,8 @@ use App\Models\ESBTPFraisSubscription;
 use App\Models\ESBTPInscription;
 use App\Models\ESBTPAnneeUniversitaire;
 use App\Models\ESBTPPaiement;
+use App\Services\Finances\BilanAnnuelInscription;
+use App\Services\Frais\MontantsParFrais;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -18,6 +20,8 @@ class RelanceCalculationService
     private ?Collection $subscriptions = null;
     private ?Collection $configurations = null;
     private array $echeancierStates = [];
+    private array $netsParFrais = [];
+    private array $netsAnnuels = [];
 
     /** @var array<int, float>|null reliquat antérieur par inscription */
     private ?array $reliquats = null;
@@ -35,16 +39,40 @@ class RelanceCalculationService
      */
     public function preloadForInscriptions(Collection $inscriptions): self
     {
-        $this->categories = ESBTPFraisCategory::where('is_active', true)->get();
+        $ids = $inscriptions->pluck('id')->all();
+
+        (new \Illuminate\Database\Eloquent\Collection($inscriptions->all()))
+            ->loadMissing(['paiements' => fn ($q) => $q->whereIn('status', ['validé', 'en_attente'])->whereNull('deleted_at')]);
+        $nets = $inscriptions->mapWithKeys(fn ($ins) => [(int) $ins->id => BilanAnnuelInscription::netAnnuel($ins->paiements)])->all();
+
+        return $this->prechargerAvecMontants(
+            $inscriptions,
+            app(MontantsParFrais::class)->netParInscriptionEtFrais($ids),
+            $nets,
+        );
+    }
+
+    /** Les rapports disposent déjà des deux agrégats de leur lot. */
+    public function prechargerAvecMontants(Collection $inscriptions, array $netsParFrais, array $netsAnnuels): self
+    {
+        $this->netsParFrais = $netsParFrais;
+        $this->netsAnnuels = $netsAnnuels + array_fill_keys($inscriptions->pluck('id')->all(), 0.0);
+        (new \Illuminate\Database\Eloquent\Collection($inscriptions->all()))
+            ->loadMissing('classe');
 
         $inscriptionIds = $inscriptions->pluck('id')->toArray();
 
         $this->subscriptions = ESBTPFraisSubscription::with(['selectedOption.assignments'])
             ->where('is_active', true)
             ->whereIn('inscription_id', $inscriptionIds)
-            ->get()
+            ->orderBy('id')->get()
             ->groupBy('inscription_id');
 
+        // Seules les catégories effectivement souscrites peuvent porter des
+        // tranches. Garder les frais historiques même si le catalogue a changé.
+        $this->categories = ESBTPFraisCategory::query()
+            ->whereIn('id', $this->subscriptions->collapse()->pluck('frais_category_id')->unique())
+            ->orderBy('id')->get();
         $this->configurations = ESBTPFraisConfiguration::where('is_active', true)
             ->whereIn('frais_category_id', $this->categories->pluck('id'))
             ->get()
@@ -73,16 +101,7 @@ class RelanceCalculationService
             return;
         }
 
-        // Les montants trouvés d'abord : avec « + », la clé de gauche l'emporte.
-        $this->reliquats = \App\Models\ESBTPReliquatDetail::query()
-            ->whereIn('inscription_destination_id', $inscriptionIds)
-            ->actifs()
-            // solde_restant est un accesseur (montant_reliquat - montant_regle),
-            // pas une colonne : on lit les deux colonnes.
-            ->get(['inscription_destination_id', 'montant_reliquat', 'montant_regle'])
-            ->groupBy('inscription_destination_id')
-            ->map(fn ($lignes) => round((float) $lignes->sum(fn ($l) => max(0, $l->solde_restant)), 2))
-            ->all() + array_fill_keys($inscriptionIds, 0.0);
+        $this->reliquats = \App\Services\Finances\SituationFinanciereEtudiant::reportsRestantsParDestination($inscriptionIds);
     }
 
     /** Reliquat des années précédentes encore dû par une inscription. */
@@ -108,23 +127,11 @@ class RelanceCalculationService
             'paiements' => fn($q) => $q->whereIn('status', ['validé', 'en_attente'])->whereNull('deleted_at'),
         ]);
 
-        $this->categories = ESBTPFraisCategory::where('is_active', true)->get();
+        $this->preloadForInscriptions(collect([$inscription]));
 
-        $this->subscriptions = ESBTPFraisSubscription::with(['selectedOption.assignments'])
-            ->where('is_active', true)
-            ->where('inscription_id', $inscription->id)
-            ->get()
-            ->groupBy('inscription_id');
-
-        $this->configurations = ESBTPFraisConfiguration::where('is_active', true)
-            ->whereIn('frais_category_id', $this->categories->pluck('id'))
-            ->get()
-            ->groupBy(fn($c) => $c->frais_category_id . '_' . $c->filiere_id . '_' . $c->niveau_id);
-
-        $this->echeancierStates = [];
-
+        $etat = $this->getFinancialState($inscription);
         try {
-            $this->snapshotService->refreshForInscription($inscription);
+            $this->snapshotService->enregistrerEtat($inscription, $etat);
         } catch (\Throwable $e) {
             // Silent fallback: calcul runtime only
         }
@@ -195,10 +202,10 @@ class RelanceCalculationService
         $pourcentage        = $totalDu > 0 ? min(100, round($totalPaye / $totalDu * 100)) : 100;
 
         $expectedDueToDate = (float) ($state['expected_due_to_date'] ?? 0);
-        $paidDueToDate = (float) ($state['paid_due_to_date'] ?? 0);
         $reliquat = $this->reliquatAnterieur($inscription);
         // Un reliquat impayé est un retard, même quand l'année en cours est à jour.
-        $riskInfo = $this->getRiskLevel($expectedDueToDate + $reliquat, $paidDueToDate);
+        $risqueAttendu = $expectedDueToDate + $reliquat;
+        $riskInfo = $this->getRiskLevel($risqueAttendu, max(0, $expectedDueToDate - $overdueAmount));
 
         return (object) [
             'inscription'       => $inscription,
@@ -206,17 +213,20 @@ class RelanceCalculationService
             'reliquatAnterieur' => $reliquat,
             'resteTotal'        => round($remainingTotal + $reliquat, 2),
             'totalDu'           => $totalDu,
+            'creditAnnuel'      => $state['credit_amount'] ?? 0.0,
+            'aVentiler'         => $state['unallocated_amount'] ?? 0.0,
             'totalPaye'         => $totalPaye,
             'totalPayeEnAttente'=> $totalPayeEnAttente,
             'soldeRestant'      => round($overdueAmount + $reliquat, 2),
             'remainingTotal'     => $remainingTotal,
             'pourcentage'       => $pourcentage,
             'expectedDueToDate' => $expectedDueToDate,
-            'paidDueToDate'     => $paidDueToDate,
+            'paidDueToDate'     => (float) ($state['paid_due_to_date'] ?? 0),
             'overdueAmount'     => $overdueAmount,
             'overdueDays'       => (int) ($state['overdue_days'] ?? 0),
             'risk'              => $riskInfo['risk'],
             'riskLabel'         => $riskInfo['label'],
+            'riskColor'         => $riskInfo['color'],
         ];
     }
 
@@ -268,9 +278,8 @@ class RelanceCalculationService
 
         $totalDette = 0;
         foreach ($inscriptions as $inscription) {
-            $totalDu   = $this->calculerTotalDu($inscription);
-            $totalPaye = \App\Models\ESBTPPaiement::netStudentPaidFrom($inscription->paiements);
-            $totalDette += max(0, $totalDu - $totalPaye);
+            $totalDette += $this->getFinancialState($inscription)['remaining_total']
+                + $this->reliquatAnterieur($inscription);
         }
 
         return $totalDette;
@@ -359,7 +368,7 @@ class RelanceCalculationService
     public function isOverdue(ESBTPInscription $inscription): bool
     {
         $state = $this->getEcheancierState($inscription);
-        return (float) ($state['overdue_amount'] ?? 0) > 0;
+        return (float) ($state['overdue_amount'] ?? 0) + $this->reliquatAnterieur($inscription) > 0;
     }
 
     /**
@@ -380,7 +389,8 @@ class RelanceCalculationService
             $inscription,
             $this->categories ?? collect(),
             $this->configurations ?? collect(),
-            $inscriptionSubscriptions
+            $inscriptionSubscriptions,
+            simulationTarifaire: false,
         );
 
         $validatedPayments = ($inscription->relationLoaded('paiements')
@@ -394,7 +404,9 @@ class RelanceCalculationService
         $state = $this->echeancierComputation->computeOverdueForSchedule(
             $schedule,
             $validatedPayments,
-            Carbon::now()
+            Carbon::now(),
+            $this->netsParFrais[$cacheKey] ?? [],
+            $this->netsAnnuels[$cacheKey] ?? 0.0,
         );
 
         $this->echeancierStates[$cacheKey] = $state;
@@ -404,7 +416,7 @@ class RelanceCalculationService
 
     private function ensurePreloaded(ESBTPInscription $inscription): void
     {
-        if ($this->categories !== null && $this->subscriptions !== null && $this->configurations !== null) {
+        if (array_key_exists((int) $inscription->id, $this->netsAnnuels)) {
             return;
         }
 

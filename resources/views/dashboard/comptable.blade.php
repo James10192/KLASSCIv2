@@ -173,21 +173,10 @@
         $jours = collect($c['serieJours'])->slice(-30)->values();
         $totalDu = (float) $c['totalDue'];
         $totalPaye = (float) $c['totalPaid'];
-        $reste = max(0, $totalDu - $totalPaye);
-        $taux = $totalDu > 0 ? min(100, $totalPaye / $totalDu * 100) : null;
-        $gainTaux = $totalDu > 0 ? $c['totalPaidMonth'] / $totalDu * 100 : null;
-
-        // Ce qui était encaissé à la fin de chaque jour de la fenêtre.
-        $cumul = [];
-        $payeAvant = $totalPaye - $jours->sum('total');
-        foreach ($jours as $j) {
-            $payeAvant += $j['total'];
-            $cumul[] = $payeAvant;
-        }
+        $reste = (float) $c['totalRemaining'];
+        $taux = $totalDu > 0 ? min(100, $c['totalApplied'] / $totalDu * 100) : null;
+        // La série de caisse n’est pas un historique des soldes individuels.
         $sparkEncaisse = $cbSpark($jours->pluck('total')->all());
-        $sparkTaux = $totalDu > 0 ? $cbSpark(array_map(fn ($v) => $v / $totalDu, $cumul)) : '';
-        $sparkReste = $cbSpark(array_map(fn ($v) => max(0, $totalDu - $v), $cumul));
-
         $varMois = \App\Domain\Comptabilite\TableauDeBord\IndicateursDeCaisse::variation((float) $c['totalPaidMonth'], (float) $c['totalPaidPrevMonthToDate']);
         $varJour = \App\Domain\Comptabilite\TableauDeBord\IndicateursDeCaisse::variation((float) $c['totalValidatedToday'], (float) $c['totalPaidYesterday']);
 
@@ -259,16 +248,14 @@
 
         <a class="cb-kpi" @if($cbPeutVoir) href="{{ route('esbtp.paiements.suivi-categories') }}" @endif>
             <span class="cb-kpi-top"><span class="cb-kpi-label">Taux de recouvrement</span></span>
-            <span class="cb-kpi-val cb-num"><b>{{ $taux === null ? '—' : number_format($taux, 1, ',', ' ') }}</b><small>%</small>@if($gainTaux !== null)<span class="cb-chip {{ $gainTaux > 0.05 ? 'cb-chip--up' : 'cb-chip--flat' }}">+{{ number_format($gainTaux, 1, ',', ' ') }} pts ce mois</span>@endif</span>
-            @if($sparkTaux)<svg class="cb-spark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ $sparkTaux }}" fill="none" stroke="#0453cb" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline></svg>@endif
-            <span class="cb-kpi-ref">{{ $cbFmt($totalPaye) }} encaissés sur {{ $cbFmt($totalDu) }} FCFA dus</span>
+            <span class="cb-kpi-val cb-num"><b>{{ $taux === null ? '—' : number_format($taux, 1, ',', ' ') }}</b><small>%</small></span>
+            <span class="cb-kpi-ref">{{ $cbFmt($c['totalApplied']) }} imputés sur {{ $cbFmt($totalDu) }} FCFA dus</span>
         </a>
 
         <a class="cb-kpi" @if($cbPeutRelancer) href="{{ route('esbtp.comptabilite.relances.index') }}" @endif>
-            <span class="cb-kpi-top"><span class="cb-kpi-label">Reste à percevoir (total)</span></span>
-            <span class="cb-kpi-val cb-num"><b>{{ $cbFmt($reste) }}</b><small>FCFA</small>@if($c['totalPaidMonth'] > 0)<span class="cb-chip cb-chip--up">− {{ $cbFmt($c['totalPaidMonth']) }} ce mois</span>@endif</span>
-            @if($sparkReste)<svg class="cb-spark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ $sparkReste }}" fill="none" stroke="#0453cb" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline></svg>@endif
-            <span class="cb-kpi-ref">dont {{ $cbFmt($c['totalOverdue']) }} FCFA échus · {{ $c['countOverdueTotal'] }} étudiant{{ $c['countOverdueTotal'] > 1 ? 's' : '' }}</span>
+            <span class="cb-kpi-top"><span class="cb-kpi-label">Reste à payer de l’année</span></span>
+            <span class="cb-kpi-val cb-num"><b>{{ $cbFmt($reste) }}</b><small>FCFA</small></span>
+            <span class="cb-kpi-ref">dont {{ $cbFmt($c['totalOverdueYear']) }} FCFA échus · {{ $cbFmt($c['totalCredit']) }} FCFA de crédits</span>
         </a>
 
         @php $ch = $cbChip($varJour); @endphp

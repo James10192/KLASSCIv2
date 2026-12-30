@@ -10,10 +10,23 @@ use Illuminate\Support\Collection;
 /** Lecture seule : les montants déjà versés et les plafonds issus de la même lecture. */
 final class EtatFraisAvantVersement
 {
-    /** @return array{paye: Collection<int, float>, reste: array<int, float>} */
+    /** @return array{paye: Collection<int, float>, valide: Collection<int, float>, reste: array<int, float>} */
     public function pour(int $inscriptionId, ?int $saufPaiementId = null): array
     {
-        $paye = ESBTPPaiement::netPaidByCategory($inscriptionId, true, $saufPaiementId);
+        $ventilation = app(MontantsParFrais::class);
+        $base = ESBTPPaiement::query()->where('inscription_id', $inscriptionId)->horsReliquat()
+            ->when($saufPaiementId !== null, fn ($q) => $q->where('id', '!=', $saufPaiementId));
+        $versements = $ventilation->parStatutEtFrais((clone $base)->encaissements()->whereIn('status', ['validé', 'en_attente']));
+        $avoirs = $ventilation->parFrais($base->avoires()->where('status', 'validé'));
+        $valide = collect();
+        $paye = collect();
+        $valides = $versements['validé'] ?? [];
+        $attentes = $versements['en_attente'] ?? [];
+        foreach (array_keys($valides + $attentes) as $cat) {
+            $net = ($valides[$cat] ?? 0.0) - ($avoirs[$cat] ?? 0.0);
+            $valide[$cat] = max(0.0, $net);
+            $paye[$cat] = max(0.0, $net + ($attentes[$cat] ?? 0.0));
+        }
 
         $souscriptions = ESBTPFraisSubscription::query()
             ->where('inscription_id', $inscriptionId)
@@ -52,7 +65,7 @@ final class EtatFraisAvantVersement
             $reste[(int) $sub->frais_category_id] = max(0.0, round($du - $dejaPaye - $dejaReporte, 2));
         }
 
-        return ['paye' => $paye, 'reste' => $reste];
+        return ['paye' => $paye, 'valide' => $valide, 'reste' => $reste];
     }
 
 }

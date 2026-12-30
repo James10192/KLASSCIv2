@@ -71,6 +71,7 @@ class ESBTPComptabiliteController extends Controller
 
         return view('esbtp.comptabilite.dashboard', array_merge($data, [
             'annee' => $annee,
+            'liensRapprochement' => $this->liensRapprochement($effectiveFilters),
             'anneeActive' => $anneeActive,
             'annees' => $referentiels['annees'],
             'filieres' => $referentiels['filieres'],
@@ -94,8 +95,13 @@ class ESBTPComptabiliteController extends Controller
         $data = $build($effectiveFilters, $annee);
 
         return response()->json([
+            'liensRapprochement' => $this->liensRapprochement($effectiveFilters),
             'totalDue' => $data['totalDue'],
             'totalPaid' => $data['totalPaid'],
+            ...\Illuminate\Support\Arr::only($data, [
+                'totalRemaining', 'totalCredit', 'totalApplied', 'totalStudentPaid',
+                'totalUnallocated', 'totalOverdueYear', 'totalArrears', 'countOverdueActive', 'totalAging',
+            ]),
             'totalOverdue' => $data['totalOverdue'],
             'countPaid' => $data['countPaid'],
             'countPartiallyPaid' => $data['countPartiallyPaid'],
@@ -123,6 +129,26 @@ class ESBTPComptabiliteController extends Controller
             'anneeLabel' => $annee?->name ?? $annee?->libelle ?? '',
             'serieRecente' => $this->serieEncaissementsRecents($data['serieJours']),
         ]);
+    }
+
+    /** Les URL suivent les filtres actifs et les droits du demandeur, hors cache des totaux. */
+    private function liensRapprochement(ComptabiliteFilters $filters): array
+    {
+        $perimetre = array_filter([
+            'annee' => $filters->anneeId, 'filiere' => $filters->filiereId, 'classe' => $filters->classeId,
+        ]);
+        $user = auth()->user();
+
+        return [
+            'classes' => $user?->can('comptabilite.suivi_classes.view')
+                ? route('esbtp.comptabilite.suivi-classes.index', $perimetre) : null,
+            'relances' => $user?->can('comptabilite.relances.send')
+                ? route('esbtp.comptabilite.relances.index', [
+                    'annee_id' => $filters->anneeId,
+                    'filiere_id' => $filters->filiereId,
+                    'classe_id' => $filters->classeId,
+                ]) : null,
+        ];
     }
 
     /**

@@ -10,7 +10,7 @@ class EcheancierPaymentAllocationService
      * @param array<int, array<string, mixed>> $dueLines
      * @return array<int, array<string, mixed>>
      */
-    public function allocate(array $dueLines, Collection $validatedPayments): array
+    public function allocate(array $dueLines, Collection $validatedPayments, ?array $netsParFrais = null): array
     {
         if (empty($dueLines)) {
             return [];
@@ -29,35 +29,44 @@ class EcheancierPaymentAllocationService
         // utilisateur qui paye explicitement la "tranche 3" de la voir affectée à la
         // tranche 3 et non absorbée FIFO sur les tranches précédentes.
         $linesByKey = [];
+        $cibles = [];
         foreach ($dueLines as $i => $line) {
-            $linesByKey[(string) ($line['line_key'] ?? '')] = $i;
+            $key = (string) ($line['line_key'] ?? '');
+            $linesByKey[$key] = $i;
+            // Les anciennes clés incluaient le rang dans le catalogue complet.
+            $cibles[preg_replace('/:[0-9]+:line:/', ':line:', $key)][] = $i;
         }
         $preAllocated = array_fill(0, count($dueLines), 0.0);
 
-        // On construit le pool standard sous forme [category_key => sum] sans cloner d'Eloquent
-        // models. Le surplus d'un paiement targeted (montant > tranche cible) bascule dans ce
-        // pool comme amount résiduel.
-        $pools = [];
+        // En lot, les allocations multi-frais et les avoirs ont déjà été
+        // déduits. Une cible consomme uniquement le budget net de sa catégorie.
+        $pools = $netsParFrais ?? [];
+        if ($netsParFrais === null) {
+            foreach ($validatedPayments as $payment) {
+                $cle = $payment->frais_category_id ?? 'global';
+                $signe = ($payment->nature ?? null) === 'avoir' ? -1 : 1;
+                $pools[$cle] = ($pools[$cle] ?? 0.0) + $signe * (float) $payment->montant;
+            }
+        }
 
         foreach ($validatedPayments as $payment) {
-            $catKey = $payment->frais_category_id !== null ? (string) $payment->frais_category_id : 'global';
-            $amount = (float) $payment->montant;
             $target = (string) ($payment->target_due_line_key ?? '');
-
-            if ($target !== '' && isset($linesByKey[$target])) {
-                $idx = $linesByKey[$target];
-                $lineAmount = round(max(0, (float) ($dueLines[$idx]['amount'] ?? 0)), 2);
-                $available = max(0, $lineAmount - $preAllocated[$idx]);
-                $alloc = round(min($available, $amount), 2);
-                $preAllocated[$idx] += $alloc;
-                $surplus = round(max(0, $amount - $alloc), 2);
-                if ($surplus > 0) {
-                    $pools[$catKey] = ($pools[$catKey] ?? 0.0) + $surplus;
-                }
+            if ($target === '' || ($payment->nature ?? null) === 'avoir') {
                 continue;
             }
-
-            $pools[$catKey] = ($pools[$catKey] ?? 0.0) + $amount;
+            $matches = $cibles[preg_replace('/:[0-9]+:line:/', ':line:', $target)] ?? [];
+            $idx = $linesByKey[$target] ?? (count($matches) === 1 ? $matches[0] : null);
+            if ($idx === null) {
+                continue;
+            }
+            $cle = $payment->frais_category_id ?? 'global';
+            if ((string) ($dueLines[$idx]['category_id'] ?? 'global') !== (string) $cle) {
+                continue;
+            }
+            $available = max(0, $dueLines[$idx]['amount'] - $preAllocated[$idx]);
+            $alloc = max(0, min($available, (float) $payment->montant, $pools[$cle] ?? 0));
+            $preAllocated[$idx] += $alloc;
+            $pools[$cle] = round(($pools[$cle] ?? 0) - $alloc, 2);
         }
 
         $allocated = [];

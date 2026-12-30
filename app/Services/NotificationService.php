@@ -206,9 +206,9 @@ class NotificationService
         return $inscriptions
             ->filter(function ($ins) use ($calcService, $montantMinimum, $delaiNiveau1) {
                 $state = $calcService->getFinancialState($ins);
-                $dette = (float) ($state['overdue_amount'] ?? 0);
+                $dette = (float) ($state['overdue_amount'] ?? 0) + $calcService->reliquatAnterieur($ins);
 
-                if ($dette < $montantMinimum) return false;
+                if ($dette <= 0 || $dette < $montantMinimum) return false;
 
                 // Vérifier que l'échéance est dépassée (jours de retard >= seuil configuré)
                 $joursRetard = (int) ($state['overdue_days'] ?? 0);
@@ -228,9 +228,9 @@ class NotificationService
 
                 if ($etudiant) {
                     $etudiant->setAttribute('relance_inscription_id', $ins->id);
-                    $etudiant->setAttribute('relance_overdue_amount', (float) ($state['overdue_amount'] ?? 0));
+                    $etudiant->setAttribute('relance_overdue_amount', (float) ($state['overdue_amount'] ?? 0) + $calcService->reliquatAnterieur($ins));
                     $etudiant->setAttribute('relance_overdue_days', (int) ($state['overdue_days'] ?? 0));
-                    $etudiant->setAttribute('relance_remaining_total', (float) ($state['remaining_total'] ?? 0));
+                    $etudiant->setAttribute('relance_remaining_total', (float) ($state['remaining_total'] ?? 0) + $calcService->reliquatAnterieur($ins));
                 }
 
                 return $etudiant;

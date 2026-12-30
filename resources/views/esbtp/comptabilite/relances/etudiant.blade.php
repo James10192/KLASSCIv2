@@ -575,21 +575,25 @@
     </x-m.appbar>
 
     <div class="m-body" data-m-ptr="reload">
-        <x-m.hero label="Reste dû" :value="number_format($soldeRestant, 0, ',', ' ')" unit="FCFA" :pills="$remPills" />
+        <x-m.hero label="Échu avec reports" :value="number_format($soldeRestant, 0, ',', ' ')" unit="FCFA" :pills="$remPills" />
 
         <div class="m-kpi">
             <div>
                 <span class="v">{{ number_format($totalDu, 0, ',', ' ') }}</span>
-                <span class="l">Total dû · FCFA</span>
+                <span class="l">Frais de l’année · FCFA</span>
             </div>
             <div>
                 <span class="v">{{ number_format($totalPaye, 0, ',', ' ') }}</span>
-                <span class="l">Encaissé · FCFA</span>
+                <span class="l">Net validé de l’année · FCFA</span>
                 <span class="d {{ $pourcentagePaye >= 100 ? 'ok' : ($totalPaye > 0 ? 'info' : 'bad') }}">{{ $pourcentagePaye }} % du dû</span>
             </div>
         </div>
 
         <div class="m-sec"><b>Détail des impayés</b></div>
+        <p>Reste annuel, échéances futures incluses · {{ number_format($resteAnnuel, 0, ',', ' ') }} FCFA</p>
+        @if($ligne->aVentiler > 0)
+            <p>À ventiler · {{ number_format($ligne->aVentiler, 0, ',', ' ') }} FCFA, dont {{ number_format($ligne->creditAnnuel, 0, ',', ' ') }} de crédit annuel</p>
+        @endif
         @if($fraisImpayés->isEmpty())
             <x-m.empty icon="check" title="Tous les frais sont soldés" text="Aucun frais impayé pour cette inscription." />
         @else
@@ -601,7 +605,7 @@
                         [$remFraisPuce, $remFraisTon] = $remRestant <= 0 ? ['Soldé', 'ok'] : ($remFrais['paye'] > 0 ? [$remPct . ' % payé', 'warn'] : ['Impayé', 'bad']);
                     @endphp
                     <x-m.row icon="cash" :title="$remFrais['name']"
-                             :sub="number_format($remFrais['paye'], 0, ',', ' ') . ' encaissés sur ' . number_format($remFrais['amount'], 0, ',', ' ') . ' FCFA'"
+                             :sub="number_format($remFrais['paye'], 0, ',', ' ') . ' imputés sur ' . number_format($remFrais['amount'], 0, ',', ' ') . ' FCFA'"
                              :amount="$remRestant > 0 ? number_format($remRestant, 0, ',', ' ') . ' FCFA' : null"
                              :neg="$remRestant > 0"
                              :chip="$remFraisPuce" :chip-type="$remFraisTon" />
@@ -856,9 +860,9 @@
                     {{-- Solde --}}
                     <div class="hero-solde-bloc">
                         <div class="hero-solde-amount">{{ number_format($soldeRestant, 0, ',', ' ') }}</div>
-                        <div class="hero-solde-label">FCFA restant dû</div>
+                        <div class="hero-solde-label">FCFA échus avec reports</div>
                         @if($totalPaye > 0)
-                        <div class="hero-solde-paye"><i class="fas fa-check-circle"></i>{{ number_format($totalPaye, 0, ',', ' ') }} FCFA encaissé</div>
+                        <div class="hero-solde-paye"><i class="fas fa-check-circle"></i>{{ number_format($totalPaye, 0, ',', ' ') }} FCFA nets validés sur l’année</div>
                         @endif
                     </div>
                 </div>
@@ -903,7 +907,11 @@
             <div class="kpi-card restant">
                 <div class="kpi-icon"><i class="fas fa-hourglass-half"></i></div>
                 <div class="kpi-value">{{ number_format($soldeRestant, 0, ',', ' ') }} <span>FCFA</span></div>
-                <div class="kpi-label">Reste à percevoir</div>
+                <div class="kpi-label">Échu avec reports</div>
+                @if($ligne->aVentiler > 0)
+                    <div class="kpi-label">À ventiler · {{ number_format($ligne->aVentiler, 0, ',', ' ') }} FCFA, dont {{ number_format($ligne->creditAnnuel, 0, ',', ' ') }} de crédit annuel</div>
+                @endif
+                <div class="kpi-label">Reste annuel, échéances futures incluses : {{ number_format($resteAnnuel, 0, ',', ' ') }} FCFA</div>
                 @if(($reliquatAnterieur ?? 0) > 0)
                     <div class="kpi-label" style="margin-top:.2rem;">dont {{ number_format($reliquatAnterieur, 0, ',', ' ') }} de reliquat des années précédentes</div>
                 @endif
@@ -953,7 +961,7 @@
                         </div>
                         <div class="frais-amounts">
                             <span>{{ number_format($frais['amount'], 0, ',', ' ') }} F total</span>
-                            <span class="text-success">{{ number_format($frais['paye'], 0, ',', ' ') }} F encaissé</span>
+                            <span class="text-success">{{ number_format($frais['paye'], 0, ',', ' ') }} F imputés</span>
                             @if($restantFrais > 0)
                             <span class="restant">{{ number_format($restantFrais, 0, ',', ' ') }} F restant</span>
                             @endif
@@ -1233,7 +1241,7 @@
                     </div>
                     <div class="rounded-3 p-3 d-flex align-items-center gap-2" style="background:#f0f9ff;font-size:.8rem;color:#0369a1;">
                         <i class="fas fa-info-circle flex-shrink-0"></i>
-                        Solde restant dû : <strong class="ms-1">{{ number_format($soldeRestant, 0, ',', ' ') }} FCFA</strong>
+                        Échu avec reports · <strong class="ms-1">{{ number_format($soldeRestant, 0, ',', ' ') }} FCFA</strong>
                     </div>
                 </div>
                 <div class="modal-footer border-0 pt-0">

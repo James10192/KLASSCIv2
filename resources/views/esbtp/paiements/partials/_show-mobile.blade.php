@@ -43,7 +43,7 @@
         default => [$paiement->status ?: '—', 'mute'],
     };
 
-    $mMontant = number_format((float) $paiement->montant, 0, ',', ' ');
+    $mMontant = ($paiement->isAvoir() ? '− ' : '') . number_format((float) $paiement->montant, 0, ',', ' ');
     $mNumero = (string) $paiement->numero_recu;
     $mEstAvoir = $paiement->isAvoir();
     $mNomEtudiant = $mEtudiant?->nom_complet ?? ($mEtudiant?->user?->name ?? '—');
@@ -186,7 +186,7 @@
                 <dt>{{ $mFrais->count() > 1 ? 'Frais couverts' : 'Frais' }}</dt>
                 <dd>
                     @foreach($mFrais as $mLigne)
-                        <span class="psm-frais">{{ $mLigne['name'] }} · {{ number_format($mLigne['montant'], 0, ',', ' ') }}</span>
+                        <span class="psm-frais">{{ $mLigne['name'] }} · @if($mEstAvoir)− @endif{{ number_format($mLigne['montant'], 0, ',', ' ') }}</span>
                     @endforeach
                 </dd>
                 <dt>Mode</dt>
@@ -209,7 +209,7 @@
                 @endif
             </dl>
             <div class="tot">
-                <span>Montant</span>
+                <span>{{ $paiement->isAvoir() ? ($paiement->avoir_kind === 'refund' ? 'Remboursement' : 'Avoir sur compte') : 'Montant' }}</span>
                 <span>{{ $mMontant }} FCFA</span>
             </div>
         </div>

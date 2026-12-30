@@ -185,7 +185,11 @@ class DefaultRiskPredictor implements PredictorInterface
         unset($row);
 
         usort($scored, fn ($a, $b) => $b['score'] <=> $a['score']);
-        $topN = array_slice($scored, 0, $this->topN());
+        // Les étudiants à jour restent dans la cohorte de calibration.
+        // La file d’actions ne présente que les sommes réellement échues.
+        $topN = array_slice(array_values(array_filter($scored,
+            static fn ($ligne) => $ligne['montant_echu'] > 0 && $ligne['solde_restant'] > 0
+        )), 0, $this->topN());
 
         $totalARisque = $bucketCounts['haut'] + $bucketCounts['moyen'];
         $tauxRisque = $totalActifs > 0 ? round($totalARisque / $totalActifs * 100, 1) : 0.0;

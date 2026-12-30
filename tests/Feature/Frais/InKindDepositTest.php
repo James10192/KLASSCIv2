@@ -13,7 +13,6 @@ use App\Services\ESBTPInscriptionService;
 use App\Services\InKindDepositService;
 use App\Services\PaymentStatsService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
@@ -89,6 +88,20 @@ class InKindDepositTest extends TestCase
             'default_amount' => 100000,
             'payment_deadline_days' => 30,
         ]);
+
+        // La génération lit le tarif actif de la classe, le catalogue seul est indicatif.
+        foreach ([$this->ramette, $this->chemise, $this->scolarite] as $categorie) {
+            \App\Models\ESBTPFraisConfiguration::create([
+                'frais_category_id' => $categorie->id,
+                'filiere_id' => $classe->filiere_id,
+                'niveau_id' => $classe->niveau_etude_id,
+                'annee_universitaire_id' => $this->inscription->annee_universitaire_id,
+                'amount' => $categorie->default_amount,
+                'amount_affecte' => $categorie->default_amount,
+                'amount_non_affecte' => $categorie->default_amount,
+                'payment_deadline_days' => 30, 'is_active' => true, 'created_by' => $this->user->id,
+            ]);
+        }
     }
 
     public function test_two_in_kind_categories_one_deposited_creates_two_subscriptions_and_reste_du_excludes_deposit(): void
@@ -116,8 +129,7 @@ class InKindDepositTest extends TestCase
                 ->first()
         );
 
-        Gate::before(fn () => true);
-        $this->withoutMiddleware();
+        $this->actingAsEnrollmentOfficer();
 
         $this->post(route('esbtp.inscriptions.in-kind-deposits.store', [
             $this->inscription,
@@ -142,8 +154,7 @@ class InKindDepositTest extends TestCase
 
         $this->assertEquals(7000.0, $this->dueFor([$this->ramette->id, $this->chemise->id]));
 
-        Gate::before(fn () => true);
-        $this->withoutMiddleware();
+        $this->actingAsEnrollmentOfficer();
 
         $response = $this->post(route('esbtp.inscriptions.in-kind-deposits.store', [
             $this->inscription,
@@ -164,20 +175,10 @@ class InKindDepositTest extends TestCase
     {
         $this->generateFees([$this->ramette->id => 0]);
 
-        ESBTPPaiement::create([
-            'inscription_id' => $this->inscription->id,
-            'etudiant_id' => $this->inscription->etudiant_id,
-            'annee_universitaire_id' => $this->inscription->annee_universitaire_id,
-            'frais_category_id' => $this->ramette->id,
-            'montant' => 5000,
-            'mode_paiement' => 'espèces',
-            'date_paiement' => now()->toDateString(),
-            'status' => 'validé',
-            'created_by' => $this->user->id,
-        ]);
+        ESBTPPaiement::factory()->pour($this->inscription)->surCategorie($this->ramette->id)
+            ->montant(5000)->create(['created_by' => $this->user->id]);
 
-        Gate::before(fn () => true);
-        $this->withoutMiddleware();
+        $this->actingAsEnrollmentOfficer();
 
         $response = $this->post(route('esbtp.inscriptions.in-kind-deposits.store', [
             $this->inscription,
@@ -205,8 +206,7 @@ class InKindDepositTest extends TestCase
             ->where('status', 'validé')
             ->sum('montant');
 
-        Gate::before(fn () => true);
-        $this->withoutMiddleware();
+        $this->actingAsEnrollmentOfficer();
         $this->post(route('esbtp.inscriptions.in-kind-deposits.store', [
             $this->inscription,
             $this->ramette,

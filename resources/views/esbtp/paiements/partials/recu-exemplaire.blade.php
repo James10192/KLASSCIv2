@@ -72,15 +72,23 @@
     </tr>
     @endforeach
 </table>
+@endif
 <table class="reste" width="100%" border="0" cellspacing="0" cellpadding="0">
     <tr>
-        <td class="reste-lbl">Déjà versé</td>
+        <td class="reste-lbl">Déjà versé · net validé année</td>
         <td class="reste-val">{{ number_format((float) ($totalVerse ?? 0), 0, ',', ' ') }} FCFA</td>
-        <td class="reste-lbl">Reste à payer</td>
+        <td class="reste-lbl">Reste dossier</td>
         <td class="reste-val rf-balance">{{ number_format($resteAPayer, 0, ',', ' ') }} FCFA</td>
     </tr>
-    </table>
+    @if(($creditAnnee ?? 0) > 0 || ($autresAnnees ?? 0) > 0 || ($attenteAnnee ?? 0) > 0 || ($aVentiler ?? 0) > 0)
+        <tr><td colspan="4" class="fee-note">
+            @if(($autresAnnees ?? 0) > 0) Dont arriérés : {{ number_format($autresAnnees, 0, ',', ' ') }} F. @endif
+            @if(($attenteAnnee ?? 0) > 0) En attente sur l’année : {{ number_format($attenteAnnee, 0, ',', ' ') }} F. @endif
+            @if(($creditAnnee ?? 0) > 0) Crédit annuel : {{ number_format($creditAnnee, 0, ',', ' ') }} F. @endif
+            @if(($aVentiler ?? 0) > 0) À ventiler, crédit inclus : {{ number_format($aVentiler, 0, ',', ' ') }} F. @endif
+        </td></tr>
     @endif
+</table>
 
     @php
         $versementsAvant = collect($versementsAvant ?? [])->take(-2)->values();

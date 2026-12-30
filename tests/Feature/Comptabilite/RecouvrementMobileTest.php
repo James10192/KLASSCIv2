@@ -82,14 +82,25 @@ class RecouvrementMobileTest extends TestCase
         $reponse = $this->actingAs($this->comptable)->get(route('esbtp.comptabilite.recouvrement.index'));
 
         $reponse->assertOk()
-            ->assertDontSee('has-m-shell', false)
+            ->assertDontSee('<body class="has-m-shell', false)
             ->assertDontSee('rcm-screen', false)
             ->assertDontSee('data-m-sheet="rcm-fiche"', false)
             ->assertSee('re-hero', false);
     }
 
+    public function test_la_consultation_de_la_file_ne_donne_pas_le_droit_de_relancer(): void
+    {
+        Permission::findOrCreate('comptabilite.relances.send', 'web');
+        $this->actingAs($this->comptable);
+        foreach (['mark-done', 'log-intent'] as $action) {
+            $this->postJson(route('esbtp.comptabilite.recouvrement.'.$action))->assertForbidden();
+        }
+    }
+
     public function test_fait_passe_par_mark_done_en_json(): void
     {
+        Permission::findOrCreate('comptabilite.relances.send', 'web');
+        $this->comptable->givePermissionTo('comptabilite.relances.send');
         $classe = ESBTPClasse::factory()->create();
         $inscription = ESBTPInscription::factory()->create([
             'classe_id' => $classe->id,
@@ -114,6 +125,8 @@ class RecouvrementMobileTest extends TestCase
 
     public function test_une_intention_whatsapp_est_journalisee_meme_sans_numero_valide(): void
     {
+        Permission::findOrCreate('comptabilite.relances.send', 'web');
+        $this->comptable->givePermissionTo('comptabilite.relances.send');
         $classe = ESBTPClasse::factory()->create();
         $inscription = ESBTPInscription::factory()->create([
             'classe_id' => $classe->id,

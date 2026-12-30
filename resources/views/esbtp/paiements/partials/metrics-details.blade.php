@@ -5,7 +5,7 @@
         <div class="d-flex justify-content-between align-items-center mb-md">
             <div class="section-title mb-0">
                 <i class="fas fa-chart-pie me-2"></i>
-                Répartition par Type de Frais (paiements filtrés)
+                Caisse validée et paiements en attente par type de frais
             </div>
         </div>
 

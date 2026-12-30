@@ -1,34 +1,19 @@
 @php
-    /** @var array $widget */
-    $startMonth = \Carbon\Carbon::now()->startOfMonth();
-
+    $financesWidgets = $financesWidgets ?? app(\App\Domain\Comptabilite\TableauDeBord\IndicateursWidgetsFinanciers::class);
     // Mapping flexible mode_paiement (DB) → label FR + icon
     // Voir config/payment_modes.php pour la liste canonique + alias
     $labels = config('payment_modes.labels', []);
     $aliases = config('payment_modes.aliases', []);
 
-    // Agrégation : nombre + montant total par mode pour le mois en cours
-    // Filtre validés via la colonne canonique ESBTPPaiement::status.
-    $rows = \App\Models\ESBTPPaiement::query()
-        ->where(function ($q) {
-            $q->whereIn('status', ['validé', 'valide']);
-        })
-        ->where(function ($q) use ($startMonth) {
-            $q->where('date_paiement', '>=', $startMonth)
-              ->orWhere('date_validation', '>=', $startMonth)
-              ->orWhere('created_at', '>=', $startMonth);
-        })
-        ->selectRaw('mode_paiement, COUNT(*) as count, SUM('.\App\Models\ESBTPPaiement::sqlCashCase().') as total')
-        ->groupBy('mode_paiement')
-        ->orderByDesc('count')
-        ->get();
+    $annee = \App\Models\ESBTPAnneeUniversitaire::getCurrent();
+    $rows = $financesWidgets->encaissementsDuMois();
 
     // Regroupe les modes (ex : "Espèces" et "especes" → même clé canonique)
     // Préserve l'ordre par count décroissant
     $aggregated = [];
     foreach ($rows as $row) {
-        $raw = (string) ($row->mode_paiement ?? '');
-        if ($raw === '' || (int) $row->count === 0) {
+        $raw = trim((string) $row->mode_paiement) ?: 'Non précisé';
+        if ((int) $row->count === 0) {
             continue;
         }
 
@@ -55,7 +40,7 @@
 
 <x-dw-widget-list
     :icon="$widget['icon'] ?? 'fa-list-ul'"
-    :label="$widget['label']"
+    :label="$widget['label'] . ($annee ? ' · ' . $annee->name : '')"
     :color="$widget['color'] ?? 'primary'"
 >
     @forelse ($aggregated as $mode)
@@ -73,7 +58,7 @@
     @empty
         <li class="dw-widget-list-empty">
             <i class="fas fa-inbox"></i>
-            Aucun paiement validé ce mois
+            {{ $annee ? 'Aucun paiement validé ce mois' : 'Année à définir' }}
         </li>
     @endforelse
 </x-dw-widget-list>

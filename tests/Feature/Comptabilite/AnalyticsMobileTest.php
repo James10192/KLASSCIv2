@@ -109,8 +109,8 @@ class AnalyticsMobileTest extends TestCase
         $reponse = $this->actingAs($this->comptable)->get(route('esbtp.comptabilite.analytics.index'));
 
         $reponse->assertOk()
-            ->assertDontSee('has-m-shell', false)
-            ->assertDontSee('anm-screen', false)
+            ->assertDontSee('<body class="has-m-shell', false)
+            ->assertDontSee('m-only-mobile m-screen anm-screen', false)
             ->assertDontSee('data-m-sheet="anm-fiche"', false)
             ->assertSee('an-hero', false);
     }

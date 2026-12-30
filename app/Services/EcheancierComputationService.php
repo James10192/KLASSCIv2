@@ -59,8 +59,12 @@ class EcheancierComputationService
         ESBTPInscription $inscription,
         Collection $categories,
         Collection $configurations,
-        Collection $subscriptions
+        Collection $subscriptions,
+        bool $simulationTarifaire = false,
     ): array {
+        // Le simulateur de tarifs inclut le catalogue. Un échéancier de
+        // recouvrement ne peut engager que les souscriptions individuelles.
+        $subscriptions = $subscriptions->reject(fn ($s) => isset($s->is_active) && ! $s->is_active);
         $items = [];
         $dueLines = [];
         $itemCounter = 0;
@@ -71,20 +75,28 @@ class EcheancierComputationService
         // l'inscription une fois par appel.
         $fiches = $this->fichesDesCategories($categories);
         $eleve = $this->lireInscription($inscription);
-        $souscriptionParCategorie = $this->premiereSouscriptionParCategorie($subscriptions);
+        $parCategorie = $subscriptions->groupBy('frais_category_id');
 
         foreach ($fiches as $category) {
             if (!$category->obligatoire) {
                 continue;
             }
 
-            $subscription = $souscriptionParCategorie[(string) $category->id] ?? null;
-            if ($subscription && $subscription->satisfied_in_kind) {
+            $contrats = $parCategorie->get($category->id);
+            if ($contrats === null) {
+                if ($simulationTarifaire) {
+                    [$items[], $projectedLines] = $this->itemObligatoire($eleve, $category, null, $configurations, ++$itemCounter);
+                    array_push($dueLines, ...$projectedLines);
+                }
                 continue;
             }
-
-            [$items[], $projectedLines] = $this->itemObligatoire($eleve, $category, $subscription, $configurations, ++$itemCounter);
-            $dueLines = array_merge($dueLines, $projectedLines);
+            foreach ($contrats as $subscription) {
+                if ($subscription->satisfied_in_kind) {
+                    continue;
+                }
+                [$items[], $projectedLines] = $this->itemObligatoire($eleve, $category, $subscription, $configurations, ++$itemCounter);
+                array_push($dueLines, ...$projectedLines);
+            }
         }
 
         $optionalSubscriptions = $subscriptions->filter(function ($subscription) use ($fiches) {
@@ -99,7 +111,7 @@ class EcheancierComputationService
             }
 
             [$items[], $projectedLines] = $this->itemOptionnel($eleve, $category, $subscription, ++$itemCounter);
-            $dueLines = array_merge($dueLines, $projectedLines);
+            array_push($dueLines, ...$projectedLines);
         }
 
         return [
@@ -145,21 +157,6 @@ class EcheancierComputationService
     }
 
     /**
-     * Premiere souscription par categorie, comme firstWhere('frais_category_id', …).
-     *
-     * @return array<string, mixed>
-     */
-    private function premiereSouscriptionParCategorie(Collection $subscriptions): array
-    {
-        $parCategorie = [];
-        foreach ($subscriptions as $souscription) {
-            $parCategorie[(string) $souscription->frais_category_id] ??= $souscription;
-        }
-
-        return $parCategorie;
-    }
-
-    /**
      * Un frais obligatoire : son item et ses tranches projetees.
      *
      * @return array{0: array<string, mixed>, 1: array<int, array<string, mixed>>}
@@ -170,7 +167,7 @@ class EcheancierComputationService
         $configuration = $fiche?->modele;
 
         if ($subscription) {
-            $amount = (float) $subscription->amount;
+            $amount = (float) $subscription->chargedAmount();
             $sourceType = 'subscription_override';
             $sourceId = (int) $subscription->id;
         } else {
@@ -218,7 +215,7 @@ class EcheancierComputationService
     private function itemOptionnel(\stdClass $eleve, object $category, $subscription, int $itemCounter): array
     {
         $inscription = $eleve->modele;
-        $amount = round(max(0, (float) $subscription->amount), 2);
+        $amount = round(max(0, (float) $subscription->chargedAmount()), 2);
 
         $option = $subscription->relationLoaded('selectedOption')
             ? $subscription->selectedOption
@@ -266,26 +263,38 @@ class EcheancierComputationService
      * @param array{items: array<int, array<string, mixed>>, due_lines: array<int, array<string, mixed>>} $schedule
      * @return array<string, mixed>
      */
-    public function computeOverdueForSchedule(array $schedule, Collection $validatedPayments, ?Carbon $asOf = null): array
+    public function computeOverdueForSchedule(array $schedule, Collection $validatedPayments, ?Carbon $asOf = null, ?array $netsParFrais = null, ?float $netAnnuel = null): array
     {
         $asOf = $asOf ?: now();
         $dueLines = $schedule['due_lines'] ?? [];
+        // Même une simulation transmise par erreur ne crée aucune créance.
+        $projections = [];
+        foreach ($schedule['items'] ?? [] as $item) {
+            if (($item['source_type'] ?? null) === 'configuration' && isset($item['item_key'])) {
+                $projections[$item['item_key']] = true;
+            }
+        }
+        if ($projections) {
+            $dueLines = array_values(array_filter($dueLines,
+                static fn ($line) => ! isset($projections[$line['item_key'] ?? ''])));
+        }
 
         // Un versement « reliquat » éteint une dette d'une année antérieure
         // (montant_regle du reliquat) : l'imputer aussi aux frais de l'année le
         // compterait deux fois. Filtré ici, une seule fois, pour tous les
         // appelants (relances, snapshots, analytics) — cf. scopeHorsReliquat.
         $validatedPayments = $validatedPayments
-            ->reject(fn ($p) => ($p->type_paiement ?? null) === 'reliquat')
+            ->reject(fn ($p) => ($p->type_paiement ?? null) === 'reliquat' || ($p->status ?? 'validé') !== 'validé' || ($p->deleted_at ?? null) !== null)
             ->values();
 
-        $allocatedLines = $this->allocation->allocate($dueLines, $validatedPayments);
+        $allocatedLines = $this->allocation->allocate($dueLines, $validatedPayments, $netsParFrais);
 
         $totalDue = round(collect($allocatedLines)->sum(fn ($line) => (float) ($line['amount'] ?? 0)), 2);
         $totalPaidOnSchedule = round(collect($allocatedLines)->sum(fn ($line) => (float) ($line['paid_amount'] ?? 0)), 2);
-        $totalPaidValidated = round(\App\Models\ESBTPPaiement::netStudentPaidFrom($validatedPayments), 2);
-        $remainingTotal = round(max(0, $totalDue - $totalPaidOnSchedule), 2);
-        $creditAmount = round(max(0, $totalPaidOnSchedule - $totalDue), 2);
+        $totalPaidValidated = round($netAnnuel ?? \App\Models\ESBTPPaiement::netStudentPaidFrom($validatedPayments), 2);
+        $annuel = \App\Services\Finances\SoldeAnnuel::calculer($totalDue, $totalPaidValidated, $totalPaidOnSchedule);
+        $remainingTotal = $annuel['reste_annuel'];
+        $creditAmount = $annuel['credit'];
 
         $expectedDueToDate = 0.0;
         $paidDueToDate = 0.0;
@@ -313,7 +322,12 @@ class EcheancierComputationService
 
         $expectedDueToDate = round($expectedDueToDate, 2);
         $paidDueToDate = round($paidDueToDate, 2);
-        $overdueAmount = round(max(0, $expectedDueToDate - $paidDueToDate), 2);
+        // Un surplus sur un autre poste attend une décision de ventilation.
+        // Il ne doit jamais déclencher une relance au-delà du solde de la fiche.
+        $overdueAmount = min($remainingTotal, round(max(0, $expectedDueToDate - $paidDueToDate), 2));
+        if ($overdueAmount <= 0) {
+            $oldestOverdueDate = null;
+        }
         $overdueDays = $overdueAmount > 0 && $oldestOverdueDate
             ? max(0, $oldestOverdueDate->diffInDays($asOf, false))
             : 0;
@@ -357,12 +371,15 @@ class EcheancierComputationService
             'total_paid_validated' => $totalPaidValidated,
             'remaining_total' => $remainingTotal,
             'credit_amount' => $creditAmount,
+            'unallocated_amount' => $annuel['a_ventiler'],
+            'balance' => $annuel['solde_annuel'],
+            'remaining_by_fee' => round(max(0, $totalDue - $totalPaidOnSchedule), 2),
             'expected_due_to_date' => $expectedDueToDate,
             'paid_due_to_date' => $paidDueToDate,
             'overdue_amount' => $overdueAmount,
             'overdue_days' => $overdueDays,
             'is_overdue' => $overdueAmount > 0,
-            'overdue_since' => $oldestOverdueDate?->toDateString(),
+            'overdue_since' => $overdueAmount > 0 ? $oldestOverdueDate?->toDateString() : null,
             'categories' => $categoriesSummary,
             'as_of' => $asOf->toDateString(),
         ];

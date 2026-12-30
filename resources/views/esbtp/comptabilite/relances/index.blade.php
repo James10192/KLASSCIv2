@@ -944,7 +944,7 @@
             <div class="rl-hero-kpi" title="Total impaye (paiements valides uniquement)">
                 <div class="rl-hero-kpi-head">
                     <i class="fas fa-coins"></i>
-                    <span class="rl-hero-kpi-label">Total impayé</span>
+                    <span class="rl-hero-kpi-label">Échu avec reports</span>
                 </div>
                 <div class="rl-hero-kpi-value is-amount">
                     <span id="kpi-total-impaye">{{ number_format($kpis['total_impaye'], 0, ',', ' ') }}</span>

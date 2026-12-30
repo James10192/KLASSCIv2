@@ -846,8 +846,14 @@ class ESBTPInscriptionController extends Controller
         // 105 000 F d'excedent qui n'apparaissaient nulle part ailleurs.
         //
         // Un seul appel remplace une requete par categorie.
-        $payeParCategorie = \App\Models\ESBTPPaiement::netPaidByCategory($inscription->id);
+        $payeParCategorie = $canViewFinancials
+            ? \App\Models\ESBTPPaiement::netPaidByCategory($inscription->id)
+            : collect();
 
+
+        $bilanAnnuel = $canViewFinancials
+            ? \App\Services\Finances\BilanAnnuelInscription::calculer($subscriptions, $inscription->paiements, $payeParCategorie)
+            : null;
 
         // Traiter les frais obligatoires (utiliser les souscriptions individuelles)
         foreach ($mandatoryCategories as $category) {
@@ -943,6 +949,12 @@ class ESBTPInscriptionController extends Controller
             return $item["is_mandatory"];
         });
 
+        $situationFinanciereEtudiant = $canViewFinancials
+            ? app(\App\Services\Finances\SituationFinanciereEtudiant::class)
+                ->pour((int) $inscription->etudiant_id, (int) $inscription->id)
+            : null;
+        $reportsOuverts = collect($situationFinanciereEtudiant['reliquats'] ?? [])->pluck('reliquat_id');
+
         // Récupérer les reliquats pour cette inscription
         // Reliquats entrants (provenant d'inscriptions précédentes)
         $reliquatsEntrants = \App\Models\ESBTPReliquatDetail::where(
@@ -954,6 +966,7 @@ class ESBTPInscriptionController extends Controller
                 "fraisSubscription.fraisCategory",
                 "fraisSubscription.selectedOption",
             ])
+            ->whereIn('id', $reportsOuverts)
             ->actifs()
             ->get();
 
@@ -969,12 +982,21 @@ class ESBTPInscriptionController extends Controller
             ])
             ->get();
 
+        // Les lignes bureau et les cartes mobiles partagent la même lecture groupée.
+        $attentesParReliquat = $reliquatsEntrants->isEmpty() ? [] : \App\Models\ESBTPPaiement::query()
+            ->where('type_paiement', 'reliquat')
+            ->whereIn('reliquat_detail_id', $reliquatsEntrants->modelKeys())
+            ->where('status', 'en_attente')->encaissements()
+            ->groupBy('reliquat_detail_id')
+            ->selectRaw('reliquat_detail_id, SUM(montant) AS net')
+            ->pluck('net', 'reliquat_detail_id')->all();
+
         // Statistiques reliquats
         $statistiquesReliquats = [
             "total_reliquats_entrants" => $reliquatsEntrants->sum(
                 "solde_restant",
             ),
-            "total_reliquats_sortants" => $reliquatsSortants->sum(
+            "total_reliquats_sortants" => $reliquatsSortants->whereIn('id', $reportsOuverts)->sum(
                 "solde_restant",
             ),
             "nombre_reliquats_actifs" => $reliquatsEntrants
@@ -1049,10 +1071,6 @@ class ESBTPInscriptionController extends Controller
                 ]);
         }
 
-        $situationFinanciereEtudiant = $canViewFinancials
-            ? app(\App\Services\Finances\SituationFinanciereEtudiant::class)
-                ->pour((int) $inscription->etudiant_id, (int) $inscription->id)
-            : null;
         $anneeCourante = ESBTPAnneeUniversitaire::where('is_current', true)->first();
 
         // Other inscriptions for this student (excluding current)
@@ -1095,6 +1113,8 @@ class ESBTPInscriptionController extends Controller
                 "canViewFinancials",
                 "attentesParCategorie",
                 "situationFinanciereEtudiant",
+                "attentesParReliquat",
+                "bilanAnnuel",
                 "anneeCourante",
                 "otherInscriptions",
                 "btsJourney",
@@ -2367,10 +2387,10 @@ class ESBTPInscriptionController extends Controller
                 // Pas de notes = pas d'analyse possible
             }
 
-            // Calcul du solde (relicat)
-            $totalAttendu = \App\Models\ESBTPFraisSubscription::dueAmountForInscription($inscriptionActive->id);
-            $totalPaye = \App\Models\ESBTPPaiement::netPaidForInscription((int) $inscriptionActive->id);
-            $soldeRestant = max(0, $totalAttendu - $totalPaye);
+            // Les reports sont déjà déduits de leur source dans la situation du dossier.
+            $situation = app(\App\Services\Finances\SituationFinanciereEtudiant::class)
+                ->pour((int) $etudiantId, (int) $inscriptionActive->id);
+            $soldeRestant = $situation['total'];
 
             // Classes proposées
             $decision = $analysis['decision'] ?? 'passage';

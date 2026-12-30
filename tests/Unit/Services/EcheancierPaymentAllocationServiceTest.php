@@ -68,6 +68,17 @@ class EcheancierPaymentAllocationServiceTest extends TestCase
         $this->assertSame(100.0, $byKey['category']['remaining_amount']);
     }
 
+    public function test_une_cible_historique_conserve_sa_tranche_apres_retrait_du_tarif_indicatif(): void
+    {
+        $versement = $this->payment(7, 40000);
+        $versement->target_due_line_key = 'inscription:9:mandatory:7:5:line:2';
+        $lignes = (new EcheancierPaymentAllocationService())->allocate([
+            $this->dueLine('inscription:9:mandatory:7:1:line:1', 7, 50000, '2026-10-01'),
+            $this->dueLine('inscription:9:mandatory:7:1:line:2', 7, 50000, '2026-12-01'),
+        ], collect([$versement]), [7 => 30000]);
+        $this->assertEquals([0, 30000], array_column($lignes, 'paid_amount'));
+    }
+
     private function dueLine(string $key, ?int $categoryId, float $amount, string $dueDate): array
     {
         return [

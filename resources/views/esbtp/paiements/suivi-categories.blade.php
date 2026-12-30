@@ -798,7 +798,7 @@
 
 @section('content')
 @php
-    $anneeNom = \App\Models\ESBTPAnneeUniversitaire::where('is_current', true)->value('name') ?? (date('Y').'-'.(date('Y')+1));
+    $anneeNom = $annees->firstWhere('id', $anneeId)?->name ?? (date('Y').'-'.(date('Y')+1));
     $activeFilters = collect(['filiere_id', 'niveau_id', 'category_id'])
         ->filter(fn($k) => filled(request($k)))
         ->count();
@@ -900,6 +900,9 @@
                 </div>
             </div>
             <form id="suivi-filter-form" method="GET">
+                @if($anneeId)
+                    <input type="hidden" name="annee_id" value="{{ $anneeId }}">
+                @endif
                 <div class="sc-filters-row">
                     <div class="sc-field">
                         <label for="filiere_id">Filière</label>
@@ -1111,6 +1114,8 @@ window.scClearAllFilters = function() {
             for (const [key, value] of data.entries()) {
                 if (value) params[key] = value;
             }
+            const recherche = document.getElementById('suivi-search-input')?.value.trim();
+            if (recherche) params.search = recherche;
             return params;
         }
 
@@ -1753,7 +1758,8 @@ window.loadMore = function(statut, nextPage) {
     const params = {
         ...baseParams,
         page: nextPage,
-        per_page: 20
+        per_page: 20,
+        search: document.getElementById('suivi-search-input')?.value.trim() || ''
     };
 
     debugLog(`📡 DEBUG PAIEMENTS GLOBAL: AJAX vers ${ajaxUrl}`);
