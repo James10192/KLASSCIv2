@@ -16,6 +16,7 @@ use App\Services\BtsBulletinPolicy;
 use App\Services\LMD\LmdJuryDecisionPolicy;
 use App\Services\BulletinService;
 use App\Services\Reinscription\BtsHistoricalDecisionPolicy;
+use App\Services\LMD\ClassesAnnuelles;
 use App\Services\LMD\LmdAcademicRuleProfile;
 use App\Services\LMD\LmdUeAcquisitionPolicy;
 use Illuminate\Support\Facades\DB;
@@ -58,7 +59,7 @@ final class AcademicReferenceVersions
                 throw new InvalidArgumentException('Capture autorisée uniquement pendant l’année universitaire courante.');
             }
             $classe = ESBTPClasse::whereKey($classeId)->lockForUpdate()->firstOrFail();
-            if ((int) $classe->annee_universitaire_id !== $anneeId) {
+            if (! ClassesAnnuelles::correspond($classe, $anneeId)) {
                 throw new InvalidArgumentException('La classe ne correspond pas à cette année.');
             }
             $systeme = $this->systems->normalize($classe->systeme_academique);

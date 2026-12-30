@@ -7,6 +7,11 @@ function departementsLmd(initial, routes) {
         usages: {jurys:'Jurys', resultats:'Résultats', statistiques:'Statistiques', pedagogie:'Pédagogie'},
         query:'', person:'', people:[], lookup:'', openKeys:[], rows:[], counts:[], outside:[],
         review:null, discardYear:null, originSearch:'', unresolved:false, issueSearch:'', conflicts:[],
+        get diagnosticResume() {
+            const {total, classes} = this.state.diagnostic;
+            return total + (total === 1 ? ' inscription active' : ' inscriptions actives')
+                + ' en ' + this.year + ' · ' + classes.length + (classes.length === 1 ? ' classe' : ' classes');
+        },
         get issues() {
             const term=fold(this.issueSearch);
             return term ? this.outside.filter(c=>fold(c.nom+' '+(c.parcours || '')).includes(term)) : this.outside;

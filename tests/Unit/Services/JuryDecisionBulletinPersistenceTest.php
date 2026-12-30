@@ -666,6 +666,33 @@ final class JuryDecisionBulletinPersistenceTest extends OfficialDocumentDatabase
         $this->assertSame(1, $this->service->reprendreLaDerniereComposition($nouveau));
     }
 
+    public function test_la_classe_reutilisee_exclut_les_bulletins_sans_reinscription_et_bloque_la_publication_obsolete(): void
+    {
+        $jury = $this->seedScopedJury();
+        DB::table('esbtp_classes')->where('id', 1)->update(['annee_universitaire_id' => 2]);
+        DB::table('esbtp_inscriptions')->insert([
+            ['classe_id' => 1, 'annee_universitaire_id' => 1, 'etudiant_id' => 10, 'status' => 'active'],
+            ['classe_id' => 1, 'annee_universitaire_id' => 1, 'etudiant_id' => 11, 'status' => 'en_attente'],
+            ['classe_id' => 1, 'annee_universitaire_id' => 2, 'etudiant_id' => 11, 'status' => 'active'],
+        ]);
+        $garde = app(JuryPvIssuanceGuard::class);
+        self::assertFalse($garde->readiness($jury)['ok']);
+        $projection = app(LmdDecisionProjectionService::class);
+        try {
+            $projection->publish($jury, 1);
+            self::fail('Un bulletin hors cohorte ne doit pas être publié.');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('introuvable ou incohérent', $e->getMessage());
+        }
+        self::assertSame(0, DB::table('esbtp_lmd_bulletins')->where('is_published', true)->count());
+        DB::table('esbtp_lmd_jury_decisions')->delete();
+        self::assertSame(1, $this->service->appliquerDecisionsAuto($jury));
+        self::assertSame([10], DB::table('esbtp_lmd_jury_decisions')->pluck('etudiant_id')->all());
+        self::assertTrue($garde->readiness($jury)['ok']);
+        self::assertSame(1, $projection->publish($jury, 1));
+        self::assertSame([100], DB::table('esbtp_lmd_bulletins')->where('is_published', true)->pluck('id')->all());
+    }
+
     private function seedScopedJury(): ESBTPLMDJury
     {
         $jury = $this->seedIssuableJury();

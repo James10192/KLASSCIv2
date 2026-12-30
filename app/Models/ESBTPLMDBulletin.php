@@ -165,13 +165,39 @@ class ESBTPLMDBulletin extends Model
         return $this->hasOne(ESBTPLMDDeliberation::class, 'bulletin_id');
     }
 
+    /**
+     * Une classe utilisée hors de son année d’origine ne transporte pas ses
+     * anciens inscrits. Un bulletin isolé ne prouve pas la réinscription.
+     * Dans l’année d’origine, conserver les bulletins historiques importés.
+     */
+    public function scopeCohorteInterannuelle(Builder $query): Builder
+    {
+        return $query->whereExists(function ($classe) {
+            $classe->selectRaw('1')->from('esbtp_classes as source')
+                ->whereColumn('source.id', 'esbtp_lmd_bulletins.classe_id')
+                ->whereNull('source.deleted_at')
+                ->where(function ($annee) {
+                    $annee->whereColumn('source.annee_universitaire_id', 'esbtp_lmd_bulletins.annee_universitaire_id')
+                        ->orWhereExists(function ($inscrits) {
+                            $inscrits->selectRaw('1')->from('esbtp_inscriptions as i')
+                                ->join('esbtp_etudiants as e', 'e.id', '=', 'i.etudiant_id')
+                                ->whereColumn('i.classe_id', 'source.id')
+                                ->whereColumn('i.annee_universitaire_id', 'esbtp_lmd_bulletins.annee_universitaire_id')
+                                ->whereColumn('i.etudiant_id', 'esbtp_lmd_bulletins.etudiant_id')
+                                ->where('i.status', 'active')->whereNull('i.deleted_at')->whereNull('e.deleted_at');
+                        });
+                });
+        });
+    }
+
     public function scopeForJury(Builder $query, ESBTPLMDJury $jury): Builder
     {
         return $query
             ->where('annee_universitaire_id', $jury->annee_universitaire_id)
             ->when($jury->parcours_id, fn (Builder $builder, int $parcoursId) => $builder->where('parcours_id', $parcoursId))
             ->when($jury->classe_id, fn (Builder $builder, int $classeId) => $builder->where('classe_id', $classeId))
-            ->when($jury->semestre, fn (Builder $builder, int $semestre) => $builder->where('semestre', $semestre));
+            ->when($jury->semestre, fn (Builder $builder, int $semestre) => $builder->where('semestre', $semestre))
+            ->when($jury->classe_id, fn (Builder $builder) => $builder->cohorteInterannuelle());
     }
 
     public function getMentionGeneraleAttribute(): ?string

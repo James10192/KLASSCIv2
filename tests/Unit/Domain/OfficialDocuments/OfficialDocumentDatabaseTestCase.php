@@ -106,7 +106,7 @@ abstract class OfficialDocumentDatabaseTestCase extends TestCase
         });
         Schema::create('esbtp_annee_universitaires', function (Blueprint $t): void { $t->id(); $t->string('libelle'); $t->timestamps(); $t->softDeletes(); });
         Schema::create('esbtp_lmd_parcours', function (Blueprint $t): void { $t->id(); $t->string('name'); $t->string('code'); $t->timestamps(); $t->softDeletes(); });
-        Schema::create('esbtp_classes', function (Blueprint $t): void { $t->id(); $t->string('name'); $t->unsignedBigInteger('parcours_id')->nullable(); $t->timestamps(); $t->softDeletes(); });
+        Schema::create('esbtp_classes', function (Blueprint $t): void { $t->id(); $t->unsignedBigInteger('annee_universitaire_id')->default(1); $t->string('name'); $t->unsignedBigInteger('parcours_id')->nullable(); $t->timestamps(); $t->softDeletes(); });
         Schema::create('esbtp_lmd_sessions', function (Blueprint $t): void { $t->id(); $t->string('libelle'); $t->timestamps(); $t->softDeletes(); });
         Schema::create('esbtp_etudiants', function (Blueprint $t): void { $t->id(); $t->string('matricule'); $t->string('nom'); $t->string('prenoms'); $t->timestamps(); $t->softDeletes(); });
         // La cohorte d'un jury de classe lit aussi les inscriptions actives.

@@ -36,7 +36,7 @@ class ReleveDetailleAssembler
     /** Sans jury : la classe entière, ou un seul étudiant. */
     public function pourClasseLmd(ESBTPClasse $classe, ESBTPAnneeUniversitaire $annee, int $semestre, ?int $etudiantId = null): array
     {
-        return $this->lmd(ESBTPLMDBulletin::query()
+        return $this->lmd(ESBTPLMDBulletin::query()->cohorteInterannuelle()
             ->where('classe_id', $classe->id)->where('annee_universitaire_id', $annee->id)->where('semestre', $semestre)
             ->when($etudiantId, fn ($q, $id) => $q->where('etudiant_id', $id)), $classe, $annee, $semestre);
     }

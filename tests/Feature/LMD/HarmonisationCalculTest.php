@@ -112,6 +112,8 @@ class HarmonisationCalculTest extends TestCase
     private function fixtureDossiers(): array
     {
         config(['database.default' => 'jury_calc', 'database.connections.jury_calc' => ['driver' => 'sqlite', 'database' => ':memory:']]);
+        DB::statement('CREATE TABLE esbtp_classes(id INTEGER PRIMARY KEY, annee_universitaire_id INTEGER, deleted_at TEXT)');
+        DB::table('esbtp_classes')->insert(['id' => 2, 'annee_universitaire_id' => 3]);
         DB::statement('CREATE TABLE esbtp_lmd_bulletins(id INTEGER PRIMARY KEY, classe_id INTEGER, annee_universitaire_id INTEGER, semestre INTEGER, etudiant_id INTEGER, moyenne_generale REAL, credits_capitalises INTEGER, credits_totaux INTEGER, is_published INTEGER DEFAULT 0, generation_proof TEXT, deleted_at TEXT)');
         DB::statement('CREATE TABLE esbtp_inscriptions(etudiant_id INTEGER, classe_id INTEGER, annee_universitaire_id INTEGER, status TEXT, deleted_at TEXT)');
         DB::statement('CREATE TABLE esbtp_etudiants(id INTEGER PRIMARY KEY, nom TEXT, prenoms TEXT, matricule TEXT, deleted_at TEXT)');
@@ -133,6 +135,19 @@ class HarmonisationCalculTest extends TestCase
         $regles = ['mapping' => ['td' => ['devoir'], 'cm' => ['examen'], 'tp' => []]];
 
         return [$jury, $calcul, $regles];
+    }
+
+    public function test_classe_reutilisee_le_bulletin_ne_remplace_pas_une_inscription_active(): void
+    {
+        [$jury, $calcul, $regles] = $this->fixtureDossiers();
+        DB::table('esbtp_classes')->where('id', 2)->update(['annee_universitaire_id' => 2]);
+        $inscription = ['classe_id' => 2, 'etudiant_id' => 9, 'annee_universitaire_id' => 3, 'status' => 'active'];
+        foreach ([['annee_universitaire_id' => 2], ['status' => 'en_attente'], ['deleted_at' => now()]] as $ecart) {
+            DB::table('esbtp_inscriptions')->insert($ecart + $inscription);
+        }
+        self::assertSame([10], array_column($calcul->dossiers($jury, $regles), 'etudiant_id'));
+        DB::table('esbtp_inscriptions')->insert([$inscription, $inscription]);
+        self::assertSame([9, 10], array_column($calcul->dossiers($jury, $regles), 'etudiant_id'));
     }
 
     public function test_dossiers_en_lectures_groupees_et_inscrit_sans_bulletin(): void

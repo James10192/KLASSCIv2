@@ -198,7 +198,7 @@ class JuryPvIssuanceGuard
         $inscrits = $jury->classe_id
             ? ESBTPInscription::query()->where('classe_id', $jury->classe_id)
                 ->where('annee_universitaire_id', $jury->annee_universitaire_id)
-                ->where('status', 'active')->orderBy('id')->lockForUpdate()->pluck('etudiant_id')
+                ->where('status', 'active')->whereHas('etudiant')->orderBy('id')->lockForUpdate()->pluck('etudiant_id')
             : collect();
         $bulletins = ESBTPLMDBulletin::query()->forJury($jury)->orderBy('etudiant_id')->lockForUpdate()->get();
         $sheets = $this->gradeSheetQuery($jury)->orderBy('id')->lockForUpdate()->get();

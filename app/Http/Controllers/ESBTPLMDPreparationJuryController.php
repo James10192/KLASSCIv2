@@ -108,14 +108,14 @@ class ESBTPLMDPreparationJuryController extends Controller
 
     private function inscrits(int $anneeId, Collection $classeIds): Collection
     {
-        return ESBTPInscription::query()
+        return ESBTPInscription::query()->whereHas('etudiant')
             ->where('annee_universitaire_id', $anneeId)->where('status', 'active')->whereIn('classe_id', $classeIds)
             ->groupBy('classe_id')->selectRaw('classe_id, count(distinct etudiant_id) as total')->toBase()->pluck('total', 'classe_id');
     }
 
     private function effectifs(int $anneeId)
     {
-        return ESBTPLMDBulletin::query()
+        return ESBTPLMDBulletin::query()->cohorteInterannuelle()
             ->where('annee_universitaire_id', $anneeId)->whereNotNull('classe_id')->whereNotNull('semestre')
             ->groupBy('classe_id', 'semestre')->selectRaw('classe_id, semestre, count(*) as total');
     }

@@ -22,6 +22,6 @@ class ESBTPLMDBulletinJuryScopeTest extends TestCase
         $query = ESBTPLMDBulletin::query()->forJury($jury);
 
         $this->assertStringContainsString('parcours_id', $query->toSql());
-        $this->assertSame([10, 20, 30, 4], $query->getBindings());
+        $this->assertSame([10, 20, 30, 4, 'active'], $query->getBindings());
     }
 }

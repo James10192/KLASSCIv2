@@ -21,7 +21,7 @@ class LmdPvAnnuelAssembler
         $bulletins = ESBTPLMDBulletin::query()
             ->with(['etudiant', 'resultatsUEs.uniteEnseignement', 'resultatsUEs.resultatsECUEs.matiere'])
             ->where('annee_universitaire_id', $jury->annee_universitaire_id)
-            ->when($jury->classe_id, fn ($q) => $q->where('classe_id', $jury->classe_id))
+            ->when($jury->classe_id, fn ($q) => $q->where('classe_id', $jury->classe_id)->cohorteInterannuelle())
             ->when($jury->parcours_id, fn ($q) => $q->where('parcours_id', $jury->parcours_id))
             ->orderBy('etudiant_id')
             ->orderBy('semestre')

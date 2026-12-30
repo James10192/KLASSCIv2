@@ -48,6 +48,9 @@
             <label class="jhm-check"><input type="checkbox" x-ref="grouping" x-model="state.actif" @change="touch()" :disabled="busy">Regrouper les jurys par département</label>
         @endif
     </div>
+    @if($etat['droits']['manage'])
+        @include('esbtp.lmd.departements.diagnostic')
+    @endif
     @include('esbtp.lmd.departements.preparation')
     <div class="dpt-work" x-show="state.annee">
         <aside class="jhm-stack">

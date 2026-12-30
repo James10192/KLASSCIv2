@@ -1064,7 +1064,7 @@ class LMDBulletinService
      */
     public function calculerRangsClasse(int $classeId, int $anneeUniversitaireId, int $semestre): void
     {
-        $bulletins = ESBTPLMDBulletin::where('classe_id', $classeId)
+        $bulletins = ESBTPLMDBulletin::where('classe_id', $classeId)->cohorteInterannuelle()
             ->where('annee_universitaire_id', $anneeUniversitaireId)
             ->where('semestre', $semestre)
             ->whereNotNull('moyenne_generale')
@@ -1098,7 +1098,7 @@ class LMDBulletinService
      */
     public function calculerStatsPromo(int $classeId, int $anneeUniversitaireId, int $semestre): void
     {
-        $bulletinIds = ESBTPLMDBulletin::where('classe_id', $classeId)
+        $bulletinIds = ESBTPLMDBulletin::where('classe_id', $classeId)->cohorteInterannuelle()
             ->where('annee_universitaire_id', $anneeUniversitaireId)
             ->where('semestre', $semestre)
             ->pluck('id');
