@@ -46,4 +46,3 @@ Les 100 lignes présentes à c04fe06e sont regroupées en 20 annonces par métie
 Les 25 demandes des 18 et 19 décembre sont regroupées dans les 21 entrées de décembre consacrées aux diplômes, aux bilans, aux plannings, aux inscriptions, aux notes et aux résultats. Six comparatifs illustrent les changements dans la fenêtre Nouveautés.
 
 [Changelog public français et anglais](https://github.com/James10192/klassci-landing/commit/0615da13ef55c5caa63c3043b65f5ae3a2e0d29c) publié par la PR 75.
-- LMD — Repérez les classes d’une autre année et leurs inscriptions actives dans Départements. Les jurys et le suivi distinguent désormais chaque année d’inscription.

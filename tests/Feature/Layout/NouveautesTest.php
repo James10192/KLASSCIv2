@@ -36,6 +36,10 @@ class NouveautesTest extends TestCase
             self::assertNotContains($jury, $titres());
         }
         self::assertContains($arbre, $titres());
+        $diagnostic = 'Repérer les classes d’une autre année';
+        self::assertNotContains($diagnostic, $titres());
+        $compte->givePermissionTo(Permission::findOrCreate('lmd.departements.manage', 'web'));
+        self::assertContains($diagnostic, $titres());
         $compte->givePermissionTo(Permission::findOrCreate('lmd.bulletins.view', 'web'));
         self::assertNotContains($jury, $titres());
         $compte->givePermissionTo(Permission::findOrCreate('identity.registrar', 'web'));
