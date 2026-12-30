@@ -53,6 +53,10 @@ class Nouveautes
     {
         return match ($condition) {
             null => true,
+            'preparation_jury_registre' => $utilisateur !== null
+                && $utilisateur->can(['module.lmd.access', 'lmd.jury.view', 'lmd.bulletins.view', 'lmd.bulletins.export.bulk'])
+                && $utilisateur->canAny(['admin.access', 'identity.direct_studies', 'identity.registrar', 'identity.registrar_clerk']),
+            'arbre_departements' => $utilisateur !== null && $utilisateur->can(['module.lmd.access', 'lmd.departements.view']),
             'super_admin' => $utilisateur !== null && $utilisateur->hasRole('superAdmin'),
             'aide' => app(\App\Domain\Support\Services\DisponibiliteSupport::class)->signalement(),
             'reclamations' => app(\App\Domain\Notes\Reclamations\ReglagesReclamations::class)->actives(),
