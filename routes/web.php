@@ -1322,6 +1322,9 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
                 Route::put('/paiements/{paiement}', [App\Http\Controllers\ESBTPPaiementController::class, 'update'])
                     ->whereNumber('paiement')
                     ->name('paiements.update');
+                Route::patch('/paiements/{paiement}/date-reelle', App\Http\Controllers\Comptabilite\RectifierDatePaiement::class)
+                    ->middleware(['can:paiements.antidater', 'throttle:30,1'])
+                    ->whereNumber('paiement')->name('paiements.date-reelle');
             });
 
             // Correction de l'imputation d'un versement deja encaisse.
@@ -1365,11 +1368,13 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
                 Route::get('/paiements/{paiement}/avoir-pdf', [App\Http\Controllers\ESBTP\AvoirPaiementController::class, 'pdf'])
                     ->whereNumber('paiement')
                     ->name('paiements.avoir.pdf')
-                    ->middleware(['permission:paiements.view|paiements.view_own|paiements.avoir', 'throttle:30,1']);
+                    ->middleware(['permission:paiements.view|paiements.view_own|paiements.avoir|paiements.rembourser_trop_percu', 'throttle:30,1']);
 
             // â”€â”€ JOURNAL DE CAISSE OHADA (S1.3)
             Route::prefix('comptabilite/journal-caisse')->name('comptabilite.journal-caisse.')->group(function () {
                 Route::get('/', [App\Http\Controllers\ESBTPJournalCaisseController::class, 'index'])->name('index');
+                Route::get('/excel', [App\Http\Controllers\ESBTPJournalCaisseController::class, 'excel'])
+                    ->middleware(['permission:paiements.export', 'throttle:10,1'])->name('excel');
                 Route::get('/export-pdf', [App\Http\Controllers\ESBTPJournalCaisseController::class, 'exportPdf'])
                     ->middleware('throttle:10,1')
                     ->name('export-pdf');
@@ -1527,6 +1532,13 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
                 Route::get('/inscriptions/duplicates', [ESBTPInscriptionApiController::class, 'duplicates'])->name('inscriptions.duplicates');
                 Route::post('/inscriptions/check-duplicates', [ESBTPInscriptionApiController::class, 'checkDuplicates'])->name('inscriptions.check-duplicates');
                 Route::get('/inscriptions/sous-reserve', [ESBTPInscriptionController::class, 'sousReserveIndex'])->name('inscriptions.sous-reserve');
+                Route::prefix('inscriptions/{inscription}/remboursements')->where(['inscription' => '[0-9]+'])
+                    ->middleware(['can:paiements.rembourser_trop_percu', 'throttle:20,1'])
+                    ->name('inscriptions.remboursements.')->group(function () {
+                        Route::get('/{frais}', [App\Http\Controllers\Comptabilite\RemboursementController::class, 'choix'])
+                            ->whereNumber('frais')->name('choix');
+                        Route::post('/', [App\Http\Controllers\Comptabilite\RemboursementController::class, 'store'])->name('store');
+                    });
                 Route::get('/inscriptions/{inscription}', [ESBTPInscriptionController::class, 'show'])->name('inscriptions.show');
                 Route::get('/inscriptions/{inscription}/situation-financiere/preview', [ESBTPInscriptionPaiementController::class, 'previewSituationFinanciere'])->name('inscriptions.situation-financiere.preview');
                 Route::get('/inscriptions/{inscription}/situation-financiere/pdf', [ESBTPInscriptionPaiementController::class, 'exportSituationFinanciere'])->name('inscriptions.situation-financiere.pdf');

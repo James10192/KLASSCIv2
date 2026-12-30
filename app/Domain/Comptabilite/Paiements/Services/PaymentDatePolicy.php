@@ -39,6 +39,10 @@ class PaymentDatePolicy
             return 'La date du paiement ne peut pas être dans le futur.';
         }
 
+        if ($user && $date->lt($today) && ! $user->can(DateOperationCaisse::ANTIDATER)) {
+            return 'Vous ne pouvez pas saisir un paiement à une date passée.';
+        }
+
         $locked = $this->periodGuard->lockedContext(
             $date,
             $user,
@@ -54,7 +58,7 @@ class PaymentDatePolicy
             );
         }
 
-        if ($user) {
+        if ($user && ! $user->can(DateOperationCaisse::CLOTURE)) {
             return $this->cashSessions->dateValidationMessage(
                 $user,
                 is_string($rawMode) ? $rawMode : null,

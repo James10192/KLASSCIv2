@@ -611,6 +611,10 @@ class EncaisserMobileTest extends TestCase
         $payload = $this->versement(10000);
         $payload['date_paiement'] = now()->subDay()->toDateString();
         $payload['mode_paiement'] = 'Wave';
+        $this->postJson(route('esbtp.paiements.store'), $payload)->assertJsonValidationErrors('date_paiement');
+        Permission::findOrCreate('paiements.antidater', 'web');
+        $this->caissier->givePermissionTo('paiements.antidater');
+        $payload['motif_date'] = 'Versement Wave sur justificatif';
 
         $this->postJson(route('esbtp.paiements.store'), $payload)
             ->assertOk()
@@ -646,6 +650,9 @@ class EncaisserMobileTest extends TestCase
         $date = now()->subDay()->toDateString();
 
         $payload = $this->versement(10000);
+        Permission::findOrCreate('paiements.antidater', 'web');
+        $this->caissier->givePermissionTo('paiements.antidater');
+        $payload['motif_date'] = 'Versement espèces sur justificatif';
         $payload['date_paiement'] = $date;
 
         $this->postJson(route('esbtp.paiements.store'), $payload)

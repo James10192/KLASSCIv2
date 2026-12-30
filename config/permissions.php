@@ -1203,6 +1203,24 @@ return [
             'icon' => 'fa-right-left',
         ],
 
+        'paiements.rembourser_trop_percu' => [
+            'label' => 'Effectuer un remboursement de trop-perçu et imprimer la décharge',
+            'description' => 'Sur un dossier accessible, enregistrer la remise effective, dans la limite du trop-perçu validé sur le frais choisi.',
+            'group' => 'Paiements',
+            'icon' => 'fa-hand-holding-dollar',
+        ],
+        'paiements.antidater' => [
+            'label' => 'Saisir un paiement ou remboursement à sa date réelle passée',
+            'description' => 'Autorise une date antérieure avec motif. Les contrôles de caisse et de période restent applicables.',
+            'group' => 'Paiements',
+            'icon' => 'fa-calendar-days',
+        ],
+        'paiements.regulariser_caisse_cloturee' => [
+            'label' => 'Régulariser une opération après clôture de caisse',
+            'description' => 'Permet une écriture justifiée sur une journée clôturée. Conserve la clôture originale, exige aussi le droit d’antidater pour un jour passé.',
+            'group' => 'Paiements',
+            'icon' => 'fa-lock',
+        ],
         'paiements.avoir' => [
             'label' => 'Émettre un avoir (crédit ou remboursement)',
             'description' => 'Pièce inverse liée à un paiement validé. Crédit = réduit le dû sans sortir de caisse. Remboursement = sortie de caisse au journal du jour. Porte sur N\'IMPORTE QUEL versement, y compris ceux d\'un autre agent.',

@@ -128,6 +128,13 @@ class ModeReglementController extends Controller
             return $this->repondre($request, 'error', 'Un avoir existe sur ce versement : la correction du financeur passe par la réconciliation comptable.');
         }
 
+        try {
+            app(\App\Domain\Comptabilite\Paiements\Services\DateOperationCaisse::class)
+                ->verifierCorrection($request->user(), $paiement, $paiement->date_paiement->toDateString(), $nouveau, $valide['motif']);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return $this->repondre($request, 'error', $e->getMessage());
+        }
+
         $ancienLibelle = $paiement->libelleModeDocument() ?? $ancien;
         app(RattachementPriseEnCharge::class)->appliquer($paiement, $nouveau, $nouvelId);
         $paiement->save();

@@ -97,13 +97,13 @@ class PaiementDetailleExport implements FromCollection, WithHeadings, WithMappin
             $etu = $paiement->etudiant;
             $row = [
                 'date' => $paiement->date_paiement?->format('d/m/Y'),
-                'recu' => $paiement->numero_recu,
+                'recu' => $paiement->isAvoir() ? ($paiement->numero_avoir ?: $paiement->numero_recu) : $paiement->numero_recu,
                 'matricule' => $etu?->matricule,
                 'nom' => $etu ? trim(($etu->nom ?? '') . ' ' . ($etu->prenoms ?? '')) : null,
                 'classe' => $paiement->inscription?->classe?->name,
                 'annee' => $paiement->inscription?->anneeUniversitaire?->name,
                 'mode' => $paiement->libelleModeDocument(),
-                'montant' => (float) ($paiement->montant ?? 0),
+                'montant' => $paiement->montantCaisseSigne(),
                 'statut' => $paiement->status ?? $paiement->statut ?? '',
             ];
             if ($showCreator) {

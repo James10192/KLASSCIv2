@@ -333,7 +333,7 @@
                 </div>
                 <div class="ps-date">
                     <i class="fas fa-calendar-day"></i>
-                    {{ $paiement->date_paiement ? $paiement->date_paiement->format('d/m/Y') : '—' }}
+                    <span id="ps-date-effective">{{ $paiement->date_paiement ? $paiement->date_paiement->format('d/m/Y') : '—' }}</span>
                     @if($paiement->created_at)
                         <span class="ps-date-time" title="Heure réelle de création de cette saisie"> · Saisi à {{ $paiement->created_at->format('H:i') }}</span>
                     @endif
@@ -367,7 +367,13 @@
                 </div>
                 @endif
 
-                @can('paiements.edit')
+                @if($paiement->status === 'en_attente' && ! $paiement->isAvoir() && ! $paiement->reconciliation_locked_at
+                    && $paiement->type_paiement !== 'reliquat' && $paiement->date_paiement && auth()->user()->can('paiements.edit'))
+                    @can('paiements.antidater')
+                        @include('esbtp.paiements.partials.rectifier-date')
+                    @endcan
+                @endif
+                @can('paiements.manage')
                 <a href="{{ route('esbtp.paiements.edit', $paiement->id) }}" class="ps-btn warning">
                     <i class="fas fa-edit"></i> Modifier
                 </a>

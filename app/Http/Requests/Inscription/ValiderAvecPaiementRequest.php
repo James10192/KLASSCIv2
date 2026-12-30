@@ -19,7 +19,8 @@ class ValiderAvecPaiementRequest extends FormRequest
             'mode_paiement' => ['required', \Illuminate\Validation\Rule::in(\App\Enums\ModePaiement::values())],
             'organisme_financeur_id' => \App\Services\Finances\RattachementPriseEnCharge::REGLE,
             'reference_paiement' => 'nullable|string|max:100',
-            'date_paiement' => 'required|date',
+            'date_paiement' => 'required|date_format:Y-m-d',
+            'motif_date' => 'nullable|string|min:10|max:300',
             'observations' => 'nullable|string|max:500',
         ];
     }

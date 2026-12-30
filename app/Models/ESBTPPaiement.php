@@ -622,6 +622,15 @@ class ESBTPPaiement extends Model implements Auditable
         return max(0.0, $encaisse - $avoirs);
     }
 
+    public function montantCaisseSigne(): float
+    {
+        if (! $this->isAvoir()) {
+            return (float) $this->montant;
+        }
+
+        return $this->avoir_kind === 'refund' ? -(float) $this->montant : 0.0;
+    }
+
     public static function netCashFrom($paiements): float
     {
         $items = collect($paiements);

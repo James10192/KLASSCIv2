@@ -17,6 +17,7 @@ use App\Http\Requests\Paiement\UpdatePaiementRequest;
 use App\Services\Frais\RepartitionDuVersement;
 use App\Services\PaymentFilterService;
 use App\Services\MobileMoneyPaymentGuard;
+use App\Domain\Comptabilite\Paiements\Services\DateOperationCaisse;
 use App\Services\PaymentStatsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -492,9 +493,6 @@ class ESBTPPaiementController extends Controller
             'Ce mode de paiement n est pas autorise pour votre role.'
         );
 
-        app(\App\Services\Caisse\CashSessionService::class)
-            ->assertEspecesAutorisees($request->user(), $request->input('mode_paiement'), $request->input('date_paiement'));
-
         $validated = $request->validated();
 
         // Un verrou de ligne par inscription, commun au store PC/mobile.
@@ -504,6 +502,14 @@ class ESBTPPaiementController extends Controller
         DB::beginTransaction();
         try {
             $inscription = ESBTPInscription::query()->lockForUpdate()->findOrFail($validated['inscription_id']);
+
+            $traceDate = app(DateOperationCaisse::class)->verifier(
+                $request->user(), $validated['date_paiement'], $validated['mode_paiement'], $validated['motif_date'] ?? null
+            );
+            unset($validated['motif_date']);
+            if ($traceDate) {
+                $validated['metadata'] = ['regularisations' => [$traceDate]];
+            }
 
             return $this->storeSousVerrou($request, $repartition, $validated, $inscription, $niveauInitial);
         } finally {
@@ -723,8 +729,6 @@ class ESBTPPaiementController extends Controller
             // La transaction et le verrou d'inscription sont déjà ouverts.
             // Générer un numéro de reçu
             $numeroRecu = ESBTPPaiement::genererNumeroRecu();
-
-            // Créer le paiement
             $paiement = new ESBTPPaiement($validated);
             $paiement->annee_universitaire_id = $inscription->annee_universitaire_id;
             $categoryName = mb_strtolower($paiement->appliquerMotifAutomatique($allocations));
@@ -1014,7 +1018,13 @@ class ESBTPPaiementController extends Controller
             $generique = \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE;
             $concerneFinanceur = $paiement->mode_paiement === $generique
                 || $validated['mode_paiement'] === $generique;
-            if ($concerneFinanceur) {
+            $dateModifiee = $paiement->date_paiement?->toDateString() !== $validated['date_paiement'];
+            $modeModifie = $paiement->mode_paiement !== $validated['mode_paiement'];
+            if ($dateModifiee || $modeModifie || $concerneFinanceur) {
+                if ($dateModifiee && $paiement->date_paiement?->isPast() && ! $paiement->date_paiement->isToday()
+                    && ! $request->user()->can(DateOperationCaisse::ANTIDATER)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['date_paiement' => 'La modification d’un paiement antérieur exige le droit d’antidater.']);
+                }
                 if (! app(MobileMoneyPaymentGuard::class)->allowsMode($request->user(), $validated['mode_paiement'])) {
                     throw \Illuminate\Validation\ValidationException::withMessages([
                         'mode_paiement' => 'Ce mode de paiement n’est pas autorisé.',
@@ -1030,8 +1040,21 @@ class ESBTPPaiementController extends Controller
                 if ($dateMessage !== null) {
                     throw \Illuminate\Validation\ValidationException::withMessages(['date_paiement' => $dateMessage]);
                 }
-                app(\App\Services\Caisse\CashSessionService::class)
-                    ->assertEspecesAutorisees($request->user(), $validated['mode_paiement'], $validated['date_paiement']);
+                $trace = app(DateOperationCaisse::class)->verifierCorrection(
+                    $request->user(), $paiement, $validated['date_paiement'], $validated['mode_paiement'], $validated['motif_date'] ?? null
+                );
+                if ($dateModifiee && ! $trace && mb_strlen(trim((string) ($validated['motif_date'] ?? ''))) < 10) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['motif_date' => 'Justifiez la correction de la date en 10 caractères minimum.']);
+                }
+                if ($trace || $dateModifiee) {
+                    $meta = $paiement->metadata ?? [];
+                    $meta['regularisations'][] = $trace + [
+                        'ancienne_date' => $paiement->date_paiement?->toDateString(),
+                        'jour' => $validated['date_paiement'], 'motif' => $validated['motif_date'] ?? null,
+                        'agent_id' => $request->user()->id, 'saisi_le' => now()->toIso8601String(),
+                    ];
+                    $paiement->metadata = $meta;
+                }
             }
 
             // Mettre à jour le paiement
@@ -1039,7 +1062,7 @@ class ESBTPPaiementController extends Controller
             $categorieAvant = $paiement->frais_category_id;
             $motifAutomatique = $paiement->motifEstAutomatique();
 
-            $paiement->fill(\Illuminate\Support\Arr::except($validated, ['organisme_financeur_id']));
+            $paiement->fill(\Illuminate\Support\Arr::except($validated, ['organisme_financeur_id', 'motif_date']));
             if ($concerneFinanceur || $paiement->organisme_financeur_id !== null) {
                 app(\App\Services\Finances\RattachementPriseEnCharge::class)->appliquer(
                     $paiement, $validated['mode_paiement'],

@@ -18,6 +18,12 @@ use Throwable;
  */
 class PermissionRegistry
 {
+    public const CAISSE_EXPLICITE = [
+        \App\Services\Frais\RembourserTropPercu::DROIT,
+        \App\Domain\Comptabilite\Paiements\Services\DateOperationCaisse::ANTIDATER,
+        \App\Domain\Comptabilite\Paiements\Services\DateOperationCaisse::CLOTURE,
+    ];
+
     /** Cache des aliases inversés : alias => canonical */
     private ?array $aliasMapCache = null;
 
@@ -228,7 +234,7 @@ class PermissionRegistry
         $defaults = config('permissions.role_defaults', [])[$role] ?? [];
 
         if (in_array('*', $defaults, true)) {
-            return $this->all()->keys()->all();
+            return $this->all()->except(self::CAISSE_EXPLICITE)->keys()->all();
         }
 
         return $defaults;

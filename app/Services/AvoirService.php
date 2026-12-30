@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Exceptions\AvoirForbiddenException;
 use App\Helpers\SettingsHelper;
 use App\Models\ESBTPPaiement;
+use App\Models\ESBTPInscription;
+use App\Models\User;
 use App\Services\Frais\RefletAllocationsSurAvoirs;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -25,12 +27,36 @@ class AvoirService
 
     public function issue(ESBTPPaiement $parent, float $montant, string $kind, string $motif, int $userId): ESBTPPaiement
     {
-        return DB::transaction(function () use ($parent, $montant, $kind, $motif, $userId) {
+        return $this->enregistrer($parent, $montant, $kind, $motif, $userId);
+    }
+
+    public function rembourser(ESBTPInscription $inscription, array $donnees, User $agent): ESBTPPaiement
+    {
+        return DB::transaction(function () use ($inscription, $donnees, $agent) {
+            $operation = app(Frais\RembourserTropPercu::class);
+            [$parent, $piece] = $operation->preparer($inscription, $donnees, $agent);
+
+            return $this->enregistrer($parent, $donnees['montant'], self::KIND_REFUND, $donnees['motif'], $agent->id, $piece);
+        });
+    }
+
+    private function enregistrer(ESBTPPaiement $parent, float $montant, string $kind, string $motif, int $userId, ?array $decharge = null): ESBTPPaiement
+    {
+        return DB::transaction(function () use ($parent, $montant, $kind, $motif, $userId, $decharge) {
             // La capacité de crédit dépend des avoirs déjà émis. Elle doit
             // être évaluée sous verrou du paiement parent, pas avant la
             // transaction (deux caisses peuvent émettre en parallèle).
             $parent = ESBTPPaiement::query()->lockForUpdate()->findOrFail($parent->id);
-            $this->assertCanIssue($parent, $montant, $kind, $motif);
+            $this->assertCanIssue($parent, $montant, $kind, $motif, $decharge !== null);
+
+            if ($decharge === null && $kind === self::KIND_REFUND) {
+                try {
+                    app(\App\Domain\Comptabilite\Paiements\Services\DateOperationCaisse::class)
+                        ->verifier(User::findOrFail($userId), today()->toDateString(), $parent->mode_paiement ?: 'espèces', null);
+                } catch (\Illuminate\Validation\ValidationException $e) {
+                    throw new AvoirForbiddenException($e->getMessage());
+                }
+            }
 
             $numero = ESBTPPaiement::genererNumeroRecu('AV');
 
@@ -60,6 +86,14 @@ class AvoirService
                 // L'archivage ne doit jamais empêcher une écriture corrective.
                 $avoir->organisme_financeur_id = $parent->organisme_financeur_id;
                 $avoir->organisme_financeur_libelle = $parent->organisme_financeur_libelle;
+            }
+            if ($decharge !== null) {
+                $avoir->date_paiement = $decharge['date'];
+                $avoir->mode_paiement = $decharge['mode'];
+                $avoir->frais_category_id = $decharge['frais_id'];
+                $avoir->metadata = ['decharge' => $decharge];
+                $avoir->created_by = $userId;
+                $avoir->validateur_id = $userId;
             }
             $avoir->save();
 
@@ -109,7 +143,7 @@ class AvoirService
         return null;
     }
 
-    private function assertCanIssue(ESBTPPaiement $parent, float $montant, string $kind, string $motif): void
+    private function assertCanIssue(ESBTPPaiement $parent, float $montant, string $kind, string $motif, bool $pieceDistincte = false): void
     {
         if ($parent->isAvoir()) {
             throw new AvoirForbiddenException('Impossible d\'émettre un avoir sur un avoir.');
@@ -136,6 +170,12 @@ class AvoirService
             throw new AvoirForbiddenException(
                 'Montant supérieur au reliquat avoir disponible ('.number_format($available, 0, ',', ' ').' FCFA).'
             );
+        }
+
+        // Le reçu d’origine reste intact. La sortie indépendante a sa propre
+        // date contrôlée sous verrou par RembourserTropPercu.
+        if ($pieceDistincte && $kind === self::KIND_REFUND) {
+            return;
         }
 
         if ($parent->reconciliation_locked_at) {

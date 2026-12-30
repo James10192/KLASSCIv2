@@ -33,7 +33,7 @@ use App\Models\ESBTPPaiementAllocation;
  * caisse.
  *
  * Refleter dit la verite dans les deux sens, quel que soit l'ordre des
- * operations. Un avoir PARTIEL est reparti au prorata : rien dans la donnee ne
+ * operations. Un avoir PARTIEL sans frais désigné est réparti au prorata : rien dans la donnee ne
  * dit quel frais l'ecole entend rembourser d'abord, et en decider ici
  * imposerait la reponse d'un etablissement a tous les autres.
  *
@@ -79,7 +79,8 @@ class RefletAllocationsSurAvoirs
     {
         $parent ??= $avoir->parentPaiement;
 
-        $partsParent = $parent
+        $cible = $avoir->metadata['decharge']['frais_id'] ?? null;
+        $partsParent = $parent && ! $cible
             ? ESBTPPaiementAllocation::query()
                 ->where('paiement_id', $parent->id)
                 ->pluck('montant', 'frais_category_id')
@@ -87,7 +88,11 @@ class RefletAllocationsSurAvoirs
                 ->all()
             : [];
 
-        $parts = $this->auProrata($partsParent, round((float) $avoir->montant, 2));
+        // Une décharge vise un seul frais. Une reventilation ultérieure ne peut
+        // pas déplacer la sortie sur une autre prestation.
+        $parts = $cible
+            ? [(int) $cible => (float) $avoir->montant]
+            : $this->auProrata($partsParent, round((float) $avoir->montant, 2));
 
         ESBTPPaiementAllocation::query()
             ->where('paiement_id', $avoir->id)

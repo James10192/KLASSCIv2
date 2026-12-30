@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- **Caisse** — Depuis une inscription, l’agent habilité peut enregistrer la restitution d’un trop-perçu validé, rattacher la sortie à son reçu et imprimer une décharge. L’antidatage et la régularisation après clôture ont chacun leur permission. Le journal, son PDF et son fichier Excel déduisent les remboursements. Les encaissements rejetés sont exclus du total validé.
+
 - **Caisse** — Le journal PDF conserve le logo de l’établissement même si son fichier dépasse un mégaoctet.
 
 - **Journal de caisse** — Les grands relevés utilisent désormais un seul document pour afficher et télécharger les écritures avec leurs totaux et leurs numéros de page.

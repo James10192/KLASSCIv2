@@ -512,6 +512,12 @@
                     <div class="pe-field-hint">Ce choix concerne l'année d'origine de l'inscription. Les dates ci-dessous filtrent les versements encaissés, quelle que soit l'année de la dette.</div>
                 </div>
 
+                <div class="pe-field">
+                    <label class="pe-field-label" for="pe-statut">Statut des paiements</label>
+                    <x-au-select id="pe-statut" name="statut" :value="request('statut', 'validé')"
+                        :options="['validé' => 'Validés', 'en_attente' => 'En attente', 'rejeté' => 'Rejetés', 'tous' => 'Tous les statuts']" />
+                    <div class="pe-field-hint">Seuls les mouvements validés comptent dans le total encaissé.</div>
+                </div>
                 {{-- Date début --}}
                 <div class="pe-field">
                     <label class="pe-field-label" for="pe-date-debut">
@@ -719,6 +725,8 @@
             $filiere.val('').trigger('change');
             $niveau.val('').trigger('change');
             $classes.val(null).trigger('change');
+            const statutInput = document.getElementById('pe-statut');
+            if (statutInput) { statutInput.value = 'validé'; statutInput.dispatchEvent(new Event('change', { bubbles: true })); }
             const porteeInput = document.getElementById('pe-portee');
             if (porteeInput) { porteeInput.value = 'tous'; porteeInput.dispatchEvent(new Event('change', { bubbles: true })); }
             document.getElementById('pe-date-debut').value = '';
@@ -756,7 +764,7 @@
         $filiere.on('change.select2', resetPreview);
         $niveau.on('change.select2', resetPreview);
         $classes.on('change.select2', resetPreview);
-        ['pe-date-debut', 'pe-date-fin'].forEach(id => {
+        ['pe-statut', 'pe-date-debut', 'pe-date-fin'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.addEventListener('change', resetPreview);
         });
