@@ -2,7 +2,7 @@
      bouton), $annees, $annee (celle affichée), $classeJury et $semestreJury (contexte de la fiche). --}}
 @can('lmd.bulletins.view')
 @can('lmd.bulletins.export.bulk')
-<button type="button" class="{{ $bouton }}" data-prj-ouvrir><i class="fas fa-table-list" aria-hidden="true"></i> Préparer un jury</button>
+<button type="button" class="{{ $bouton }}" data-prj-ouvrir="{{ $anneeRegistre ?? '' }}"><i class="fas fa-table-list" aria-hidden="true"></i> Préparer un jury</button>
 @push('styles')
 <style>
 .prj-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(640px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);padding:0;border:0;border-radius:16px;background:#fff;color:#1e293b;box-shadow:0 24px 60px rgba(8,25,51,.28);overflow:hidden}

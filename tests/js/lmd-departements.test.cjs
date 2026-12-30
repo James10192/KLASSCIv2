@@ -76,3 +76,29 @@ test('Le résumé des changements est recalculé à chaque aperçu', () => {
     app.review=null;
     assert.equal(app.changeTotals.length,0);
 });
+
+test('Les dossiers sans domaine ou mention comptent les classes sans créer de règle fictive', () => {
+    const app = setup();
+    app.state.domaines = [{id:null,nom:'Domaine non renseigné',mentions:[
+        {id:null,nom:'Mention non renseignée',parcours:[{id:4,nom:'Géologie',classes:[{id:10,nom:'L1'}]}]},
+        {id:2,nom:'Génie civil',parcours:[{id:5,nom:'Urbanisme',classes:[{id:20,nom:'L2'}]}]}
+    ]}];
+    app.compute();
+    assert.equal(app.attached, 0);
+    for (const row of app.rows.filter(r => r.id===null)) app.toggle(row);
+    assert.equal(app.dirty, false);
+    app.toggle(app.rows.find(r => r.key==='parcours-4'));
+    assert.equal(app.attached, 1);
+    assert.equal(app.rows[0].partial, true);
+    app.toggle(app.rows.find(r => r.key==='mention-2'));
+    assert.equal(app.attached, 2);
+    assert.equal(app.rows[0].checked, true);
+    assert.equal(app.outside.length, 1);
+    app.state.droits = {manage:false,assign:false};
+    app.state.rattachements = [{classe_id:10,departement_id:1},{classe_id:20,departement_id:2}];
+    for (const d of app.list) d.regles = [];
+    app.compute();
+    assert.equal(app.attached, 2);
+    assert.equal(app.counts[0].classes, 1);
+    assert.equal(app.counts[1].classes, 1);
+});

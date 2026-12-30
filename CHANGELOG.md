@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- **LMD** — Les documents de jury suivent l’année du registre. Les départements affichent les branches incomplètes et l’assistant mobile laisse les filtres accessibles.
+
 - Les jurys proposent les classes de l’année sélectionnée. Filtrez par département et parcours, ou préparez un jury depuis les départements et les classes en attente dans Harmonisation.
 - Les points, seuils et plafonds du jury acceptent la virgule et le point décimal. Les saisies ambiguës sont refusées.
 - L’édition des rôles préserve les permissions que le gestionnaire ne peut pas modifier. Les changements de membres respectent le périmètre des comptes affichés, y compris pour les utilisateurs avec plusieurs rôles.

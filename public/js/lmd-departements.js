@@ -144,9 +144,9 @@ function departementsLmd(initial, routes) {
                     }
                 }
                 row.checked = own===false || owner===this.current && !conflict;
-                if (readOnly && row.matched === row.total && row.total) row.checked=true;
+                if ((readOnly || obj.id===null) && row.matched === row.total && row.total) row.checked=true;
                 row.partial = row.total>0 && (row.checked ? row.matched<row.total : row.matched>0);
-                row.detail = readOnly && type!=='parcours' ? 'Périmètre visible' : conflict ? 'Conflit de rattachement' : own===true ? 'Exclu ici'
+                row.detail = obj.id===null ? 'Dossier de regroupement' : readOnly && type!=='parcours' ? 'Périmètre visible' : conflict ? 'Conflit de rattachement' : own===true ? 'Exclu ici'
                     : own===false ? 'Direct' : owner===this.current ? (readOnly?'Rattaché':'Hérité')
                     : owner>=0 ? departments[owner].nom : 'À rattacher';
                 return row;
@@ -159,6 +159,7 @@ function departementsLmd(initial, routes) {
             this.conflicts = conflicts;
         },
         toggle(row, reset=false) {
+            if (row.id===null) return;
             const rules = this.item.regles.filter(r => key(r)!==row.key);
             if (!reset) rules.push({type:row.type, id:row.id, exclure:row.checked});
             this.item.regles = rules;
