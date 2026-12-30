@@ -407,45 +407,7 @@ class PaiementsExport implements FromCollection, WithHeadings, WithMapping, With
         ]);
         $sheet->getRowDimension($titleRow)->setRowHeight(20);
 
-        $metrics = [
-            [
-                'label' => 'Nombre total de paiements',
-                'value' => $this->stats['total'] ?? $this->paiements->count(),
-            ],
-            [
-                'label' => 'Caisse nette validée',
-                'value' => $this->formatMontant($this->stats['montant_valide'] ?? \App\Models\ESBTPPaiement::netCashFrom($this->paiements->where('status', 'validé'))),
-            ],
-            [
-                'label' => 'Paiements validés',
-                'value' => sprintf(
-                    '%s (%s)',
-                    $this->stats['valides'] ?? 0,
-                    $this->formatMontant($this->stats['montant_valide'] ?? 0)
-                ),
-            ],
-            [
-                'label' => 'Paiements en attente',
-                'value' => sprintf(
-                    '%s (%s)',
-                    $this->stats['en_attente'] ?? 0,
-                    $this->formatMontant($this->stats['montant_en_attente'] ?? 0)
-                ),
-            ],
-        ];
-
-        if (($this->stats['montant_credit_avoir'] ?? 0) > 0) {
-            $metrics[] = [
-                'label' => 'Dont avoirs conservés en crédit',
-                'value' => $this->formatMontant($this->stats['montant_credit_avoir']),
-            ];
-        }
-        if (isset($this->stats['recovery_rate'])) {
-            $metrics[] = [
-                'label' => 'Part validée des saisies',
-                'value' => $this->stats['recovery_rate'] . ' %',
-            ];
-        }
+        $metrics = $this->indicateursCaisse();
 
         $currentRow = $titleRow + 1;
 
@@ -671,5 +633,50 @@ class PaiementsExport implements FromCollection, WithHeadings, WithMapping, With
             'school_phone' => SettingsHelper::get('school_phone'),
             'school_email' => SettingsHelper::get('school_email'),
         ];
+    }
+
+    private function indicateursCaisse(): array
+    {
+        $metrics = [
+            [
+                'label' => 'Nombre total de paiements',
+                'value' => $this->stats['total'] ?? $this->paiements->count(),
+            ],
+            [
+                'label' => 'Caisse nette validée',
+                'value' => $this->formatMontant($this->stats['montant_valide'] ?? \App\Models\ESBTPPaiement::netCashFrom($this->paiements->where('status', 'validé'))),
+            ],
+            [
+                'label' => 'Paiements validés',
+                'value' => sprintf(
+                    '%s (%s)',
+                    $this->stats['valides'] ?? 0,
+                    $this->formatMontant($this->stats['montant_valide'] ?? 0)
+                ),
+            ],
+            [
+                'label' => 'Paiements en attente',
+                'value' => sprintf(
+                    '%s (%s)',
+                    $this->stats['en_attente'] ?? 0,
+                    $this->formatMontant($this->stats['montant_en_attente'] ?? 0)
+                ),
+            ],
+        ];
+
+        if (($this->stats['montant_credit_avoir'] ?? 0) > 0) {
+            $metrics[] = [
+                'label' => 'Dont avoirs conservés en crédit',
+                'value' => $this->formatMontant($this->stats['montant_credit_avoir']),
+            ];
+        }
+        if (isset($this->stats['recovery_rate'])) {
+            $metrics[] = [
+                'label' => 'Part validée des saisies',
+                'value' => $this->stats['recovery_rate'] . ' %',
+            ];
+        }
+
+        return $metrics;
     }
 }

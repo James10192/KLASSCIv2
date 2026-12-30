@@ -266,18 +266,7 @@ class EcheancierComputationService
     public function computeOverdueForSchedule(array $schedule, Collection $validatedPayments, ?Carbon $asOf = null, ?array $netsParFrais = null, ?float $netAnnuel = null): array
     {
         $asOf = $asOf ?: now();
-        $dueLines = $schedule['due_lines'] ?? [];
-        // Même une simulation transmise par erreur ne crée aucune créance.
-        $projections = [];
-        foreach ($schedule['items'] ?? [] as $item) {
-            if (($item['source_type'] ?? null) === 'configuration' && isset($item['item_key'])) {
-                $projections[$item['item_key']] = true;
-            }
-        }
-        if ($projections) {
-            $dueLines = array_values(array_filter($dueLines,
-                static fn ($line) => ! isset($projections[$line['item_key'] ?? ''])));
-        }
+        $dueLines = $this->lignesSouscrites($schedule);
 
         // Un versement « reliquat » éteint une dette d'une année antérieure
         // (montant_regle du reliquat) : l'imputer aussi aux frais de l'année le
@@ -332,6 +321,48 @@ class EcheancierComputationService
             ? max(0, $oldestOverdueDate->diffInDays($asOf, false))
             : 0;
 
+        return [
+            'items' => $schedule['items'] ?? [],
+            'due_lines' => $allocatedLines,
+            'total_due' => $totalDue,
+            'total_paid' => $totalPaidOnSchedule,
+            'total_paid_validated' => $totalPaidValidated,
+            'remaining_total' => $remainingTotal,
+            'credit_amount' => $creditAmount,
+            'unallocated_amount' => $annuel['a_ventiler'],
+            'balance' => $annuel['solde_annuel'],
+            'remaining_by_fee' => round(max(0, $totalDue - $totalPaidOnSchedule), 2),
+            'expected_due_to_date' => $expectedDueToDate,
+            'paid_due_to_date' => $paidDueToDate,
+            'overdue_amount' => $overdueAmount,
+            'overdue_days' => $overdueDays,
+            'is_overdue' => $overdueAmount > 0,
+            'overdue_since' => $overdueAmount > 0 ? $oldestOverdueDate?->toDateString() : null,
+            'categories' => $this->syntheseParFrais($allocatedLines),
+            'as_of' => $asOf->toDateString(),
+        ];
+    }
+
+    private function lignesSouscrites(array $schedule): array
+    {
+        $dueLines = $schedule['due_lines'] ?? [];
+        // Même une simulation transmise par erreur ne crée aucune créance.
+        $projections = [];
+        foreach ($schedule['items'] ?? [] as $item) {
+            if (($item['source_type'] ?? null) === 'configuration' && isset($item['item_key'])) {
+                $projections[$item['item_key']] = true;
+            }
+        }
+        if ($projections) {
+            $dueLines = array_values(array_filter($dueLines,
+                static fn ($line) => ! isset($projections[$line['item_key'] ?? ''])));
+        }
+
+        return $dueLines;
+    }
+
+    private function syntheseParFrais(array $allocatedLines): array
+    {
         $categoriesSummary = [];
         foreach ($allocatedLines as $line) {
             $categoryId = $line['category_id'] ?? 'global';
@@ -352,7 +383,7 @@ class EcheancierComputationService
             $categoriesSummary[$bucketKey]['total_remaining'] += (float) ($line['remaining_amount'] ?? 0);
         }
 
-        $categoriesSummary = array_values(array_map(function ($category) {
+        return array_values(array_map(function ($category) {
             $category['total_due'] = round($category['total_due'], 2);
             $category['total_paid'] = round($category['total_paid'], 2);
             $category['total_remaining'] = round($category['total_remaining'], 2);
@@ -362,27 +393,6 @@ class EcheancierComputationService
 
             return $category;
         }, $categoriesSummary));
-
-        return [
-            'items' => $schedule['items'] ?? [],
-            'due_lines' => $allocatedLines,
-            'total_due' => $totalDue,
-            'total_paid' => $totalPaidOnSchedule,
-            'total_paid_validated' => $totalPaidValidated,
-            'remaining_total' => $remainingTotal,
-            'credit_amount' => $creditAmount,
-            'unallocated_amount' => $annuel['a_ventiler'],
-            'balance' => $annuel['solde_annuel'],
-            'remaining_by_fee' => round(max(0, $totalDue - $totalPaidOnSchedule), 2),
-            'expected_due_to_date' => $expectedDueToDate,
-            'paid_due_to_date' => $paidDueToDate,
-            'overdue_amount' => $overdueAmount,
-            'overdue_days' => $overdueDays,
-            'is_overdue' => $overdueAmount > 0,
-            'overdue_since' => $overdueAmount > 0 ? $oldestOverdueDate?->toDateString() : null,
-            'categories' => $categoriesSummary,
-            'as_of' => $asOf->toDateString(),
-        ];
     }
 
     /**

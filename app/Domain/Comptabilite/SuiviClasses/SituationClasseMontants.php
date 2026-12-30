@@ -69,6 +69,29 @@ final class SituationClasseMontants
         int $categoryId,
         array $payeParFrais,
     ): array {
+        $lignes = $this->tranchesSouscrites($state, $categoryId);
+        $valides = $inscription->paiements->filter(fn ($p) =>
+            $p->status === 'validé' && $p->type_paiement !== 'reliquat' && ! $p->deleted_at
+        );
+        // Ne pas attribuer le versement global à chaque catégorie filtrée.
+        $lignes = $this->ventilation->allocate($lignes, $valides, $payeParFrais);
+        $attendu = $regle = $restant = $echu = 0.0;
+        $jour = today();
+        foreach ($lignes as $ligne) {
+            $attendu += $ligne['amount'];
+            $regle += $ligne['paid_amount'];
+            $restant += $ligne['remaining_amount'];
+            if (! empty($ligne['due_date']) && Carbon::parse($ligne['due_date'])
+                ->addDays((int) ($ligne['grace_days'] ?? 0))->startOfDay()->lte($jour)) {
+                $echu += $ligne['remaining_amount'];
+            }
+        }
+
+        return [$attendu, $regle, $restant, $echu];
+    }
+
+    private function tranchesSouscrites(array $state, int $categoryId): array
+    {
         $lignes = array_values(array_filter(
             $state['due_lines'] ?? [],
             fn (array $l) => $categoryId === 0 || (int) ($l['category_id'] ?? 0) === $categoryId
@@ -96,23 +119,6 @@ final class SituationClasseMontants
         }
         unset($ligne);
 
-        $valides = $inscription->paiements->filter(fn ($p) =>
-            $p->status === 'validé' && $p->type_paiement !== 'reliquat' && ! $p->deleted_at
-        );
-        // Ne pas attribuer le versement global à chaque catégorie filtrée.
-        $lignes = $this->ventilation->allocate($lignes, $valides, $payeParFrais);
-        $attendu = $regle = $restant = $echu = 0.0;
-        $jour = today();
-        foreach ($lignes as $ligne) {
-            $attendu += $ligne['amount'];
-            $regle += $ligne['paid_amount'];
-            $restant += $ligne['remaining_amount'];
-            if (! empty($ligne['due_date']) && Carbon::parse($ligne['due_date'])
-                ->addDays((int) ($ligne['grace_days'] ?? 0))->startOfDay()->lte($jour)) {
-                $echu += $ligne['remaining_amount'];
-            }
-        }
-
-        return [$attendu, $regle, $restant, $echu];
+        return $lignes;
     }
 }

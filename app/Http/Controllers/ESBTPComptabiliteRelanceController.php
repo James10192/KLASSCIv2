@@ -248,25 +248,7 @@ class ESBTPComptabiliteRelanceController extends Controller
         ->when($search, fn ($q) => $q->whereHas('etudiant', fn ($e) => $e->where('nom', 'like', "%$search%")->orWhere('prenoms', 'like', "%$search%")->orWhere('matricule', 'like', "%$search%")))
         ->get();
 
-        $calcService = app(RelanceCalculationService::class)->preloadForInscriptions($allInscriptions);
-
-        $rows = $allInscriptions->map(function ($inscription) use ($calcService) {
-            $row = $calcService->buildRow($inscription);
-            return [
-                'matricule'    => $inscription->etudiant->matricule ?? 'N/A',
-                'nom'          => $inscription->etudiant->nom ?? '',
-                'prenoms'      => $inscription->etudiant->prenoms ?? '',
-                'classe'       => $inscription->classe->name ?? 'N/A',
-                'filiere'      => $inscription->classe->filiere->name ?? 'N/A',
-                'total_du'     => $row->totalDu,
-                'total_paye'   => $row->totalPaye,
-                'reste_annuel' => $row->remainingTotal,
-                'a_ventiler' => $row->aVentiler,
-                'reliquat' => $row->reliquatAnterieur,
-                'solde_restant'=> $row->soldeRestant,
-                'risk_level'   => $row->risk,
-            ];
-        })->filter(fn ($r) => $r['solde_restant'] > 0);
+        $rows = $this->lignesExportRelances($allInscriptions);
 
         if ($riskFilter) {
             $rows = $rows->filter(fn ($r) => $r['risk_level'] === $riskFilter);
@@ -337,25 +319,7 @@ class ESBTPComptabiliteRelanceController extends Controller
         ->when($search, fn ($q) => $q->whereHas('etudiant', fn ($e) => $e->where('nom', 'like', "%$search%")->orWhere('prenoms', 'like', "%$search%")->orWhere('matricule', 'like', "%$search%")))
         ->get();
 
-        $calcService = app(RelanceCalculationService::class)->preloadForInscriptions($allInscriptions);
-
-        $relances = $allInscriptions->map(function ($inscription) use ($calcService) {
-            $row = $calcService->buildRow($inscription);
-            return [
-                'matricule'    => $inscription->etudiant->matricule ?? 'N/A',
-                'nom'          => $inscription->etudiant->nom ?? '',
-                'prenoms'      => $inscription->etudiant->prenoms ?? '',
-                'classe'       => $inscription->classe->name ?? 'N/A',
-                'filiere'      => $inscription->classe->filiere->name ?? 'N/A',
-                'total_du'     => $row->totalDu,
-                'total_paye'   => $row->totalPaye,
-                'reste_annuel' => $row->remainingTotal,
-                'a_ventiler' => $row->aVentiler,
-                'reliquat' => $row->reliquatAnterieur,
-                'solde_restant'=> $row->soldeRestant,
-                'risk_level'   => $row->risk,
-            ];
-        })->filter(fn ($r) => $r['solde_restant'] > 0);
+        $relances = $this->lignesExportRelances($allInscriptions);
 
         if ($riskFilter) {
             $relances = $relances->filter(fn ($r) => $r['risk_level'] === $riskFilter);
@@ -619,13 +583,9 @@ class ESBTPComptabiliteRelanceController extends Controller
                 $joursRetard = (int) ($state['overdue_days'] ?? 0);
                 if ($joursRetard < $critereJours) continue;
 
-                // Vérifier pas de relance récente (7 jours)
-                $relanceRecente = \App\Models\ESBTPRelance::where('etudiant_id', $inscription->etudiant_id)
-                    ->where('created_at', '>', now()->subDays(7))
-                    ->whereIn('statut', ['planifiee', 'envoyee', 'intent'])
-                    ->exists();
-
-                if ($relanceRecente) continue;
+                if ($this->relanceRecente($inscription->etudiant_id)) {
+                    continue;
+                }
 
                 // Niveau = dernier niveau + 1 (max 3)
                 $dernierNiveau = \App\Models\ESBTPRelance::where('etudiant_id', $inscription->etudiant_id)
@@ -1205,5 +1165,36 @@ class ESBTPComptabiliteRelanceController extends Controller
         };
 
         return response()->stream($callback, 200, $headers);
+    }
+
+    private function lignesExportRelances(\Illuminate\Support\Collection $allInscriptions): \Illuminate\Support\Collection
+    {
+        $calcService = app(RelanceCalculationService::class)->preloadForInscriptions($allInscriptions);
+
+        return $allInscriptions->map(function ($inscription) use ($calcService) {
+            $row = $calcService->buildRow($inscription);
+            return [
+                'matricule'    => $inscription->etudiant->matricule ?? 'N/A',
+                'nom'          => $inscription->etudiant->nom ?? '',
+                'prenoms'      => $inscription->etudiant->prenoms ?? '',
+                'classe'       => $inscription->classe->name ?? 'N/A',
+                'filiere'      => $inscription->classe->filiere->name ?? 'N/A',
+                'total_du'     => $row->totalDu,
+                'total_paye'   => $row->totalPaye,
+                'reste_annuel' => $row->remainingTotal,
+                'a_ventiler' => $row->aVentiler,
+                'reliquat' => $row->reliquatAnterieur,
+                'solde_restant'=> $row->soldeRestant,
+                'risk_level'   => $row->risk,
+            ];
+        })->filter(fn ($r) => $r['solde_restant'] > 0);
+    }
+
+    private function relanceRecente(int $etudiantId): bool
+    {
+        return \App\Models\ESBTPRelance::where('etudiant_id', $etudiantId)
+            ->where('created_at', '>', now()->subDays(7))
+            ->whereIn('statut', ['planifiee', 'envoyee', 'intent'])
+            ->exists();
     }
 }

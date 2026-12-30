@@ -175,13 +175,7 @@ class ESBTPPaiementController extends Controller
         // versement entier (meme regle que la ligne du tableau).
         $fraisFiltre = (int) $request->input('frais_category_id');
 
-        $initiales = static fn (string $nom): string => collect(preg_split('/\s+/u', trim($nom)) ?: [])
-            ->filter()
-            ->take(2)
-            ->map(fn ($mot) => mb_strtoupper(mb_substr($mot, 0, 1, 'UTF-8'), 'UTF-8'))
-            ->implode('');
-
-        $items = collect($paiements->items())->map(function (ESBTPPaiement $p) use ($fraisFiltre, $initiales) {
+        $items = collect($paiements->items())->map(function (ESBTPPaiement $p) use ($fraisFiltre) {
             $etudiant = $p->etudiant;
             $inscription = $p->inscription;
             $classe = $inscription?->classe;
@@ -202,7 +196,7 @@ class ESBTPPaiementController extends Controller
                 'url' => route('esbtp.paiements.show', $p->id),
                 'numero_recu' => (string) $p->numero_recu,
                 'nom' => $nom,
-                'initiales' => $initiales($nom),
+                'initiales' => $this->initialesPaiement($nom),
                 'matricule' => $etudiant?->matricule,
                 'classe' => $classeLabel !== '' ? $classeLabel : null,
                 'parcours' => $estLmd ? ($classe?->parcours?->name ?? $inscription?->filiere?->name) : null,
@@ -2420,4 +2414,13 @@ class ESBTPPaiementController extends Controller
     }
 
 
+
+    private function initialesPaiement(string $nom): string
+    {
+        return collect(preg_split('/\s+/u', trim($nom)) ?: [])
+                    ->filter()
+                    ->take(2)
+                    ->map(fn ($mot) => mb_strtoupper(mb_substr($mot, 0, 1, 'UTF-8'), 'UTF-8'))
+                    ->implode('');
+    }
 }

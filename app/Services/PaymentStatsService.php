@@ -13,6 +13,16 @@ use Illuminate\Support\Collection;
 
 class PaymentStatsService
 {
+    private const TOTAUX = [
+        'montant_total_attendu' => 0.0,
+        'montant_total_recu' => 0.0,
+        'net_valide' => 0.0,
+        'reste_annuel' => 0.0,
+        'credit' => 0.0,
+        'a_ventiler' => 0.0,
+        'prises_en_charge' => [],
+    ];
+
     /** Même périmètre pour les cartes, la liste AJAX et les exports par statut. */
     public function inscriptionsSuivi($anneeId, $filiereId, $niveauId, bool $avecDetails): Collection
     {
@@ -61,17 +71,8 @@ class PaymentStatsService
         ?int $categorieId = null, array $financeurs = []
     ): array {
         $stats = [];
-        $totaux = [
-            'montant_total_attendu' => 0.0,
-            'montant_total_recu' => 0.0,
-            'net_valide' => 0.0,
-            'reste_annuel' => 0.0,
-            'credit' => 0.0,
-            'a_ventiler' => 0.0,
-            'prises_en_charge' => [],
-        ];
         foreach ($categories as $category) {
-            $stats[$category->id] = $totaux + [
+            $stats[$category->id] = self::TOTAUX + [
                 'category' => $category,
                 'total_etudiants' => $inscriptions->count(),
                 'etudiants_concernes' => 0,
@@ -81,7 +82,7 @@ class PaymentStatsService
             ];
         }
         $groupes = ['etudiants_a_jour' => collect(), 'etudiants_en_retard' => collect(), 'etudiants_non_payes' => collect()];
-        $vue = $totaux + ['etudiants_en_regle' => 0, 'etudiants_en_retard' => 0, 'etudiants_non_payes' => 0];
+        $vue = self::TOTAUX + ['etudiants_en_regle' => 0, 'etudiants_en_retard' => 0, 'etudiants_non_payes' => 0];
         $aVerifier = collect();
         foreach ($inscriptions as $inscription) {
             $id = $inscription->id;
@@ -102,30 +103,10 @@ class PaymentStatsService
                 if (! isset($stats[$cat])) {
                     continue;
                 }
-                $s = &$stats[$cat];
-                $s['montant_total_attendu'] += $montant;
-                $s['montant_total_recu'] += $impute;
-                $s['net_valide'] += $verse;
-                $s['credit'] += $verse - $impute;
-                $s['prises_en_charge'] = MontantsParFrais::cumuler($s['prises_en_charge'], $financeurs[$id][$cat] ?? []);
-                if ($montant > 0) {
-                    $s['etudiants_concernes']++;
-                    $statut = $impute >= $montant ? 'etudiants_a_jour' : ($impute > 0 ? 'etudiants_en_retard' : 'etudiants_non_payes');
-                    $s[$statut]++;
-                    if ($categorieId) {
-                        $groupes[$statut]->push([
-                            'inscription' => $inscription,
-                            'montant_attendu' => $montant,
-                            'montant_paye' => $impute,
-                            'net_valide' => $verse,
-                            'credit' => $verse - $impute,
-                            'solde' => $montant - $impute,
-                            'pourcentage' => round(100 * $impute / $montant, 1),
-                            'derniers_paiements' => collect(),
-                        ]);
-                    }
-                }
-                unset($s);
+                $this->cumulerPoste(
+                    $stats[$cat], $inscription, $montant, $verse, $impute,
+                    $financeurs[$id][$cat] ?? [], $categorieId ? $groupes : null,
+                );
             }
 
             // Un versement non ventilé réduit le solde annuel sans solder un poste.
@@ -162,6 +143,34 @@ class PaymentStatsService
             'detailsCategorie' => isset($stats[$categorieId]) ? array_merge($stats[$categorieId], $groupes) : null,
             'aVerifier' => $aVerifier,
         ];
+    }
+
+    private function cumulerPoste(
+        array &$stats, object $inscription, float $montant, float $verse, float $impute,
+        array $prisesEnCharge, ?array $groupes
+    ): void {
+        $stats['montant_total_attendu'] += $montant;
+        $stats['montant_total_recu'] += $impute;
+        $stats['net_valide'] += $verse;
+        $stats['credit'] += $verse - $impute;
+        $stats['prises_en_charge'] = MontantsParFrais::cumuler($stats['prises_en_charge'], $prisesEnCharge);
+        if ($montant > 0) {
+            $stats['etudiants_concernes']++;
+            $statut = $impute >= $montant ? 'etudiants_a_jour' : ($impute > 0 ? 'etudiants_en_retard' : 'etudiants_non_payes');
+            $stats[$statut]++;
+            if ($groupes !== null) {
+                $groupes[$statut]->push([
+                    'inscription' => $inscription,
+                    'montant_attendu' => $montant,
+                    'montant_paye' => $impute,
+                    'net_valide' => $verse,
+                    'credit' => $verse - $impute,
+                    'solde' => $montant - $impute,
+                    'pourcentage' => round(100 * $impute / $montant, 1),
+                    'derniers_paiements' => collect(),
+                ]);
+            }
+        }
     }
 
     private static function taux(array $stats): float

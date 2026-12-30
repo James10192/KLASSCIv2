@@ -49,16 +49,7 @@ class GetImpayesAgingAction
      */
     public function analyse(ComptabiliteFilters $filters): array
     {
-        $inscriptions = ESBTPInscription::query()
-            ->with([
-                'etudiant',
-                'classe:id,name,systeme_academique,parcours_id',
-                'paiements' => fn ($q) => $q->whereIn('status', ['validé', 'en_attente'])->whereNull('deleted_at'),
-            ])
-            ->when($filters->anneeId, fn ($q) => $q->where('annee_universitaire_id', $filters->anneeId))
-            ->when($filters->filiereId, fn ($q) => $q->whereHas('classe', fn ($q2) => $q2->where('filiere_id', $filters->filiereId)))
-            ->when($filters->classeId, fn ($q) => $q->where('classe_id', $filters->classeId))
-            ->get();
+        $inscriptions = $this->inscriptionsDuPerimetre($filters);
 
         if ($inscriptions->isEmpty()) {
             return ['buckets' => $this->emptyBuckets(), 'top' => [], 'soldes' => self::SOLDES_VIDES, 'regleParClasse' => [], 'totalDue' => 0.0, 'countDue' => 0, 'parClasse' => [], 'aRelancer' => ['count' => 0, 'amount' => 0.0]];
@@ -94,16 +85,9 @@ class GetImpayesAgingAction
             // La balance âgée garde toutes les inscriptions, y compris les
             // anciennes, quel que soit le réglage de la liste des relances.
             if ($actif) {
+                $this->cumulerSoldes($soldes, $state, $echu, $reliquat, $soldeRestant);
                 $montant = (float) ($state['total_due'] ?? $state['remaining_total']);
                 $regle = (float) ($state['total_paid'] ?? 0);
-                $soldes['totalRemaining'] += $state['remaining_total'];
-                $soldes['totalCredit'] += $state['credit_amount'] ?? 0.0;
-                $soldes['totalStudentPaid'] += $state['total_paid_validated'] ?? 0.0;
-                $soldes['totalApplied'] += $regle;
-                $soldes['totalUnallocated'] += $state['unallocated_amount'] ?? 0.0;
-                $soldes['totalOverdueYear'] += $echu;
-                $soldes['totalArrears'] += $reliquat;
-                $soldes['countOverdueActive'] += (int) ($soldeRestant > 0);
                 $cle = (int) $inscription->classe_id;
                 if ($montant > 0) {
                     $totalDue += $montant;
@@ -117,18 +101,8 @@ class GetImpayesAgingAction
                 continue;
             }
 
-            $joursRetard = (int) ($state['overdue_days'] ?? 0);
-            $bucketKey = $this->bucketKeyFor($joursRetard);
-
-            $ligne = [
-                'id' => $inscription->etudiant->id ?? null,
-                'inscription_id' => $inscription->id,
-                'nom' => $inscription->etudiant->nom_complet ?? 'N/A',
-                'classe' => $inscription->classe->name ?? null,
-                'solde' => $soldeRestant,
-                'jours' => $joursRetard,
-            ];
-
+            $ligne = $this->ligneEchue($inscription, $soldeRestant, (int) ($state['overdue_days'] ?? 0));
+            $bucketKey = $this->bucketKeyFor($ligne['jours']);
             $buckets[$bucketKey]['count']++;
             $buckets[$bucketKey]['amount'] += $soldeRestant;
             if (count($buckets[$bucketKey]['students']) < self::STUDENT_PREVIEW_PER_BUCKET) {
@@ -169,5 +143,43 @@ class GetImpayesAgingAction
             $joursRetard <= 90 => '61-90',
             default => '90+',
         };
+    }
+
+    private function cumulerSoldes(array &$soldes, array $state, float $echu, float $reliquat, float $soldeRestant): void
+    {
+        $soldes['totalRemaining'] += $state['remaining_total'];
+        $soldes['totalCredit'] += $state['credit_amount'] ?? 0.0;
+        $soldes['totalStudentPaid'] += $state['total_paid_validated'] ?? 0.0;
+        $soldes['totalApplied'] += (float) ($state['total_paid'] ?? 0);
+        $soldes['totalUnallocated'] += $state['unallocated_amount'] ?? 0.0;
+        $soldes['totalOverdueYear'] += $echu;
+        $soldes['totalArrears'] += $reliquat;
+        $soldes['countOverdueActive'] += (int) ($soldeRestant > 0);
+    }
+
+    private function inscriptionsDuPerimetre(ComptabiliteFilters $filters): \Illuminate\Database\Eloquent\Collection
+    {
+        return ESBTPInscription::query()
+            ->with([
+                'etudiant',
+                'classe:id,name,systeme_academique,parcours_id',
+                'paiements' => fn ($q) => $q->whereIn('status', ['validé', 'en_attente'])->whereNull('deleted_at'),
+            ])
+            ->when($filters->anneeId, fn ($q) => $q->where('annee_universitaire_id', $filters->anneeId))
+            ->when($filters->filiereId, fn ($q) => $q->whereHas('classe', fn ($q2) => $q2->where('filiere_id', $filters->filiereId)))
+            ->when($filters->classeId, fn ($q) => $q->where('classe_id', $filters->classeId))
+            ->get();
+    }
+
+    private function ligneEchue(ESBTPInscription $inscription, float $soldeRestant, int $joursRetard): array
+    {
+        return [
+                        'id' => $inscription->etudiant->id ?? null,
+                        'inscription_id' => $inscription->id,
+                        'nom' => $inscription->etudiant->nom_complet ?? 'N/A',
+                        'classe' => $inscription->classe->name ?? null,
+                        'solde' => $soldeRestant,
+                        'jours' => $joursRetard,
+                    ];
     }
 }

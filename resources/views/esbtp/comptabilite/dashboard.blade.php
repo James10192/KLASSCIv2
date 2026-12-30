@@ -269,53 +269,7 @@ a.af-todo:hover { border-color: #b9cdee; color: #1e293b; }
         <button type="button" class="af-reset" @click="reinitialiser()"><i class="fas fa-rotate-left"></i> Réinitialiser</button>
     </div>
 
-    {{-- Lecture du périmètre filtré --}}
-    <div class="af-kpis">
-        <a class="af-kpi" :href="d.liensRapprochement.classes">
-            <span class="af-kpi-l">Frais souscrits</span>
-            <span class="af-kpi-v af-num"><b x-text="fmt(d.totalDue)"></b><small>FCFA</small></span>
-            <span class="af-kpi-r" x-text="d.countDue + ' inscription' + (d.countDue > 1 ? 's' : '') + ' avec des frais'"></span>
-        </a>
-        <a class="af-kpi" :href="droits.voir ? liens.valides : null">
-            <span class="af-kpi-l">Caisse nette de la période</span>
-            <span class="af-kpi-v af-num"><b x-text="fmt(d.totalPaid)"></b><small>FCFA</small></span>
-            <span class="af-meter"><i :style="'width:' + (taux() || 0) + '%'"></i></span>
-            <span class="af-kpi-r" x-text="fmt(d.totalApplied) + ' FCFA imputés aux frais'"></span>
-        </a>
-        <a class="af-kpi" :href="d.liensRapprochement.classes">
-            <span class="af-kpi-l">Reste à payer de l’année</span>
-            <span class="af-kpi-v af-num"><b x-text="fmt(d.totalRemaining)"></b><small>FCFA</small></span>
-            <span class="af-kpi-r" x-text="'Dont ' + fmt(d.totalOverdueYear) + ' FCFA échus'"></span>
-        </a>
-        <a class="af-kpi" :href="d.liensRapprochement.relances">
-            <span class="af-kpi-l">Échu et reports antérieurs</span>
-            <span class="af-kpi-v af-num"><b x-text="fmt(d.totalOverdue)"></b><small>FCFA</small></span>
-            <span class="af-kpi-r" x-text="d.countOverdueActive + ' dossier' + (d.countOverdueActive > 1 ? 's' : '') + ' en retard'"></span>
-        </a>
-    </div>
-
-    <div class="af-kpis">
-        <div class="af-kpi">
-            <span class="af-kpi-l">Versements nets de l’année</span>
-            <span class="af-kpi-v af-num"><b x-text="fmt(d.totalStudentPaid)"></b><small>FCFA</small></span>
-            <span class="af-kpi-r">Validés, hors règlements d’arriérés</span>
-        </div>
-        <a class="af-kpi" :href="d.liensRapprochement.classes">
-            <span class="af-kpi-l">À ventiler, crédits inclus</span>
-            <span class="af-kpi-v af-num"><b x-text="fmt(d.totalUnallocated)"></b><small>FCFA</small></span>
-            <span class="af-kpi-r" x-text="'Crédits nets : ' + fmt(d.totalCredit) + ' FCFA'"></span>
-        </a>
-        <div class="af-kpi">
-            <span class="af-kpi-l">Échu de l’année</span>
-            <span class="af-kpi-v af-num"><b x-text="fmt(d.totalOverdueYear)"></b><small>FCFA</small></span>
-            <span class="af-kpi-r">Reste sur les tranches échues</span>
-        </div>
-        <div class="af-kpi">
-            <span class="af-kpi-l">Arriérés reportés</span>
-            <span class="af-kpi-v af-num"><b x-text="fmt(d.totalArrears)"></b><small>FCFA</small></span>
-            <span class="af-kpi-r">Solde antérieur des inscriptions actives</span>
-        </div>
-    </div>
+    @include('esbtp.comptabilite.partials.indicateurs-annuels')
 
     {{-- ─── À faire | modes | ancienneté ─── --}}
     <div class="af-row af-row--3">
@@ -574,46 +528,7 @@ a.af-todo:hover { border-color: #b9cdee; color: #1e293b; }
         <div class="m-skel" x-show="loading" x-cloak aria-hidden="true"><i></i><i></i><i></i></div>
 
         <div class="dm-contenu" x-show="!loading">
-            <div class="m-kpi">
-                <a x-bind:href="d.liensRapprochement.classes" class="m-kpi-link">
-                    <span class="v" x-text="mCompact(d.totalDue)">{{ $dmCompact((float) $totalDue) }}</span>
-                    <span class="l">Frais souscrits</span>
-                    <span class="d mute" x-text="'FCFA · ' + mPluriel(d.countDue, 'inscription')">FCFA · {{ $countDue }} inscription{{ $countDue > 1 ? 's' : '' }}</span>
-                </a>
-                <a x-bind:href="d.liensRapprochement.relances" class="m-kpi-link">
-                    <span class="v" x-text="mCompact(d.totalOverdue)">{{ $dmCompact((float) $totalOverdue) }}</span>
-                    <span class="l">Échu et reports antérieurs</span>
-                    <span class="d {{ $countOverdue > 0 ? 'bad' : 'ok' }}"
-                          x-bind:class="d.countOverdueActive > 0 ? 'bad' : 'ok'"
-                          x-text="'Reports · ' + mFmt(d.totalArrears) + ' FCFA'">{{ $countOverdue }} étudiant{{ $countOverdue > 1 ? 's concernés' : ' concerné' }}</span>
-                </a>
-                <a x-bind:href="d.liensRapprochement.classes" class="m-kpi-link">
-                    <span class="v" x-text="mCompact(d.totalRemaining)">{{ $dmCompact((float) ($totalRemaining ?? 0)) }}</span>
-                    <span class="l">Reste annuel</span>
-                    <span class="d mute" x-text="'Échu année · ' + mFmt(d.totalOverdueYear) + ' FCFA'"></span>
-                </a>
-                <a x-bind:href="d.liensRapprochement.classes" class="m-kpi-link">
-                    <span class="v" x-text="mCompact(d.totalStudentPaid)">{{ $dmCompact((float) ($totalStudentPaid ?? 0)) }}</span>
-                    <span class="l">Net validé de l’année</span>
-                    <span class="d mute" x-text="'Imputé · ' + mFmt(d.totalApplied) + ' FCFA'"></span>
-                </a>
-                <a x-bind:href="d.liensRapprochement.classes" class="m-kpi-link">
-                    <span class="v" x-text="mCompact(d.totalUnallocated)">{{ $dmCompact((float) ($totalUnallocated ?? 0)) }}</span>
-                    <span class="l">À ventiler</span>
-                    <span class="d mute" x-text="'Dont crédits · ' + mFmt(d.totalCredit) + ' FCFA'"></span>
-                </a>
-                <a @if($dmHrefAValider) href="{{ $dmHrefAValider }}" @endif class="m-kpi-link">
-                    <span class="v" x-text="mFmt(d.countToValidate)">{{ (int) ($countToValidate ?? 0) }}</span>
-                    <span class="l">À valider</span>
-                    <span class="d {{ ($countToValidate ?? 0) > 0 ? 'warn' : 'ok' }}"
-                          x-bind:class="d.countToValidate > 0 ? 'warn' : 'ok'"
-                          x-text="d.countToValidate > 0 ? 'En attente de validation' : 'Tout est validé'">{{ ($countToValidate ?? 0) > 0 ? 'En attente de validation' : 'Tout est validé' }}</span>
-                </a>
-                <a @if($dmHrefValides) href="{{ $dmHrefValides }}" @endif class="m-kpi-link">
-                    <span class="v" x-text="mFmt(d.countValidatedToday)">{{ (int) ($countValidatedToday ?? 0) }}</span>
-                    <span class="l">Validés aujourd'hui</span>
-                    <span class="d ok" x-text="mFmt(d.totalValidatedToday) + ' FCFA'">{{ number_format((float) ($totalValidatedToday ?? 0), 0, ',', ' ') }} FCFA</span>
-                </a>
+            @include('esbtp.comptabilite.partials.indicateurs-annuels-mobile')
             </div>
 
             @can('comptabilite.suivi_classes.view')

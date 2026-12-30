@@ -80,19 +80,7 @@ final class SituationFinanciereEtudiant
             ];
         })->values();
 
-        $prisesEnChargeReliquats = app(\App\Services\Frais\MontantsParFrais::class)->prisesEnChargeReliquats($uniques->pluck('id')->all());
-        $lignesReliquats = $uniques->filter(fn ($r) => $r->statut !== 'totalement_regle' && $r->solde_restant > 0)
-            ->map(fn ($r) => [
-                'reliquat_id' => (int) $r->id,
-                'inscription_source_id' => (int) $r->inscription_source_id,
-                'annee_origine' => $r->inscriptionSource?->anneeUniversitaire?->name ?? '—',
-                'annee_report' => $r->inscriptionDestination?->anneeUniversitaire?->name ?? '—',
-                'frais' => $r->fraisSubscription?->fraisCategory?->name ?? 'Frais non précisé',
-                'initial' => (float) $r->montant_reliquat,
-                'regle' => (float) $r->montant_regle,
-                'prises_en_charge' => $prisesEnChargeReliquats[$r->id] ?? [],
-                'restant' => max(0.0, (float) $r->solde_restant),
-            ])->values();
+        [$lignesReliquats, $prisesEnChargeReliquats] = $this->lignesDeReport($uniques);
 
         $courant = (float) $annees->where('courante', true)->sum('non_reporte');
         $arriérésDirects = (float) $annees->where('courante', false)->sum('non_reporte');
@@ -111,6 +99,25 @@ final class SituationFinanciereEtudiant
             'anomalies' => $doublons->count(), // créances d'origine reportées plusieurs fois
             'inscription_courante_id' => (int) $actuelle->id,
         ];
+    }
+
+    private function lignesDeReport(\Illuminate\Support\Collection $uniques): array
+    {
+        $prisesEnChargeReliquats = app(\App\Services\Frais\MontantsParFrais::class)->prisesEnChargeReliquats($uniques->pluck('id')->all());
+        $lignesReliquats = $uniques->filter(fn ($r) => $r->statut !== 'totalement_regle' && $r->solde_restant > 0)
+            ->map(fn ($r) => [
+                'reliquat_id' => (int) $r->id,
+                'inscription_source_id' => (int) $r->inscription_source_id,
+                'annee_origine' => $r->inscriptionSource?->anneeUniversitaire?->name ?? '—',
+                'annee_report' => $r->inscriptionDestination?->anneeUniversitaire?->name ?? '—',
+                'frais' => $r->fraisSubscription?->fraisCategory?->name ?? 'Frais non précisé',
+                'initial' => (float) $r->montant_reliquat,
+                'regle' => (float) $r->montant_regle,
+                'prises_en_charge' => $prisesEnChargeReliquats[$r->id] ?? [],
+                'restant' => max(0.0, (float) $r->solde_restant),
+            ])->values();
+
+        return [$lignesReliquats, $prisesEnChargeReliquats];
     }
 
     /**

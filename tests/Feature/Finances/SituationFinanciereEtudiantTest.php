@@ -11,6 +11,7 @@ use App\Models\ESBTPPaiement;
 use App\Models\ESBTPReliquatDetail;
 use App\Models\User;
 use App\Services\AvoirService;
+use App\Services\Finances\ReportsFicheInscription;
 use App\Services\Finances\SituationFinanciereEtudiant;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
@@ -91,6 +92,23 @@ class SituationFinanciereEtudiantTest extends TestCase
         $this->assertSame(450000.0, $s['total']);
         $this->assertSame(0.0, (float) $s['annees']->firstWhere('inscription_id', $this->ancien->id)['non_reporte']);
         $this->assertSame('2024-2025', $s['reliquats']->first()['annee_origine']);
+    }
+
+    public function test_les_reports_de_la_fiche_separent_attentes_et_soldes_et_respectent_les_droits(): void
+    {
+        $this->paiementReliquat(5000);
+        $this->paiementReliquat(7000);
+        $fiche = app(ReportsFicheInscription::class);
+        $entrant = $fiche->pour($this->nouveau, true);
+        $this->assertEquals(12000, $entrant['attentesParReliquat'][$this->report->id]);
+        $this->assertEquals(150000, $entrant['statistiquesReliquats']['total_reliquats_entrants']);
+        $sortant = $fiche->pour($this->ancien, true);
+        $this->assertEquals(150000, $sortant['statistiquesReliquats']['total_reliquats_sortants']);
+        $masque = $fiche->pour($this->nouveau, false);
+        $this->assertNull($masque['situationFinanciereEtudiant']);
+        $this->assertEmpty($masque['reliquatsEntrants']);
+        $this->assertSame([], $masque['attentesParReliquat']);
+        $this->assertEmpty($fiche->pour($this->ancien, false)['reliquatsSortants']);
     }
 
     public function test_prise_en_charge_validee_appartient_a_son_inscription(): void

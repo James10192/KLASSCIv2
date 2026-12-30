@@ -24,10 +24,36 @@ class EcheancierPaymentAllocationService
             return $date ?: (string) ($a['line_key'] ?? '') <=> (string) ($b['line_key'] ?? '');
         });
 
-        // Étape 1 — pré-allouer les paiements TARGETED (target_due_line_key non null)
-        // directement sur la tranche cible, avant tout pool catégorie. Permet à un
-        // utilisateur qui paye explicitement la "tranche 3" de la voir affectée à la
-        // tranche 3 et non absorbée FIFO sur les tranches précédentes.
+        [$preAllocated, $pools] = $this->reserverCibles($dueLines, $validatedPayments, $netsParFrais);
+
+        $allocated = [];
+        foreach ($dueLines as $idx => $line) {
+            $categoryKey = isset($line['category_id']) && $line['category_id'] !== null
+                ? (string) $line['category_id']
+                : 'global';
+
+            $amount = round(max(0, (float) ($line['amount'] ?? 0)), 2);
+            $pre = round($preAllocated[$idx], 2);
+            $remainingNeed = round(max(0, $amount - $pre), 2);
+
+            $pool = round(max(0, (float) ($pools[$categoryKey] ?? 0)), 2);
+            $fromPool = round(min($remainingNeed, $pool), 2);
+            $pools[$categoryKey] = round(max(0, $pool - $fromPool), 2);
+
+            $paid = round($pre + $fromPool, 2);
+            $remaining = round(max(0, $amount - $paid), 2);
+
+            $line['paid_amount'] = $paid;
+            $line['remaining_amount'] = $remaining;
+            $allocated[] = $line;
+        }
+
+        return $allocated;
+    }
+
+    private function reserverCibles(array $dueLines, Collection $validatedPayments, ?array $netsParFrais): array
+    {
+        // Un versement ciblé sur la tranche 3 passe avant la répartition chronologique.
         $linesByKey = [];
         $cibles = [];
         foreach ($dueLines as $i => $line) {
@@ -69,28 +95,6 @@ class EcheancierPaymentAllocationService
             $pools[$cle] = round(($pools[$cle] ?? 0) - $alloc, 2);
         }
 
-        $allocated = [];
-        foreach ($dueLines as $idx => $line) {
-            $categoryKey = isset($line['category_id']) && $line['category_id'] !== null
-                ? (string) $line['category_id']
-                : 'global';
-
-            $amount = round(max(0, (float) ($line['amount'] ?? 0)), 2);
-            $pre = round($preAllocated[$idx], 2);
-            $remainingNeed = round(max(0, $amount - $pre), 2);
-
-            $pool = round(max(0, (float) ($pools[$categoryKey] ?? 0)), 2);
-            $fromPool = round(min($remainingNeed, $pool), 2);
-            $pools[$categoryKey] = round(max(0, $pool - $fromPool), 2);
-
-            $paid = round($pre + $fromPool, 2);
-            $remaining = round(max(0, $amount - $paid), 2);
-
-            $line['paid_amount'] = $paid;
-            $line['remaining_amount'] = $remaining;
-            $allocated[] = $line;
-        }
-
-        return $allocated;
+        return [$preAllocated, $pools];
     }
 }

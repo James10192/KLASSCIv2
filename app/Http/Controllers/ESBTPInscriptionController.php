@@ -15,6 +15,7 @@ use App\Models\ESBTPFraisCategory;
 use App\Models\ESBTPFraisSubscription;
 use App\Models\ESBTPInscription;
 use App\Services\Inscriptions\SelectionDInscriptions;
+use App\Services\Finances\ReportsFicheInscription;
 use App\Support\ListeInfinie;
 use App\Models\ESBTPLMDMention;
 use App\Models\ESBTPLMDParcours;
@@ -850,7 +851,6 @@ class ESBTPInscriptionController extends Controller
             ? \App\Models\ESBTPPaiement::netPaidByCategory($inscription->id)
             : collect();
 
-
         $bilanAnnuel = $canViewFinancials
             ? \App\Services\Finances\BilanAnnuelInscription::calculer($subscriptions, $inscription->paiements, $payeParCategorie)
             : null;
@@ -949,60 +949,7 @@ class ESBTPInscriptionController extends Controller
             return $item["is_mandatory"];
         });
 
-        $situationFinanciereEtudiant = $canViewFinancials
-            ? app(\App\Services\Finances\SituationFinanciereEtudiant::class)
-                ->pour((int) $inscription->etudiant_id, (int) $inscription->id)
-            : null;
-        $reportsOuverts = collect($situationFinanciereEtudiant['reliquats'] ?? [])->pluck('reliquat_id');
-
-        // Récupérer les reliquats pour cette inscription
-        // Reliquats entrants (provenant d'inscriptions précédentes)
-        $reliquatsEntrants = \App\Models\ESBTPReliquatDetail::where(
-            "inscription_destination_id",
-            $inscription->id,
-        )
-            ->with([
-                "inscriptionSource.anneeUniversitaire",
-                "fraisSubscription.fraisCategory",
-                "fraisSubscription.selectedOption",
-            ])
-            ->whereIn('id', $reportsOuverts)
-            ->actifs()
-            ->get();
-
-        // Reliquats sortants (transférés vers des inscriptions futures)
-        $reliquatsSortants = \App\Models\ESBTPReliquatDetail::where(
-            "inscription_source_id",
-            $inscription->id,
-        )
-            ->with([
-                "inscriptionDestination.anneeUniversitaire",
-                "fraisSubscription.fraisCategory",
-                "fraisSubscription.selectedOption",
-            ])
-            ->get();
-
-        // Les lignes bureau et les cartes mobiles partagent la même lecture groupée.
-        $attentesParReliquat = $reliquatsEntrants->isEmpty() ? [] : \App\Models\ESBTPPaiement::query()
-            ->where('type_paiement', 'reliquat')
-            ->whereIn('reliquat_detail_id', $reliquatsEntrants->modelKeys())
-            ->where('status', 'en_attente')->encaissements()
-            ->groupBy('reliquat_detail_id')
-            ->selectRaw('reliquat_detail_id, SUM(montant) AS net')
-            ->pluck('net', 'reliquat_detail_id')->all();
-
-        // Statistiques reliquats
-        $statistiquesReliquats = [
-            "total_reliquats_entrants" => $reliquatsEntrants->sum(
-                "solde_restant",
-            ),
-            "total_reliquats_sortants" => $reliquatsSortants->whereIn('id', $reportsOuverts)->sum(
-                "solde_restant",
-            ),
-            "nombre_reliquats_actifs" => $reliquatsEntrants
-                ->where("statut", "actif")
-                ->count(),
-        ];
+        $reports = app(ReportsFicheInscription::class)->pour($inscription, $canViewFinancials);
 
         // Formater les données de réinscription si c'est une réinscription
         $reinscriptionData = null;
@@ -1041,8 +988,7 @@ class ESBTPInscriptionController extends Controller
 
             // Pour une réinscription, le "reliquat" = uniquement les reliquats entrants de l'année précédente
             // (pas le solde de l'inscription actuelle qui est juste les frais de l'année en cours)
-            $reliquatMontant =
-                $statistiquesReliquats["total_reliquats_entrants"] ?? 0;
+            $reliquatMontant = $reports['statistiquesReliquats']['total_reliquats_entrants'];
 
             $reinscriptionData["reliquat_montant"] = $reliquatMontant;
             $reinscriptionData["reliquat_gere"] = $reliquatMontant <= 0;
@@ -1105,20 +1051,15 @@ class ESBTPInscriptionController extends Controller
                 "categoriesfrais",
                 "mandatoryFeeCategoriesWithRules",
                 "availableOptionalCategories",
-                "reliquatsEntrants",
-                "reliquatsSortants",
-                "statistiquesReliquats",
                 "reinscriptionData",
                 "classesDisponibles",
                 "canViewFinancials",
                 "attentesParCategorie",
-                "situationFinanciereEtudiant",
-                "attentesParReliquat",
                 "bilanAnnuel",
                 "anneeCourante",
                 "otherInscriptions",
                 "btsJourney",
-            ),
+            ) + $reports,
         );
     }
 
