@@ -216,6 +216,39 @@ class JournalCaissePdfTest extends TestCase
         self::assertSame([4, 86500.0, 'Tous'], end($vus));
     }
 
+    public function test_le_journal_presente_le_libelle_sans_changer_la_cle_du_filtre_ni_le_net(): void
+    {
+        $ligne = $this->paiement(['montant' => 60000]);
+        // Le journal relit également les prises en charge historiques déjà validées.
+        $ligne->newQuery()->whereKey($ligne)->update(['mode_paiement' => 'prise_en_charge']);
+        $this->paiement(['montant' => 226000]);
+        $params = ['mode_paiement' => 'prise_en_charge'];
+        $url = fn ($action) => route('esbtp.comptabilite.journal-caisse.'.$action, $params);
+
+        $this->get($url('index'))->assertOk()->assertSee('value="prise_en_charge"', false)
+            ->assertSee('Prise en charge')->assertDontSee('>prise_en_charge<', false);
+        $this->getJson($url('index'). '&mode=mobile')->assertOk()
+            ->assertJsonPath('filtres.mode_paiement', 'prise_en_charge')
+            ->assertSee('Prise en charge');
+
+        $this->comptable->givePermissionTo(Permission::findOrCreate('paiements.export', 'web'));
+        $excel = $this->get($url('excel'))->assertOk();
+        $feuille = \PhpOffice\PhpSpreadsheet\IOFactory::load($excel->baseResponse->getFile()->getPathname())->getActiveSheet();
+        self::assertSame('Prise en charge', $feuille->getCell('E2')->getValue());
+        self::assertEquals(60000, $feuille->getCell('F3')->getValue());
+
+        $entete = $lignes = null;
+        view()->composer('esbtp.comptabilite.journal-caisse.pdf', function ($vue) use (&$entete) {
+            $entete = $vue->getData()['appliedFilters']['Mode de paiement'];
+        });
+        view()->composer('esbtp.comptabilite.journal-caisse.lignes', function ($vue) use (&$lignes) {
+            $lignes = $vue->getData()['paiements']->count();
+        });
+        $this->get($url('preview-pdf'))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        self::assertSame('Prise en charge', $entete);
+        self::assertSame(1, $lignes);
+    }
+
     public function test_un_logo_volumineux_ne_casse_pas_le_journal_meme_vide(): void
     {
         // PNG synthétique non compressé : ses octets en base64 dépassent à eux

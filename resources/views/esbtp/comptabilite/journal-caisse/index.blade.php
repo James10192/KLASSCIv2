@@ -244,12 +244,12 @@
                     <div class="jc-hero-kpi-value">{{ number_format($totals['count'], 0, ',', ' ') }}</div>
                 </div>
                 <div class="jc-hero-kpi">
-                    <div class="jc-hero-kpi-label">Total encaissé</div>
+                    <div class="jc-hero-kpi-label">Total net</div>
                     <div class="jc-hero-kpi-value">{{ number_format($totals['total'], 0, ',', ' ') }}<span class="jc-hero-kpi-unit">FCFA</span></div>
                 </div>
                 @foreach($totals['by_mode'] as $mode => $stat)
                 <div class="jc-hero-kpi">
-                    <div class="jc-hero-kpi-label">{{ $mode ?: 'Non renseigné' }}</div>
+                    <div class="jc-hero-kpi-label">{{ \App\Enums\ModePaiement::libelleJournal($mode) ?? 'Non renseigné' }}</div>
                     <div class="jc-hero-kpi-value">{{ number_format($stat['total'], 0, ',', ' ') }}<span class="jc-hero-kpi-unit">F · {{ $stat['count'] }}</span></div>
                 </div>
                 @endforeach
@@ -290,7 +290,7 @@
                     <select name="mode_paiement" class="jc-filter-select">
                         <option value="">Tous</option>
                         @foreach($modes as $m)
-                        <option value="{{ $m }}" {{ $filters['mode_paiement'] == $m ? 'selected' : '' }}>{{ $m }}</option>
+                        <option value="{{ $m }}" {{ $filters['mode_paiement'] == $m ? 'selected' : '' }}>{{ \App\Enums\ModePaiement::libelleJournal($m) }}</option>
                         @endforeach
                     </select>
                 </div>

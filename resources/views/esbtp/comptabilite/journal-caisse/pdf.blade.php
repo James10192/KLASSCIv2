@@ -69,24 +69,24 @@
     <table class="pdf-kpi-table">
         <tr>
             <td class="pdf-kpi-cell" style="width:25%; background-color: {{ $jcAccent }} !important; color: {{ $jcHeaderText }} !important;">
-                <div class="pdf-kpi-label">Nombre de lignes</div>
+                <div class="pdf-kpi-label">Mouvements</div>
                 <div class="pdf-kpi-value">{{ number_format($totalCount, 0, ',', ' ') }}</div>
-                <div class="pdf-kpi-sub">Paiements listes</div>
+                <div class="pdf-kpi-sub">{{ $totalCount > 1 ? 'Lignes du journal' : 'Ligne du journal' }}</div>
             </td>
             <td class="pdf-kpi-cell" style="width:25%; background-color: {{ $jcAccent }} !important; color: {{ $jcHeaderText }} !important;">
-                <div class="pdf-kpi-label">Total encaiss&eacute;</div>
+                <div class="pdf-kpi-label">Total net</div>
                 <div class="pdf-kpi-value">{{ number_format($totalAmount, 0, ',', ' ') }}</div>
                 <div class="pdf-kpi-sub">FCFA</div>
             </td>
             <td class="pdf-kpi-cell" style="width:25%; background-color: {{ $jcAccent }} !important; color: {{ $jcHeaderText }} !important;">
-                <div class="pdf-kpi-label">Modes utilis&eacute;s</div>
+                <div class="pdf-kpi-label">Modes utilisés</div>
                 <div class="pdf-kpi-value">{{ count($totals['by_mode']) }}</div>
-                <div class="pdf-kpi-sub">Canaux</div>
+                <div class="pdf-kpi-sub">{{ count($totals['by_mode']) > 1 ? 'Moyens de paiement' : 'Moyen de paiement' }}</div>
             </td>
             <td class="pdf-kpi-cell" style="width:25%; background-color: {{ $jcAccent }} !important; color: {{ $jcHeaderText }} !important;">
                 <div class="pdf-kpi-label">P&eacute;riode</div>
                 <div class="pdf-kpi-value" style="font-size:10pt;">{{ $dateDebut->format('d/m') }} - {{ $dateFin->format('d/m') }}</div>
-                <div class="pdf-kpi-sub">{{ $dateFin->format('Y') }}</div>
+                <div class="pdf-kpi-sub">{{ $dateDebut->year === $dateFin->year ? $dateFin->year : $dateDebut->year.' – '.$dateFin->year }}</div>
             </td>
         </tr>
     </table>
@@ -103,7 +103,7 @@
             <tbody>
                 @foreach($totals['by_mode'] as $mode => $stat)
                     <tr>
-                        <td>{{ $mode ?: html_entity_decode('Mode non renseign&eacute;') }}</td>
+                        <td>{{ \App\Enums\ModePaiement::libelleJournal($mode) ?? html_entity_decode('Mode non renseign&eacute;') }}</td>
                         <td class="right">{{ number_format($stat['count'], 0, ',', ' ') }}</td>
                         <td class="right">{{ number_format($stat['total'], 0, ',', ' ') }} FCFA</td>
                     </tr>

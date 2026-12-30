@@ -426,66 +426,80 @@
         </htmlpagefooter>
     @endif
 
-    {{-- Header banner premium : table 2-col (logo carré bg primary | infos école + titre intégré) --}}
-    <table class="pdf-banner">
-        <tr>
-            <td class="pdf-banner-logo-cell">
-                @if($logoSrc)
-                    <span class="pdf-banner-logo-frame">
-                        <img src="{{ $logoSrc }}" alt="logo" class="pdf-banner-logo">
-                    </span>
-                @else
-                    <div class="pdf-banner-logo-fallback">{{ mb_substr($school['acronym'] ?? 'K', 0, 1, 'UTF-8') }}</div>
-                @endif
-            </td>
-            <td class="pdf-banner-info-cell">
-                <div class="pdf-school-name">{{ $school['name'] ?? config('app.name') }}</div>
-                @if($school['address'] || $school['city'] || $school['phone'] || $school['email'])
-                    <div class="pdf-school-meta">
-                        @if($school['address']){{ $school['address'] }}@endif
-                        @if($school['city']) · {{ $school['city'] }}@endif
-                        @if($school['country']) · {{ $school['country'] }}@endif
-                        @if($school['phone'] || $school['email'])
-                            <br>
-                            @if($school['phone']) Tél : {{ $school['phone'] }}@endif
-                            @if($school['email']) · {{ $school['email'] }}@endif
-                            @if($school['website']) · {{ $school['website'] }}@endif
+    @if($mpdf)
+        @include('pdf.partials.entete-mpdf')
+    @else
+        {{-- Header banner premium : table 2-col (logo carré bg primary | infos école + titre intégré) --}}
+        <table class="pdf-banner">
+            <tr>
+                <td class="pdf-banner-logo-cell">
+                    @if($logoSrc)
+                        <span class="pdf-banner-logo-frame">
+                            <img src="{{ $logoSrc }}" alt="logo" class="pdf-banner-logo">
+                        </span>
+                    @else
+                        <div class="pdf-banner-logo-fallback">{{ mb_substr($school['acronym'] ?? 'K', 0, 1, 'UTF-8') }}</div>
+                    @endif
+                </td>
+                <td class="pdf-banner-info-cell">
+                    <div class="pdf-school-name">{{ $school['name'] ?? config('app.name') }}</div>
+                    @if($school['address'] || $school['city'] || $school['phone'] || $school['email'])
+                        <div class="pdf-school-meta">
+                            @if($school['address']){{ $school['address'] }}@endif
+                            @if($school['city']) · {{ $school['city'] }}@endif
+                            @if($school['country']) · {{ $school['country'] }}@endif
+                            @if($school['phone'] || $school['email'])
+                                <br>
+                                @if($school['phone']) Tél : {{ $school['phone'] }}@endif
+                                @if($school['email']) · {{ $school['email'] }}@endif
+                                @if($school['website']) · {{ $school['website'] }}@endif
+                            @endif
+                        </div>
+                    @endif
+                    <div class="pdf-banner-divider">
+                        <div class="pdf-banner-title">{{ $titleUpper }}</div>
+                        @if($subtitle)
+                            <div class="pdf-banner-subtitle">{{ $subtitle }}</div>
                         @endif
                     </div>
-                @endif
-                <div class="pdf-banner-divider">
-                    <div class="pdf-banner-title">{{ $titleUpper }}</div>
-                    @if($subtitle)
-                        <div class="pdf-banner-subtitle">{{ $subtitle }}</div>
-                    @endif
-                </div>
-            </td>
-        </tr>
-    </table>
+                </td>
+            </tr>
+        </table>
 
-    {{-- Méta-bar : Généré le | (Généré par) — pas de "Référence : <acronym>"
-         car l'acronyme tenant n'est pas une référence document utile et donne
-         l'impression qu'il s'agit d'un identifiant pertinent. Le nom complet
-         de l'établissement est déjà visible dans le banner. --}}
-    <table class="pdf-meta-bar">
-        <tr>
-            <td class="spacer"></td>
-            <td style="text-align: left; width: 50%;">
-                <span class="pdf-meta-label">Généré le :</span>
-                <span class="pdf-meta-value">{{ now()->locale('fr')->translatedFormat('d F Y à H:i') }}</span>
-            </td>
-            <td style="text-align: right; width: 32%;">
-                @if(!empty($pdf['show_generator_name']) && auth()->check())
-                    <span class="pdf-meta-label">Par :</span>
-                    <span class="pdf-meta-value">{{ auth()->user()->name }}</span>
-                @endif
-            </td>
-        </tr>
-    </table>
+        {{-- Méta-bar : Généré le | (Généré par) — pas de "Référence : <acronym>"
+             car l'acronyme tenant n'est pas une référence document utile et donne
+             l'impression qu'il s'agit d'un identifiant pertinent. Le nom complet
+             de l'établissement est déjà visible dans le banner. --}}
+        <table class="pdf-meta-bar">
+            <tr>
+                <td class="spacer"></td>
+                <td style="text-align: left; width: 50%;">
+                    <span class="pdf-meta-label">Généré le :</span>
+                    <span class="pdf-meta-value">{{ now()->locale('fr')->translatedFormat('d F Y à H:i') }}</span>
+                </td>
+                <td style="text-align: right; width: 32%;">
+                    @if(!empty($pdf['show_generator_name']) && auth()->check())
+                        <span class="pdf-meta-label">Par :</span>
+                        <span class="pdf-meta-value">{{ auth()->user()->name }}</span>
+                    @endif
+                </td>
+            </tr>
+        </table>
+    @endif
 
     {{-- Filtres appliqués --}}
     @if(!empty($filters))
-        <x-pdf-filters-recap :filters="$filters" />
+        @if($mpdf)
+            <div class="pdf-filters-recap">
+                <strong>Filtres appliqués :</strong>
+                @foreach($filters as $label => $value)
+                    @if(!$loop->first) &nbsp; · &nbsp; @endif
+                    <strong>{{ $label }} :</strong> {{ $value }}
+                @endforeach
+            </div>
+        @else
+            <x-pdf-filters-recap :filters="$filters" />
+        @endif
     @endif
 
     {{-- Slot body --}}

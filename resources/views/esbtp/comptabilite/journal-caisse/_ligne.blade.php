@@ -12,7 +12,7 @@
         @endif
     </td>
     <td>{{ $p->fraisCategory->name ?? $p->motif ?? '—' }}</td>
-    <td>{{ $p->mode_paiement ?? '—' }}</td>
+    <td>{{ \App\Enums\ModePaiement::libelleJournal($p->mode_paiement) ?? '—' }}</td>
     <td class="jc-table-amount {{ $p->status === 'rejeté' ? 'jc-table-amount--rejected' : ($p->status === 'en_attente' ? 'jc-table-amount--pending' : '') }}">
         {{ number_format($p->montantCaisseSigne(), 0, ',', ' ') }}
     </td>
