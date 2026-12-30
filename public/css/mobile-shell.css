@@ -954,35 +954,6 @@ body.modal-open .m-actionbar { display: none !important; }
     .m-bottomnav a:active,
     .m-bottomnav button:active { background: rgba(255,255,255,.12); }
 
-    /* Jurys, départements et harmonisation : réserver à Nanan la dernière
-       place dans la barre. Les filtres restent libres pendant le défilement.
-       320 px : 304 - 8 - 60 - 4 × 2 = 228 px pour cinq cibles de 44 px. */
-    body.has-m-shell:has([data-juy-registre], div.jhm.jhm-stack):has(.ast-launcher) {
-        --m-lmd-nav: min(408px, 100vw - 16px);
-    }
-    body.has-m-shell:has([data-juy-registre], div.jhm.jhm-stack):has(.ast-launcher) .m-bottomnav {
-        width: var(--m-lmd-nav);
-        max-width: none;
-        padding-right: 60px;
-        justify-content: space-evenly;
-    }
-    body.has-m-shell:has([data-juy-registre], div.jhm.jhm-stack):has(.ast-launcher) .m-bottomnav :is(a, button) {
-        min-width: 44px;
-        padding-inline: 8px;
-    }
-    html body.has-m-shell:has([data-juy-registre], div.jhm.jhm-stack) .ast-launcher {
-        bottom: calc(20px + var(--m-safe-b)) !important;
-        right: calc((100% - var(--m-lmd-nav)) / 2 + 8px) !important;
-        border-radius: 50% !important;
-    }
-
-    @media (max-width: 407.98px) {
-        /* Chaque onglet conserve son aria-label et son état actif. */
-        body.has-m-shell:has([data-juy-registre], div.jhm.jhm-stack):has(.ast-launcher) .m-bottomnav :is(a, button).on {
-            font-size: 0;
-        }
-    }
-
     /* Action principale : flottante, décollée de la barre, en pilule. */
     .m-actionbar {
         left: auto; right: 16px; bottom: calc(12px + 60px + 12px + var(--m-safe-b));
