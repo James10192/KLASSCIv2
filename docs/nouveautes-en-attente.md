@@ -13,6 +13,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2026-12-30 · Sur téléphone, les cartes du suivi par catégorie gardent les sommes versées et les crédits dans la largeur de l’écran.
+
 - 2026-12-30 · Rapprochement des frais et des versements — soldes individuels, crédits, montants à ventiler et échu avec reports sur les fiches, tableaux, suivis et exports.
 
 ## Démonstration Nanan du 28 décembre 2026

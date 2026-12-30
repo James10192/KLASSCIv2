@@ -34,6 +34,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ### Rapprochement des frais et des versements
 
+Les cartes de frais et les montants par catégorie s’adaptent aux téléphones de 390 pixels. Les colonnes du suivi par classe défilent dans le tableau (#2137).
+
 Le tableau de bord reprend les frais souscrits sur la fiche d’inscription. Le suivi par classe distingue les sommes validées, les montants affectés aux frais, les crédits et le reste de chaque dossier. Les relances séparent les échéances futures des montants échus et des reports antérieurs encore dus.
 
 ### Départements et délibérations LMD

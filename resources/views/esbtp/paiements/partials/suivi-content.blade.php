@@ -155,7 +155,7 @@
                         <div class="progress-fill-modern {{ $progressClass }}" style="width: {{ $stats['taux_recouvrement'] }}%;"></div>
                     </div>
 
-                    <div style="display: flex; justify-content-between; font-size: var(--text-small);">
+                    <div class="d-flex flex-wrap justify-content-between gap-1 text-small">
                         <span class="color-success font-medium">{{ number_format($stats['montant_total_recu'], 0, ',', ' ') }} FCFA</span>
                         <span class="color-secondary">/ {{ number_format($stats['montant_total_attendu'], 0, ',', ' ') }} FCFA</span>
                     </div>

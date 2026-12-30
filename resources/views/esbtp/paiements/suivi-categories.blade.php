@@ -121,14 +121,13 @@
     
     .students-list {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
         gap: var(--space-md);
     }
     
-    /* Styles pour les catégories - ancien style visuel */
     .categories-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
         gap: var(--space-xl);
         margin-bottom: var(--space-xl);
     }
@@ -175,7 +174,7 @@
     
     .category-stats {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: var(--space-md);
         margin-bottom: var(--space-lg);
         position: relative;
@@ -205,6 +204,7 @@
     }
     
     .mini-stat-label {
+        overflow-wrap: anywhere;
         font-size: var(--text-small);
         color: var(--text-secondary);
         margin-top: var(--space-xs);
@@ -458,6 +458,9 @@
     }
     @media (max-width: 576px) {
         .sc-stats-grid { grid-template-columns: 1fr; gap: .5rem; }
+        .category-card .p-lg { padding: 1rem; }
+        .category-stats { gap: .375rem; }
+        .category-stats .mini-stat { padding: .5rem .25rem; }
     }
 
     /* Hero KPIs (row 2 glass) */
