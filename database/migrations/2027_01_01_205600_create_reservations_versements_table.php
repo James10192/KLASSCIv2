@@ -15,7 +15,6 @@ return new class extends Migration
             $table->unsignedBigInteger('user_id');
             $table->unsignedBigInteger('inscription_id');
             $table->uuid('cle')->unique();
-            $table->timestamp('created_at');
             $table->primary(['user_id', 'inscription_id']);
         });
 

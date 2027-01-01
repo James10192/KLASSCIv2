@@ -38,6 +38,7 @@ use App\Http\Controllers\ESBTPFiliereController;
 use App\Http\Controllers\ESBTPInscriptionApiController;
 use App\Http\Controllers\ESBTPInscriptionController;
 use App\Http\Controllers\ESBTPInscriptionPaiementController;
+use App\Http\Controllers\RepriseVersementController;
 use App\Http\Controllers\ESBTPLogsController;
 use App\Http\Controllers\ESBTPMatiereController;
 use App\Http\Controllers\ESBTPMatriculeConfigController;
@@ -1621,23 +1622,23 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
                 Route::post('/inscriptions/{inscription}/valider-definitivement', [ESBTPInscriptionPaiementController::class, 'validerDefinitivement'])->name('inscriptions.valider-definitivement');
             });
 
-            // valider-avec-paiement : crÃ©e d'abord un paiement â†’ permission paiements.create suffit.
-            // Le contrÃ´leur exige paiements.validate.self_override pour valider le paiement
-            // (S1.1 anti-fraude : crÃ©ateur = validateur), et inscriptions.validate pour
-            // auto_validate_inscription. Voir ESBTPInscriptionPaiementController::validerAvecPaiement.
-            Route::get('/inscriptions/{inscription}/versements', [ESBTPInscriptionPaiementController::class, 'etatVersement'])
+            Route::get('/inscriptions/{inscription}/versements', [RepriseVersementController::class, 'etatVersement'])
                 ->name('inscriptions.versements.etat')
                 ->middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge');
 
-            Route::post('/inscriptions/{inscription}/versements', [ESBTPInscriptionPaiementController::class, 'reserverVersement'])
+            Route::post('/inscriptions/{inscription}/versements', [RepriseVersementController::class, 'reserverVersement'])
                 ->name('inscriptions.versements.reserver')
                 ->middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge');
 
-            Route::get('/inscriptions/{inscription}/versements/{uuid}', [ESBTPInscriptionPaiementController::class, 'verifierVersement'])
+            Route::get('/inscriptions/{inscription}/versements/{uuid}', [RepriseVersementController::class, 'verifierVersement'])
                 ->whereUuid('uuid')
                 ->name('inscriptions.versements.verifier')
                 ->middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge');
 
+            // valider-avec-paiement : crÃ©e d'abord un paiement â†’ permission paiements.create suffit.
+            // Le contrÃ´leur exige paiements.validate.self_override pour valider le paiement
+            // (S1.1 anti-fraude : crÃ©ateur = validateur), et inscriptions.validate pour
+            // auto_validate_inscription. Voir ESBTPInscriptionPaiementController::validerAvecPaiement.
             Route::post('/inscriptions/{inscription}/valider-avec-paiement', [ESBTPInscriptionPaiementController::class, 'validerAvecPaiement'])
                 ->name('inscriptions.valider-avec-paiement')
                 ->middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge');

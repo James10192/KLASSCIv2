@@ -84,7 +84,7 @@ final class SoumissionVersement
             $cle = (string) Str::uuid();
             DB::table('reservations_versements')->updateOrInsert(
                 ['user_id' => auth()->id(), 'inscription_id' => $inscriptionId],
-                ['cle' => $cle, 'created_at' => now()]
+                ['cle' => $cle]
             );
 
             return ['success' => true, 'state' => 'created', 'submission_token' => $cle];
