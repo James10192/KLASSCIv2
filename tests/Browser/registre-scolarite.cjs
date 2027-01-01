@@ -50,6 +50,12 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                     if (name === 'esbtp.inscriptions.show' && ['avant-caisse', 'apres'].includes(PHASE)) {
                         await page.waitForFunction(() => [...document.querySelectorAll('.financial-stat-extra, .financial-table-desktop small')].some(el =>
                             el.getClientRects().length && el.textContent.includes('Trop-perçu')), {timeout: 7000});
+                        const rappel = await page.evaluateHandle(() => [...document.querySelectorAll('button')].find(el =>
+                            el.textContent.trim()==='Rappeler plus tard' && el.getClientRects().length));
+                        if (rappel.asElement()) {
+                            await rappel.asElement().click();
+                            await page.waitForFunction(b => !b.isConnected || !b.getClientRects().length, {}, rappel);
+                        }
                         const trouve = await page.evaluate(() => {
                             const bouton = [...document.querySelectorAll('[data-remboursement]')].find(el => el.offsetWidth);
                             const etiquette = [...document.querySelectorAll('.financial-stat-extra, .financial-table-desktop small')].find(el =>
