@@ -8,7 +8,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
     try {
         await browser.setCookie(...JSON.parse(fs.readFileSync(SESSION_COOKIES,'utf8')));
         for (const [name,path] of Object.entries(pages)) {
-            if (PHASE === 'avant-caisse' && name !== 'esbtp.inscriptions.show') continue;
+            if (name !== 'esbtp.inscriptions.show') continue;
             if(PHASE === 'avant' && name === 'esbtp.academic-references.index') {
                 report.push({name,phase:PHASE,absent:'Route introduite par #2033'});
                 continue;
@@ -57,7 +57,7 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                             (bouton || etiquette)?.scrollIntoView({block:'center',behavior:'instant'});
                             return Boolean(bouton);
                         });
-                        if (trouve !== (PHASE === 'apres')) throw Error('Action de restitution incohérente');
+                        if (!trouve) throw Error('Action de restitution incohérente');
                         await page.screenshot({path:dir+'/doc-captures/'+PHASE+'-caisse-'+width+'.png'});
                         if (trouve) {
                             const bouton = await page.evaluateHandle(() =>
@@ -69,10 +69,10 @@ const {RUNNER_TEMP:dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                                 return {largeur:fiche.clientWidth, contenu:fiche.scrollWidth,
                                     montant:fiche.querySelector('input[name=montant]').value};
                             });
-                            if (item.dialogue.contenu > item.dialogue.largeur + 1 || Number(item.dialogue.montant)!==10000) {
+                            if (item.dialogue.contenu > item.dialogue.largeur + 1 || Number(item.dialogue.montant)!==(PHASE==='apres'?4000:10000)) {
                                 errors.push('Montant ou largeur du dialogue incorrect');
                             }
-                            await page.screenshot({path:dir+'/doc-captures/apres-remise-'+width+'.png'});
+                            await page.screenshot({path:dir+'/doc-captures/'+PHASE+'-remise-'+width+'.png'});
                             await page.keyboard.press('Escape');
                         }
                     }

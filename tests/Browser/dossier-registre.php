@@ -34,6 +34,20 @@ ESBTPFraisSubscription::factory()->create([
     'inscription_id' => $dossier->id, 'frais_category_id' => $frais->id,
     'amount' => 210000, 'created_by' => $agent->id,
 ]);
+$reste = ESBTPFraisCategory::create([
+    'name' => 'Scolarité',
+    'code' => 'FRAIS_DEMO_02',
+    'is_mandatory' => true,
+    'is_active' => true,
+    'category_type' => 'academic',
+    'sort_order' => 2,
+    'default_amount' => 6000,
+    'payment_deadline_days' => 30,
+]);
+ESBTPFraisSubscription::factory()->create([
+    'inscription_id' => $dossier->id, 'frais_category_id' => $reste->id,
+    'amount' => 6000, 'created_by' => $agent->id,
+]);
 $montant = 220000;
 ESBTPPaiement::create([
     'inscription_id' => $dossier->id,

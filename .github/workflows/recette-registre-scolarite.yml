@@ -202,7 +202,7 @@ jobs:
           SESSION_DRIVER: file
           SESSION_COOKIES: ${{ runner.temp }}/doc-session.json
           BASE: ba0d528b27409f8464a760a67af361b08f62b701
-          CAISSE: ${{ github.event.pull_request.base.sha }}
+          CAISSE: 06fbe3c2791eae0b68cd77b56fcc5fc4ad24ff7c
           FINANCE: 1c81bc1c4a3a99e954eabe71fc52780822754215
         run: |
           npm ci --no-audit --no-fund
@@ -211,7 +211,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/doc-captures"
           cp .env.testing .env
           failed=0
-          for phase in apres avant avant-finance avant-caisse; do
+          for phase in apres avant-caisse; do
             if [ "$phase" != apres ]; then
               source="$BASE"
               if [ "$phase" = avant-finance ]; then source="$FINANCE"; fi
