@@ -83,7 +83,8 @@ const {RUNNER_TEMP: dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
         } else {
             assert.equal(await autre.$(selector), null);
         }
-        assert.equal(report.envois, 1);
+        // Avant, le témoin coupe avant le serveur pour préserver les frais du test.
+        assert.equal(report.envois, avant ? 0 : 1);
         await autre.evaluate(() => document.fonts.ready);
         const cadre = await autre.$eval(avant ? '#modalCreerPaiement' : selector, el => el.scrollWidth - el.clientWidth);
         assert.ok(cadre <= 1);
