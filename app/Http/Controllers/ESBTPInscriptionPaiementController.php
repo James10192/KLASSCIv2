@@ -9,6 +9,7 @@ use App\Models\ESBTPFraisCategory;
 use App\Models\ESBTPFraisConfiguration;
 use App\Models\ESBTPFraisSubscription;
 use App\Models\ESBTPInscription;
+use App\Services\SoumissionVersement;
 use App\Models\ESBTPNiveauEtude;
 use App\Models\ESBTPPaiement;
 use App\Models\ESBTPParent;
@@ -93,8 +94,16 @@ class ESBTPInscriptionPaiementController extends Controller
     }
 
     /**
-     * Valider une inscription avec paiement associé.
+     * Retrouver le reçu du caissier sans relancer une écriture.
      */
+    public function verifierVersement(ESBTPInscription $inscription, string $uuid)
+    {
+        $paiement = SoumissionVersement::verifier($uuid, $inscription->id);
+
+        return response()->json(SoumissionVersement::confirmation($paiement, true))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function validerAvecPaiement(
         ValiderAvecPaiementRequest $request,
         ESBTPInscription $inscription,
@@ -107,7 +116,7 @@ class ESBTPInscriptionPaiementController extends Controller
 
                 return $this->validerAvecPaiementSousVerrou($request, $locked);
             });
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface | \Illuminate\Auth\Access\AuthorizationException | \Illuminate\Validation\ValidationException | \Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+        } catch (\Illuminate\Http\Exceptions\HttpResponseException | \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface | \Illuminate\Auth\Access\AuthorizationException | \Illuminate\Validation\ValidationException | \Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             throw $e;
         } catch (\Throwable $e) {
             Log::error('Association de paiement interrompue', ['exception' => get_class($e)]);
@@ -122,6 +131,19 @@ class ESBTPInscriptionPaiementController extends Controller
 
     private function validerAvecPaiementSousVerrou(ValiderAvecPaiementRequest $request, ESBTPInscription $inscription)
     {
+        $token = $request->validated('submission_token');
+        $donnees = $request->donneesSoumission();
+
+        // En reprise, le premier versement a déjà réduit le reste dû.
+        $existant = SoumissionVersement::retrouver($token, $inscription->id, $donnees);
+        if ($existant) {
+            $confirmation = SoumissionVersement::repriseInscription($existant, $inscription, $donnees['auto_validate_inscription']);
+
+            return $this->veutDuJson($request)
+                ? response()->json($confirmation)
+                : redirect()->route('esbtp.inscriptions.show', $inscription)->with('payment_outcome', $confirmation);
+        }
+
         // Ce flux valide une inscription académique : l'ancienne caisse ne
         // doit pas modifier son workflow lorsque l'étudiant règle un arriéré.
         $anneeCourante = ESBTPAnneeUniversitaire::query()->where('is_current', true)->first();
@@ -244,6 +266,7 @@ class ESBTPInscriptionPaiementController extends Controller
         $result = $this->workflowService->associerPaiement(
             $inscription,
             $paiementData,
+            (bool) $token,
         );
 
         $paiement = $result["data"]["paiement"] ?? null;
@@ -271,6 +294,7 @@ class ESBTPInscriptionPaiementController extends Controller
             throw new \RuntimeException('État du versement non confirmé.');
         }
 
+        SoumissionVersement::lier($token, $paiement, $donnees);
         $duplicate = !empty($result['duplicate']);
         $message = $duplicate ? 'Paiement déjà enregistré. Aucun nouveau versement créé.' : 'Paiement enregistré.';
         $message .= $paiement->status === 'validé' ? ' Paiement validé.' : ' En attente de validation.';
@@ -290,6 +314,8 @@ class ESBTPInscriptionPaiementController extends Controller
                 'paiement_id' => $paiement->getKey(),
                 'paiement_status' => $paiement->status,
                 'duplicate' => $duplicate,
+                'numero_recu' => $paiement->numero_recu,
+                'replayed' => false,
             ], $complete ? 200 : 400);
         }
 

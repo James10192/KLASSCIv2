@@ -926,6 +926,7 @@
                 document.getElementById('formCreerPaiement').action = resolveRoute(ROUTES.validerAvecPaiement, inscriptionId);
                 reinitialiserMontantPaiement();
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCreerPaiement')).show();
+                window.KlassciPaymentIntent.check(document.getElementById('formCreerPaiement'), inscriptionId);
             })
             .catch((err) => {
                 debugError('[inscriptions] ouvrirModalCreerPaiement:', err);
@@ -1120,24 +1121,28 @@
                 this.querySelector('[name="inscription_id"]')?.value
                 || this.querySelector('input[type="hidden"]')?.value;
 
-            fetch(this.action, {
-                method: 'POST',
-                body: new FormData(this),
-                headers: { 'X-Requested-With': 'XMLHttpRequest' },
-            })
-                .then((r) => r.json())
-                .then((data) => {
-                    if (data.success) {
-                        bootstrap.Modal.getInstance(modalEl).hide();
+            const payment = formId === 'formCreerPaiement';
+            const body = new FormData(this);
+            const request = payment
+                ? window.KlassciPaymentIntent.send(this, inscriptionId, this.action, body)
+                : fetch(this.action, {
+                    method: 'POST', body,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                }).then((r) => r.json());
+            request.then((data) => {
+                    if (!data) return;
+                    if (data.success || (payment && data.paiement_id)) {
+                        bootstrap.Modal.getInstance(modalEl)?.hide();
                         if (inscriptionId) refreshLigne(inscriptionId, actionType);
-                        if (data.message) showToast(data.message, 'success');
+                        const message = payment ? window.KlassciPaymentIntent.message(data) : data.message;
+                        if (message) showToast(message, data.success ? 'success' : 'warning');
                     } else {
                         showToast(data.message || 'Erreur.', 'error');
                     }
                 })
                 .catch((err) => {
                     debugError('[inscriptions] quick action:', err);
-                    showToast('Erreur lors de la soumission.', 'error');
+                    showToast(payment ? 'Vérifiez le reçu dans le dossier.' : 'Erreur lors de la soumission.', 'error');
                 })
                 .finally(() => {
                     submitting = false;

@@ -13,6 +13,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2027-01-01 · Reprise après coupure du versement et consultation du reçu à la caisse
+
 
 
 ## Préparation des documents de jury LMD

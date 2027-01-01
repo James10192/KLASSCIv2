@@ -14,6 +14,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
@@ -94,6 +95,9 @@ class EncaisserMobileTest extends TestCase
             ->assertSee('data-canon="especes"', false)
             // Le formulaire de bureau est toujours la, intact.
             ->assertSee('id="payment-form"', false)
+            ->assertSee('js/payment-intent.js', false)
+            ->assertSee('window.KlassciPaymentIntent.send(', false)
+            ->assertSee('await intent.send(', false)
             // Bureau et mobile portent tous deux une date modifiable.
             ->assertSee('name="date_paiement"', false)
             ->assertSee('x-model="datePaiement"', false)
@@ -276,6 +280,49 @@ class EncaisserMobileTest extends TestCase
         $autre->givePermissionTo(['admin.access', 'paiements.create', 'module.caisse.access']);
         $this->actingAs($autre)->postJson($url, $payload)->assertUnprocessable();
         $this->assertSame($niveau, DB::transactionLevel());
+        $this->assertSame(1, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
+    }
+
+    public function test_reprise_du_guichet_apres_perte_de_reponse_quand_le_solde_est_epuise(): void
+    {
+        $url = route('esbtp.paiements.store');
+        $saisie = $this->versement(250000) + ['submission_token' => (string) Str::uuid()];
+        $premier = $this->postJson($url, $saisie)->assertOk()->assertJsonPath('replayed', false);
+        $id = $premier->json('paiement.id');
+        $this->travel(2)->minutes();
+
+        $this->postJson($url, $saisie)->assertOk()
+            ->assertJsonPath('replayed', true)
+            ->assertJsonPath('paiement_id', $id)
+            ->assertJsonPath('paiement.numero_recu', $premier->json('paiement.numero_recu'));
+        $this->post($url, $saisie)->assertRedirect(route('esbtp.paiements.show', $id));
+        $this->assertSame(1, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
+    }
+
+    public function test_le_guichet_refuse_une_reference_mal_formee(): void
+    {
+        $this->postJson(route('esbtp.paiements.store'), $this->versement(25000) + ['submission_token' => 'erreur'])
+            ->assertStatus(422)->assertJsonValidationErrors('submission_token');
+    }
+
+    public function test_deux_versements_explicites_identiques_dans_la_meme_seconde_ont_chacun_un_recu(): void
+    {
+        $url = route('esbtp.paiements.store');
+        $saisie = $this->versement(50000);
+        $premier = $this->postJson($url, $saisie + ['submission_token' => (string) Str::uuid()])->assertOk();
+        $second = $this->postJson($url, $saisie + ['submission_token' => (string) Str::uuid()])->assertOk();
+        $this->assertNotSame($premier->json('paiement.numero_recu'), $second->json('paiement.numero_recu'));
+        $this->assertSame(2, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
+    }
+
+    public function test_le_guichet_refuse_la_reutilisation_d_une_cle_avec_un_autre_montant_ou_apres_rejet(): void
+    {
+        $url = route('esbtp.paiements.store');
+        $saisie = $this->versement(50000) + ['submission_token' => (string) Str::uuid()];
+        $id = $this->postJson($url, $saisie)->assertOk()->json('paiement.id');
+        $this->postJson($url, ['montant' => 60000] + $saisie)->assertStatus(409);
+        ESBTPPaiement::findOrFail($id)->update(['status' => 'rejeté']);
+        $this->postJson($url, $saisie)->assertStatus(409);
         $this->assertSame(1, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
     }
 

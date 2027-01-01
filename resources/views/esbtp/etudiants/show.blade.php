@@ -6612,6 +6612,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/payment-intent.js') }}?v={{ @filemtime(public_path('js/payment-intent.js')) ?: '1' }}"></script>
 <script>
 (function () {
     const dialog = document.getElementById('insc-bulletin-dialog');
@@ -7145,6 +7146,7 @@ function prepareEtudiantPaymentModal(inscriptionId, ancienneInscription = false)
     const montantInput = form.querySelector('#etd_montant');
     if (montantInput) { montantInput.setAttribute('disabled', 'disabled'); montantInput.value = ''; montantInput.removeAttribute('max'); }
     window._etdInscriptionId = inscriptionId;
+    window.KlassciPaymentIntent.check(form, inscriptionId);
     window._etdIsSubscribed = false;
     window._etdCategoryCache = {};
 
@@ -7295,22 +7297,14 @@ document.addEventListener('DOMContentLoaded', function() {
             payload.set('confirmed_unusual_amount', confirmBox?.checked ? '1' : '0');
         }
 
-        fetch(form.action, {
-            method: 'POST',
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest',
-                'Accept': 'application/json',
-            },
-            body: payload
-        })
-        .then(async r => {
-            const data = await r.json().catch(() => ({success:false, message:'Réponse du serveur illisible.'}));
-            if (!r.ok || data.success !== true) {
-                throw new Error(data.message || 'Le paiement a été refusé par le serveur.');
-            }
-            return data;
-        })
+        window.KlassciPaymentIntent.send(form, window._etdInscriptionId, form.action, payload)
         .then(data => {
+            if (!data) {
+                submitted = false;
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = origHtml;
+                return;
+            }
             // Fermer le modal
             const modalEl = document.getElementById('etudiantPaymentModal');
             const modal = bootstrap.Modal.getInstance(modalEl);
@@ -7319,7 +7313,7 @@ document.addEventListener('DOMContentLoaded', function() {
             // Afficher toast de succès
             const toast = document.createElement('div');
             toast.className = 'etd-toast-success';
-            toast.innerHTML = '<i class="fas fa-check-circle"></i> Paiement enregistré avec succès';
+            toast.textContent = window.KlassciPaymentIntent.message(data);
             document.body.appendChild(toast);
             requestAnimationFrame(() => toast.classList.add('show'));
             setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 400); }, 3500);
@@ -7387,7 +7381,7 @@ document.addEventListener('DOMContentLoaded', function() {
         })
         .catch(err => {
             console.error('Erreur paiement:', err);
-            alert('❌ ' + (err.message || 'Une erreur est survenue. Veuillez réessayer.'));
+            window.showToast?.('Vérifiez le versement dans l’historique avant de poursuivre.', 'warning');
             submitted = false;
             submitBtn.disabled = false;
             submitBtn.innerHTML = origHtml;
@@ -7432,7 +7426,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="etudiantPaymentForm" method="POST" action="">
+            <form id="etudiantPaymentForm" data-payment-user="{{ auth()->id() }}" data-payment-url="{{ url('/esbtp/inscriptions') }}" method="POST" action="">
                 @csrf
                 <input type="hidden" name="_action" value="valider-avec-paiement">
                 <div class="modal-body" style="padding:2rem;">

@@ -159,6 +159,7 @@
 @endpush
 
 <div class="m-only-mobile m-screen mab-screen"
+     data-payment-user="{{ auth()->id() }}" data-payment-url="{{ url('/esbtp/inscriptions') }}"
      x-data="mabEncaisser()"
      data-mab-cfg="{{ json_encode($mabCfg, JSON_UNESCAPED_UNICODE) }}">
 
@@ -730,6 +731,7 @@ if (typeof window.mabEncaisser !== 'function') {
                 this.erreurs = {};
                 this.erreurGlobale = '';
                 this.etape = 2;
+                window.KlassciPaymentIntent.check(this.$root, row.id);
                 this.chargerFrais(row.id);
             },
 
@@ -899,17 +901,18 @@ if (typeof window.mabEncaisser !== 'function') {
 
                 this.envoi = true;
                 let parti = false;
+                const corps = this.charge();
+                const inscriptionId = corps.inscription_id;
                 try {
-                    const res = await fetch(this.cfg.urls.store, {
-                        method: 'POST',
+                    const intent = window.KlassciPaymentIntent;
+                    const data = await intent.send(this.$root, inscriptionId, this.cfg.urls.store, corps, {
                         headers: this.entetes(),
-                        body: JSON.stringify(this.charge()),
+                        onError: (status, data) => this.montrerErreurs(status, data),
                     });
-                    const data = await res.json().catch(() => ({}));
-                    if (res.ok && data.success) {
+                    if (data) {
                         const p = data.paiement || {};
                         window.dispatchEvent(new CustomEvent('toast', {
-                            detail: { type: 'success', message: data.message || 'Paiement enregistré.' },
+                            detail: { type: 'success', message: intent.message(data) },
                         }));
                         // Pas le reçu : il se télécharge, et l'écran resterait sur « Enregistrement… ».
                         const cible = p.url_show || this.cfg.urls.index;
@@ -917,9 +920,6 @@ if (typeof window.mabEncaisser !== 'function') {
                         setTimeout(() => { window.location.href = cible; }, 350);
                         return;
                     }
-                    this.montrerErreurs(res.status, data);
-                } catch (e) {
-                    this.erreurGlobale = 'Enregistrement impossible : connexion perdue ? Rien n\'a été encaissé.';
                 } finally {
                     // Après un succès la page part, le bouton reste bloqué ; sinon on rend la main.
                     if (!parti) { this.envoi = false; }

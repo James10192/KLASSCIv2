@@ -2832,9 +2832,10 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="paymentForm" method="POST" action="{{ route('esbtp.inscriptions.valider-avec-paiement', $inscription) }}">
+            <form id="paymentForm" data-inscription-id="{{ $inscription->id }}" data-payment-user="{{ auth()->id() }}" data-payment-url="{{ url('/esbtp/inscriptions') }}" method="POST" action="{{ route('esbtp.inscriptions.valider-avec-paiement', $inscription) }}">
                 @csrf
                 <input type="hidden" name="_action" value="valider-avec-paiement">
+                <input type="hidden" name="submission_token" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
                 <div class="modal-body" style="padding: 2rem;">
                     <div data-payment-result class="d-none" role="status" aria-live="polite" tabindex="-1"></div>
                     <!-- Alert moderne -->
@@ -3489,6 +3490,7 @@ body:has(#affectationClasseModal.show) .modal-backdrop {
 @endif
 
 @push('scripts')
+<script src="{{ asset('js/payment-intent.js') }}?v={{ @filemtime(public_path('js/payment-intent.js')) ?: '1' }}"></script>
 <script src="{{ asset('js/inscriptions/common.js') }}?v={{ @filemtime(public_path('js/inscriptions/common.js')) ?: '1' }}"></script>
 <script src="{{ asset('js/paiements/inscription-show-inline.js') }}?v={{ @filemtime(public_path('js/paiements/inscription-show-inline.js')) ?: '1' }}" defer></script>
 <script>

@@ -11,9 +11,24 @@ class ValiderAvecPaiementRequest extends FormRequest
         return true;
     }
 
+    public function donneesSoumission(): array
+    {
+        $donnees = $this->validated() + [
+            'flux' => 'inscription',
+            'validate_payment' => $this->boolean('validate_payment'),
+            'auto_validate_inscription' => $this->boolean('auto_validate_inscription'),
+        ];
+        unset($donnees['submission_token']);
+        $donnees['montant'] = (float) $donnees['montant'];
+        $donnees['fee_category_id'] = (int) $donnees['fee_category_id'];
+
+        return $donnees;
+    }
+
     public function rules(): array
     {
         return [
+            'submission_token' => 'nullable|uuid',
             'montant' => 'required|numeric|min:0',
             'fee_category_id' => 'required|exists:esbtp_frais_categories,id',
             'mode_paiement' => ['required', \Illuminate\Validation\Rule::in(\App\Enums\ModePaiement::values())],

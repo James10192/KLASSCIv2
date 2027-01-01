@@ -9,7 +9,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!modal || !submit || !feedback) return;
 
     let pending = false;
-    let uncertain = false;
+    const inscriptionId = form.dataset.inscriptionId;
+    modal.addEventListener('shown.bs.modal', () => window.KlassciPaymentIntent.check(form, inscriptionId));
     function display(message, type) {
         feedback.textContent = message;
         feedback.className = 'alert alert-' + type;
@@ -20,13 +21,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (pending) event.preventDefault();
     });
     modal.addEventListener('hidden.bs.modal', () => {
-        if (uncertain) return;
         if (submit.disabled) {
             form.reset();
-            form.querySelectorAll('[data-payment-locked]').forEach(field => {
-                field.disabled = false;
-                delete field.dataset.paymentLocked;
-            });
         }
         submit.disabled = false;
         feedback.className = 'd-none';
@@ -36,47 +32,29 @@ document.addEventListener('DOMContentLoaded', () => {
         if (event.target !== form) return;
         if (event.defaultPrevented) return;
         event.preventDefault();
-        if (pending || uncertain || submit.disabled) return;
+        if (pending || submit.disabled) return;
         pending = true;
         submit.disabled = true;
         form.setAttribute('aria-busy', 'true');
         display('Enregistrement en cours…', 'info');
         try {
-            const payload = window.iiCorpsFormulaireInscription(form);
-            form.querySelectorAll('input:enabled, select:enabled, textarea:enabled').forEach(field => {
-                field.dataset.paymentLocked = '1';
-                field.disabled = true;
-            });
-            const response = await fetch(form.action, {
-                method: 'POST',
-                body: payload.body,
-                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...payload.headers },
-                credentials: 'same-origin',
-                signal: AbortSignal.timeout(45000)
-            });
-            const data = await response.json();
-            if ([403, 422].includes(response.status)) {
-                const errors = Object.values(data.errors || {}).flat();
-                display(errors.join(' ') || data.message || 'Paiement refusé. Vérifiez les champs.', 'danger');
-                form.querySelectorAll('[data-payment-locked]').forEach(field => {
-                    field.disabled = false;
-                    delete field.dataset.paymentLocked;
-                });
+            const body = window.iiCorpsFormulaireInscription(form).body;
+            const data = await window.KlassciPaymentIntent.send(form, inscriptionId, form.action, body);
+            if (!data) {
+                feedback.className = 'd-none';
                 submit.disabled = false;
                 return;
             }
-            if (!data.paiement_id || !['validé', 'en_attente'].includes(data.paiement_status)) {
-                throw new Error('Confirmation absente');
-            }
+            const message = window.KlassciPaymentIntent.message(data);
             const type = data.success && !data.duplicate && data.paiement_status === 'validé' ? 'success' : 'warning';
-            display(data.message, type);
+            display(message, type);
             try {
                 await refreshFinancialFragments(data.paiement_id);
             } catch {
-                display(data.message + ' Actualisation de la fiche impossible. Vérifiez l’historique avant toute nouvelle saisie.', 'warning');
+                display(message + ' Actualisation de la fiche impossible. Vérifiez l’historique avant toute nouvelle saisie.', 'warning');
             }
         } catch {
-            uncertain = true;
+            submit.disabled = false;
             display('Résultat non confirmé. Vérifiez l’historique des paiements avant de ressaisir ce versement.', 'warning');
         } finally {
             pending = false;

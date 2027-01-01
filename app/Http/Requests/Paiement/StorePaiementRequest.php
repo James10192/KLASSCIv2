@@ -14,9 +14,16 @@ class StorePaiementRequest extends FormRequest
         return true;
     }
 
+    public function donneesSoumission(): array
+    {
+        // Avant les métadonnées de caisse horodatées et sans transmettre la clé au modèle.
+        return ['flux' => 'guichet'] + $this->safe()->except('submission_token');
+    }
+
     public function rules(): array
     {
         return [
+            'submission_token' => 'nullable|uuid',
             'inscription_id' => 'required|exists:esbtp_inscriptions,id',
             'etudiant_id' => 'required|exists:esbtp_etudiants,id',
             'frais_category_id' => 'required|exists:esbtp_frais_categories,id',
