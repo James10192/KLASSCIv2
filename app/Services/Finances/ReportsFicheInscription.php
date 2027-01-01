@@ -16,6 +16,9 @@ final class ReportsFicheInscription
         $situationFinanciereEtudiant = $canViewFinancials
             ? $this->situation->pour((int) $inscription->etudiant_id, (int) $inscription->id)
             : null;
+        $creditRemboursable = $canViewFinancials
+            ? SituationFinanciereEtudiant::creditRemboursable($situationFinanciereEtudiant, $inscription->id)
+            : 0.0;
         $reportsOuverts = collect($situationFinanciereEtudiant['reliquats'] ?? [])->pluck('reliquat_id');
         $reliquatsEntrants = collect();
         $reliquatsSortants = collect();
@@ -49,6 +52,7 @@ final class ReportsFicheInscription
 
         return compact(
             'situationFinanciereEtudiant',
+            'creditRemboursable',
             'reliquatsEntrants',
             'reliquatsSortants',
             'attentesParReliquat',

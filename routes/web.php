@@ -1361,6 +1361,10 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
                     ->whereNumber('paiement')
                     ->name('paiements.mode-reglement.update')
                     ->middleware(['permission:paiements.correct_mode', 'throttle:20,1']);
+                Route::get('/paiements/{paiement}/plafond-remboursement', [App\Http\Controllers\ESBTP\AvoirPaiementController::class, 'plafond'])
+                    ->whereNumber('paiement')
+                    ->name('paiements.avoir.plafond')
+                    ->middleware(['permission:paiements.avoir', 'throttle:60,1']);
                 Route::post('/paiements/{paiement}/avoir', [App\Http\Controllers\ESBTP\AvoirPaiementController::class, 'store'])
                     ->whereNumber('paiement')
                     ->name('paiements.avoir.store')

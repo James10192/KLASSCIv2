@@ -101,6 +101,25 @@ final class SituationFinanciereEtudiant
         ];
     }
 
+    /** Première lecture de la transaction pour sérialiser les sorties sur des reçus différents. */
+    public function verrouillerDossier(int $etudiantId, int $inscriptionId): ESBTPInscription
+    {
+        return ESBTPInscription::query()->where('etudiant_id', $etudiantId)
+            ->orderBy('id')->lockForUpdate()->get()
+            ->findOrFail($inscriptionId);
+    }
+
+    /**
+     * Le reçu finance sa propre année. On réserve les autres dettes du dossier
+     * sans emprunter le crédit d'une autre inscription ni imputer un report deux fois.
+     */
+    public static function creditRemboursable(array $situation, int $inscriptionId): float
+    {
+        $annee = $situation['annees']->firstWhere('inscription_id', $inscriptionId);
+
+        return max(0.0, round(($annee['credit'] ?? 0) - $situation['total'], 2));
+    }
+
     private function lignesDeReport(\Illuminate\Support\Collection $uniques): array
     {
         $prisesEnChargeReliquats = app(\App\Services\Frais\MontantsParFrais::class)->prisesEnChargeReliquats($uniques->pluck('id')->all());
@@ -147,7 +166,8 @@ final class SituationFinanciereEtudiant
 
     private function inscriptionsDuDossier(int $etudiantId): \Illuminate\Database\Eloquent\Builder
     {
-        return ESBTPInscription::query()->where('etudiant_id', $etudiantId)->where('status', '!=', 'annulée');
+        return ESBTPInscription::query()->where('etudiant_id', $etudiantId)
+            ->whereNotIn('status', ESBTPInscription::STATUTS_ANNULES);
     }
 
     /**
@@ -184,7 +204,7 @@ final class SituationFinanciereEtudiant
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from($table.' as suivant')
                 ->whereColumn('suivant.frais_subscription_id', $table.'.frais_subscription_id')
                 ->whereColumn('suivant.id', '>', $table.'.id'))
-            ->whereHas('inscriptionSource', fn ($q) => $q->where('status', '!=', 'annulée'))
+            ->whereHas('inscriptionSource', fn ($q) => $q->whereNotIn('status', ESBTPInscription::STATUTS_ANNULES))
             ->actifs();
     }
 

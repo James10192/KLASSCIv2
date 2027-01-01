@@ -9,12 +9,22 @@ use App\Http\Controllers\Concerns\RespondsWithInlinePdf;
 use App\Http\Requests\Paiement\StoreAvoirRequest;
 use App\Models\ESBTPPaiement;
 use App\Services\AvoirService;
+use App\Services\Frais\RembourserTropPercu;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class AvoirPaiementController extends Controller
 {
     use RespondsWithInlinePdf;
+
+    public function plafond(Request $request, ESBTPPaiement $paiement, RembourserTropPercu $service): JsonResponse
+    {
+        abort_unless($request->user()->can('view', $paiement), 403);
+
+        return response()->json(['maximum' => $service->plafondSurRecu($paiement)])
+            ->header('Cache-Control', 'private, no-store');
+    }
 
     public function store(StoreAvoirRequest $request, ESBTPPaiement $paiement, AvoirService $avoires)
     {

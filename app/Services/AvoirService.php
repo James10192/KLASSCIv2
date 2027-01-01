@@ -4,10 +4,12 @@ namespace App\Services;
 
 use App\Exceptions\AvoirForbiddenException;
 use App\Helpers\SettingsHelper;
-use App\Models\ESBTPPaiement;
 use App\Models\ESBTPInscription;
+use App\Models\ESBTPPaiement;
 use App\Models\User;
+use App\Services\Finances\SituationFinanciereEtudiant;
 use App\Services\Frais\RefletAllocationsSurAvoirs;
+use App\Services\Frais\RembourserTropPercu;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -16,9 +18,11 @@ class AvoirService
     public const KIND_CREDIT = 'credit';
     public const KIND_REFUND = 'refund';
 
-    public function __construct(private readonly RefletAllocationsSurAvoirs $reflet)
-    {
-    }
+    public function __construct(
+        private readonly RefletAllocationsSurAvoirs $reflet,
+        private readonly SituationFinanciereEtudiant $situations,
+        private readonly RembourserTropPercu $remboursements,
+    ) {}
 
     public function availableAmount(ESBTPPaiement $parent): float
     {
@@ -33,8 +37,7 @@ class AvoirService
     public function rembourser(ESBTPInscription $inscription, array $donnees, User $agent): ESBTPPaiement
     {
         return DB::transaction(function () use ($inscription, $donnees, $agent) {
-            $operation = app(Frais\RembourserTropPercu::class);
-            [$parent, $piece] = $operation->preparer($inscription, $donnees, $agent);
+            [$parent, $piece] = $this->remboursements->preparer($inscription, $donnees, $agent);
 
             return $this->enregistrer($parent, $donnees['montant'], self::KIND_REFUND, $donnees['motif'], $agent->id, $piece);
         });
@@ -43,6 +46,10 @@ class AvoirService
     private function enregistrer(ESBTPPaiement $parent, float $montant, string $kind, string $motif, int $userId, ?array $decharge = null): ESBTPPaiement
     {
         return DB::transaction(function () use ($parent, $montant, $kind, $motif, $userId, $decharge) {
+            if ($decharge === null && $kind === self::KIND_REFUND && RembourserTropPercu::versementAnnuel($parent)) {
+                $this->situations->verrouillerDossier((int) $parent->etudiant_id, $parent->inscription_id);
+            }
+
             // La capacité de crédit dépend des avoirs déjà émis. Elle doit
             // être évaluée sous verrou du paiement parent, pas avant la
             // transaction (deux caisses peuvent émettre en parallèle).
@@ -176,6 +183,12 @@ class AvoirService
         // date contrôlée sous verrou par RembourserTropPercu.
         if ($pieceDistincte && $kind === self::KIND_REFUND) {
             return;
+        }
+
+        $solde = $kind === self::KIND_REFUND ? $this->remboursements->plafondSurRecu($parent) : $available;
+        if ($montant > $solde) {
+            throw new AvoirForbiddenException('Après déduction des frais et reliquats, le dossier permet de rembourser au maximum '
+                .number_format($solde, 0, ',', ' ').' FCFA.');
         }
 
         if ($parent->reconciliation_locked_at) {

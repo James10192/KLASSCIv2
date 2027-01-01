@@ -8,6 +8,7 @@ use App\Models\ESBTPFraisSubscription;
 use App\Models\ESBTPInscription;
 use App\Models\ESBTPPaiement;
 use App\Models\User;
+use App\Services\Finances\SituationFinanciereEtudiant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 
@@ -18,6 +19,7 @@ final class RembourserTropPercu
     public function __construct(
         private readonly MontantsParFrais $ventilation,
         private readonly SoldesParSouscription $soldes,
+        private readonly SituationFinanciereEtudiant $situations,
         private readonly DateOperationCaisse $dates,
     ) {}
 
@@ -31,28 +33,41 @@ final class RembourserTropPercu
     public function choix(ESBTPInscription $inscription, User $agent, int $frais): array
     {
         $this->autoriser($agent, $inscription);
-        $plafond = $this->plafond($inscription, $frais);
-        if ($plafond <= 0) {
+        if (! $inscription->etudiant_id || in_array($inscription->status, ESBTPInscription::STATUTS_ANNULES, true)) {
             return ['plafond' => 0, 'recus' => [], 'aujourdhui' => today()->toDateString()];
+        }
+
+        $calcul = $this->calculerPlafond($inscription, $frais);
+        $plafond = $calcul['plafond'];
+        $calcul['aujourdhui'] = today()->toDateString();
+        if ($plafond <= 0) {
+            return $calcul + ['recus' => []];
         }
         $sources = $this->candidats($inscription, $frais)
             ->orderByDesc('date_paiement')->orderByDesc('id')->get()
             ->map(function ($p) use ($plafond, $frais) {
                 return [
                     'id' => $p->id, 'recu' => $p->numero_recu, 'date' => $p->date_paiement->toDateString(),
-                    'maximum' => min($plafond, $this->disponible($p, $frais)),
+                    'maximum' => floor(min($plafond, $this->disponible($p, $frais))),
                     'verrouille' => (bool) $p->reconciliation_locked_at,
                 ];
             })->filter(fn ($r) => $r['maximum'] > 0)->values();
 
-        return ['plafond' => $plafond, 'recus' => $sources, 'aujourdhui' => today()->toDateString()];
+        // Les maximums des reçus partagent le même crédit. Leur somme
+        // ne peut jamais augmenter le plafond calculé sur le dossier.
+        $calcul['plafond'] = min($plafond, $sources->sum('maximum'));
+
+        return $calcul + ['recus' => $sources];
     }
 
     /** Appelé dans la transaction d'émission. Le reçu et l'inscription sont verrouillés avant toute lecture du solde. */
     public function preparer(ESBTPInscription $inscription, array $data, User $agent): array
     {
+        if (! $inscription->etudiant_id) {
+            $this->refuser('Vérifiez l’étudiant rattaché à cette inscription.');
+        }
+        $inscription = $this->situations->verrouillerDossier((int) $inscription->etudiant_id, $inscription->id);
         $this->autoriser($agent, $inscription);
-        $inscription = ESBTPInscription::query()->lockForUpdate()->findOrFail($inscription->id);
         $frais = (int) $data['frais_id'];
         $abonnements = ESBTPFraisSubscription::query()->where('inscription_id', $inscription->id)
             ->where('is_active', true)->where('frais_category_id', $frais)->lockForUpdate()->limit(2)->get(['id']);
@@ -65,13 +80,14 @@ final class RembourserTropPercu
             || in_array($inscription->status, ESBTPInscription::STATUTS_ANNULES, true)) {
             $this->refuser('Ce reçu ne correspond pas à une inscription admissible.');
         }
-        if (! $inscription->etudiant_id || ! $parent->date_paiement || $date < $parent->date_paiement->toDateString()) {
+        if (! $parent->date_paiement || $date < $parent->date_paiement->toDateString()) {
             $this->refuser('La remise ne peut pas précéder le versement d’origine.');
         }
-        $avant = $this->plafond($inscription, $frais);
+        $calcul = $this->calculerPlafond($inscription, $frais);
+        $avant = $calcul['plafond'];
         $montant = (int) $data['montant'];
         if ($montant <= 0 || $montant > min($avant, $this->disponible($parent, $frais))) {
-            $this->refuser('Le montant dépasse le trop-perçu validé ou la part disponible sur ce reçu.');
+            $this->refuser('Le montant dépasse le solde remboursable après déduction des frais et reliquats, ou la part disponible sur ce reçu.');
         }
         $reference = trim($data['reference']);
         if (ESBTPPaiement::query()->where('inscription_id', $inscription->id)
@@ -89,7 +105,7 @@ final class RembourserTropPercu
         return [$parent, [
             'frais_id' => $frais, 'date' => $date, 'mode' => $mode->label(), 'reference' => $reference,
             'beneficiaire' => trim($data['beneficiaire']), 'regularisation' => $trace,
-            'avant' => $avant, 'apres' => $avant - $montant, 'saisi_le' => now()->toIso8601String(),
+            'calcul' => $calcul, 'avant' => $avant, 'apres' => $avant - $montant, 'saisi_le' => now()->toIso8601String(),
         ]];
     }
 
@@ -120,14 +136,59 @@ final class RembourserTropPercu
         ), 2));
     }
 
-    private function plafond(ESBTPInscription $inscription, int $frais): float
+    /** Depuis la fiche paiement, une annulation porte sur le reçu entier. */
+    public function plafondSurRecu(ESBTPPaiement $parent): float
     {
-        $ligne = $this->soldes->pourInscription($inscription)['categories'][$frais] ?? null;
-        if (! $ligne || ! empty($ligne['satisfied_in_kind'])) {
-            return 0;
+        if ($parent->isAvoir() || $parent->status !== 'validé') {
+            return 0.0;
         }
 
-        return max(0.0, round($ligne['validated_paid'] - $ligne['total'], 2));
+        $disponible = $parent->avoir_disponible;
+        if ($disponible <= 0 || ! self::versementAnnuel($parent)) {
+            return $disponible;
+        }
+
+        // Une catégorie absente, désactivée ou à zéro ne doit pas libérer
+        // de sortie depuis le reçu alors que la fiche demande une vérification.
+        if (in_array($parent->type_paiement, ['inscription', 'scolarite'], true)) {
+            $dus = SoldesParSouscription::montantsActifs([$parent->inscription_id])[$parent->inscription_id] ?? [];
+            $categories = $parent->allocations->isEmpty()
+                ? [$parent->frais_category_id]
+                : $parent->allocations->pluck('frais_category_id')->all();
+            if (array_diff($categories, array_keys(array_filter($dus)))) {
+                return 0.0;
+            }
+        }
+
+        $situation = $this->situations->pour((int) $parent->etudiant_id, $parent->inscription_id);
+
+        $credit = SituationFinanciereEtudiant::creditRemboursable($situation, $parent->inscription_id);
+
+        return floor(min($disponible, $credit));
+    }
+
+    /** Annuler un règlement de reliquat réouvre la créance d’origine. */
+    public static function versementAnnuel(ESBTPPaiement $parent): bool
+    {
+        return $parent->inscription_id && $parent->type_paiement !== 'reliquat' && ! $parent->reliquat_detail_id;
+    }
+
+    private function calculerPlafond(ESBTPInscription $inscription, int $frais): array
+    {
+        $ligne = $this->soldes->pourInscription($inscription)['categories'][$frais] ?? null;
+        $excedent = $ligne && empty($ligne['satisfied_in_kind'])
+            ? max(0.0, round($ligne['validated_paid'] - $ligne['total'], 2))
+            : 0.0;
+        $situation = $this->situations->pour((int) $inscription->etudiant_id, $inscription->id);
+        $credit = SituationFinanciereEtudiant::creditRemboursable($situation, $inscription->id);
+
+        return [
+            'excedent_frais' => $excedent,
+            'credit_annuel' => $situation['annees']->firstWhere('inscription_id', $inscription->id)['credit'] ?? 0.0,
+            'autres_annees' => $situation['arrieres_non_reportes'],
+            'reliquats' => $situation['arrieres_reportes'],
+            'plafond' => floor(min($excedent, $credit)),
+        ];
     }
 
     private function refuser(string $message): never

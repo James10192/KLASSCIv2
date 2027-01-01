@@ -10,6 +10,10 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ---
 
+## En préparation
+
+- **Remboursements** — La caisse déduit les autres frais dus, les soldes des autres années et les reliquats ouverts avant d’indiquer le montant remboursable. Les reçus d’une même inscription partagent ce plafond. Le solde est vérifié de nouveau avant l’émission de la décharge.
+
 ## Décembre 2026
 
 - **Décharge de remboursement** — Les agents habilités retrouvent la procédure dans les nouveautés. Le journal PDF affiche le logo à sa taille par défaut quand sa hauteur est réglée à zéro.

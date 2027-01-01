@@ -27,7 +27,14 @@
             <p role="status" x-show="chargement">Vérification du trop-perçu…</p>
             <div class="rbt-erreur" x-show="erreur" x-text="erreur" role="alert" tabindex="-1"></div>
             <div x-show="!chargement && recus.length && !piece" x-cloak>
-                <p class="rbt-solde">Trop-perçu validé <strong x-text="argent(plafond)"></strong></p>
+                <p class="rbt-solde">Maximum remboursable <strong x-text="argent(plafond)"></strong></p>
+                <details class="mb-3" x-show="calcul && calcul.excedent_frais > plafond">
+                    <summary>Pourquoi ce plafond ?</summary>
+                    <div>Excédent sur ce frais · <span x-text="argent(calcul?.excedent_frais)"></span></div>
+                    <div>Crédit après les frais de l’année · <span x-text="argent(calcul?.credit_annuel)"></span></div>
+                    <div>Autres années hors reports · <span x-text="argent(calcul?.autres_annees)"></span></div>
+                    <div>Reliquats encore dus · <span x-text="argent(calcul?.reliquats)"></span></div>
+                </details>
                 <div x-show="!confirmer">
                     <input type="hidden" name="frais_id" x-bind:value="categorie">
                     <fieldset>
@@ -70,7 +77,7 @@
                     <p>Reçu <strong x-text="recu?.recu"></strong> · <span x-text="afficherDate(jour)"></span></p>
                     <p>Sortie de caisse de <strong x-text="argent(montant)"></strong> au bénéfice de
                         <strong x-text="destinataire"></strong> par <span x-text="mode"></span>.</p>
-                    <p>Crédit restant sur ce frais après remboursement <strong x-text="argent(plafond - montant)"></strong>.</p>
+                    <p>Plafond restant pour ce frais après remboursement <strong x-text="argent(plafond - montant)"></strong>.</p>
                     <p x-show="jour !== auj || recu?.verrouille">La saisie reste datée d’aujourd’hui. Toute clôture existante sera conservée.</p>
                     <label class="rbt-choix">
                         <input type="checkbox" name="remise_confirmee" value="1" x-model="remis">

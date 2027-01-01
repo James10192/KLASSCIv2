@@ -50,12 +50,13 @@
                             </span>
                         </label>
 
+                        @include('esbtp.paiements.partials.plafond-avoir', ['choix' => 'kind', 'champMontant' => 'montant'])
                         <div class="av-grid">
                             <div>
                                 <div class="av-lbl">Montant à annuler</div>
-                                <input type="number" name="montant" class="av-input" min="1" max="{{ $avMax }}"
+                                <input type="number" name="montant" class="av-input" min="1" :max="limite"
                                        x-model.number="montant" required>
-                                <button type="button" class="av-link" @click="montant = {{ $avMax }}">Tout annuler</button>
+                                <button type="button" class="av-link" @click="montant = limite" :disabled="!limite" x-text="kind === 'refund' ? 'Maximum remboursable' : 'Tout annuler'">Tout annuler</button>
                             </div>
                             <div>
                                 <div class="av-lbl">Motif <span class="av-req">obligatoire</span></div>
@@ -176,6 +177,8 @@
             return {
                 confirme: false,
                 kind: 'credit',
+                plafondSortie: 0,
+                get limite() { return this.kind === 'refund' ? this.plafondSortie : max; },
                 montant: max,
                 motif: '',
                 format(n) {
@@ -184,7 +187,7 @@
                 valide() {
                     return this.kind !== ''
                         && this.montant > 0
-                        && this.montant <= max
+                        && this.montant <= this.limite
                         && this.motif.trim().length >= 10;
                 },
             };
