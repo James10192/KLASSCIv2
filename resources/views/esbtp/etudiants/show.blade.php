@@ -5428,6 +5428,9 @@
                 <i class="fas fa-file-pdf"></i> PDF Situation
             </a>
             @endif
+            @if($finInscRef)
+                @include('esbtp.paiements.partials.retour-recu', ['inscriptionId' => $finInscRef->id])
+            @endif
             @if($finInscRef && $finDuDirect > 0)
             @can('paiements.create')
             <button type="button" class="hero-btn primary" style="display:inline-flex; align-items:center; gap:8px; padding:10px 24px; font-size:.88rem; border-radius:10px; background:linear-gradient(135deg, var(--k-blue), var(--k-blue-2)); color:#fff; border:none; cursor:pointer; font-weight:600; box-shadow:0 4px 12px rgba(4,83,203,.3);"
@@ -5928,6 +5931,7 @@
                        style="display:inline-flex; align-items:center; gap:6px; padding:7px 16px; font-size:.8rem; border-radius:8px; background:linear-gradient(135deg, #dc2626, #ef4444); color:#fff; border:none; cursor:pointer; font-weight:600; box-shadow:0 2px 8px rgba(220,38,38,.25); text-decoration:none;">
                         <i class="fas fa-file-pdf"></i> PDF Situation
                     </a>
+                    @include('esbtp.paiements.partials.retour-recu', ['inscriptionId' => $autreInsc->id])
                     @can('paiements.create')
                     <button type="button" {{ $autreSolde <= 0 ? 'disabled' : '' }}
                             style="display:inline-flex; align-items:center; gap:6px; padding:7px 16px; font-size:.8rem; border-radius:8px; background:linear-gradient(135deg, var(--k-blue, #0453cb), var(--k-blue-2, #5e91de)); color:#fff; border:none; cursor:pointer; font-weight:600; box-shadow:0 2px 8px rgba(4,83,203,.25);{{ $autreSolde <= 0 ? ' opacity:.5; cursor:not-allowed;' : '' }}"

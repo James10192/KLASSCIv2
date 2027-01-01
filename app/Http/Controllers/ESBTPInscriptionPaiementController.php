@@ -93,17 +93,6 @@ class ESBTPInscriptionPaiementController extends Controller
             ->withInput();
     }
 
-    /**
-     * Retrouver le reçu du caissier sans relancer une écriture.
-     */
-    public function verifierVersement(ESBTPInscription $inscription, string $uuid)
-    {
-        $paiement = SoumissionVersement::verifier($uuid, $inscription->id);
-
-        return response()->json(SoumissionVersement::confirmation($paiement, true))
-            ->header('Cache-Control', 'private, no-store');
-    }
-
     public function validerAvecPaiement(
         ValiderAvecPaiementRequest $request,
         ESBTPInscription $inscription,

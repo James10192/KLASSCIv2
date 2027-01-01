@@ -13,6 +13,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2027-01-01 · Caisse · Retrouver le reçu après fermeture de l’onglet ou sur un autre poste avec le même compte.
+
 
 
 ## Caisse — vérifier le reçu après une coupure

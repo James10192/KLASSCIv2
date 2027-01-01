@@ -68,6 +68,130 @@ class RepriseVersementTest extends TestCase
         ]);
     }
 
+    private function reserver(?string $precedente = null): string
+    {
+        $cle = $this->postJson(route('esbtp.inscriptions.versements.reserver', $this->inscription), [
+            'submission_token' => $precedente,
+        ])->assertOk()->assertJsonPath('state', 'created')->json('submission_token');
+        $this->assertTrue(Str::isUuid($cle));
+
+        return $cle;
+    }
+
+    public function test_4195_un_autre_poste_retrouve_le_recu_sans_connaitre_la_cle(): void
+    {
+        $etat = route('esbtp.inscriptions.versements.etat', $this->inscription);
+        $reserver = route('esbtp.inscriptions.versements.reserver', $this->inscription);
+        $url = route('esbtp.inscriptions.valider-avec-paiement', $this->inscription);
+        $this->getJson($etat)->assertOk()->assertJsonPath('state', 'empty');
+        $cle = $this->reserver();
+        $donnees = ['submission_token' => $cle] + $this->saisie(100000);
+        $initial = $this->postJson($url, $donnees)->assertOk();
+
+        // Réponse perdue. Même caissière sur une nouvelle session, sans UUID.
+        $this->flushSession();
+        $this->actingAs($this->caissier);
+        $this->travel(42)->seconds();
+        $confirmation = [
+            'state' => 'recorded',
+            'numero_recu' => $initial->json('numero_recu'),
+            'paiement_id' => $initial->json('paiement_id'),
+            'submission_token' => $cle,
+        ];
+        $this->getJson($etat)->assertOk()->assertJson($confirmation)
+            ->assertJsonPath('montant', 100000)
+            ->assertHeaderContains('Cache-Control', 'no-store');
+        // Un formulaire déjà ouvert qui demande une première clé ne doit pas en recevoir une neuve.
+        $this->postJson($reserver)->assertOk()->assertJson($confirmation);
+        $this->postJson($url, $donnees)->assertOk()->assertJsonPath('replayed', true);
+        $this->assertSame(1, $this->inscription->paiements()->count());
+        $this->assertEquals(50000, 150000 - $this->inscription->paiements()->sum('montant'));
+    }
+
+    public function test_2700_une_seule_nouvelle_cle_apres_confirmation_du_premier_recu(): void
+    {
+        $url = route('esbtp.inscriptions.valider-avec-paiement', $this->inscription);
+        $cle = $this->reserver();
+        $premier = $this->postJson($url, ['submission_token' => $cle] + $this->saisie(150000))->assertOk();
+        $this->travel(507)->seconds();
+        $suivante = $this->reserver($cle);
+        $this->assertNotSame($cle, $suivante);
+        $reserver = route('esbtp.inscriptions.versements.reserver', $this->inscription);
+        $this->postJson($reserver, ['submission_token' => $cle])->assertOk()
+            ->assertJsonPath('state', 'reserved')->assertJsonPath('submission_token', $suivante);
+        $this->postJson($url, ['submission_token' => $suivante] + $this->saisie(80000))
+            ->assertUnprocessable()->assertJsonValidationErrors('montant');
+        ESBTPFraisSubscription::factory()->create([
+            'inscription_id' => $this->inscription->id,
+            'frais_category_id' => $this->tenue->id,
+            'amount' => 80000,
+            'created_by' => $this->caissier->id,
+        ]);
+        $second = $this->postJson($url, ['submission_token' => $suivante] + $this->saisie(80000, $this->tenue))->assertOk();
+        $this->assertNotSame($premier->json('numero_recu'), $second->json('numero_recu'));
+        // La confirmation retardée du premier reçu ne lance pas une troisième remise.
+        $this->postJson($reserver, ['submission_token' => $cle])->assertOk()
+            ->assertJsonPath('state', 'recorded')->assertJsonPath('numero_recu', $second->json('numero_recu'));
+        $this->assertSame(2, $this->inscription->paiements()->count());
+        $this->assertEquals(230000, $this->inscription->paiements()->sum('montant'));
+    }
+
+    public function test_reservation_partagee_avant_ecriture_et_protection_meme_si_le_solde_suffit(): void
+    {
+        $url = route('esbtp.inscriptions.valider-avec-paiement', $this->inscription);
+        $reserver = route('esbtp.inscriptions.versements.reserver', $this->inscription);
+        $cle = $this->reserver();
+        $this->travel(1)->day();
+        $this->getJson(route('esbtp.inscriptions.versements.etat', $this->inscription))
+            ->assertOk()->assertJsonPath('state', 'reserved')->assertJsonPath('submission_token', $cle);
+        $this->postJson($reserver)->assertOk()->assertJsonPath('state', 'reserved')->assertJsonPath('submission_token', $cle);
+        $this->assertSame(0, $this->inscription->paiements()->count());
+        $this->postJson($url, ['submission_token' => null] + $this->saisie(50000))->assertConflict();
+        $this->postJson($url, $this->saisie(50000))->assertConflict();
+        $donnees = ['submission_token' => $cle] + $this->saisie(50000);
+        $premier = $this->postJson($url, $donnees)->assertOk();
+        $this->postJson($url, $donnees)->assertOk()->assertJsonPath('paiement_id', $premier->json('paiement_id'));
+        $this->postJson($url, $this->saisie(50000))->assertConflict();
+        $this->assertSame(1, $this->inscription->paiements()->count());
+        $this->assertEquals(50000, $this->inscription->paiements()->sum('montant'));
+    }
+
+    public function test_un_autre_agent_ne_peut_ni_consulter_ni_consommer_la_reservation(): void
+    {
+        $etat = route('esbtp.inscriptions.versements.etat', $this->inscription);
+        $url = route('esbtp.inscriptions.valider-avec-paiement', $this->inscription);
+        $cle = $this->reserver();
+        $autre = User::factory()->create();
+        $autre->givePermissionTo(['admin.access', 'paiements.create', 'inscriptions.view']);
+        $this->actingAs($autre);
+        $this->getJson($etat)->assertOk()->assertJsonPath('state', 'empty')->assertDontSee($cle);
+        $donnees = ['submission_token' => $cle] + $this->saisie(40000);
+        $this->postJson($url, $donnees)->assertConflict();
+        $this->actingAs($this->caissier);
+        $recu = $this->postJson($url, $donnees)->assertOk()->json('numero_recu');
+        $this->actingAs($autre);
+        $this->getJson($etat)->assertOk()->assertJsonPath('state', 'empty')->assertDontSee($recu);
+        $this->actingAs($this->caissier);
+        $this->caissier->revokePermissionTo('paiements.create');
+        $this->getJson($etat)->assertForbidden();
+        $this->postJson(route('esbtp.inscriptions.versements.reserver', $this->inscription))->assertForbidden();
+        $this->assertSame(1, $this->inscription->paiements()->count());
+    }
+
+    public function test_dernier_recu_avant_migration_et_retrait_ulterieur(): void
+    {
+        $url = route('esbtp.inscriptions.valider-avec-paiement', $this->inscription);
+        $etat = route('esbtp.inscriptions.versements.etat', $this->inscription);
+        $saisie = $this->saisie(50000);
+        $premier = $this->postJson($url, $saisie)->assertOk();
+        $this->getJson($etat)->assertOk()->assertJsonPath('state', 'recorded')
+            ->assertJsonPath('numero_recu', $premier->json('numero_recu'));
+        $this->inscription->paiements()->firstOrFail()->delete();
+        $this->getJson($etat)->assertOk()->assertJsonPath('state', 'withdrawn');
+        $this->postJson($url, $saisie)->assertConflict();
+        $this->assertSame(1, $this->inscription->paiements()->withTrashed()->count());
+    }
+
     public function test_reprise_4195_apres_perte_de_la_reponse(): void
     {
         $url = route('esbtp.inscriptions.valider-avec-paiement', $this->inscription);
