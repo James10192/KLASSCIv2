@@ -25,6 +25,22 @@ class NouveautesTest extends TestCase
         ],
     ];
 
+    public function test_le_plafond_est_annonce_aux_deux_guichets_de_remboursement(): void
+    {
+        $contenu = require resource_path('data/nouveautes.php');
+        $titre = 'Vérifier le montant disponible avant de rembourser';
+        $agent = User::factory()->create();
+        $titres = fn () => array_column(Nouveautes::pour($agent, $contenu)['entrees'], 'titre');
+        foreach (['paiements.rembourser_trop_percu', 'paiements.avoir'] as $droit) {
+            $permission = Permission::findOrCreate($droit, 'web');
+            self::assertNotContains($titre, $titres());
+            $agent->givePermissionTo($permission);
+            self::assertContains($titre, $titres());
+            $agent->revokePermissionTo($permission);
+            self::assertNotContains($titre, $titres());
+        }
+    }
+
     public function test_la_notice_de_decharge_suit_le_droit_de_remboursement_et_son_retrait(): void
     {
         $agent = User::factory()->create();

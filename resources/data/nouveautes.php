@@ -20,8 +20,20 @@
  */
 
 return [
-    'titre' => 'Décembre 2026',
+    'titre' => 'Janvier 2027',
     'entrees' => [
+        [
+            'titre' => 'Vérifier le montant disponible avant de rembourser',
+            'icone' => 'fa-calculator',
+            'texte' => 'Sur la fiche d’inscription, « Pourquoi ce plafond ? » détaille les frais et les reliquats déduits du trop-perçu. Les reçus d’une inscription partagent le même plafond. Si vous rendez 6 000 F CFA sur un plafond de 10 000 F CFA, il reste au plus 4 000 F CFA à remettre, quel que soit le reçu choisi.',
+            'permissions' => ['paiements.rembourser_trop_percu', 'paiements.avoir'],
+            'captures' => [
+                'avant' => 'images/nouveautes/2027-01/plafond-avant.webp',
+                'apres' => 'images/nouveautes/2027-01/plafond-apres.webp',
+                'format' => 'bureau',
+                'legende' => 'Dossier fictif en CI. Sur 10 000 F CFA de trop-perçu, 6 000 F CFA couvrent la scolarité encore due. Le maximum remboursable est de 4 000 F CFA.',
+            ],
+        ],
         [
             'titre' => 'Rembourser un trop-perçu et imprimer la décharge',
             'icone' => 'fa-hand-holding-usd',

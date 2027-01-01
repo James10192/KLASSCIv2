@@ -148,16 +148,28 @@ final class RembourserTropPercu
             return $disponible;
         }
 
-        // Une catégorie absente, désactivée ou à zéro ne doit pas libérer
-        // de sortie depuis le reçu alors que la fiche demande une vérification.
         if (in_array($parent->type_paiement, ['inscription', 'scolarite'], true)) {
-            $dus = SoldesParSouscription::montantsActifs([$parent->inscription_id])[$parent->inscription_id] ?? [];
-            $categories = $parent->allocations->isEmpty()
-                ? [$parent->frais_category_id]
-                : $parent->allocations->pluck('frais_category_id')->all();
-            if (array_diff($categories, array_keys(array_filter($dus)))) {
+            $inscription = $parent->inscription;
+            if (! $inscription || $inscription->etudiant_id !== $parent->etudiant_id
+                || in_array($inscription->status, ESBTPInscription::STATUTS_ANNULES, true)) {
                 return 0.0;
             }
+
+            // Un excédent sur un autre frais, même sans tarif, ne rend pas
+            // remboursable le reçu d’un frais déjà soldé.
+            $lignes = $this->soldes->pourInscription($inscription)['categories'];
+            $categories = $parent->allocations->isEmpty()
+                ? [$parent->frais_category_id]
+                : $parent->allocations->pluck('frais_category_id')->unique()->all();
+            $excedent = 0.0;
+            foreach ($categories as $categorie) {
+                $ligne = $lignes[$categorie] ?? null;
+                if (! $ligne || $ligne['total'] <= 0) {
+                    return 0.0;
+                }
+                $excedent += min($this->excedentValide($ligne), $this->disponible($parent, (int) $categorie));
+            }
+            $disponible = min($disponible, $excedent);
         }
 
         $situation = $this->situations->pour((int) $parent->etudiant_id, $parent->inscription_id);
@@ -173,12 +185,19 @@ final class RembourserTropPercu
         return $parent->inscription_id && $parent->type_paiement !== 'reliquat' && ! $parent->reliquat_detail_id;
     }
 
+    private function excedentValide(?array $ligne): float
+    {
+        if (! $ligne || $ligne['total'] <= 0 || ! empty($ligne['satisfied_in_kind'])) {
+            return 0.0;
+        }
+
+        return max(0.0, round($ligne['validated_paid'] - $ligne['total'], 2));
+    }
+
     private function calculerPlafond(ESBTPInscription $inscription, int $frais): array
     {
         $ligne = $this->soldes->pourInscription($inscription)['categories'][$frais] ?? null;
-        $excedent = $ligne && empty($ligne['satisfied_in_kind'])
-            ? max(0.0, round($ligne['validated_paid'] - $ligne['total'], 2))
-            : 0.0;
+        $excedent = $this->excedentValide($ligne);
         $situation = $this->situations->pour((int) $inscription->etudiant_id, $inscription->id);
         $credit = SituationFinanciereEtudiant::creditRemboursable($situation, $inscription->id);
 
