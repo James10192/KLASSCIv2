@@ -21,7 +21,7 @@
     });
 
     window.dialogueRemboursement = () => ({
-        recus: [], source: '', jour: '', auj: '', montant: '', categorie: '', frais: '', plafond: 0,
+        recus: [], source: '', jour: '', auj: '', montant: '', categorie: '', frais: '', plafond: 0, calcul: null,
         confirmer: false, remis: false, chargement: false, envoi: false, erreur: '', piece: '',
         destinataire: '', mode: '', bilan: '', requete: null,
         get recu() { return this.recus.find(r => String(r.id) === String(this.source)); },
@@ -41,6 +41,7 @@
             this.piece = this.source = this.erreur = this.montant = '';
             this.confirmer = this.remis = false;
             this.recus = [];
+            this.calcul = null;
             this.chargement = true;
             this.$root.showModal();
             this.$root.scrollTop = 0;
@@ -49,8 +50,11 @@
                 if (controle.signal.aborted) return;
                 this.auj = this.jour = s.aujourdhui;
                 this.recus = s.recus;
+                this.calcul = s;
                 this.plafond = s.plafond;
-                if (!s.recus.length) this.erreur = 'Aucun trop-perçu validé disponible sur ces reçus.';
+                if (!s.recus.length) this.erreur = s.plafond > 0
+                    ? 'Aucun reçu admissible pour ce frais.'
+                    : 'Aucun montant remboursable après vérification du dossier. Actualisez la fiche.';
                 if (s.recus.length === 1) {
                     this.source = String(s.recus[0].id);
                     this.montant = s.recus[0].maximum;
@@ -84,7 +88,7 @@
             try {
                 const resultat = await json(form.action, {method: 'POST', body: data});
                 this.piece = resultat.decharge;
-                this.bilan = 'Remboursement enregistré · ' + resultat.numero + '. Crédit restant : ' + this.argent(resultat.reste) + '.';
+                this.bilan = 'Remboursement enregistré · ' + resultat.numero + '. Plafond restant pour ce frais : ' + this.argent(resultat.reste) + '.';
                 window.dispatchEvent(new CustomEvent('toast', {detail: {type: 'success', message: this.bilan}}));
                 await window.actualiserApresRemboursement();
             } catch (e) {

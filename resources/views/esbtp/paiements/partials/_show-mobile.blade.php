@@ -459,10 +459,12 @@
                 </div>
             </div>
             <div class="m-field">
+                @include('esbtp.paiements.partials.plafond-avoir', ['choix' => 'formAvoir.kind', 'champMontant' => 'formAvoir.montant'])
                 <label for="psm-avoir-montant">Montant à annuler (FCFA)</label>
-                <input id="psm-avoir-montant" type="number" inputmode="numeric" class="m-in" min="1" x-bind:max="avoirDisponible" required
+                <input id="psm-avoir-montant" type="number" inputmode="numeric" class="m-in" min="1" x-bind:max="limiteAvoir" required
                        x-model.number="formAvoir.montant">
-                <button type="button" class="psm-link" x-on:click="formAvoir.montant = avoirDisponible">Tout annuler</button>
+                <button type="button" class="psm-link" x-on:click="formAvoir.montant = limiteAvoir" x-bind:disabled="!limiteAvoir"
+                        x-text="formAvoir.kind === 'refund' ? 'Maximum remboursable' : 'Tout annuler'">Tout annuler</button>
             </div>
             <div class="m-field">
                 <label for="psm-avoir-motif">Motif (10 caractères minimum)</label>
@@ -592,10 +594,14 @@
                 toneStatut() {
                     return { 'validé': 'ok', 'en_attente': 'warn', 'rejeté': 'bad' }[this.statut] || 'mute';
                 },
+                plafondSortie: 0,
+                get limiteAvoir() {
+                    return this.formAvoir.kind === 'refund' ? this.plafondSortie : this.avoirDisponible;
+                },
                 avoirValide() {
                     var m = Number(this.formAvoir.montant);
                     return (this.formAvoir.kind === 'credit' || this.formAvoir.kind === 'refund')
-                        && m > 0 && m <= this.avoirDisponible
+                        && m > 0 && m <= this.limiteAvoir
                         && this.formAvoir.motif.trim().length >= 10;
                 },
 
@@ -670,6 +676,7 @@
                 },
 
                 emettreAvoir() {
+                    if (!this.avoirValide()) return;
                     var self = this;
                     return this.executer(async function () {
                         var montant = Number(self.formAvoir.montant);

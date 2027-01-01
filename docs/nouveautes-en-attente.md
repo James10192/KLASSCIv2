@@ -13,6 +13,8 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
+- 2027-01-01 · Plafond de remboursement du dossier · La fiche explique le montant disponible après frais et reliquats. La caisse contrôle le solde avant de rendre l’argent, y compris depuis le reçu.
+
 
 ## Préparation des documents de jury LMD
 
