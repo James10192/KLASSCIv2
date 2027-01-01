@@ -14,6 +14,7 @@ class ValiderAvecPaiementRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'submission_token' => 'nullable|uuid',
             'montant' => 'required|numeric|min:0',
             'fee_category_id' => 'required|exists:esbtp_frais_categories,id',
             'mode_paiement' => ['required', \Illuminate\Validation\Rule::in(\App\Enums\ModePaiement::values())],

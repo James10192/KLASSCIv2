@@ -19,6 +19,7 @@ use App\Services\PaymentFilterService;
 use App\Services\MobileMoneyPaymentGuard;
 use App\Domain\Comptabilite\Paiements\Services\DateOperationCaisse;
 use App\Services\PaymentStatsService;
+use App\Services\SoumissionVersement;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -493,7 +494,7 @@ class ESBTPPaiementController extends Controller
             'Ce mode de paiement n est pas autorise pour votre role.'
         );
 
-        $validated = $request->validated();
+        $validated = $request->safe()->except('submission_token');
 
         // Un verrou de ligne par inscription, commun au store PC/mobile.
         // Il précède les lectures du solde et du doublon : aucun snapshot
@@ -502,6 +503,13 @@ class ESBTPPaiementController extends Controller
         DB::beginTransaction();
         try {
             $inscription = ESBTPInscription::query()->lockForUpdate()->findOrFail($validated['inscription_id']);
+
+            if ($token = $request->validated('submission_token')) {
+                $existant = SoumissionVersement::retrouver($token, $inscription->id, $request->donneesSoumission());
+                if ($existant) {
+                    return $this->confirmationGuichet($request, $existant, true);
+                }
+            }
 
             $traceDate = app(DateOperationCaisse::class)->verifier(
                 $request->user(), $validated['date_paiement'], $validated['mode_paiement'], $validated['motif_date'] ?? null
@@ -540,7 +548,7 @@ class ESBTPPaiementController extends Controller
             'user_id' => Auth::id(),
             'ip' => $request->ip(),
             'fingerprint' => $requestFingerprint,
-            'request_data' => $request->except(['_token']),
+            'request_data' => $request->except(['_token', 'submission_token']),
         ]);
 
         // Vérifier que l'étudiant correspond à l'inscription
@@ -628,10 +636,11 @@ class ESBTPPaiementController extends Controller
             }
         }
 
-        // PROTECTION BACKEND: Détecter les doublons récents (dernières 10 secondes)
+        // Anciens formulaires uniquement. Deux intentions distinctes peuvent
+        // légitimement avoir le même montant sur les mêmes frais à la même seconde.
         $timeWindow = now()->subSeconds(10);
         $generique = $validated['mode_paiement'] === \App\Services\Finances\PriseEnChargeHistorique::MODE_GENERIQUE;
-        $duplicateCheck = ESBTPPaiement::where('inscription_id', $validated['inscription_id'])
+        $duplicateCheck = $request->validated('submission_token') ? null : ESBTPPaiement::where('inscription_id', $validated['inscription_id'])
             ->encaissements()->horsReliquat()->whereIn('status', ['en_attente', 'validé'])
             ->where('montant', $validated['montant'])
             ->where('frais_category_id', $validated['frais_category_id'])
@@ -658,20 +667,7 @@ class ESBTPPaiementController extends Controller
                 'fingerprint' => $requestFingerprint,
             ]);
 
-            // Retourner un message de succès (ne pas alarmer l'utilisateur)
-            if ($request->ajax() || $request->wantsJson() || $request->expectsJson()) {
-                return response()->json([
-                    'success' => true,
-                    'message' => 'Paiement enregistré avec succès. Numéro de reçu : ' . $duplicateCheck->numero_recu,
-                    'duplicate_id' => $duplicateCheck->id,
-                    'duplicate_numero_recu' => $duplicateCheck->numero_recu,
-                    'paiement' => $this->paiementPourJson($duplicateCheck),
-                ]);
-            }
-
-            return redirect()->route('esbtp.paiements.show', $duplicateCheck->id)
-                ->with('success', 'Paiement enregistré avec succès. Numéro de reçu : ' . $duplicateCheck->numero_recu)
-                ->with('duplicate_prevented', true);
+            return $this->confirmationGuichet($request, $duplicateCheck, true);
         }
 
         \Log::info('✅ PAIEMENT STORE - Pas de doublon détecté, création du paiement', [
@@ -746,6 +742,9 @@ class ESBTPPaiementController extends Controller
             // calcul par frais l'impute EN ENTIER a la categorie designee, et un
             // encaissement couvrant plusieurs frais laisse les autres intacts.
             $repartition->ecrire($paiement, $allocations);
+            if ($token = $request->validated('submission_token')) {
+                SoumissionVersement::lier($token, $paiement, $request->donneesSoumission());
+            }
 
             DB::commit();
 
@@ -776,22 +775,7 @@ class ESBTPPaiementController extends Controller
                 ['paiement' => $paiement->id, 'inscription_id' => $paiement->inscription_id],
             );
 
-            $message = 'Paiement enregistré avec succès. Numéro de reçu : ' . $numeroRecu;
-
-            // Ecran mobile (pas-a-pas plein ecran) : il enregistre en fetch JSON
-            // et se redirige lui-meme vers le recu. Le formulaire de bureau, lui,
-            // garde sa redirection classique.
-            if ($request->expectsJson()) {
-                return response()->json([
-                    'success' => true,
-                    'message' => $message,
-                    'paiement' => $this->paiementPourJson($paiement),
-                ]);
-            }
-
-            return redirect()->route('esbtp.paiements.show', $paiement->id)
-                ->with('success', $message);
-
+            return $this->confirmationGuichet($request, $paiement);
         } catch (\Illuminate\Validation\ValidationException $e) {
             throw $e;
         } catch (\Exception $e) {
@@ -809,6 +793,23 @@ class ESBTPPaiementController extends Controller
                 ->withErrors(['error' => $motif])
                 ->withInput();
         }
+    }
+
+    private function confirmationGuichet(StorePaiementRequest $request, ESBTPPaiement $paiement, bool $replayed = false)
+    {
+        $confirmation = SoumissionVersement::confirmation($paiement, $replayed);
+        if ($request->expectsJson() || $request->wantsJson()) {
+            if ($replayed) {
+                $confirmation['duplicate_id'] = $paiement->id;
+                $confirmation['duplicate_numero_recu'] = $paiement->numero_recu;
+            }
+
+            return response()->json($confirmation + ['paiement' => $this->paiementPourJson($paiement)]);
+        }
+
+        return redirect()->route('esbtp.paiements.show', $paiement->id)
+            ->with('success', $confirmation['message'])
+            ->with('duplicate_prevented', $replayed);
     }
 
     /**

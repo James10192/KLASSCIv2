@@ -649,7 +649,7 @@
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="paymentForm" method="POST">
+            <form id="paymentForm" data-payment-user="{{ auth()->id() }}" data-payment-url="{{ url('/esbtp/inscriptions') }}" method="POST">
                 @csrf
                 <div class="modal-body">
                     <div class="row">
@@ -950,6 +950,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/payment-intent.js') }}?v={{ @filemtime(public_path('js/payment-intent.js')) ?: '1' }}"></script>
 <script>
     window.KLASSCI_ADMIN_ROUTES = {
         administration: '{{ route('esbtp.inscriptions.administration') }}',
@@ -1095,6 +1096,7 @@
 
         form.action = `/esbtp/inscriptions/${inscriptionId}/valider-avec-paiement`;
         form.reset();
+        window.KlassciPaymentIntent.check(form, inscriptionId);
 
         if (autoValidateInput) {
             autoValidateInput.value = options.autoValidate ? '1' : '0';
@@ -1839,30 +1841,16 @@
                 const inscriptionId = actionUrl.split('/').slice(-2, -1)[0];
                 const autoValidate = formData.get('auto_validate_inscription') === '1';
 
-                fetch(actionUrl, {
-                    method: 'POST',
-                    body: formData,
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest'
-                    }
-                })
-                .then(response => response.json())
+                window.KlassciPaymentIntent.send(this, inscriptionId, actionUrl, formData)
                 .then(data => {
-                    if (data.success) {
-                        bootstrap.Modal.getInstance(document.getElementById('paymentModal')).hide();
-                        refreshInscriptionLigne(inscriptionId, autoValidate ? 'validate' : 'update');
-                        if (data.message) {
-                            alert(data.message);
-                        }
-                    } else {
-                        highlightInscriptionRow(inscriptionId, 'reject');
-                        alert(data.message || 'Erreur lors de la création du paiement');
-                    }
+                    if (!data) return;
+                    bootstrap.Modal.getInstance(document.getElementById('paymentModal'))?.hide();
+                    refreshInscriptionLigne(inscriptionId, autoValidate && data.success ? 'validate' : 'update');
+                    window.showToast?.(window.KlassciPaymentIntent.message(data), data.success ? 'success' : 'warning');
                 })
                 .catch(error => {
                     debugError(error);
-                    highlightInscriptionRow(inscriptionId, 'reject');
-                    alert('Erreur lors de la création du paiement');
+                    window.showToast?.('Versement enregistré. Vérifiez le reçu dans le dossier.', 'warning');
                 })
                 .finally(() => {
                     submitBtn.disabled = false;

@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Janvier 2027
 
+- **Caisse** — Si la connexion coupe après l’envoi, cliquez sur « Vérifier le versement ». La caisse retrouve le reçu ou propose de reprendre la saisie avec la même référence. Choisissez « Nouveau versement » si vous avez reçu une autre somme.
+
 - **Remboursements** — La caisse déduit les autres frais dus, les soldes des autres années et les reliquats ouverts avant d’indiquer le montant remboursable. Les reçus d’une même inscription partagent ce plafond. Le solde est vérifié de nouveau avant l’émission de la décharge. (images/nouveautes/2027-01/plafond-avant.webp, images/nouveautes/2027-01/plafond-apres.webp)
 
 ## Décembre 2026

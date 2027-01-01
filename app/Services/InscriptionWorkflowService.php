@@ -381,10 +381,9 @@ class InscriptionWorkflowService
      * @param  array  $paiementData
      * @return array
      */
-    public function associerPaiement(ESBTPInscription $inscription, array $paiementData)
+    public function associerPaiement(ESBTPInscription $inscription, array $paiementData, bool $soumissionIdentifiee = false)
     {
         try {
-            // LOG DÉTAILLÉ: Début de la requête d'association paiement
             $requestFingerprint = md5(json_encode([
                 'user_id' => Auth::id(),
                 'inscription_id' => $inscription->id,
@@ -399,9 +398,9 @@ class InscriptionWorkflowService
                 'paiement_data' => $paiementData,
             ]);
 
-            // PROTECTION BACKEND: Détecter les doublons récents (dernières 10 secondes)
+            // Compatibilité des anciens formulaires sans identifiant de versement.
             $timeWindow = now()->subSeconds(10);
-            $duplicateCheck = ESBTPPaiement::where('inscription_id', $inscription->id)
+            $duplicateCheck = $soumissionIdentifiee ? null : ESBTPPaiement::where('inscription_id', $inscription->id)
                 ->where('montant', $paiementData['montant'])
                 ->where('frais_category_id', $paiementData['fee_category_id'])
                 ->where('created_by', Auth::id())

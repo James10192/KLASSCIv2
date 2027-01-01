@@ -744,7 +744,8 @@
             <x-reliquat-caisse-modal :inscription-id="$inscription?->id" />
         </section>
 
-        <form action="{{ route('esbtp.paiements.store') }}" method="POST" id="payment-form">
+        <form action="{{ route('esbtp.paiements.store') }}" method="POST" id="payment-form"
+              data-payment-user="{{ auth()->id() }}" data-payment-url="{{ url('/esbtp/inscriptions') }}">
             @csrf
         <div class="pc-grid">
         <div class="pc-main">
@@ -1036,6 +1037,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/payment-intent.js') }}?v={{ filemtime(public_path('js/payment-intent.js')) }}"></script>
 <script>
     @include('esbtp.paiements.partials._caisse-inscription-picker')
 
@@ -1095,6 +1097,7 @@ $(function() {
             // Inscription déjà sélectionnée, charger directement les catégories
             debugLog('Inscription pré-sélectionnée: {{ $inscription->id }}');
             currentInscription = '{{ $inscription->id }}';
+            window.KlassciPaymentIntent.check(document.getElementById('payment-form'), currentInscription);
             showInscriptionNotice('success', 'Inscription chargée automatiquement depuis le contexte courant.');
             $('#student-progress-section').show();
             loadStudentBalance(currentStudent, currentInscription);
@@ -1268,6 +1271,7 @@ $(function() {
         window.dispatchEvent(new CustomEvent('caisse-inscription-changed', { detail: { inscriptionId: inscriptionId } }));
         debugLog('Inscription sélectionnée:', inscriptionId);
         currentInscription = inscriptionId || null;
+        window.KlassciPaymentIntent.check(document.getElementById('payment-form'), currentInscription);
         
         if (inscriptionId) {
             resetCategorySelection();
@@ -1801,12 +1805,12 @@ $(function() {
 
     let isSubmitting = false;
 
-    $('#payment-form').on('submit', function(e) {
+    $('#payment-form').on('submit', async function(e) {
+        e.preventDefault();
         const montantVal = parseInt($('#montant').val() || 0);
         const threshold = parseInt(@json((int) ($unusualAmountThreshold ?? 500000)));
         const $confirmCheckbox = $('input[name="confirmed_unusual_amount"]');
         if (montantVal > threshold && $confirmCheckbox.length > 0 && !$confirmCheckbox.is(':checked')) {
-            e.preventDefault();
             const $alert = $('.qw3-unusual-alert');
             if ($alert.length) {
                 $alert[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1816,16 +1820,28 @@ $(function() {
         }
 
         if (isSubmitting) {
-            e.preventDefault();
             return false;
         }
 
         isSubmitting = true;
         const $submitBtn = $(this).find('button[type="submit"]');
+        const libelle = $submitBtn.html();
         $submitBtn.prop('disabled', true);
         $submitBtn.html('<i class="fas fa-spinner fa-spin me-2"></i>Enregistrement en cours...');
-        $submitBtn.addClass('disabled');
-        return true;
+        let confirme = false;
+        try {
+            const corps = new FormData(this);
+            const data = await window.KlassciPaymentIntent.send(this, corps.get('inscription_id'), this.action, corps);
+            if (data?.paiement?.url_show) {
+                window.location.assign(data.paiement.url_show);
+                confirme = true;
+            }
+        } finally {
+            if (!confirme) {
+                isSubmitting = false;
+                $submitBtn.prop('disabled', false).html(libelle);
+            }
+        }
     });
 });
 </script>

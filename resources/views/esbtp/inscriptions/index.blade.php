@@ -1156,7 +1156,7 @@ tr[data-inscription-id] > td { transition: background .15s ease; }
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fermer"></button>
             </div>
-            <form id="formCreerPaiement" method="POST">
+            <form id="formCreerPaiement" data-payment-user="{{ auth()->id() }}" data-payment-url="{{ url('/esbtp/inscriptions') }}" method="POST">
                 @csrf
                 <input type="hidden" name="inscription_id" id="creer_inscription_id">
                 <input type="hidden" name="etudiant_id" id="creer_etudiant_id">
@@ -1230,6 +1230,7 @@ tr[data-inscription-id] > td { transition: background .15s ease; }
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/payment-intent.js') }}?v={{ @filemtime(public_path('js/payment-intent.js')) ?: '1' }}"></script>
 <script>
     // Route map injectée server-side, consommée par public/js/inscriptions/index.js
     window.KLASSCI_INSCRIPTIONS_ROUTES = {
