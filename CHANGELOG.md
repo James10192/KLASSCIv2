@@ -12,6 +12,8 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Décembre 2026
 
+- **Décharge de remboursement** — Les agents habilités retrouvent la procédure dans les nouveautés. Le journal PDF affiche le logo à sa taille par défaut quand sa hauteur est réglée à zéro.
+
 - **Habilitations de caisse** — Le super administrateur peut attribuer les droits de remboursement, de date passée et de régularisation après clôture dans la grille des rôles standards ou personnalisés. Les deux formulaires précisent que les cases concernent les actions du rôle choisi. Il lui faut une habilitation explicite pour effectuer ces opérations.
 - **Journal de caisse** — Le PDF sépare les coordonnées de l’école du titre et aligne la date et l’auteur. L’écran, le PDF et Excel affichent désormais « Prise en charge » tout en conservant la valeur du filtre et le calcul du total net.
 - **Caisse** — Depuis une inscription, l’agent habilité peut enregistrer la restitution d’un trop-perçu validé, rattacher la sortie à son reçu et imprimer une décharge. L’antidatage et la régularisation après clôture ont chacun leur permission. Le journal, son PDF et son fichier Excel déduisent les remboursements. Les encaissements rejetés sont exclus du total validé.

@@ -23,6 +23,18 @@ return [
     'titre' => 'Décembre 2026',
     'entrees' => [
         [
+            'titre' => 'Rembourser un trop-perçu et imprimer la décharge',
+            'icone' => 'fa-hand-holding-usd',
+            'texte' => 'Ouvrez la fiche d’inscription et cliquez sur « Effectuer un remboursement » sous le frais concerné. Choisissez le reçu, indiquez la personne qui a reçu l’argent et vérifiez le solde restant. Après confirmation, vous pourrez imprimer ou réimprimer la décharge. Le journal de caisse déduit la somme remise. Il affiche « Prise en charge » en toutes lettres dans le récapitulatif et les exports. Pour une date passée ou une caisse clôturée, demandez au comptable d’enregistrer la date réelle avec son justificatif.',
+            'permissions' => ['paiements.rembourser_trop_percu'],
+            'captures' => [
+                'avant' => 'images/nouveautes/2026-12/caisse-trop-percu-avant.webp',
+                'apres' => 'images/nouveautes/2026-12/caisse-trop-percu-apres.webp',
+                'format' => 'bureau',
+                'legende' => 'Données fictives en CI. La fiche permet de rattacher les 10 000 FCFA rendus au reçu concerné.',
+            ],
+        ],
+        [
             'titre' => 'Repérer les classes d’une autre année',
             'icone' => 'fa-calendar-alt',
             'texte' => 'Dans Départements, ouvrez « Classes d’une autre année » pour vérifier les effectifs. Les jurys, l’harmonisation et le suivi utilisent les inscriptions actives de l’année choisie.',

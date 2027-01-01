@@ -7,7 +7,9 @@
     $info = 'background-color: '.$hdrBg.'; color: '.$hdrText.';';
     $logoLargeur = null;
     if ($logoSrc && ($dimensions = @getimagesizefromstring($image)) && $dimensions[1] > 0) {
-        $logoLargeur = max(1, min(112, round($logoMaxHeight * $dimensions[0] / $dimensions[1])));
+        // Les anciens réglages à zéro ne masquent pas le logo : l’option d’affichage reste indépendante.
+        $hauteur = ($pdf['logo_size'] ?? 0) > 0 ? $logoMaxHeight : 60;
+        $logoLargeur = max(1, min(112, round($hauteur * $dimensions[0] / $dimensions[1])));
     }
 @endphp
 <table width="100%" style="border-collapse: collapse; font-family: dejavusans; line-height: 1.35;">
