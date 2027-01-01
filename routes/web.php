@@ -1625,6 +1625,14 @@ Route::middleware(['auth', 'installed', 'force.password.change'])->group(functio
             // Le contrÃ´leur exige paiements.validate.self_override pour valider le paiement
             // (S1.1 anti-fraude : crÃ©ateur = validateur), et inscriptions.validate pour
             // auto_validate_inscription. Voir ESBTPInscriptionPaiementController::validerAvecPaiement.
+            Route::get('/inscriptions/{inscription}/versements', [ESBTPInscriptionPaiementController::class, 'etatVersement'])
+                ->name('inscriptions.versements.etat')
+                ->middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge');
+
+            Route::post('/inscriptions/{inscription}/versements', [ESBTPInscriptionPaiementController::class, 'reserverVersement'])
+                ->name('inscriptions.versements.reserver')
+                ->middleware('permission:paiements.create|paiements.create.non_cash|paiements.create.mobile_money|paiements.create.prise_en_charge');
+
             Route::get('/inscriptions/{inscription}/versements/{uuid}', [ESBTPInscriptionPaiementController::class, 'verifierVersement'])
                 ->whereUuid('uuid')
                 ->name('inscriptions.versements.verifier')

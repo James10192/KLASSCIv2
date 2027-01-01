@@ -93,6 +93,20 @@ class ESBTPInscriptionPaiementController extends Controller
             ->withInput();
     }
 
+    public function etatVersement(ESBTPInscription $inscription)
+    {
+        return response()->json(SoumissionVersement::etat($inscription->id))
+            ->header('Cache-Control', 'private, no-store, no-cache');
+    }
+
+    public function reserverVersement(Request $request, ESBTPInscription $inscription)
+    {
+        $donnees = $request->validate(['submission_token' => 'nullable|uuid']);
+
+        return response()->json(SoumissionVersement::reserver($inscription->id, $donnees['submission_token'] ?? null))
+            ->header('Cache-Control', 'private, no-store, no-cache');
+    }
+
     /**
      * Retrouver le reçu du caissier sans relancer une écriture.
      */
@@ -101,7 +115,7 @@ class ESBTPInscriptionPaiementController extends Controller
         $paiement = SoumissionVersement::verifier($uuid, $inscription->id);
 
         return response()->json(SoumissionVersement::confirmation($paiement, true))
-            ->header('Cache-Control', 'private, no-store');
+            ->header('Cache-Control', 'private, no-store, no-cache');
     }
 
     public function validerAvecPaiement(

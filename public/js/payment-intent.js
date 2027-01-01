@@ -1,17 +1,11 @@
-/* Une référence de tentative par opérateur et inscription, commune aux écrans de caisse.
- * Aucune donnée de l'étudiant ni aucun montant dans le stockage du navigateur. */
+/* La caisse de l'établissement conserve la référence, même après un changement
+ * de poste. Seul le choix explicite de l'opérateur reste dans le formulaire. */
 (() => {
     'use strict';
-    const retry = new Map();
-    const checking = new Set();
-    const pending = new Map();
+    const contexts = new WeakMap();
+    const pending = new Set();
 
-    function key(container, id) {
-        const user = container.closest('[data-payment-user]').dataset.paymentUser;
-        return `klassci:versement:${user}:${id}`;
-    }
-
-    function dialog(container, title, message, action, callback) {
+    function dialog(container, title, message, action, callback, receiptUrl = null, secondary = null) {
         const modal = container.closest('.modal');
         const parent = modal?.classList.contains('show') ? modal : document.body;
         parent.querySelector('dialog[data-payment-intent]')?.remove();
@@ -29,6 +23,7 @@
         heading.textContent = title;
         const body = document.createElement('p');
         body.className = 'text-break mb-3';
+        body.style.whiteSpace = 'pre-line';
         body.textContent = message;
         const actions = document.createElement('div');
         actions.className = 'd-flex flex-wrap justify-content-end gap-2';
@@ -44,7 +39,17 @@
             actions.append(btn);
         }
         button('Fermer', 'outline-secondary');
-        if (action) button(action, 'primary', callback);
+        if (receiptUrl) {
+            const link = document.createElement('a');
+            link.className = 'btn py-2 btn-primary';
+            link.textContent = 'Ouvrir le reçu PDF';
+            link.href = receiptUrl;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            actions.append(link);
+        }
+        if (secondary) button('Vérifier à nouveau', 'outline-primary', secondary);
+        if (action) button(action, receiptUrl ? 'outline-primary' : 'primary', callback);
         box.append(heading, body, actions);
         // Échap ferme la confirmation avant la fenêtre Bootstrap qui la contient.
         box.onkeydown = event => {
@@ -55,24 +60,6 @@
         box.showModal();
     }
 
-    function unavailable(container) {
-        dialog(container, 'Enregistrement suspendu',
-            'Le navigateur ne peut pas conserver la référence de ce versement. Vérifiez que le stockage du site est autorisé.');
-    }
-
-    function finish(id, data, refused = false) {
-        const storageKey = pending.get(String(id));
-        pending.delete(String(id));
-        if (!storageKey || (!data?.paiement_id && !data?.paiement?.id && !refused)) return;
-        // Une réponse 422 à la reprise ne dit rien du premier POST encore en vol.
-        if (refused && retry.has(storageKey)) {
-            retry.delete(storageKey);
-            return;
-        }
-        retry.delete(storageKey);
-        sessionStorage.removeItem(storageKey);
-    }
-
     function message(data) {
         const receipt = data.numero_recu ? ` Reçu ${data.numero_recu}.` : '';
         const status = data.paiement_status === 'en_attente' ? ' En attente de validation.' : '';
@@ -81,114 +68,123 @@
             + (/en attente/i.test(data.message) ? '' : status);
     }
 
-    function conflict(container, id, token, data) {
-        const storageKey = pending.get(String(id));
-        pending.delete(String(id));
-        retry.delete(storageKey);
-        dialog(container, 'Vérifiez le journal de caisse',
-            data.message || 'Cette référence correspond à une autre opération ou à un reçu retiré.',
-            'Nouveau versement après contrôle', () => {
-                const storageKey = key(container, id);
-                if (sessionStorage.getItem(storageKey) === token) sessionStorage.removeItem(storageKey);
-            });
+    // GET consulte uniquement. POST réserve une référence, sans encaisser.
+    // La comparaison côté serveur tranche si un autre poste nous a devancés.
+    async function intent(container, id, reserve = false, previous = null) {
+        const base = container.closest('[data-payment-url]').dataset.paymentUrl;
+        const headers = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+        const options = { headers, cache: 'no-store', signal: AbortSignal.timeout?.(15000) };
+        if (reserve) {
+            options.method = 'POST';
+            headers['Content-Type'] = 'application/json';
+            headers['X-CSRF-TOKEN'] = document.querySelector?.('meta[name="csrf-token"]')?.content || '';
+            options.body = JSON.stringify({ submission_token: previous });
+        }
+        const response = await fetch(`${base}/${id}/versements`, options);
+        const data = await response.json();
+        if (!response.ok || !data.success || (data.state !== 'empty' && !data.submission_token)) {
+            throw new Error('Vérification indisponible');
+        }
+        return data;
     }
 
-    async function check(container, id) {
-        if (!id) return;
-        let storageKey, token;
-        try {
-            storageKey = key(container, id);
-            token = sessionStorage.getItem(storageKey);
-        } catch {
-            unavailable(container);
-            return;
-        }
-        if (!token || checking.has(storageKey) || pending.has(String(id))) return;
-        checking.add(storageKey);
-        try {
-            const base = container.closest('[data-payment-url]').dataset.paymentUrl;
-            const response = await fetch(`${base}/${id}/versements/${token}`, {
-                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                cache: 'no-store',
-                signal: AbortSignal.timeout?.(15000)
-            });
-            const data = await response.json();
-            if (sessionStorage.getItem(storageKey) !== token) return;
-            if (response.ok && data.success && data.paiement_id) {
-                dialog(container, 'Versement déjà enregistré',
-                    `Inscription n° ${id}. ${message(data)} Choisissez « Nouveau versement » uniquement si vous avez reçu une autre somme.`,
-                    'Nouveau versement', () => {
-                        if (sessionStorage.getItem(storageKey) === token) sessionStorage.removeItem(storageKey);
-                    });
-            } else if (response.status === 409) {
-                conflict(container, id, token, data);
-            } else if (response.status === 404 && !response.redirected) {
+    function present(container, context, data, readOnly = false) {
+        const {id} = context;
+        const reference = `Inscription n° ${id}.`;
+        const verify = () => check(container, id, readOnly);
+        // Ce choix ne déclenche jamais de paiement : il vaut pour le prochain clic
+        // sur le bouton de soumission du formulaire de cette seule inscription.
+        const confirm = readOnly ? null : () => {
+            context.confirmation = { state: data.state, submission_token: data.submission_token };
+        };
+        if (data.state === 'recorded') {
+            const amount = data.montant != null ? Number(data.montant).toLocaleString('fr-FR') + ' F CFA' : '';
+            const payment = [amount, data.frais, data.mode_paiement].filter(Boolean).join(' · ');
+            const status = data.paiement_status === 'validé' ? 'Validé' : 'En attente de validation';
+            const receipt = data.numero_recu ? 'Reçu ' + data.numero_recu : 'Versement';
+            const details = [receipt + ' · ' + status, payment, data.saisi_le && 'Saisi le ' + data.saisi_le, reference].filter(Boolean).join('\n');
+            const advice = readOnly ? '' : '\n\nChoisissez « Nouveau versement » uniquement si vous avez reçu une autre somme.';
+            dialog(container, 'Versement déjà enregistré',
+                details + advice,
+                confirm && 'Nouveau versement', confirm, data.recu_url);
+        } else if (data.state === 'reserved') {
+            dialog(container, 'Versement à vérifier',
+                `${reference} Le premier envoi peut encore être en cours. Vérifiez à nouveau avant de reprendre la saisie du même versement. Sa référence sera conservée.`,
+                readOnly ? 'Vérifier à nouveau' : 'Reprendre la saisie', readOnly ? verify : confirm, null, !readOnly && verify);
+        } else if (data.state === 'withdrawn') {
+            dialog(container, 'Reçu retiré',
+                `${reference} Vérifiez le journal de caisse avec le comptable avant toute nouvelle saisie.`,
+                confirm && 'Nouveau versement après contrôle', confirm);
+        } else if (data.state === 'empty') {
+            if (readOnly) {
                 dialog(container, 'Aucun reçu retrouvé',
-                    `Inscription n° ${id}. Vérifiez les informations du versement initial. La prochaine soumission conservera la même référence pour éviter un doublon.`,
-                    'Reprendre la saisie', () => retry.set(storageKey, token));
-            } else {
-                throw new Error('Statut inconnu');
+                    `${reference} Aucun versement associé à votre compte ici. Après une coupure, vérifiez le journal de caisse avant de saisir un paiement.`,
+                    'Vérifier à nouveau', verify);
             }
-        } catch {
-            dialog(container, 'Confirmation en attente',
-                'Impossible de vérifier le versement. Rétablissez la connexion avant de poursuivre.',
-                'Vérifier à nouveau', () => check(container, id));
-        } finally {
-            checking.delete(storageKey);
+        } else {
+            throw new Error('État inconnu');
         }
     }
 
-    async function begin(container, id) {
-        if (!id || pending.has(String(id))) return null;
+    function unavailable(container, id, readOnly) {
+        dialog(container, 'Confirmation en attente',
+            `Inscription n° ${id}. Impossible de vérifier le versement. Rétablissez la connexion avant de poursuivre.`,
+            'Vérifier à nouveau', () => check(container, id, readOnly));
+    }
+
+    async function check(container, id, readOnly = false) {
+        const context = { id: String(id), checking: true };
+        if (!id || pending.has(context.id)) return;
+        contexts.set(container, context);
         try {
-            const storageKey = key(container, id);
-            const token = sessionStorage.getItem(storageKey);
-            if (checking.has(storageKey)) return null;
-            if (token && retry.get(storageKey) !== token) {
-                await check(container, id);
-                return null;
-            }
-            const intent = token || crypto.randomUUID();
-            sessionStorage.setItem(storageKey, intent);
-            pending.set(String(id), storageKey);
-            return intent;
+            const data = await intent(container, id);
+            if (contexts.get(container) === context) present(container, context, data, readOnly);
         } catch {
-            unavailable(container);
-            return null;
+            if (contexts.get(container) === context) unavailable(container, id, readOnly);
+        } finally {
+            context.checking = false;
         }
     }
 
-    function uncertain(container, id) {
-        const storageKey = pending.get(String(id));
-        pending.delete(String(id));
-        retry.delete(storageKey);
-        dialog(container, 'Réponse du serveur interrompue',
-            `Inscription n° ${id}. Ce versement a peut-être été enregistré. Vérifiez la présence du reçu avant de poursuivre.`,
-            'Vérifier le versement', () => check(container, id));
+    async function begin(container, context) {
+        const { id, confirmation } = context;
+        delete context.confirmation;
+        const resume = confirmation?.state === 'reserved';
+        const data = await intent(container, id, !resume, confirmation?.submission_token);
+        if (contexts.get(container) !== context) return null;
+        if (resume ? data.state === 'reserved' && data.submission_token === confirmation.submission_token
+                   : data.state === 'created') {
+            return data.submission_token;
+        }
+        present(container, context, data);
+        return null;
     }
 
     async function send(container, id, url, body, mobile = null) {
-        const token = await begin(container, id);
-        if (!token) return null;
-        if (mobile) body.submission_token = token;
-        else body.set('submission_token', token);
+        if (!id || pending.has(String(id))) return null;
+        const context = contexts.get(container) || { id: String(id) };
+        if (context.checking || context.id !== String(id)) return null;
+        contexts.set(container, context);
+        pending.add(context.id);
         try {
+            const token = await begin(container, context);
+            if (!token) return null;
+            if (mobile) body.submission_token = token;
+            else body.set('submission_token', token);
             const response = await fetch(url, {
                 method: 'POST', body: mobile ? JSON.stringify(body) : body,
                 headers: mobile?.headers || { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 signal: AbortSignal.timeout?.(45000)
             });
             const data = await response.json();
-            if (data?.paiement_id && (response.ok || response.status === 400)) {
-                finish(id, data);
-                return data;
-            }
+            if (data?.paiement_id && (response.ok || response.status === 400)) return data;
             if (response.status === 409) {
-                conflict(container, id, token, data);
+                dialog(container, 'Vérifiez le journal de caisse',
+                    data.message || 'Cette référence correspond à une autre opération ou à un reçu retiré.',
+                    'Vérifier le versement', () => check(container, id));
                 return null;
             }
             if ([403, 419, 422].includes(response.status)) {
-                finish(id, data, true);
                 if (mobile) {
                     mobile.onError(response.status, data);
                     return null;
@@ -199,10 +195,18 @@
             }
         } catch {
             // Un délai dépassé ou une réponse HTML ne dit rien du résultat comptable.
+        } finally {
+            pending.delete(context.id);
         }
-        uncertain(container, id);
+        dialog(container, 'Réponse du serveur interrompue',
+            `Inscription n° ${id}. Ce versement a peut-être été enregistré. Vérifiez la présence du reçu avant de poursuivre.`,
+            'Vérifier le versement', () => check(container, id));
         return null;
     }
 
+    document.addEventListener?.('click', event => {
+        const button = event.target.closest('[data-retrieve-receipt]');
+        if (button) check(button, button.dataset.retrieveReceipt, true);
+    });
     window.KlassciPaymentIntent = { check, send, message };
 })();

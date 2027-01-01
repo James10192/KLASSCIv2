@@ -299,6 +299,20 @@ class EncaisserMobileTest extends TestCase
         $this->assertSame(1, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
     }
 
+    public function test_le_guichet_ne_contourne_pas_une_reservation_avec_une_cle_absente_ou_aleatoire(): void
+    {
+        $url = route('esbtp.paiements.store');
+        $cle = $this->postJson(route('esbtp.inscriptions.versements.reserver', $this->inscription))
+            ->assertOk()->assertJsonPath('state', 'created')->json('submission_token');
+        $this->postJson($url, $this->versement(50000))->assertConflict();
+        $this->postJson($url, $this->versement(50000) + ['submission_token' => (string) Str::uuid()])->assertConflict();
+        $this->assertSame(0, $this->inscription->paiements()->count());
+        $initial = $this->postJson($url, $this->versement(50000) + ['submission_token' => $cle])->assertOk();
+        $this->getJson(route('esbtp.inscriptions.versements.etat', $this->inscription))->assertOk()
+            ->assertJsonPath('state', 'recorded')->assertJsonPath('numero_recu', $initial->json('numero_recu'));
+        $this->assertSame(1, $this->inscription->paiements()->count());
+    }
+
     public function test_le_guichet_refuse_une_reference_mal_formee(): void
     {
         $this->postJson(route('esbtp.paiements.store'), $this->versement(25000) + ['submission_token' => 'erreur'])

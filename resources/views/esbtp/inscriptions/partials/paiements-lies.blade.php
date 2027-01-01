@@ -29,7 +29,8 @@
                 </div>
             </div>
 
-            <div class="ms-auto ips-payments-head-actions">
+            <div class="ms-auto ips-payments-head-actions flex-wrap">
+                @include('esbtp.paiements.partials.retour-recu', ['inscriptionId' => $inscription->id])
                 <div class="dropdown pdf-dropdown">
                     <button class="btn btn-outline-success dropdown-toggle" type="button"
                             id="situationFinanciereDropdown" data-bs-toggle="dropdown"

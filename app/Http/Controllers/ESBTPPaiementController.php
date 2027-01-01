@@ -504,11 +504,10 @@ class ESBTPPaiementController extends Controller
         try {
             $inscription = ESBTPInscription::query()->lockForUpdate()->findOrFail($validated['inscription_id']);
 
-            if ($token = $request->validated('submission_token')) {
-                $existant = SoumissionVersement::retrouver($token, $inscription->id, $request->donneesSoumission());
-                if ($existant) {
-                    return $this->confirmationGuichet($request, $existant, true);
-                }
+            $token = $request->validated('submission_token');
+            $existant = SoumissionVersement::retrouver($token, $inscription->id, $request->donneesSoumission());
+            if ($existant) {
+                return $this->confirmationGuichet($request, $existant, true);
             }
 
             $traceDate = app(DateOperationCaisse::class)->verifier(
