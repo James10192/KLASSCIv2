@@ -155,9 +155,12 @@ final class PlafondRemboursementTest extends TestCase
             ->assertOk()->assertJsonPath('plafond', $plafond * 1000);
         $attendus = $plafond ? array_map(fn ($part) => min($part, $plafond) * 1000, $parts[$source]) : [];
         self::assertEquals($attendus, collect($resultat->json('recus'))->pluck('maximum', 'id')->all());
+        // Un autre reçu du dossier peut porter sur un frais soldé (3986).
+        foreach (ESBTPPaiement::where('inscription_id', $this->fiche->id)->encaissements()->get() as $recu) {
+            $this->getJson(route('esbtp.paiements.avoir.plafond', $recu))
+                ->assertOk()->assertJsonPath('maximum', $attendus[$recu->id] ?? 0);
+        }
         $recu = ESBTPPaiement::findOrFail(array_key_last($parts[$source]));
-        $this->getJson(route('esbtp.paiements.avoir.plafond', $recu))
-            ->assertOk()->assertJsonPath('maximum', min($plafond * 1000, (int) $recu->montant));
         $this->postJson(route('esbtp.inscriptions.remboursements.store', $this->fiche),
             $this->remise($recu, $plafond * 1000 + 1))
             ->assertUnprocessable()->assertJsonValidationErrors('montant');
@@ -172,6 +175,21 @@ final class PlafondRemboursementTest extends TestCase
             'date_paiement' => today()->toDateString(), 'mode_paiement' => 'especes',
             'beneficiaire' => 'Bénéficiaire test', 'reference' => uniqid('REM-'), 'remise_confirmee' => '1',
         ];
+    }
+
+    public function test_3986_le_recu_du_frais_solde_ne_peut_pas_prelever_sur_un_tarif_a_zero(): void
+    {
+        $inscription = $this->frais($this->fiche, 150000)->frais_category_id;
+        $scolarite = $this->frais($this->fiche, 0)->frais_category_id;
+        $this->autreAnnee(35000);
+        $recu = $this->versement($inscription, 150000);
+        $this->versement($scolarite, 115000);
+        $this->getJson(route('esbtp.paiements.avoir.plafond', $recu))
+            ->assertOk()->assertJsonPath('maximum', 0);
+        $this->postJson(route('esbtp.paiements.avoir.store', $recu), [
+            'montant' => 1, 'avoir_kind' => 'refund', 'motif' => 'Contrôle du frais soldé',
+        ])->assertForbidden();
+        self::assertFalse($recu->childAvoirs()->exists());
     }
 
     public function test_4284_deux_cheques_plafond_partage_et_rejet_des_contournements(): void
@@ -198,12 +216,18 @@ final class PlafondRemboursementTest extends TestCase
         ])->assertForbidden();
         self::assertFalse($b->childAvoirs()->exists());
         $this->postJson($emission, $this->remise($b, 60000))->assertCreated()->assertJsonPath('reste', 40000);
-        $this->getJson($choix)->assertOk()->assertJsonPath('plafond', 40000);
+        $this->getJson($choix)->assertOk()->assertJsonPath('plafond', 40000)
+            ->assertJsonPath('recus.0.maximum', 40000)->assertJsonPath('recus.1.maximum', 40000);
+        foreach ([$a, $b] as $piece) {
+            $this->getJson(route('esbtp.paiements.avoir.plafond', $piece))->assertOk()->assertJsonPath('maximum', 40000);
+        }
         $this->postJson($emission, $this->remise($a, 40001))->assertUnprocessable();
         $this->postJson($emission, $this->remise($a, 40000))->assertCreated()->assertJsonPath('reste', 0);
         $this->getJson($choix)->assertOk()->assertJsonCount(0, 'recus');
         $this->postJson($emission, $this->remise($b, 1))->assertUnprocessable();
-        $this->getJson($plafondRecu)->assertOk()->assertJsonPath('maximum', 0);
+        foreach ([$a, $b] as $piece) {
+            $this->getJson(route('esbtp.paiements.avoir.plafond', $piece))->assertOk()->assertJsonPath('maximum', 0);
+        }
         $this->get(route('esbtp.inscriptions.show', $this->fiche))->assertOk()
             ->assertDontSee('data-remboursement=', false)->assertSee('Aucun montant remboursable');
         self::assertSame(1000000.0, ESBTPPaiement::netPaidForInscription($this->fiche->id));

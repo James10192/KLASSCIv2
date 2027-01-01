@@ -10,9 +10,9 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ---
 
-## En préparation
+## Janvier 2027
 
-- **Remboursements** — La caisse déduit les autres frais dus, les soldes des autres années et les reliquats ouverts avant d’indiquer le montant remboursable. Les reçus d’une même inscription partagent ce plafond. Le solde est vérifié de nouveau avant l’émission de la décharge.
+- **Remboursements** — La caisse déduit les autres frais dus, les soldes des autres années et les reliquats ouverts avant d’indiquer le montant remboursable. Les reçus d’une même inscription partagent ce plafond. Le solde est vérifié de nouveau avant l’émission de la décharge. (images/nouveautes/2027-01/plafond-avant.webp, images/nouveautes/2027-01/plafond-apres.webp)
 
 ## Décembre 2026
 
