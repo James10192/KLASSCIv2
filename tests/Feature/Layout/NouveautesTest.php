@@ -28,7 +28,7 @@ class NouveautesTest extends TestCase
     public function test_la_verification_de_versement_est_visible_selon_les_droits_de_caisse(): void
     {
         $contenu = require resource_path('data/nouveautes.php');
-        $titre = 'Retrouver le reçu après une coupure';
+        $titre = 'Retrouver le reçu sur un autre poste';
         $agent = User::factory()->create();
         $titres = fn () => array_column(Nouveautes::pour($agent, $contenu)['entrees'], 'titre');
         foreach (['paiements.create', 'paiements.create.non_cash', 'paiements.create.mobile_money', 'paiements.create.prise_en_charge'] as $droit) {
