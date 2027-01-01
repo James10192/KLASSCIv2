@@ -12,7 +12,7 @@ Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## Janvier 2027
 
-- **Reprise de caisse sur un autre poste** — Avec le même compte, « Retrouver le reçu » consulte le dernier versement de l’inscription, même après fermeture de l’onglet. Un envoi interrompu conserve sa référence dans l’école. Une autre remise exige une confirmation explicite.
+- **Reçu sur un autre poste** — Après une interruption, le bouton « Retrouver le reçu » consulte le dernier versement du compte pour l’inscription. La fiche donne le montant, le statut et le lien vers la pièce selon les droits. (#2162, images/nouveautes/2027-01/poste-avant.webp, images/nouveautes/2027-01/poste-apres.webp)
 
 - **Caisse** — Si la connexion coupe après l’envoi, cliquez sur « Vérifier le versement ». La caisse retrouve le reçu ou propose de reprendre la saisie avec la même référence. Choisissez « Nouveau versement » si vous avez reçu une autre somme. Un refus pendant la reprise conserve la première référence. (#2160, images/nouveautes/2027-01/reprise-avant.webp, images/nouveautes/2027-01/reprise-apres.webp)
 

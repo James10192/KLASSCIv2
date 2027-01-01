@@ -23,15 +23,15 @@ return [
     'titre' => 'Janvier 2027',
     'entrees' => [
         [
-            'titre' => 'Retrouver le reçu après une coupure',
+            'titre' => 'Retrouver le reçu sur un autre poste',
             'icone' => 'fa-receipt',
-            'texte' => 'La connexion a coupé pendant l’encaissement ? Dans le même onglet, cliquez sur « Vérifier le versement ». Si le reçu existe, la caisse affiche son numéro et son statut. Si le reçu reste introuvable, « Reprendre la saisie » conserve la même référence. Choisissez « Nouveau versement » uniquement si vous avez reçu un autre règlement.',
+            'texte' => 'Vous avez fermé l’onglet ou changé de poste ? Connectez-vous avec le même compte. Sur la fiche de l’étudiant ou de l’inscription, cliquez sur « Retrouver le reçu ». Comparez le numéro, le montant et le statut. Si le premier envoi est en cours, cliquez sur « Vérifier à nouveau ». Sélectionnez « Nouveau versement » uniquement si vous avez reçu une autre somme.',
             'permissions' => ['paiements.create', 'paiements.create.non_cash', 'paiements.create.mobile_money', 'paiements.create.prise_en_charge'],
             'captures' => [
-                'avant' => 'images/nouveautes/2027-01/reprise-avant.webp',
-                'apres' => 'images/nouveautes/2027-01/reprise-apres.webp',
+                'avant' => 'images/nouveautes/2027-01/poste-avant.webp',
+                'apres' => 'images/nouveautes/2027-01/poste-apres.webp',
                 'format' => 'bureau',
-                'legende' => 'Dossier fictif en CI. Le bouton de vérification permet de retrouver le reçu sans renvoyer le paiement.',
+                'legende' => 'Exemple fictif. Le deuxième poste retrouve le reçu de 100 000 F CFA enregistré sur le premier.',
             ],
         ],
         [

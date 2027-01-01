@@ -13,9 +13,9 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
-- 2027-01-01 · Caisse · Retrouver le reçu après fermeture de l’onglet ou sur un autre poste avec le même compte.
+## Caisse — retrouver le reçu sur un autre poste
 
-
+Livraison de la #2162. [Recette Chromium](https://github.com/James10192/KLASSCIv2/actions/runs/53199494606) sur deux contextes indépendants, 1440 × 900, même inscription fictive. La vue de référence interrompt l’envoi avant écriture pour conserver le solde de la recette. Sur la nouvelle version, le premier navigateur perd la réponse après encaissement et ferme son onglet. Le second retrouve la pièce à l’ouverture du formulaire avec le même compte. Une seule demande d’encaissement. La coupure se simule sur la base de recette éphémère pour préserver les dossiers des établissements.
 
 ## Caisse — vérifier le reçu après une coupure
 
