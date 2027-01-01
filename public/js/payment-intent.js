@@ -64,6 +64,11 @@
         const storageKey = pending.get(String(id));
         pending.delete(String(id));
         if (!storageKey || (!data?.paiement_id && !data?.paiement?.id && !refused)) return;
+        // Une réponse 422 à la reprise ne dit rien du premier POST encore en vol.
+        if (refused && retry.has(storageKey)) {
+            retry.delete(storageKey);
+            return;
+        }
         retry.delete(storageKey);
         sessionStorage.removeItem(storageKey);
     }
@@ -77,7 +82,9 @@
     }
 
     function conflict(container, id, token, data) {
+        const storageKey = pending.get(String(id));
         pending.delete(String(id));
+        retry.delete(storageKey);
         dialog(container, 'Vérifiez le journal de caisse',
             data.message || 'Cette référence correspond à une autre opération ou à un reçu retiré.',
             'Nouveau versement après contrôle', () => {
@@ -103,7 +110,7 @@
             const response = await fetch(`${base}/${id}/versements/${token}`, {
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 cache: 'no-store',
-                signal: AbortSignal.timeout(15000)
+                signal: AbortSignal.timeout?.(15000)
             });
             const data = await response.json();
             if (sessionStorage.getItem(storageKey) !== token) return;
@@ -143,7 +150,6 @@
             }
             const intent = token || crypto.randomUUID();
             sessionStorage.setItem(storageKey, intent);
-            retry.delete(storageKey);
             pending.set(String(id), storageKey);
             return intent;
         } catch {
@@ -153,21 +159,24 @@
     }
 
     function uncertain(container, id) {
+        const storageKey = pending.get(String(id));
         pending.delete(String(id));
+        retry.delete(storageKey);
         dialog(container, 'Réponse du serveur interrompue',
             `Inscription n° ${id}. Ce versement a peut-être été enregistré. Vérifiez la présence du reçu avant de poursuivre.`,
             'Vérifier le versement', () => check(container, id));
     }
 
-    async function send(container, id, url, body) {
+    async function send(container, id, url, body, mobile = null) {
         const token = await begin(container, id);
         if (!token) return null;
-        body.set('submission_token', token);
+        if (mobile) body.submission_token = token;
+        else body.set('submission_token', token);
         try {
             const response = await fetch(url, {
-                method: 'POST', body,
-                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                signal: AbortSignal.timeout(45000)
+                method: 'POST', body: mobile ? JSON.stringify(body) : body,
+                headers: mobile?.headers || { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                signal: AbortSignal.timeout?.(45000)
             });
             const data = await response.json();
             if (data?.paiement_id && (response.ok || response.status === 400)) {
@@ -180,6 +189,10 @@
             }
             if ([403, 419, 422].includes(response.status)) {
                 finish(id, data, true);
+                if (mobile) {
+                    mobile.onError(response.status, data);
+                    return null;
+                }
                 const errors = Object.values(data.errors || {}).flat();
                 dialog(container, 'Versement refusé', errors.join(' ') || data.message || 'Vérifiez les champs.');
                 return null;
@@ -191,5 +204,5 @@
         return null;
     }
 
-    window.KlassciPaymentIntent = { begin, finish, check, uncertain, conflict, send, message };
+    window.KlassciPaymentIntent = { check, send, message };
 })();

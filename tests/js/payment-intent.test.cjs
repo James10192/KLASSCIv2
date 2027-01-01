@@ -40,7 +40,7 @@ function tab() {
             window, document: { createElement: element, body: element() },
             sessionStorage, crypto: { randomUUID }, AbortSignal,
             fetch: async (url, { body }) => {
-                requests.push({ url, token: body?.get('submission_token') });
+                requests.push({ url, token: typeof body === 'string' ? JSON.parse(body).submission_token : body?.get('submission_token') });
                 if (!reply) throw new Error('Réponse perdue');
                 return reply;
             },
@@ -53,6 +53,9 @@ function tab() {
         respond(status, data) { reply = { ok: status === 200, status, json: async () => data }; },
         submit(id, montant = 100000) {
             return api.send(form, id, '/paiements', new URLSearchParams({ montant }));
+        },
+        mobile(id) {
+            return api.send(form, id, '/paiements', {montant: 100000}, {headers: {}, onError() {}});
         },
         check(id) { return api.check(form, id); },
         text() { return box.children[1].textContent; },
@@ -89,6 +92,24 @@ test('404 après réouverture : la reprise réemploie la clé initiale, sans POS
     assert.equal((await page.submit(1)).paiement.url_show, '/esbtp/paiements/42');
     assert.equal(page.requests[2].token, page.requests[0].token);
 });
+
+for (const flow of ['submit', 'mobile']) {
+    test(flow + ' : réponse perdue puis contrôle 404 et correction refusée pendant le premier envoi', async () => {
+        const page = tab();
+        await page[flow](1);
+        page.respond(404, {});
+        await page.check(1);
+        page.confirm();
+        page.respond(422, {errors: {montant: ['Montant incorrect']}});
+        await page[flow](1);
+        assert.equal(page.requests[2].token, page.requests[0].token);
+        assert.equal(page.storage.size, 1);
+        page.respond(200, receipt);
+        await page[flow](1);
+        assert.match(page.text(), /REC-042/);
+        assert.equal(page.requests.filter(r => r.token).length, 2);
+    });
+}
 
 test('2700 : deux versements voulus ont des clés distinctes, même à montant identique', async () => {
     for (const second of [80000, 150000]) {

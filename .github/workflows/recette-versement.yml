@@ -64,6 +64,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Rejouer les scénarios de caisse isolés
+        run: |
+          php artisan test tests/Feature/Inscriptions/RepriseVersementTest.php tests/Feature/Paiements/EncaisserMobileTest.php --stop-on-failure
+          node --test tests/js/payment-intent.test.cjs
       - name: Préparer le dossier fictif sur la base isolée
         env:
           APP_URL: http://127.0.0.1:8000

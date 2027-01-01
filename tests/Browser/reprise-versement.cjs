@@ -37,8 +37,10 @@ const {RUNNER_TEMP: dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
         await page.evaluate(() => {
             const mode = document.getElementById('creer_mode');
             mode.value = 'especes';
+            if (!mode.value) throw Error('Espèces indisponibles');
             mode.dispatchEvent(new Event('change', {bubbles: true}));
             document.getElementById('creer_montant').value = '100000';
+            document.getElementById('creer_date').value = new Date().toISOString().slice(0, 10);
             const initial = window.fetch;
             window.fetch = async (url, init) => {
                 if (init?.method === 'POST' && String(url).endsWith('/valider-avec-paiement')) {
@@ -46,7 +48,7 @@ const {RUNNER_TEMP: dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                     if (window.KlassciPaymentIntent) {
                         const response = await initial(url, init);
                         const data = await response.json();
-                        window.recuTest = {status: response.status, id: data.paiement_id};
+                        window.recuTest = {formulaire: [...init.body.keys()].filter(f => f !== '_token'), status: response.status, id: data.paiement_id, erreur: data.success ? null : data.message, champs: Object.keys(data.errors || {})};
                     }
                     throw new TypeError('Réponse interrompue pour la recette');
                 }
@@ -65,7 +67,7 @@ const {RUNNER_TEMP: dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
         await page.screenshot({path: dest + '.png'});
         if (apres) {
             const recu = await page.evaluate(() => window.recuTest);
-            assert.equal(recu.status, 200);
+            assert.equal(recu.status, 200, JSON.stringify(recu));
             assert.ok(recu.id);
             await page.click('dialog[data-payment-intent] .btn-primary');
             await page.waitForFunction(() => document.querySelector('dialog[open]')?.innerText.includes('déjà enregistré'));

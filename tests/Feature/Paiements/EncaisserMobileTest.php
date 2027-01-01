@@ -97,7 +97,7 @@ class EncaisserMobileTest extends TestCase
             ->assertSee('id="payment-form"', false)
             ->assertSee('js/payment-intent.js', false)
             ->assertSee('window.KlassciPaymentIntent.send(', false)
-            ->assertSee('corps.submission_token = await intent.begin(', false)
+            ->assertSee('await intent.send(', false)
             // Bureau et mobile portent tous deux une date modifiable.
             ->assertSee('name="date_paiement"', false)
             ->assertSee('x-model="datePaiement"', false)
@@ -297,6 +297,12 @@ class EncaisserMobileTest extends TestCase
             ->assertJsonPath('paiement.numero_recu', $premier->json('paiement.numero_recu'));
         $this->post($url, $saisie)->assertRedirect(route('esbtp.paiements.show', $id));
         $this->assertSame(1, ESBTPPaiement::where('inscription_id', $this->inscription->id)->count());
+    }
+
+    public function test_le_guichet_refuse_une_reference_mal_formee(): void
+    {
+        $this->postJson(route('esbtp.paiements.store'), $this->versement(25000) + ['submission_token' => 'erreur'])
+            ->assertStatus(422)->assertJsonValidationErrors('submission_token');
     }
 
     public function test_deux_versements_explicites_identiques_dans_la_meme_seconde_ont_chacun_un_recu(): void

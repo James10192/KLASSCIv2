@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ESBTPInscription;
 use App\Models\ESBTPPaiement;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
@@ -79,6 +80,19 @@ final class SoumissionVersement
                 'created_at' => now(),
             ]);
         }
+    }
+
+    public static function repriseInscription(ESBTPPaiement $existant, ESBTPInscription $inscription, bool $automatique): array
+    {
+        $confirmation = self::confirmation($existant, true) + [
+            'duplicate' => true,
+            'inscription_id' => $inscription->id,
+            'confirmed' => false,
+        ];
+        if ($automatique && $inscription->workflow_step !== 'etudiant_cree') {
+            $confirmation['message'] .= ' Inscription à vérifier.';
+        }
+        return $confirmation;
     }
 
     public static function confirmation(ESBTPPaiement $paiement, bool $replayed = false): array

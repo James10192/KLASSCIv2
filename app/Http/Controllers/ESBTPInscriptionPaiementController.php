@@ -132,26 +132,12 @@ class ESBTPInscriptionPaiementController extends Controller
     private function validerAvecPaiementSousVerrou(ValiderAvecPaiementRequest $request, ESBTPInscription $inscription)
     {
         $token = $request->validated('submission_token');
-        $donnees = $request->validated() + [
-            'flux' => 'inscription',
-            'validate_payment' => $request->boolean('validate_payment'),
-            'auto_validate_inscription' => $request->boolean('auto_validate_inscription'),
-        ];
-        unset($donnees['submission_token']);
-        $donnees['montant'] = (float) $donnees['montant'];
-        $donnees['fee_category_id'] = (int) $donnees['fee_category_id'];
+        $donnees = $request->donneesSoumission();
 
         // En reprise, le premier versement a déjà réduit le reste dû.
         $existant = SoumissionVersement::retrouver($token, $inscription->id, $donnees);
         if ($existant) {
-            $confirmation = SoumissionVersement::confirmation($existant, true) + [
-                'duplicate' => true,
-                'inscription_id' => $inscription->id,
-                'confirmed' => false,
-            ];
-            if ($donnees['auto_validate_inscription'] && $inscription->workflow_step !== 'etudiant_cree') {
-                $confirmation['message'] .= ' Inscription à vérifier.';
-            }
+            $confirmation = SoumissionVersement::repriseInscription($existant, $inscription, $donnees['auto_validate_inscription']);
 
             return $this->veutDuJson($request)
                 ? response()->json($confirmation)

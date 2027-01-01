@@ -905,17 +905,11 @@ if (typeof window.mabEncaisser !== 'function') {
                 const inscriptionId = corps.inscription_id;
                 try {
                     const intent = window.KlassciPaymentIntent;
-                    corps.submission_token = await intent.begin(this.$root, inscriptionId);
-                    if (!corps.submission_token) return;
-                    const res = await fetch(this.cfg.urls.store, {
-                        method: 'POST',
+                    const data = await intent.send(this.$root, inscriptionId, this.cfg.urls.store, corps, {
                         headers: this.entetes(),
-                        body: JSON.stringify(corps),
-                        signal: AbortSignal.timeout(45000),
+                        onError: (status, data) => this.montrerErreurs(status, data),
                     });
-                    const data = await res.json();
-                    if (res.ok && data.success && data.paiement_id) {
-                        intent.finish(inscriptionId, data);
+                    if (data) {
                         const p = data.paiement || {};
                         window.dispatchEvent(new CustomEvent('toast', {
                             detail: { type: 'success', message: intent.message(data) },
@@ -926,18 +920,6 @@ if (typeof window.mabEncaisser !== 'function') {
                         setTimeout(() => { window.location.href = cible; }, 350);
                         return;
                     }
-                    if (res.status === 409) {
-                        intent.conflict(this.$root, inscriptionId, corps.submission_token, data);
-                        return;
-                    }
-                    if ([403, 419, 422].includes(res.status)) {
-                        intent.finish(inscriptionId, data, true);
-                        this.montrerErreurs(res.status, data);
-                        return;
-                    }
-                    intent.uncertain(this.$root, inscriptionId);
-                } catch (e) {
-                    window.KlassciPaymentIntent.uncertain(this.$root, inscriptionId);
                 } finally {
                     // Après un succès la page part, le bouton reste bloqué ; sinon on rend la main.
                     if (!parti) { this.envoi = false; }
