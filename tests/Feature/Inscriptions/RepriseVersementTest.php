@@ -29,10 +29,7 @@ class RepriseVersementTest extends TestCase
     {
         parent::setUp();
 
-        // Deux middlewares hors sujet renverraient la requête ailleurs :
-        // l'assistant d'installation et le paywall, qui interroge l'API du SaaS
-        // maître. Neutralisés nommément — `withoutMiddleware()` sans argument
-        // désactiverait aussi la résolution des routes.
+        // Ce contrôle du guichet exclut uniquement l’installation et le paywall.
         $this->withoutMiddleware([
             \App\Http\Middleware\CheckInstalled::class,
             \App\Http\Middleware\EnsureInstalled::class,

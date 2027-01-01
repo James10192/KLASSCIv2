@@ -48,7 +48,7 @@ const {RUNNER_TEMP: dir, CHROME_BIN, SESSION_COOKIES, PHASE} = process.env;
                     if (window.KlassciPaymentIntent) {
                         const response = await initial(url, init);
                         const data = await response.json();
-                        window.recuTest = {formulaire: [...init.body.keys()].filter(f => f !== '_token'), status: response.status, id: data.paiement_id, erreur: data.success ? null : data.message, champs: Object.keys(data.errors || {})};
+                        window.recuTest = {status: response.status, id: data.paiement_id, erreur: data.success ? null : data.message, champs: Object.keys(data.errors || {})};
                     }
                     throw new TypeError('Réponse interrompue pour la recette');
                 }
