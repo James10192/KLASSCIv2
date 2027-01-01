@@ -25,6 +25,22 @@ class NouveautesTest extends TestCase
         ],
     ];
 
+    public function test_la_verification_de_versement_est_visible_selon_les_droits_de_caisse(): void
+    {
+        $contenu = require resource_path('data/nouveautes.php');
+        $titre = 'Retrouver le reçu après une coupure';
+        $agent = User::factory()->create();
+        $titres = fn () => array_column(Nouveautes::pour($agent, $contenu)['entrees'], 'titre');
+        foreach (['paiements.create', 'paiements.create.non_cash', 'paiements.create.mobile_money', 'paiements.create.prise_en_charge'] as $droit) {
+            $permission = Permission::findOrCreate($droit, 'web');
+            self::assertNotContains($titre, $titres());
+            $agent->givePermissionTo($permission);
+            self::assertContains($titre, $titres());
+            $agent->revokePermissionTo($permission);
+            self::assertNotContains($titre, $titres());
+        }
+    }
+
     public function test_le_plafond_est_annonce_aux_deux_guichets_de_remboursement(): void
     {
         $contenu = require resource_path('data/nouveautes.php');
