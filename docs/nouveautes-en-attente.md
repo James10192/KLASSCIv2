@@ -13,9 +13,11 @@ Format : `- AAAA-MM-JJ · #PR · ce que l'école voit de changé`
 
 ## Ouvertes
 
-- 2027-01-01 · Reprise après coupure du versement et consultation du reçu à la caisse
 
 
+## Caisse — vérifier le reçu après une coupure
+
+Reprise de la #2160. CI — dossier fictif de démonstration, mêmes données et même cadrage à 1440 × 900 sur la base 50b39f9b8 et le candidat a6e81a03e. [Contrôle Chromium](https://github.com/James10192/klassci-landing/commit/81e09d7f42b42ac4530c51a77c889b6917b831f0). Le contrôleur de Présentation au commit af231c17f a réutilisé le même reçu sur la remise de 100 000, accepté les deux remises sur des frais dus et donné deux reçus pour deux saisies volontaires identiques. Tables temporaires et annulation de la transaction. Ouverture des fenêtres en session de caisse et contrôle des cinq formulaires sur Présentation. La coupure est simulée en CI afin de préserver les opérations réelles.
 
 ## Préparation des documents de jury LMD
 
